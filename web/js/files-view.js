@@ -1,6 +1,6 @@
 /** The changed-files pane: a commit's changes against one of its parents as a tree, with the file selection. */
 
-import { buildTree } from './file-tree.js';
+import { buildTree, findChange } from './file-tree.js';
 import { shortHash } from './format.js';
 
 const ROW_PADDING = 8;
@@ -68,6 +68,16 @@ export function createFilesView(root, { onSelectFile = () => {}, onSelectParent 
     onSelectFile(entry.change, parent());
   }
 
+  function entryAt(path) {
+    const change = findChange(entries.map((entry) => entry.change), path);
+    return entries.find((entry) => entry.change === change);
+  }
+
+  function reveal(entry) {
+    for (const dir of entry.dirs) setCollapsed(dir, false);
+    choose(entry);
+  }
+
   function move(step) {
     let at = current === null ? (step > 0 ? -1 : entries.length) : current.index;
     for (at += step; at >= 0 && at < entries.length; at += step) {
@@ -120,31 +130,33 @@ export function createFilesView(root, { onSelectFile = () => {}, onSelectParent 
       parentSelect.replaceChildren(...(commit?.parents ?? []).map((hash, index) => new Option(`Parent ${index + 1} · ${shortHash(hash)}`, hash)));
       showMessage(commit === null ? '' : 'Loading changes…');
     },
-    /** Shows the commit's changes against the parent at the index, selecting the previously selected path if present, else the first file. */
-    setChanges(changes, index) {
+    /** Shows the commit's changes against a parent, selecting the preferred path, else the previous one, else the first; false when preferred isn't changed. */
+    setChanges(changes, index, preferred = null) {
       parentIndex = index;
       parentSelect.selectedIndex = index;
       if (changes.length === 0) {
         showMessage('No changes');
-        return;
+        return preferred === null;
       }
       clearList();
       message.hidden = true;
       summary.textContent = changes.length === 1 ? '1 file' : `${changes.length.toLocaleString('en-US')} files`;
       header.hidden = false;
       render(buildTree(changes), list, 0, []);
-      choose(entries.find((entry) => entry.change.path === selectedPath) ?? entries[0]);
+      const wanted = preferred === null ? undefined : entryAt(preferred);
+      if (wanted) reveal(wanted);
+      else choose(entries.find((entry) => entry.change.path === selectedPath) ?? entries[0]);
+      return preferred === null || wanted !== undefined;
     },
     /** Shows an error's message in place of the changes. */
     showError(text) {
       showMessage(text, true);
     },
-    /** Selects a file by path, expanding its directories; returns false when the commit doesn't change it. */
+    /** Selects a file by its new or old path, expanding its directories; returns false when the commit doesn't change it. */
     select(path) {
-      const entry = entries.find((candidate) => candidate.change.path === path);
+      const entry = entryAt(path);
       if (!entry) return false;
-      for (const dir of entry.dirs) setCollapsed(dir, false);
-      choose(entry);
+      reveal(entry);
       return true;
     },
   };

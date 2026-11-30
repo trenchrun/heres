@@ -87,6 +87,24 @@ test('mock setPrefs merges top-level keys into the prefs it returns', async () =
   assert.deepEqual(await bridge.request('prefs', {}), { global: { diffLayout: 'split', other: 1 }, repo: { scope: 'all' } });
 });
 
+test('mock takeNavigation returns the URL\'s commit and file once, then nothing', async () => {
+  const bridge = mockBridge('?mock&navigate=ab478e0dbc949ea98285b5102daa4c107dc22dd6&file=src/util.txt');
+
+  const replies = [await bridge.request('takeNavigation'), await bridge.request('takeNavigation')];
+
+  assert.deepEqual(replies, [{ commit: 'ab478e0dbc949ea98285b5102daa4c107dc22dd6', file: 'src/util.txt' }, {}]);
+});
+
+test('mock takeNavigation returns a commit without a file when the URL names none', async () => {
+  const bridge = mockBridge('?mock&navigate=ab478e0dbc949ea98285b5102daa4c107dc22dd6');
+
+  assert.deepEqual(await bridge.request('takeNavigation'), { commit: 'ab478e0dbc949ea98285b5102daa4c107dc22dd6' });
+});
+
+test('mock takeNavigation returns nothing without a navigate parameter', async () => {
+  assert.deepEqual(await mockBridge().request('takeNavigation'), {});
+});
+
 test('the WebKit bridge posts the kind and params and resolves with the reply data', async () => {
   const posted = [];
   const postMessage = async (message) => {

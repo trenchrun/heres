@@ -123,6 +123,18 @@ select {
   max-width: 16rem;
 }
 
+.toggle {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.toggle input {
+  margin: 0;
+}
+
 .toolbar input[type='search'] {
   flex: 0 1 22rem;
   min-width: 8rem;

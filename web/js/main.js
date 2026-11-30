@@ -5,13 +5,16 @@ import { findPatch, parsePatch } from './diff-parse.js';
 import { createDiffView } from './diff-view.js';
 import { createFilesView } from './files-view.js';
 import { filterCommits, scopeOptions } from './filter.js';
+import { shortHash } from './format.js';
 import { layoutGraph } from './graph.js';
 import { createLogView } from './log-view.js';
+import { followTarget, navigationStep } from './navigate.js';
 import { createPanes } from './panes.js';
 import { parseBlobs, parseChanges, parseCommit, parseLog, parseRefs } from './parse.js';
 
 const bridge = createBridge(window.location);
 const scopeSelect = document.querySelector('#scope');
+const followHead = document.querySelector('#follow-head');
 const search = document.querySelector('#search');
 const notice = document.querySelector('#notice');
 const panes = createPanes(document.querySelector('.panes'), { onChange: saveSplits });
@@ -26,7 +29,18 @@ const files = createFilesView(document.querySelector('#files'), {
 });
 const log = createLogView(document.querySelector('#log'), { onSelect: selectCommit });
 
-const state = { ready: false, scope: 'all', raw: null, commits: [], byHash: new Map(), options: [], selected: null, details: null };
+const state = {
+  ready: false,
+  scope: 'all',
+  raw: null,
+  commits: [],
+  byHash: new Map(),
+  head: null,
+  options: [],
+  selected: null,
+  details: null,
+  target: null,
+};
 
 const fetchHistory = latest(async (scope) => {
   const refs = await bridge.request('refs');
@@ -55,6 +69,7 @@ async function start() {
     const [info, prefs] = await Promise.all([bridge.request('repoInfo'), bridge.request('prefs')]);
     document.title = info.name;
     if (typeof prefs.repo.scope === 'string') state.scope = prefs.repo.scope;
+    followHead.checked = prefs.repo.followHead === true;
     diff.setLayout(prefs.global.diffLayout === 'split' ? 'split' : 'unified');
     panes.set(prefs.repo.splits);
   } catch (error) {
@@ -62,6 +77,7 @@ async function start() {
     return;
   }
   state.ready = true;
+  await takeNavigation();
   await load();
   log.focus();
 }
@@ -70,24 +86,74 @@ async function load() {
   try {
     const history = await fetchHistory(state.scope);
     const { raw } = state;
-    if (raw && raw.refs.forEachRef === history.refs.forEachRef && raw.refs.head === history.refs.head && raw.log === history.log.log) return;
-    const { refs, head } = parseRefs(history.refs);
-    const { commits, truncated } = parseLog(history.log);
-    const graph = layoutGraph(commits);
-    const byHash = new Map(commits.map((commit) => [commit.hash, commit]));
-    Object.assign(state, { raw: { refs: history.refs, log: history.log.log }, commits, byHash, scope: history.scope });
-    showScopes(history.options);
-    log.setData({ commits, graph, refs, head, truncated, limit: history.log.limit });
-    applyFilter();
-    // the selection survived the reload, but its refs and which parents are loaded may have changed
-    if (state.details !== null && state.details.hash === log.selected()) showDetails();
+    if (!raw || raw.refs.forEachRef !== history.refs.forEachRef || raw.refs.head !== history.refs.head || raw.log !== history.log.log) {
+      showHistory(history);
+    }
   } catch (error) {
     state.raw = null;
     log.showError(error.message, () => {
       log.showLoading();
       load();
     });
+    return;
   }
+  if (state.target !== null) navigate();
+}
+
+function showHistory(history) {
+  const { refs, head } = parseRefs(history.refs);
+  const { commits, truncated } = parseLog(history.log);
+  const graph = layoutGraph(commits);
+  const byHash = new Map(commits.map((commit) => [commit.hash, commit]));
+  Object.assign(state, { raw: { refs: history.refs, log: history.log.log }, commits, byHash, scope: history.scope });
+  showScopes(history.options);
+  log.setData({ commits, graph, refs, head, truncated, limit: history.log.limit });
+  applyFilter();
+  // the selection survived the reload, but its refs and which parents are loaded may have changed
+  if (state.details !== null && state.details.hash === log.selected()) showDetails();
+  const followed = followTarget({ enabled: followHead.checked, previousHead: state.head, head: head.hash, isLoaded: (hash) => state.byHash.has(hash) });
+  state.head = head.hash;
+  if (followed !== null) showCommit(followed);
+}
+
+async function takeNavigation() {
+  try {
+    const target = await bridge.request('takeNavigation');
+    if (target.commit === undefined) return false;
+    state.target = target;
+    notice.textContent = '';
+    return true;
+  } catch (error) {
+    notice.textContent = `The commit to show couldn't be read: ${error.message}`;
+    return false;
+  }
+}
+
+async function navigateToPending() {
+  if (await takeNavigation()) load();
+}
+
+// runs on the loaded history; widening the scope reloads, and the reload runs it again
+function navigate() {
+  const target = state.target;
+  const step = navigationStep(target.commit, { isLoaded: (hash) => state.byHash.has(hash), scope: state.scope, isFilteredOut });
+  if (step.kind === 'widen') {
+    state.scope = 'all';
+    scopeSelect.value = 'all';
+    load();
+    saveScope();
+    return;
+  }
+  state.target = null;
+  if (step.kind === 'missing') {
+    notice.textContent = `Commit ${shortHash(target.commit)} isn't in the loaded history: no branch or tag reaches it, or it's past the commit limit.`;
+    return;
+  }
+  if (step.clearFilter) clearSearch();
+  log.select(target.commit);
+  log.focus();
+  // supersedes the changes request log.select just made, so the changes shown are the ones preferring the file
+  if (target.file !== undefined) loadChanges(state.selected, 0, target.file);
 }
 
 function showScopes(options) {
@@ -115,6 +181,15 @@ function clearSearch() {
   applyFilter();
 }
 
+function isFilteredOut(hash) {
+  return search.value.trim() !== '' && filterCommits([state.byHash.get(hash)], search.value).length === 0;
+}
+
+function showCommit(hash) {
+  if (isFilteredOut(hash)) clearSearch();
+  log.select(hash);
+}
+
 function selectCommit(hash) {
   state.selected = state.byHash.get(hash) ?? null;
   state.details = null;
@@ -138,21 +213,21 @@ function showDetails() {
   details.setCommit(state.details, { labels: log.labels(state.details.hash), isLoaded: (hash) => state.byHash.has(hash) });
 }
 
-async function loadChanges(commit, index) {
+async function loadChanges(commit, index, preferred = null) {
   try {
     // a root commit has no parents and compares with the empty tree
     const changes = await fetchChanges(commit?.hash ?? null, commit?.parents[index] ?? 'empty');
-    if (changes !== null) files.setChanges(changes, index);
+    if (changes !== null && !files.setChanges(changes, index, preferred)) {
+      notice.textContent = `${preferred} isn't changed in ${shortHash(commit.hash)}.`;
+    }
   } catch (error) {
     files.showError(error.message);
   }
 }
 
 function selectParent(hash) {
-  const parent = state.byHash.get(hash);
-  if (!parent) return;
-  if (search.value.trim() !== '' && filterCommits([parent], search.value).length === 0) clearSearch();
-  log.select(hash);
+  if (!state.byHash.has(hash)) return;
+  showCommit(hash);
   log.focus();
 }
 
@@ -176,6 +251,16 @@ async function saveLayout(diffLayout) {
   }
 }
 
+async function saveScope() {
+  try {
+    await bridge.request('setPrefs', { repo: { scope: state.scope } });
+    return true;
+  } catch (error) {
+    notice.textContent = `The branch choice couldn't be saved: ${error.message}`;
+    return false;
+  }
+}
+
 async function saveSplits(splits) {
   try {
     await bridge.request('setPrefs', { repo: { splits } });
@@ -193,11 +278,16 @@ function focusSearch() {
 scopeSelect.addEventListener('change', async () => {
   state.scope = scopeSelect.value;
   load();
+  if (await saveScope()) notice.textContent = '';
+});
+
+followHead.addEventListener('change', async () => {
+  if (followHead.checked && state.byHash.has(state.head)) showCommit(state.head);
   try {
-    await bridge.request('setPrefs', { repo: { scope: state.scope } });
+    await bridge.request('setPrefs', { repo: { followHead: followHead.checked } });
     notice.textContent = '';
   } catch (error) {
-    notice.textContent = `The branch choice couldn't be saved: ${error.message}`;
+    notice.textContent = `The Follow HEAD choice couldn't be saved: ${error.message}`;
   }
 });
 
@@ -217,6 +307,7 @@ document.addEventListener('keydown', (event) => {
 
 bridge.onEvent((event) => {
   if (event.type === 'refresh' && state.ready) load();
+  if (event.type === 'navigate' && state.ready) navigateToPending();
   if (event.type === 'command' && event.name === 'focusSearch') focusSearch();
   if (event.type === 'command' && event.name === 'toggleDiffLayout') diff.toggleLayout();
 });

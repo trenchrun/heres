@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildTree } from '../js/file-tree.js';
+import { buildTree, findChange } from '../js/file-tree.js';
 
 function change(path, oldPath = null) {
   return { status: oldPath ? 'R' : 'M', path, oldPath, similarity: oldPath ? 90 : null, added: 1, deleted: 0 };
@@ -75,4 +75,24 @@ test('buildTree places a rename under its new path\'s directory', () => {
 
 test('buildTree returns no nodes for no changes', () => {
   assert.deepEqual(buildTree([]), []);
+});
+
+test('findChange matches a change by its new path', () => {
+  const main = change('src/main.txt');
+  assert.equal(findChange([change('README.md'), main], 'src/main.txt'), main);
+});
+
+test('findChange matches a rename by its old path', () => {
+  const rename = change('src/helpers.txt', 'src/util.txt');
+  assert.equal(findChange([change('README.md'), rename], 'src/util.txt'), rename);
+});
+
+test('findChange prefers a change\'s new path to another change\'s old path', () => {
+  const copy = change('src/app/copy.txt', 'src/app/main.txt');
+  const main = change('src/app/main.txt');
+  assert.equal(findChange([copy, main], 'src/app/main.txt'), main);
+});
+
+test('findChange returns null when no change has the path', () => {
+  assert.equal(findChange([change('src/helpers.txt', 'src/util.txt')], 'src/other.txt'), null);
 });
