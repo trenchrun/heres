@@ -11,9 +11,10 @@ const STATUS_TITLES = { A: 'Added', M: 'Modified', D: 'Deleted', R: 'Renamed', C
 const KIND_CLASSES = { ' ': 'diff-context', '-': 'diff-del', '+': 'diff-add' };
 const MODE_NAMES = { 100644: 'regular file', 100755: 'executable', 120000: 'symbolic link', 160000: 'submodule' };
 const MIN_DIGITS = 2;
+const SELECTION_DELAY = 200;
 
-/** Creates the diff pane; `onLayoutChange` gets the layout the toggle switches to, `unified` or `split`. */
-export function createDiffView(root, { onLayoutChange = () => {} } = {}) {
+/** Creates the diff pane; `onLayoutChange` gets the layout the toggle switches to, `onSelectLines` the selected lines' positions. */
+export function createDiffView(root, { onLayoutChange = () => {}, onSelectLines = () => {} } = {}) {
   root.replaceChildren();
   root.classList.add('diff');
   const header = element('div', 'diff-header');
@@ -38,6 +39,8 @@ export function createDiffView(root, { onLayoutChange = () => {} } = {}) {
   let layout = 'unified';
   let current = null;
   let revealed = false;
+  let reportedLines = '[]';
+  let selectionTimer;
 
   const showsRows = () => current !== null && (current.result.state === 'text' || (current.result.state === 'large' && revealed));
 
@@ -50,20 +53,34 @@ export function createDiffView(root, { onLayoutChange = () => {} } = {}) {
     current = null;
     showHeader(change);
     body.replaceChildren(element('div', error ? 'pane-message error' : 'pane-message', text));
+    resetLines();
+  }
+
+  function reportLines(positions) {
+    const key = JSON.stringify(positions);
+    if (key === reportedLines) return;
+    reportedLines = key;
+    onSelectLines(positions);
+  }
+
+  function resetLines() {
+    clearTimeout(selectionTimer);
+    reportLines([]);
   }
 
   function render() {
     const { change, file, result } = current;
     if (showsRows()) {
       body.replaceChildren(file.hunks.length === 0 ? element('div', 'pane-message', 'No content changes') : rowsView(file, layout));
-      return;
+    } else {
+      body.replaceChildren(
+        stateView(change, result, () => {
+          revealed = true;
+          render();
+        }),
+      );
     }
-    body.replaceChildren(
-      stateView(change, result, () => {
-        revealed = true;
-        render();
-      }),
-    );
+    resetLines();
   }
 
   function setLayout(value) {
@@ -78,6 +95,10 @@ export function createDiffView(root, { onLayoutChange = () => {} } = {}) {
   }
 
   setLayout(layout);
+  document.addEventListener('selectionchange', () => {
+    clearTimeout(selectionTimer);
+    selectionTimer = setTimeout(() => reportLines(selectedPositions(body)), SELECTION_DELAY);
+  });
 
   return {
     /** Shows that no file is selected. */
@@ -129,10 +150,13 @@ function rowsView(file, layout) {
   const { oldStart, oldCount, newStart, newCount } = file.hunks.at(-1);
   const digits = String(Math.max(oldStart + oldCount, newStart + newCount) - 1).length;
   scroll.style.setProperty('--diff-digits', String(Math.max(digits, MIN_DIGITS)));
+  const positions = linePositions(file);
   if (layout === 'unified') {
     const lines = element('div', 'diff-lines');
     for (const row of unifiedRows(file)) {
-      lines.append(row.type === 'hunk' ? hunkRow(row.header, 2) : lineRow(row.line, row.ranges, [row.line.oldLine, row.line.newLine]));
+      lines.append(
+        row.type === 'hunk' ? hunkRow(row.header, 2) : lineRow(row.line, row.ranges, [row.line.oldLine, row.line.newLine], positions.get(row.line)),
+      );
     }
     scroll.append(lines);
     return scroll;
@@ -144,8 +168,8 @@ function rowsView(file, layout) {
       right.append(hunkRow('', 1));
       continue;
     }
-    left.append(row.left ? lineRow(row.left.line, row.left.ranges, [row.left.line.oldLine]) : fillerRow());
-    right.append(row.right ? lineRow(row.right.line, row.right.ranges, [row.right.line.newLine]) : fillerRow());
+    left.append(row.left ? lineRow(row.left.line, row.left.ranges, [row.left.line.oldLine], positions.get(row.left.line)) : fillerRow());
+    right.append(row.right ? lineRow(row.right.line, row.right.ranges, [row.right.line.newLine], positions.get(row.right.line)) : fillerRow());
   }
   const sides = element('div', 'diff-sides');
   for (const lines of [left, right]) {
@@ -157,8 +181,16 @@ function rowsView(file, layout) {
   return scroll;
 }
 
-function lineRow(line, ranges, numbers) {
+function linePositions(file) {
+  const positions = new Map();
+  file.hunks.forEach((hunk, at) => hunk.lines.forEach((line, index) => positions.set(line, { hunk: at, index })));
+  return positions;
+}
+
+function lineRow(line, ranges, numbers, position) {
   const row = element('div', `diff-row ${KIND_CLASSES[line.kind]}`);
+  row.dataset.hunk = String(position.hunk);
+  row.dataset.index = String(position.index);
   const gutter = element('span', 'diff-gutter');
   for (const number of numbers) gutter.append(element('span', 'diff-num', number === null ? '' : String(number)));
   const code = element('span', 'diff-code');
@@ -175,6 +207,32 @@ function lineRow(line, ranges, numbers) {
     row.append(marker);
   }
   return row;
+}
+
+function selectedPositions(container) {
+  const selection = document.getSelection();
+  if (selection === null || selection.isCollapsed) return [];
+  const rows = container.querySelectorAll('.diff-row[data-hunk]');
+  const positions = [];
+  for (let at = 0; at < selection.rangeCount; at++) {
+    const range = selection.getRangeAt(at);
+    for (const row of rows) {
+      if (isSelected(range, row)) positions.push({ hunk: Number(row.dataset.hunk), index: Number(row.dataset.index) });
+    }
+  }
+  return positions;
+}
+
+// a row counts when the range holds a character of its code, or the whole row when its code is empty
+function isSelected(range, row) {
+  if (!range.intersectsNode(row)) return false;
+  const code = row.querySelector('.diff-code');
+  if (code.textContent === '') return range.comparePoint(row, 0) === 0 && range.comparePoint(row, row.childNodes.length) === 0;
+  const part = document.createRange();
+  part.selectNodeContents(code);
+  if (range.compareBoundaryPoints(Range.START_TO_START, part) > 0) part.setStart(range.startContainer, range.startOffset);
+  if (range.compareBoundaryPoints(Range.END_TO_END, part) < 0) part.setEnd(range.endContainer, range.endOffset);
+  return part.toString() !== '';
 }
 
 function hunkRow(text, columns) {

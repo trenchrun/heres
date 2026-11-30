@@ -10,17 +10,21 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
 
     /// An event for the page's `window.gitview.onEvent`.
     enum Event {
-        case refresh, focusSearch, toggleDiffLayout
+        case refresh, focusSearch, toggleDiffLayout, navigate
     }
 
     private static let globalPrefsKey = "prefs.global"
 
     weak var webView: WKWebView?
     private let client: GitClient
+    private let selections: SelectionStore
     private let defaults: UserDefaults
+    private var pendingNavigation: (commit: CommitHash, file: RepoPath?)?
+    private var isClosed = false
 
-    init(client: GitClient, defaults: UserDefaults = .standard) {
+    init(client: GitClient, selections: SelectionStore, defaults: UserDefaults = .standard) {
         self.client = client
+        self.selections = selections
         self.defaults = defaults
     }
 
@@ -46,8 +50,20 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         case .refresh: ["type": "refresh"]
         case .focusSearch: ["type": "command", "name": "focusSearch"]
         case .toggleDiffLayout: ["type": "command", "name": "toggleDiffLayout"]
+        case .navigate: ["type": "navigate"]
         }
         webView?.callAsyncJavaScript("window.gitview?.onEvent(event)", arguments: ["event": payload], in: nil, in: .page, completionHandler: nil)
+    }
+
+    /// Keeps a commit and file for the page to take with `takeNavigation`, replacing any it hasn't taken, and tells the page.
+    func queueNavigation(commit: CommitHash, file: RepoPath?) {
+        pendingNavigation = (commit, file)
+        send(.navigate)
+    }
+
+    /// Stops storing the page's selection reports, once its window has closed.
+    func close() {
+        isClosed = true
     }
 
     private static func decode(_ body: Any) throws(GitError) -> BridgeRequest {
@@ -84,6 +100,21 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(text, forType: .string)
             return .success([:])
+        case .takeNavigation:
+            defer { pendingNavigation = nil }
+            guard let navigation = pendingNavigation else { return .success([:]) }
+            var data: [String: JSONValue] = ["commit": .string(navigation.commit.value)]
+            if let file = navigation.file { data["file"] = .string(file.value) }
+            return .success(data)
+        case .setSelection(let report):
+            // a report the page sent as its window closed would bring the window's entry back
+            guard !isClosed else { return .success([:]) }
+            do {
+                try selections.update(report, for: RepoKey(root: client.repo.root))
+                return .success([:])
+            } catch {
+                return .failure(code: "selectionFailed", message: error.localizedDescription)
+            }
         }
     }
 

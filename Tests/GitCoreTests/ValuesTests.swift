@@ -78,4 +78,32 @@ import GitCore
     @Test func repoPathRejectsALeadingSlash() {
         #expect(throws: GitError.self) { try RepoPath("/etc/passwd") }
     }
+
+    @Test(arguments: ["HEAD", "HEAD~2", "v1.0", "abc1234", "main^{commit}", "feature/a-b", "naïve", String(repeating: "a", count: 256)])
+    func revisionAcceptsWhatGitReadsAsOneRevision(raw: String) throws {
+        #expect(try Revision(raw).value == raw)
+    }
+
+    @Test func revisionRejectsAnEmptyRevision() {
+        #expect(throws: GitError.invalidRequest(field: "revision", reason: "is empty")) { try Revision("") }
+    }
+
+    @Test(arguments: [String(repeating: "a", count: 257), String(repeating: "é", count: 129)])
+    func revisionRejectsMoreThan256Bytes(raw: String) {
+        #expect(throws: GitError.self) { try Revision(raw) }
+    }
+
+    @Test func revisionRejectsNUL() {
+        #expect(throws: GitError.self) { try Revision("HEAD\u{0}~1") }
+    }
+
+    @Test(arguments: ["HEAD\n", "a\tb", "HEAD\u{1b}", "HEAD\u{7f}"])
+    func revisionRejectsControlCharacters(raw: String) {
+        #expect(throws: GitError.self) { try Revision(raw) }
+    }
+
+    @Test(arguments: ["-n", "--all", "-"])
+    func revisionRejectsALeadingDash(raw: String) {
+        #expect(throws: GitError.self) { try Revision(raw) }
+    }
 }

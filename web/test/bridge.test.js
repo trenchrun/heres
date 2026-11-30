@@ -87,6 +87,40 @@ test('mock setPrefs merges top-level keys into the prefs it returns', async () =
   assert.deepEqual(await bridge.request('prefs', {}), { global: { diffLayout: 'split', other: 1 }, repo: { scope: 'all' } });
 });
 
+test('mock takeNavigation returns the URL\'s commit and file once, then nothing', async () => {
+  const bridge = mockBridge('?mock&navigate=ab478e0dbc949ea98285b5102daa4c107dc22dd6&file=src/util.txt');
+
+  const replies = [await bridge.request('takeNavigation'), await bridge.request('takeNavigation')];
+
+  assert.deepEqual(replies, [{ commit: 'ab478e0dbc949ea98285b5102daa4c107dc22dd6', file: 'src/util.txt' }, {}]);
+});
+
+test('mock takeNavigation returns a commit without a file when the URL names none', async () => {
+  const bridge = mockBridge('?mock&navigate=ab478e0dbc949ea98285b5102daa4c107dc22dd6');
+
+  assert.deepEqual(await bridge.request('takeNavigation'), { commit: 'ab478e0dbc949ea98285b5102daa4c107dc22dd6' });
+});
+
+test('mock takeNavigation returns nothing without a navigate parameter', async () => {
+  assert.deepEqual(await mockBridge().request('takeNavigation'), {});
+});
+
+test('mock setSelection replies with nothing and keeps the last report as gitview.lastSelection', async () => {
+  const bridge = mockBridge();
+  const report = {
+    commit: 'ab478e0dbc949ea98285b5102daa4c107dc22dd6',
+    parent: 'empty',
+    file: { path: 'src/util.txt', oldPath: null },
+    lines: [{ kind: '+', old: null, new: 1, text: 'util' }],
+    truncated: false,
+  };
+
+  const reply = await bridge.request('setSelection', { commit: null, parent: null, file: null, lines: [], truncated: false });
+  await bridge.request('setSelection', report);
+
+  assert.deepEqual({ reply, last: globalThis.gitview.lastSelection }, { reply: {}, last: report });
+});
+
 test('the WebKit bridge posts the kind and params and resolves with the reply data', async () => {
   const posted = [];
   const postMessage = async (message) => {

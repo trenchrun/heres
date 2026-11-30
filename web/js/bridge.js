@@ -51,11 +51,19 @@ function transport(location, fetch) {
 
 function mockTransport(location, set, fetch) {
   const prefs = mockPrefs(set);
+  let navigation = mockNavigation(location);
   let replies;
   return async (kind, params) => {
     if (kind === 'prefs') return { ok: true, data: prefs.read() };
+    if (kind === 'takeNavigation') {
+      const data = navigation;
+      navigation = {};
+      return { ok: true, data };
+    }
     if (kind === 'setPrefs') prefs.merge(params);
-    if (kind === 'setPrefs' || kind === 'copyText') return { ok: true, data: {} };
+    // kept for review in the console
+    if (kind === 'setSelection') globalThis.gitview.lastSelection = structuredClone(params);
+    if (kind === 'setPrefs' || kind === 'copyText' || kind === 'setSelection') return { ok: true, data: {} };
     replies ??= loadReplies(location, set, fetch);
     const key = requestKey(kind, params);
     return (await replies).get(key) ?? failure('notRecorded', `No recorded reply for ${key}.`);
@@ -73,6 +81,15 @@ async function loadReplies(location, set, fetch) {
     return new Map(fixtures.requests.map((request) => [requestKey(request.kind, request.params), request.reply]));
   }
   throw bridgeError('invalidFixtures', `No fixture set "${set}" in test/fixtures/ or dev-fixtures/.`);
+}
+
+// the target of ?navigate=<hash>[&file=<path>], which the page takes once
+function mockNavigation(location) {
+  const query = new URLSearchParams(location.search);
+  const commit = query.get('navigate');
+  if (commit === null) return {};
+  const file = query.get('file');
+  return file === null ? { commit } : { commit, file };
 }
 
 // mirrored to sessionStorage, when there is one, so prefs survive a reload of the page

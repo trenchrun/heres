@@ -159,6 +159,27 @@ import RepoBuilder
         #expect(!diff.contains("Binary files"))
     }
 
+    @Test func resolveCommitGivesTheFullHashOfACommitRevision() async throws {
+        let shared = try SharedRepo.require()
+
+        #expect(try await shared.client.resolveCommit(Revision("HEAD")) == shared.binary)
+        #expect(try await shared.client.resolveCommit(Revision("HEAD~1")) == shared.rename)
+        #expect(try await shared.client.resolveCommit(Revision(String(shared.feature.value.prefix(7)))) == shared.feature)
+    }
+
+    @Test func resolveCommitPeelsAnAnnotatedTag() async throws {
+        let shared = try SharedRepo.require()
+
+        #expect(try await shared.client.resolveCommit(Revision("v1.0")) == shared.merge)
+    }
+
+    @Test(arguments: ["missing", "HEAD^{tree}", "HEAD:README.md"])
+    func resolveCommitGivesNilForARevisionNamingNoCommit(raw: String) async throws {
+        let shared = try SharedRepo.require()
+
+        #expect(try await shared.client.resolveCommit(Revision(raw)) == nil)
+    }
+
     @Test func blobsReportEachBlobAndTheContentOfSmallOnes() async throws {
         let shared = try SharedRepo.require()
 

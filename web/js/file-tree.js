@@ -20,6 +20,11 @@ export function buildTree(changes) {
   return nodes(root, '');
 }
 
+/** Returns the change whose new path, else whose old path, is the given path, or null. */
+export function findChange(changes, path) {
+  return changes.find((change) => change.path === path) ?? changes.find((change) => change.oldPath === path) ?? null;
+}
+
 function folder() {
   return { dirs: new Map(), files: [] };
 }

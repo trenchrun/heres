@@ -13,7 +13,9 @@ scripts/build.sh release
 scripts/install.sh
 ```
 
-Then run `gitview` in a repo, or open a folder from the app's File menu.
+Then run `gitview` in a repo, or open a folder from the app's File menu. `gitview --commit <rev> [--file <path>]` also selects a commit, and a file's diff; `gitview selection` prints what is selected in each open window as JSON; `gitview --help` lists the options.
+
+`install.sh` also links the `skills/gitview` Claude Code skill into `~/.claude/skills` (and `$CLAUDE_CONFIG_DIR/skills` when set), so any Claude Code session can open gitview on request and read what you've selected in it. The link points into this checkout, so install from a checkout you keep.
 
 ## Development
 
@@ -25,5 +27,7 @@ Then run `gitview` in a repo, or open a folder from the app's File menu.
 ## How it works
 
 A Swift shell runs a fixed set of read-only git commands and hosts the web UI (`web/`) in a WKWebView. The UI parses git's output, lays out the graph and renders the views. It never writes to a repo.
+
+The `gitview` command ships inside the app bundle. It checks its arguments with the same read-only git layer, then hands the app a `gitview://open` link, launching it when needed. Each window reports its selection, diff lines included, to a state file in Application Support that `gitview selection` prints; the file is deleted when the app quits.
 
 Plans: `feature-plans/`.
