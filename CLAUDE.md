@@ -21,7 +21,7 @@ Implementation plans live in `feature-plans/<feature-id>/`: a `summary.md` and o
 
 ## Architecture
 
-- `Sources/GitCore`: finds git, resolves repos, validates typed requests, builds and runs the read-only git commands. No AppKit or WebKit.
+- `Sources/GitCore`: finds git, resolves repos, validates typed requests, builds and runs the read-only git commands. Foundation and Dispatch only (no AppKit, WebKit or Darwin-only APIs), so it stays portable.
 - `Sources/gitview`: the AppKit app: windows, menus, recents, FSEvents refresh, the `gitview://` scheme handler serving `web/`, and the JS bridge.
 - `Sources/make-fixtures`: builds a scripted repo and records GitCore's command outputs into `web/test/fixtures/`.
 - `web/js/`: pure modules (parsers, graph layout, diff, word diff, filtering, formatting) that import no DOM and run under node, and view modules that render their results.

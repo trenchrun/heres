@@ -62,6 +62,7 @@ public struct GitRunner: Sendable {
 ```
 - Environment: the given one, minus every inherited `GIT_*` variable, plus `GIT_OPTIONAL_LOCKS=0` and `GIT_TERMINAL_PROMPT=0`. Commands run directly, never through a shell.
 - Reads stdout and stderr concurrently, so large outputs never block. Stdout is decoded as UTF-8 with invalid bytes replaced.
+- Built on `Process`, `Pipe` and Dispatch only, not `FileHandle.bytes`, which swift-corelibs-foundation lacks (portability rule, summary decision 1).
 - Kills git and throws `timeout` past the timeout, or `outputTooLarge` past the output limit. A non-zero exit that the command doesn't allow throws `failed(exitCode:stderr:)`, with stderr trimmed to 4 KB.
 
 **Client.**
