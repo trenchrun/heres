@@ -1,0 +1,142 @@
+import Foundation
+import GitCore
+
+/// Builds a git repo in a temporary directory, with isolated config, fixed identities and a date that advances one minute per commit.
+/// Test support: it runs git directly to write, outside GitCore's read-only boundary.
+public final class RepoBuilder {
+    /// The temporary directory, also git's `HOME`; the repo is its `repo` folder.
+    public let directory: URL
+    /// The repo's top level, or the repo itself when bare.
+    public let root: URL
+
+    private let git: URL
+    private let environment: [String: String]
+    private var commits = 0
+
+    /// Creates an empty repo on branch `main`, or a bare one.
+    public init(bare: Bool = false) throws {
+        git = try GitLocator.find()
+        directory = FileManager.default.temporaryDirectory.appendingPathComponent("gitview-\(UUID().uuidString)", isDirectory: true)
+        root = directory.appendingPathComponent("repo", isDirectory: true)
+        environment = ProcessInfo.processInfo.environment.filter { !$0.key.hasPrefix("GIT_") }.merging([
+            "HOME": directory.path, "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null",
+            "GIT_AUTHOR_NAME": "Test Author", "GIT_AUTHOR_EMAIL": "author@example.com",
+            "GIT_COMMITTER_NAME": "Test Committer", "GIT_COMMITTER_EMAIL": "committer@example.com",
+        ]) { $1 }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try run(["init", "-q", "-b", "main"] + (bare ? ["--bare"] : []))
+    }
+
+    /// Writes a UTF-8 text file at a path relative to the root, creating its folders.
+    public func write(_ path: String, _ text: String) throws {
+        try write(path, bytes: Data(text.utf8))
+    }
+
+    /// Writes a file's bytes at a path relative to the root, creating its folders.
+    public func write(_ path: String, bytes: Data) throws {
+        let url = root.appendingPathComponent(path)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try bytes.write(to: url)
+    }
+
+    /// Moves a file in the work tree, creating the destination's folders.
+    public func move(_ path: String, to newPath: String) throws {
+        let destination = root.appendingPathComponent(newPath)
+        try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.moveItem(at: root.appendingPathComponent(path), to: destination)
+    }
+
+    /// Deletes a file from the work tree.
+    public func delete(_ path: String) throws {
+        try FileManager.default.removeItem(at: root.appendingPathComponent(path))
+    }
+
+    /// Sets a file's POSIX permissions, such as `0o755` to make it executable.
+    public func chmod(_ path: String, _ permissions: Int) throws {
+        try FileManager.default.setAttributes([.posixPermissions: permissions], ofItemAtPath: root.appendingPathComponent(path).path)
+    }
+
+    /// Stages every change in the work tree, commits it and returns the commit's hash; `allowEmpty` permits a commit without changes.
+    @discardableResult
+    public func commit(_ message: String, allowEmpty: Bool = false) throws -> String {
+        try run(["add", "-A"])
+        commits += 1
+        try run(["commit", "-q", "-m", message] + (allowEmpty ? ["--allow-empty"] : []) + (message.isEmpty ? ["--allow-empty-message"] : []))
+        return try revParse("HEAD")
+    }
+
+    /// Creates a branch at HEAD or at a revision, without checking it out.
+    public func branch(_ name: String, at revision: String = "HEAD") throws {
+        try run(["branch", name, revision])
+    }
+
+    /// Checks out a branch or a revision.
+    public func checkout(_ revision: String) throws {
+        try run(["checkout", "-q", revision])
+    }
+
+    /// Merges branches into the current branch with a merge commit, an octopus merge for several, and returns its hash.
+    @discardableResult
+    public func merge(_ branches: [String], message: String) throws -> String {
+        commits += 1
+        try run(["merge", "-q", "--no-ff", "-m", message] + branches)
+        return try revParse("HEAD")
+    }
+
+    /// Creates a lightweight tag, or an annotated one when given a message.
+    public func tag(_ name: String, at revision: String = "HEAD", message: String? = nil) throws {
+        try run(["tag"] + (message.map { ["-a", "-m", $0] } ?? []) + [name, revision])
+    }
+
+    /// Points a ref at a revision, such as a remote branch that was never fetched.
+    public func updateRef(_ ref: String, to revision: String) throws {
+        try run(["update-ref", ref, revision])
+    }
+
+    /// Points a symbolic ref at another ref, such as `refs/remotes/origin/HEAD` at `refs/remotes/origin/main`.
+    public func symbolicRef(_ ref: String, to target: String) throws {
+        try run(["symbolic-ref", ref, target])
+    }
+
+    /// Returns the object id a revision names, such as `HEAD~1` or `HEAD:README.md`.
+    public func revParse(_ revision: String) throws -> String {
+        try run(["rev-parse", "--verify", "-q", revision]).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Deletes the temporary directory and the repo in it.
+    public func remove() throws {
+        try FileManager.default.removeItem(at: directory)
+    }
+
+    @discardableResult
+    private func run(_ arguments: [String]) throws -> String {
+        let date = "@\(1_700_000_000 + commits * 60) +0000"
+        let process = Process()
+        process.executableURL = git
+        process.arguments = arguments
+        process.currentDirectoryURL = root
+        process.environment = environment.merging(["GIT_AUTHOR_DATE": date, "GIT_COMMITTER_DATE": date]) { $1 }
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = pipe
+        process.standardInput = FileHandle.nullDevice
+        try process.run()
+        let output = String(decoding: try pipe.fileHandleForReading.readToEnd() ?? Data(), as: UTF8.self)
+        process.waitUntilExit()
+        guard process.terminationStatus == 0 else {
+            throw RepoBuilderError(arguments: arguments, exitCode: process.terminationStatus, output: output)
+        }
+        return output
+    }
+}
+
+/// A git command the builder ran exited with a non-zero code.
+public struct RepoBuilderError: Error, CustomStringConvertible {
+    public let arguments: [String]
+    public let exitCode: Int32
+    public let output: String
+
+    public var description: String {
+        "git \(arguments.joined(separator: " ")) exited with \(exitCode): \(output)"
+    }
+}

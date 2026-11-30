@@ -1,0 +1,52 @@
+/// A reply to the web UI: `{ ok: true, data }`, or `{ ok: false, error: { code, message } }`.
+public enum BridgeReply: Sendable, Equatable {
+    case success([String: JSONValue])
+    case failure(code: String, message: String)
+
+    /// A failure with the error's code and a message for the UI.
+    public init(_ error: GitError) {
+        switch error {
+        case .invalidRequest(let field, let reason): self = .failure(code: "invalidRequest", message: "Invalid \(field): \(reason).")
+        case .gitNotFound(let searched): self = .failure(code: "gitNotFound", message: "Git wasn't found at \(searched.joined(separator: ", ")).")
+        case .notARepository(let path): self = .failure(code: "notARepository", message: "\(path) isn't in a Git repository.")
+        case .bareRepository(let path):
+            self = .failure(code: "bareRepository", message: "\(path) is a bare repository, which gitview doesn't support.")
+        case .timeout: self = .failure(code: "timeout", message: "Git took too long and was stopped.")
+        case .outputTooLarge: self = .failure(code: "outputTooLarge", message: "Git's output was too large to show.")
+        case .failed(let exitCode, let stderr):
+            self = .failure(code: "gitFailed", message: stderr.isEmpty ? "Git failed with exit code \(exitCode)." : stderr)
+        }
+    }
+
+    /// The repo's info without its git dirs.
+    public static func repoInfo(_ repo: RepoInfo) -> BridgeReply {
+        .success([
+            "root": .string(repo.root), "name": .string(repo.name), "objectFormat": .string(repo.objectFormat),
+            "isShallow": .bool(repo.isShallow), "hasCommits": .bool(repo.hasCommits),
+        ])
+    }
+
+    /// A git response's outputs by key, plus its `limit` when it has one.
+    public static func git(_ response: GitResponse) -> BridgeReply {
+        var data = response.outputs.mapValues(JSONValue.string)
+        if let limit = response.limit { data["limit"] = .number(Double(limit)) }
+        return .success(data)
+    }
+
+    /// Runs a git request on a client and replies with its outputs or its error.
+    public static func run(_ request: GitRequest, on client: GitClient) async -> BridgeReply {
+        do throws(GitError) {
+            return .git(try await client.run(request))
+        } catch {
+            return BridgeReply(error)
+        }
+    }
+
+    /// The reply as the JSON object both bridges deliver.
+    public var json: JSONValue {
+        switch self {
+        case .success(let data): .object(["ok": .bool(true), "data": .object(data)])
+        case .failure(let code, let message): .object(["ok": .bool(false), "error": .object(["code": .string(code), "message": .string(message)])])
+        }
+    }
+}

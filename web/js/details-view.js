@@ -1,0 +1,114 @@
+/** The selected commit's details: its message, author and committer, hash, parents and refs. */
+
+import { formatDate, shortHash } from './format.js';
+
+const COPIED_MS = 1500;
+
+/** Creates the details pane; `onSelectParent` gets a clicked parent's hash, `onCopy` the text to copy and returns a promise. */
+export function createDetailsView(root, { onSelectParent = () => {}, onCopy = async () => {} } = {}) {
+  root.replaceChildren();
+  root.classList.add('details');
+
+  function showMessage(text, error = false) {
+    root.replaceChildren(element('div', error ? 'pane-message error' : 'pane-message', text));
+  }
+
+  function person(name, email, time) {
+    const value = element('dd', '', `${name} <${email}>`);
+    const date = element('span', 'details-date', formatDate(time, Date.now()));
+    date.title = new Date(time * 1000).toLocaleString();
+    value.append(date);
+    return value;
+  }
+
+  function hashValue(hash) {
+    const value = element('dd', 'details-hash-row');
+    const button = element('button', 'details-copy', 'Copy');
+    const status = element('span', 'details-copy-status');
+    status.setAttribute('role', 'status');
+    button.addEventListener('click', async () => {
+      try {
+        await onCopy(hash);
+        status.className = 'details-copy-status';
+        status.textContent = 'Copied';
+        setTimeout(() => {
+          if (status.textContent === 'Copied') status.textContent = '';
+        }, COPIED_MS);
+      } catch (error) {
+        status.className = 'details-copy-status error';
+        status.textContent = `Couldn't copy: ${error.message}`;
+      }
+    });
+    value.append(element('span', 'details-hash', hash), button, status);
+    return value;
+  }
+
+  function parentsValue(parents, isLoaded) {
+    const value = element('dd', 'details-parents');
+    if (parents.length === 0) value.append(element('span', 'details-none', 'None'));
+    for (const parent of parents) {
+      const button = element('button', 'details-parent', shortHash(parent));
+      button.disabled = !isLoaded(parent);
+      button.title = button.disabled ? `${parent} (not in the loaded commits)` : parent;
+      button.addEventListener('click', () => onSelectParent(parent));
+      value.append(button);
+    }
+    return value;
+  }
+
+  return {
+    /** Shows that no commit is selected. */
+    clear() {
+      showMessage('Select a commit');
+    },
+    /** Shows a loading indicator in place of the details. */
+    showLoading() {
+      showMessage('Loading details…');
+    },
+    /** Shows an error's message in place of the details. */
+    showError(text) {
+      showMessage(text, true);
+    },
+    /** Shows a commit's details with its ref labels; `isLoaded` tells which parents the log can select. */
+    setCommit(commit, { labels = [], isLoaded = () => false } = {}) {
+      const content = element('div', 'details-content');
+      const { subject, body } = splitMessage(commit.message);
+      const message = element('div', 'details-message');
+      message.append(element('div', subject === '' ? 'details-subject empty' : 'details-subject', subject || '(no message)'));
+      if (body !== '') message.append(element('div', 'details-body', body));
+
+      const meta = element('dl', 'details-meta');
+      meta.append(element('dt', '', 'Author'), person(commit.author, commit.authorEmail, commit.authorTime));
+      const sameCommitter =
+        commit.committer === commit.author && commit.committerEmail === commit.authorEmail && commit.committerTime === commit.authorTime;
+      if (!sameCommitter) meta.append(element('dt', '', 'Committer'), person(commit.committer, commit.committerEmail, commit.committerTime));
+      meta.append(element('dt', '', 'Hash'), hashValue(commit.hash));
+      meta.append(element('dt', '', commit.parents.length > 1 ? 'Parents' : 'Parent'), parentsValue(commit.parents, isLoaded));
+      if (labels.length > 0) {
+        const refs = element('dd', 'details-refs');
+        for (const label of labels) {
+          const ref = element('span', `ref ref-${label.kind}`, label.text);
+          ref.title = label.title;
+          refs.append(ref);
+        }
+        meta.append(element('dt', '', labels.length > 1 ? 'Refs' : 'Ref'), refs);
+      }
+      content.append(message, meta);
+      root.replaceChildren(content);
+    },
+  };
+}
+
+function splitMessage(message) {
+  // the subject is the first paragraph, as git takes it
+  const separator = /\n[ \t]*\n/.exec(message);
+  if (!separator) return { subject: message, body: '' };
+  return { subject: message.slice(0, separator.index), body: message.slice(separator.index + separator[0].length).replace(/^(?:[ \t]*\n)+/, '') };
+}
+
+function element(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}

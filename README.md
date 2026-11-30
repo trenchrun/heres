@@ -20,6 +20,7 @@ Then run `gitview` in a repo, or open a folder from the app's File menu.
 - Tests: `swift test` and `node --test 'web/test/**/*.test.js'`.
 - `scripts/dev.sh` serves the web UI in a browser on recorded fixtures, without building the app.
 - `swift run make-fixtures` re-records those fixtures after a change to the git commands.
+- `swift run make-fixtures --from <repo>` records a real repo into `web/dev-fixtures/` (not committed), shown with `?mock=<name>`.
 
 ## How it works
 

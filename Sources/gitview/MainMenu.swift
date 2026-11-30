@@ -1,0 +1,102 @@
+import AppKit
+
+/// Builds the app's main menu; repo commands reach the key window's controller through the responder chain.
+@MainActor
+enum MainMenu {
+    private static let recentFolders = RecentFolders()
+
+    static func make() -> NSMenu {
+        let mainMenu = NSMenu()
+        mainMenu.addItem(submenu(appMenu()))
+        mainMenu.addItem(submenu(fileMenu()))
+        mainMenu.addItem(submenu(editMenu()))
+        mainMenu.addItem(submenu(viewMenu()))
+        let windowMenu = windowMenu()
+        mainMenu.addItem(submenu(windowMenu))
+        NSApp.windowsMenu = windowMenu
+        return mainMenu
+    }
+
+    private static func appMenu() -> NSMenu {
+        let menu = NSMenu(title: "gitview")
+        menu.addItem(withTitle: "About gitview", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "Hide gitview", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        menu.addItem(withTitle: "Hide Others", action: #selector(NSApplication.hideOtherApplications(_:)), keyEquivalent: "h")
+            .keyEquivalentModifierMask = [.command, .option]
+        menu.addItem(withTitle: "Show All", action: #selector(NSApplication.unhideAllApplications(_:)), keyEquivalent: "")
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "Quit gitview", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        return menu
+    }
+
+    private static func fileMenu() -> NSMenu {
+        let menu = NSMenu(title: "File")
+        menu.addItem(withTitle: "Open…", action: #selector(AppDelegate.openDocument(_:)), keyEquivalent: "o")
+        let recents = NSMenu(title: "Open Recent")
+        recents.delegate = recentFolders
+        menu.addItem(withTitle: "Open Recent", action: nil, keyEquivalent: "").submenu = recents
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        return menu
+    }
+
+    private static func editMenu() -> NSMenu {
+        let menu = NSMenu(title: "Edit")
+        menu.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        menu.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        menu.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        menu.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "Find…", action: #selector(RepoWindowController.focusSearch(_:)), keyEquivalent: "f")
+        return menu
+    }
+
+    private static func viewMenu() -> NSMenu {
+        let menu = NSMenu(title: "View")
+        menu.addItem(withTitle: "Refresh", action: #selector(RepoWindowController.refreshRepo(_:)), keyEquivalent: "r")
+        menu.addItem(withTitle: "Toggle Side-by-Side Diff", action: #selector(RepoWindowController.toggleDiffLayout(_:)), keyEquivalent: "d")
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "Enter Full Screen", action: #selector(NSWindow.toggleFullScreen(_:)), keyEquivalent: "f")
+            .keyEquivalentModifierMask = [.command, .control]
+        return menu
+    }
+
+    private static func windowMenu() -> NSMenu {
+        let menu = NSMenu(title: "Window")
+        menu.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
+        menu.addItem(withTitle: "Zoom", action: #selector(NSWindow.performZoom(_:)), keyEquivalent: "")
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "Bring All to Front", action: #selector(NSApplication.arrangeInFront(_:)), keyEquivalent: "")
+        return menu
+    }
+
+    private static func submenu(_ menu: NSMenu) -> NSMenuItem {
+        let item = NSMenuItem(title: menu.title, action: nil, keyEquivalent: "")
+        item.submenu = menu
+        return item
+    }
+}
+
+/// Fills Open Recent with NSDocumentController's recent folders, and its Clear Menu item, each time it opens.
+@MainActor
+private final class RecentFolders: NSObject, NSMenuDelegate {
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.removeAllItems()
+        let urls = NSDocumentController.shared.recentDocumentURLs
+        let names = urls.map(\.lastPathComponent)
+        for url in urls {
+            var title = url.lastPathComponent
+            // folders with the same name show their parent folder too
+            if names.filter({ $0 == title }).count > 1 {
+                title += " — " + (url.deletingLastPathComponent().path as NSString).abbreviatingWithTildeInPath
+            }
+            let item = menu.addItem(withTitle: title, action: #selector(AppDelegate.openRecent(_:)), keyEquivalent: "")
+            item.representedObject = url
+            item.toolTip = (url.path as NSString).abbreviatingWithTildeInPath
+        }
+        if !urls.isEmpty { menu.addItem(.separator()) }
+        menu.addItem(withTitle: "Clear Menu", action: #selector(NSDocumentController.clearRecentDocuments(_:)), keyEquivalent: "")
+            .target = NSDocumentController.shared
+    }
+}
