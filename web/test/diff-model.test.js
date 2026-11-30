@@ -1,0 +1,200 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { classify, splitRows, unifiedRows } from '../js/diff-model.js';
+import { findPatch, parsePatch } from '../js/diff-parse.js';
+import { parseBlobs } from '../js/parse.js';
+import { loadFixtures, recordedDiff } from './helpers.js';
+
+const scripted = loadFixtures();
+
+function recordedFile(subject, path) {
+  const { change, diff, blobs } = recordedDiff(scripted, subject, path);
+  return { change, file: findPatch(parsePatch(diff), path), blobs: parseBlobs(blobs), size: diff.length };
+}
+
+function classified(subject, path) {
+  const { change, file, blobs, size } = recordedFile(subject, path);
+  return classify(change, file, blobs, size);
+}
+
+const zeros = '0'.repeat(40);
+const change = (fields = {}) => ({
+  status: 'M',
+  path: 'f',
+  oldPath: null,
+  similarity: null,
+  oldMode: '100644',
+  newMode: '100644',
+  oldBlob: 'a1b2c3d4',
+  newBlob: 'e5f6a7b8',
+  added: 1,
+  deleted: 1,
+  ...fields,
+});
+const filePatch = (fields = {}) => ({
+  oldPath: 'f',
+  newPath: 'f',
+  oldMode: '100644',
+  newMode: '100644',
+  binary: false,
+  submodule: false,
+  hunks: [],
+  ...fields,
+});
+const hunkOf = (count) => ({
+  header: `@@ -0,0 +1,${count} @@`,
+  oldStart: 0,
+  oldCount: 0,
+  newStart: 1,
+  newCount: count,
+  lines: Array.from({ length: count }, (_, index) => ({ kind: '+', text: 'x', oldLine: null, newLine: index + 1, noNewline: false })),
+});
+const lfsBlob = (id, size, oid) => [id, { id, type: 'blob', size: 130, lfs: { oid: oid.repeat(64 / oid.length), size } }];
+
+test('classify reads an LFS pointer change as lfs with both object sizes and short oids', () => {
+  assert.deepEqual(classified('Update LFS', 'models/hull.lfs.bin'), {
+    state: 'lfs',
+    old: { size: 12345, oid: '1a2b1a2b' },
+    new: { size: 23456, oid: '3c4d3c4d' },
+  });
+});
+
+test('classify reads a binary file as binary with both blob sizes', () => {
+  assert.deepEqual(classified('Binary and LFS', 'assets/logo.png'), { state: 'binary', oldSize: 16, newSize: 20 });
+});
+
+test('classify reads an added binary file with no old size', () => {
+  assert.deepEqual(classified('Initial commit', 'assets/logo.png'), { state: 'binary', oldSize: null, newSize: 16 });
+});
+
+test('classify reads a mode change without content changes as modeOnly', () => {
+  assert.deepEqual(classified('Make script executable', 'README.md'), { state: 'modeOnly', oldMode: '100644', newMode: '100755' });
+});
+
+test('classify reads a copy at 100% similarity as unchangedRename', () => {
+  assert.deepEqual(classified('Copy main', 'src/app/copy.txt'), { state: 'unchangedRename' });
+});
+
+test('classify reads an empty added file as empty', () => {
+  assert.deepEqual(classified('Café ☕', 'données/naïve.txt'), { state: 'empty' });
+});
+
+test('classify reads a 4,000-line diff as large with its line count and size', () => {
+  const { change: bigChange, file, blobs, size } = recordedFile('Large file', 'big.txt');
+
+  assert.deepEqual(classify(bigChange, file, blobs, size), { state: 'large', lines: 4000, size });
+});
+
+test('classify reads a modified text file as text', () => {
+  assert.deepEqual(classified('Edit main', 'src/app/main.txt'), { state: 'text' });
+});
+
+test('classify reads a submodule change as submodule with its old and new commits', () => {
+  const old = '1'.repeat(40);
+  const updated = '2'.repeat(40);
+  const file = filePatch({ oldMode: '160000', newMode: '160000', submodule: true, hunks: [hunkOf(1)] });
+
+  assert.deepEqual(classify(change({ oldMode: '160000', newMode: '160000', oldBlob: old, newBlob: updated }), file, new Map(), 100), {
+    state: 'submodule',
+    oldCommit: old,
+    newCommit: updated,
+  });
+});
+
+test('classify reads an added submodule with no old commit', () => {
+  const added = '2'.repeat(40);
+  const file = filePatch({ oldPath: null, oldMode: null, newMode: '160000', submodule: true, hunks: [hunkOf(1)] });
+
+  const result = classify(change({ status: 'A', oldMode: '000000', newMode: '160000', oldBlob: zeros, newBlob: added }), file, new Map(), 100);
+
+  assert.deepEqual(result, { state: 'submodule', oldCommit: null, newCommit: added });
+});
+
+test('classify reads a file converted to LFS as lfs with the old blob\'s size and no old oid', () => {
+  const blobs = new Map([['a1b2c3d4', { id: 'a1b2c3d4', type: 'blob', size: 5000, lfs: null }], lfsBlob('e5f6a7b8', 5000, 'ab')]);
+
+  assert.deepEqual(classify(change({ added: null, deleted: null }), filePatch({ binary: true }), blobs, 100), {
+    state: 'lfs',
+    old: { size: 5000, oid: null },
+    new: { size: 5000, oid: 'abababab' },
+  });
+});
+
+test('classify puts lfs before binary', () => {
+  const blobs = new Map([lfsBlob('a1b2c3d4', 1, 'aa'), lfsBlob('e5f6a7b8', 2, 'bb')]);
+
+  assert.equal(classify(change(), filePatch({ binary: true }), blobs, 100).state, 'lfs');
+});
+
+test('classify puts binary before modeOnly', () => {
+  const file = filePatch({ binary: true, newMode: '100755' });
+
+  assert.equal(classify(change({ newMode: '100755' }), file, new Map(), 100).state, 'binary');
+});
+
+test('classify puts modeOnly before unchangedRename', () => {
+  const renamed = change({ status: 'R', oldPath: 'e', similarity: 100, newMode: '100755' });
+
+  assert.equal(classify(renamed, filePatch({ oldPath: 'e', newMode: '100755' }), new Map(), 100).state, 'modeOnly');
+});
+
+test('classify reads a diff of exactly 3,000 lines as text', () => {
+  assert.equal(classify(change(), filePatch({ hunks: [hunkOf(3000)] }), new Map(), 100).state, 'text');
+});
+
+test('classify reads a diff of 3,001 lines as large', () => {
+  assert.equal(classify(change(), filePatch({ hunks: [hunkOf(3001)] }), new Map(), 100).state, 'large');
+});
+
+test('classify reads a raw diff of exactly 1 MB as text', () => {
+  assert.equal(classify(change(), filePatch({ hunks: [hunkOf(1)] }), new Map(), 1024 * 1024).state, 'text');
+});
+
+test('classify reads a raw diff over 1 MB as large', () => {
+  assert.equal(classify(change(), filePatch({ hunks: [hunkOf(1)] }), new Map(), 1024 * 1024 + 1).state, 'large');
+});
+
+const lineText = (side) => side && side.line.kind + side.line.text;
+const modified = (...hunkLines) =>
+  parsePatch(['diff --git a/f b/f', 'index a1b2c3d..e5f6a7b 100644', '--- a/f', '+++ b/f', ...hunkLines, ''].join('\n'))[0];
+
+test('splitRows puts context on both sides and fills the shorter side of a change block with null', () => {
+  const file = modified('@@ -1,4 +1,3 @@', ' a', '-b', '-c', '+B', ' d');
+
+  const rows = splitRows(file).map((row) => (row.type === 'hunk' ? row.header : [lineText(row.left), lineText(row.right)]));
+
+  assert.deepEqual(rows, ['@@ -1,4 +1,3 @@', [' a', ' a'], ['-b', '+B'], ['-c', null], [' d', ' d']]);
+});
+
+test('splitRows fills the left side of an added-only block with null', () => {
+  const file = modified('@@ -1 +1,2 @@', ' a', '+b');
+
+  const rows = splitRows(file).slice(1).map((row) => [lineText(row.left), lineText(row.right)]);
+
+  assert.deepEqual(rows, [
+    [' a', ' a'],
+    [null, '+b'],
+  ]);
+});
+
+test('splitRows gives a paired row\'s sides their word ranges', () => {
+  const { file } = recordedFile('Edit main', 'src/app/main.txt');
+
+  const row = splitRows(file).find((candidate) => candidate.type === 'pair' && candidate.left?.line.kind === '-');
+
+  assert.deepEqual([row.left.ranges, row.right.ranges], [[[16, 17]], [[16, 17]]]);
+});
+
+test('unifiedRows lists each hunk header followed by its lines with their word ranges', () => {
+  const { file } = recordedFile('Edit main', 'src/app/main.txt');
+
+  const rows = unifiedRows(file).map((row) => (row.type === 'hunk' ? row.header : [row.line.kind + row.line.text, row.ranges]));
+
+  assert.deepEqual(rows.slice(0, 5), [
+    '@@ -1,6 +1,6 @@',
+    [' line 1', []],
+    [' line 2', []],
+    ['-let total = a + b', [[16, 17]]],
+    ['+let total = a + c', [[16, 17]]],
+  ]);
+});

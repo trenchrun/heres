@@ -1,0 +1,246 @@
+/** The diff pane: the selected file's header with the layout toggle, and its diff rows or the state shown in their place. */
+
+import { splitRows, unifiedRows } from './diff-model.js';
+import { formatSize, shortHash } from './format.js';
+
+const LAYOUTS = [
+  ['unified', 'Unified'],
+  ['split', 'Side by side'],
+];
+const STATUS_TITLES = { A: 'Added', M: 'Modified', D: 'Deleted', R: 'Renamed', C: 'Copied', T: 'Type changed' };
+const KIND_CLASSES = { ' ': 'diff-context', '-': 'diff-del', '+': 'diff-add' };
+const MODE_NAMES = { 100644: 'regular file', 100755: 'executable', 120000: 'symbolic link', 160000: 'submodule' };
+const MIN_DIGITS = 2;
+
+/** Creates the diff pane; `onLayoutChange` gets the layout the toggle switches to, `unified` or `split`. */
+export function createDiffView(root, { onLayoutChange = () => {} } = {}) {
+  root.replaceChildren();
+  root.classList.add('diff');
+  const header = element('div', 'diff-header');
+  const title = element('div', 'diff-title');
+  const toggle = element('div', 'diff-layout');
+  toggle.setAttribute('role', 'group');
+  toggle.setAttribute('aria-label', 'Diff layout');
+  const buttons = new Map(
+    LAYOUTS.map(([value, label]) => {
+      const button = element('button', '', label);
+      button.addEventListener('click', () => {
+        if (value !== layout) toggleLayout();
+      });
+      toggle.append(button);
+      return [value, button];
+    }),
+  );
+  header.append(title, toggle);
+  const body = element('div', 'diff-body');
+  root.append(header, body);
+
+  let layout = 'unified';
+  let current = null;
+  let revealed = false;
+
+  const showsRows = () => current !== null && (current.result.state === 'text' || (current.result.state === 'large' && revealed));
+
+  function showHeader(change) {
+    header.hidden = change === null;
+    title.replaceChildren(...(change === null ? [] : headerContent(change)));
+  }
+
+  function showMessage(change, text, error = false) {
+    current = null;
+    showHeader(change);
+    body.replaceChildren(element('div', error ? 'pane-message error' : 'pane-message', text));
+  }
+
+  function render() {
+    const { change, file, result } = current;
+    if (showsRows()) {
+      body.replaceChildren(file.hunks.length === 0 ? element('div', 'pane-message', 'No content changes') : rowsView(file, layout));
+      return;
+    }
+    body.replaceChildren(
+      stateView(change, result, () => {
+        revealed = true;
+        render();
+      }),
+    );
+  }
+
+  function setLayout(value) {
+    layout = value;
+    for (const [option, button] of buttons) button.setAttribute('aria-pressed', String(option === layout));
+    if (showsRows()) render();
+  }
+
+  function toggleLayout() {
+    setLayout(layout === 'unified' ? 'split' : 'unified');
+    onLayoutChange(layout);
+  }
+
+  setLayout(layout);
+
+  return {
+    /** Shows that no file is selected. */
+    clear() {
+      showMessage(null, 'Select a file');
+    },
+    /** Shows a change's header and a loading indicator in place of its diff. */
+    showLoading(change) {
+      showMessage(change, 'Loading diff…');
+    },
+    /** Shows a change's header and an error's message in place of its diff. */
+    showError(change, text) {
+      showMessage(change, text, true);
+    },
+    /** Shows a change's patch as its classification says: the diff rows for `text`, else the state, with a gate for `large`. */
+    show(change, file, result) {
+      current = { change, file, result };
+      revealed = false;
+      showHeader(change);
+      render();
+    },
+    /** Shows diffs in a layout, `unified` or `split`, without reporting it to `onLayoutChange`. */
+    setLayout,
+    /** Switches to the other layout and reports it to `onLayoutChange`. */
+    toggleLayout,
+  };
+}
+
+function headerContent(change) {
+  const path = element('span', 'diff-path');
+  if (change.oldPath !== null) path.append(element('span', 'diff-old-path', `${change.oldPath} → `));
+  path.append(change.path);
+  path.title = change.oldPath === null ? change.path : `${change.oldPath} → ${change.path}`;
+  const similarity = change.similarity === null ? '' : `, ${change.similarity}% similar`;
+  const status = element('span', `diff-status status-${change.status}`, STATUS_TITLES[change.status] + similarity);
+  const counts = element('span', 'file-counts');
+  if (change.added === null) {
+    counts.append(element('span', 'file-binary', 'binary'));
+  } else {
+    counts.append(element('span', change.added ? 'file-added' : 'file-zero', `+${change.added}`));
+    counts.append(element('span', change.deleted ? 'file-deleted' : 'file-zero', `−${change.deleted}`));
+  }
+  return [path, status, counts];
+}
+
+function rowsView(file, layout) {
+  const scroll = element('div', `diff-scroll diff-${layout}`);
+  // hunks come in file order, so the last one holds the highest line numbers
+  const { oldStart, oldCount, newStart, newCount } = file.hunks.at(-1);
+  const digits = String(Math.max(oldStart + oldCount, newStart + newCount) - 1).length;
+  scroll.style.setProperty('--diff-digits', String(Math.max(digits, MIN_DIGITS)));
+  if (layout === 'unified') {
+    const lines = element('div', 'diff-lines');
+    for (const row of unifiedRows(file)) {
+      lines.append(row.type === 'hunk' ? hunkRow(row.header, 2) : lineRow(row.line, row.ranges, [row.line.oldLine, row.line.newLine]));
+    }
+    scroll.append(lines);
+    return scroll;
+  }
+  const [left, right] = [element('div', 'diff-lines'), element('div', 'diff-lines')];
+  for (const row of splitRows(file)) {
+    if (row.type === 'hunk') {
+      left.append(hunkRow(row.header, 1));
+      right.append(hunkRow('', 1));
+      continue;
+    }
+    left.append(row.left ? lineRow(row.left.line, row.left.ranges, [row.left.line.oldLine]) : fillerRow());
+    right.append(row.right ? lineRow(row.right.line, row.right.ranges, [row.right.line.newLine]) : fillerRow());
+  }
+  const sides = element('div', 'diff-sides');
+  for (const lines of [left, right]) {
+    const side = element('div', 'diff-side');
+    side.append(lines);
+    sides.append(side);
+  }
+  scroll.append(sides);
+  return scroll;
+}
+
+function lineRow(line, ranges, numbers) {
+  const row = element('div', `diff-row ${KIND_CLASSES[line.kind]}`);
+  const gutter = element('span', 'diff-gutter');
+  for (const number of numbers) gutter.append(element('span', 'diff-num', number === null ? '' : String(number)));
+  const code = element('span', 'diff-code');
+  let at = 0;
+  for (const [start, end] of ranges) {
+    code.append(line.text.slice(at, start), element('span', 'diff-word', line.text.slice(start, end)));
+    at = end;
+  }
+  code.append(line.text.slice(at));
+  row.append(gutter, element('span', 'diff-sign', line.kind.trim()), code);
+  if (line.noNewline) {
+    const marker = element('span', 'diff-eof', '⊘');
+    marker.title = 'No newline at end of file';
+    row.append(marker);
+  }
+  return row;
+}
+
+function hunkRow(text, columns) {
+  const row = element('div', 'diff-row diff-hunk');
+  const gutter = element('span', 'diff-gutter');
+  for (let column = 0; column < columns; column++) gutter.append(element('span', 'diff-num'));
+  row.append(gutter, element('span', 'diff-sign'), element('span', 'diff-code', text));
+  return row;
+}
+
+function fillerRow() {
+  return element('div', 'diff-row diff-filler');
+}
+
+function stateView(change, result, reveal) {
+  const view = element('div', 'diff-state');
+  const { heading, detail } = describe(change, result);
+  view.append(element('div', 'diff-state-title', heading));
+  if (detail !== null) view.append(element('div', 'diff-state-detail', detail));
+  if (result.state === 'large') {
+    const button = element('button', '', 'Show diff');
+    button.addEventListener('click', reveal);
+    view.append(button);
+  }
+  return view;
+}
+
+function describe(change, result) {
+  const verb = change.status === 'A' ? 'added' : change.status === 'D' ? 'deleted' : 'changed';
+  switch (result.state) {
+    case 'submodule':
+      return { heading: `Submodule ${verb}`, detail: sides(result.oldCommit, result.newCommit, shortHash) };
+    case 'lfs':
+      return { heading: `Git LFS object ${verb}`, detail: sides(result.old, result.new, lfsSide) };
+    case 'binary':
+      return { heading: `Binary file ${verb}`, detail: sides(result.oldSize, result.newSize, formatSize) };
+    case 'modeOnly':
+      return { heading: 'File mode changed', detail: `${modeText(result.oldMode)} → ${modeText(result.newMode)}` };
+    case 'unchangedRename':
+      return { heading: `${change.status === 'C' ? 'Copied' : 'Renamed'} without content changes`, detail: null };
+    case 'empty':
+      return { heading: `Empty file ${verb}`, detail: null };
+    case 'large':
+      return { heading: 'Large diff', detail: `${result.lines.toLocaleString('en-US')} lines · ${formatSize(result.size)}` };
+    default:
+      throw new Error(`No view for the diff state ${JSON.stringify(result.state)}`);
+  }
+}
+
+function sides(old, updated, format) {
+  if (old === null && updated === null) return null;
+  if (old === null || updated === null) return format(old ?? updated);
+  return `${format(old)} → ${format(updated)}`;
+}
+
+function lfsSide({ size, oid }) {
+  return oid === null ? `${formatSize(size)}, not in LFS` : `${formatSize(size)} (${oid})`;
+}
+
+function modeText(mode) {
+  return MODE_NAMES[mode] ? `${mode} (${MODE_NAMES[mode]})` : mode;
+}
+
+function element(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}

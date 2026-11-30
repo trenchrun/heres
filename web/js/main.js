@@ -1,25 +1,27 @@
 import { createBridge, latest } from './bridge.js';
 import { createDetailsView } from './details-view.js';
+import { classify } from './diff-model.js';
+import { findPatch, parsePatch } from './diff-parse.js';
+import { createDiffView } from './diff-view.js';
 import { createFilesView } from './files-view.js';
 import { filterCommits, scopeOptions } from './filter.js';
-import { shortHash } from './format.js';
 import { layoutGraph } from './graph.js';
 import { createLogView } from './log-view.js';
 import { createPanes } from './panes.js';
-import { parseChanges, parseCommit, parseLog, parseRefs } from './parse.js';
+import { parseBlobs, parseChanges, parseCommit, parseLog, parseRefs } from './parse.js';
 
 const bridge = createBridge(window.location);
 const scopeSelect = document.querySelector('#scope');
 const search = document.querySelector('#search');
 const notice = document.querySelector('#notice');
-const diff = document.querySelector('#diff');
 const panes = createPanes(document.querySelector('.panes'), { onChange: saveSplits });
 const details = createDetailsView(document.querySelector('#details'), {
   onSelectParent: selectParent,
   onCopy: (text) => bridge.request('copyText', { text }),
 });
+const diff = createDiffView(document.querySelector('#diff'), { onLayoutChange: saveLayout });
 const files = createFilesView(document.querySelector('#files'), {
-  onSelectFile: showDiffPlaceholder,
+  onSelectFile: selectFile,
   onSelectParent: (index) => loadChanges(state.selected, index),
 });
 const log = createLogView(document.querySelector('#log'), { onSelect: selectCommit });
@@ -34,6 +36,18 @@ const fetchHistory = latest(async (scope) => {
 });
 const fetchDetails = latest(async (hash) => (hash === null ? null : parseCommit(await bridge.request('commit', { hash }))));
 const fetchChanges = latest(async (hash, parent) => (hash === null ? null : parseChanges(await bridge.request('changes', { hash, parent }))));
+const fetchDiff = latest(async (hash, change, parent) => {
+  if (change === null) return null;
+  // blobs for every change, not only binary ones: an LFS pointer without a diff driver diffs as text
+  const ids = [change.oldBlob, change.newBlob].filter((id) => !/^0+$/.test(id));
+  const [patch, blobs] = await Promise.all([
+    bridge.request('fileDiff', { hash, parent, path: change.path, oldPath: change.oldPath }),
+    ids.length === 0 ? null : bridge.request('blobs', { ids }),
+  ]);
+  const file = findPatch(parsePatch(patch.diff), change.path);
+  if (file === null) throw new Error(`git diff returned no patch for ${change.path}.`);
+  return { change, file, result: classify(change, file, blobs === null ? new Map() : parseBlobs(blobs), patch.diff.length) };
+});
 
 async function start() {
   log.showLoading();
@@ -41,6 +55,7 @@ async function start() {
     const [info, prefs] = await Promise.all([bridge.request('repoInfo'), bridge.request('prefs')]);
     document.title = info.name;
     if (typeof prefs.repo.scope === 'string') state.scope = prefs.repo.scope;
+    diff.setLayout(prefs.global.diffLayout === 'split' ? 'split' : 'unified');
     panes.set(prefs.repo.splits);
   } catch (error) {
     log.showError(error.message, start);
@@ -141,10 +156,24 @@ function selectParent(hash) {
   log.focus();
 }
 
-function showDiffPlaceholder(change, parent) {
-  let text = 'Select a file';
-  if (change !== null) text = `${change.path}, compared with ${parent === 'empty' ? 'the empty tree' : `parent ${shortHash(parent)}`}`;
-  diff.replaceChildren(Object.assign(document.createElement('div'), { className: 'pane-message', textContent: text }));
+async function selectFile(change, parent) {
+  if (change === null) diff.clear();
+  else diff.showLoading(change);
+  try {
+    const shown = await fetchDiff(state.selected?.hash ?? null, change, parent);
+    if (shown !== null) diff.show(shown.change, shown.file, shown.result);
+  } catch (error) {
+    diff.showError(change, error.message);
+  }
+}
+
+async function saveLayout(diffLayout) {
+  try {
+    await bridge.request('setPrefs', { global: { diffLayout } });
+    notice.textContent = '';
+  } catch (error) {
+    notice.textContent = `The diff layout couldn't be saved: ${error.message}`;
+  }
 }
 
 async function saveSplits(splits) {
@@ -189,7 +218,8 @@ document.addEventListener('keydown', (event) => {
 bridge.onEvent((event) => {
   if (event.type === 'refresh' && state.ready) load();
   if (event.type === 'command' && event.name === 'focusSearch') focusSearch();
+  if (event.type === 'command' && event.name === 'toggleDiffLayout') diff.toggleLayout();
 });
 
-showDiffPlaceholder(null, null);
+diff.clear();
 start();

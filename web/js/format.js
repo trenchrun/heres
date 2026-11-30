@@ -1,6 +1,7 @@
-/** Text formats for commit dates and hashes. */
+/** Text formats for commit dates, hashes and sizes. */
 
 const DAY_MS = 86_400_000;
+const SIZE_UNITS = ['KB', 'MB', 'GB'];
 const formatters = new Map();
 
 /** Formats a commit time as "Today HH:mm", "Yesterday HH:mm" or the locale's short date and time, by calendar days in the time zone. */
@@ -19,6 +20,18 @@ export function formatDate(timeSeconds, nowMs, { locale, timeZone } = {}) {
 /** Returns the first 8 characters of a hash. */
 export function shortHash(hash) {
   return hash.slice(0, 8);
+}
+
+/** Formats a byte count in bytes below 1 KB, else in KB, MB or GB with one decimal, in steps of 1,024. */
+export function formatSize(bytes) {
+  if (bytes < 1024) return `${bytes} B`;
+  let value = bytes / 1024;
+  let unit = 0;
+  while (value >= 1024 && unit < SIZE_UNITS.length - 1) {
+    value /= 1024;
+    unit++;
+  }
+  return `${value.toFixed(1)} ${SIZE_UNITS[unit]}`;
 }
 
 function calendarParts(time, timeZone) {
