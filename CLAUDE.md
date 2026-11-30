@@ -1,0 +1,75 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Project
+
+gitview is a lightweight, read-only macOS viewer for Git history, modelled on JetBrains' Log tab: a commit tree with branch lanes and merges, the selected commit's changed files, and their diffs. A Swift (AppKit) shell runs git and hosts a web UI (HTML, CSS, ES modules) in a WKWebView. It is a personal tool: macOS 14+, built locally, signed ad hoc.
+
+Implementation plans live in `feature-plans/<feature-id>/`: a `summary.md` and one `step<n>.md` per step.
+
+## Commands
+
+- Build the app: `scripts/build.sh [debug|release]` → `build/gitview.app`
+- Install: `scripts/install.sh` copies the app to `~/Applications` and links `bin/gitview` into `~/.local/bin`
+- Open a repo from a terminal: `gitview [path]`
+- Swift tests: `swift test`, or `swift test --filter <suite>`
+- Web tests: `node --test web/test/`, or `node --test web/test/<file>.test.js`
+- Regenerate the web test fixtures after a change to GitCore's commands: `swift run make-fixtures`
+- Mock mode, the web UI in a browser on the recorded fixtures: `scripts/dev.sh`, then open the URL it prints
+
+## Architecture
+
+- `Sources/GitCore`: finds git, resolves repos, validates typed requests, builds and runs the read-only git commands. No AppKit or WebKit.
+- `Sources/gitview`: the AppKit app: windows, menus, recents, FSEvents refresh, the `gitview://` scheme handler serving `web/`, and the JS bridge.
+- `Sources/make-fixtures`: builds a scripted repo and records GitCore's command outputs into `web/test/fixtures/`.
+- `web/js/`: pure modules (parsers, graph layout, diff, word diff, filtering, formatting) that import no DOM and run under node, and view modules that render their results.
+
+Rules:
+- **Read-only.** The app never runs a git command that writes, takes a lock or contacts a remote. Only GitCore builds git arguments, from typed requests, for the subcommands it allows; never through a shell. JS never passes arguments.
+- **Deterministic output.** Every git call overrides the user config that changes output and uses NUL-separated formats.
+- **Parsing lives in JS.** Swift returns raw stdout, except the repo info it needs itself; the pure modules parse it.
+- Logic a view needs goes into a pure module, not the view.
+- No dependencies: no Swift packages, npm packages, vendored libraries or CDN files. `web/` has no build step.
+
+## Guidelines
+
+- Swift 6 language mode with strict concurrency; UI types are `@MainActor`. Never lower the language mode or add `@preconcurrency`, `nonisolated(unsafe)` or `@unchecked Sendable` to get around a diagnostic without asking.
+- Tests come first; the testing policy and method are in the `tdd` skill. Never weaken, skip or delete a test to make a change pass.
+- Tests build their own temporary repos and never touch the user's repos or global git config.
+- Never fail silently. Git errors reach the UI as a visible error state; parsers reject malformed input with an error naming what was expected. If something cannot be achieved as asked, ask instead of removing code or adding stubs.
+- Ask before adding a dependency or tool.
+- Commit, push or change git config only when asked.
+- **Always ask before every launch of the app** (`open build/gitview.app`, `gitview`, opening it after `scripts/install.sh`): it opens a window and takes focus. An approval covers only the launches it named. Mock-mode pages may be opened with `open`.
+- When asked to review code, review the code itself. Don't run tests, builds or tools unless asked.
+- Review pages and previews go to local files (the scratchpad unless a path is given), opened with `open`. Publish an Artifact only when asked.
+- When a change alters a decision recorded here or in the README, update it.
+- Unless explicitly told to, do not modify this file.
+
+## Documenting
+
+Comments and docs are short and objective, written for a future reader without the context of the current conversation. Unless explicitly needed or asked, they describe the current state only, without:
+- history, or the request that led to the change
+- justification or rejected alternatives (those belong in the commit message)
+- duplicated code (point to the code instead)
+- verbosity
+
+Limits: comment lines ≤160 characters, type doc ≤2 lines, member doc 1 line, plain comment block ≤2 lines. Swift docs use `///`, JS docs `/** … */`. Details in the `autonomous-developer` skill's Documenting section.
+
+**BAD:**
+```swift
+/// Runs git for the bridge. We first passed raw arguments from JS, but that let the UI run any
+/// command, so per the discussion requests are typed now. Kills git after 20 s.
+```
+
+**GOOD:**
+```swift
+/// Runs one read-only git request in a repo and returns its raw stdout.
+```
+
+## Mindful Limits
+
+- Flag tasks that will result in a high effort or workload before starting them.
+- If a task hits a roadblock that requires reverting and changing approach, ask for guidance first, explaining why and suggesting a way forward.
+- If a session passes 150K tokens, finish the immediate reasoning and check in: warn "Context has reached X tokens (150K threshold)" and ask whether to proceed.
+- Ask for confirmation before spawning more than 2 agents in parallel.
