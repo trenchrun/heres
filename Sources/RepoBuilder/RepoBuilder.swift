@@ -93,6 +93,11 @@ public final class RepoBuilder {
         try run(["update-ref", ref, revision])
     }
 
+    /// Points a symbolic ref at another ref, such as `refs/remotes/origin/HEAD` at `refs/remotes/origin/main`.
+    public func symbolicRef(_ ref: String, to target: String) throws {
+        try run(["symbolic-ref", ref, target])
+    }
+
     /// Returns the object id a revision names, such as `HEAD~1` or `HEAD:README.md`.
     public func revParse(_ revision: String) throws -> String {
         try run(["rev-parse", "--verify", "-q", revision]).trimmingCharacters(in: .whitespacesAndNewlines)

@@ -1,0 +1,238 @@
+import Foundation
+import GitCore
+import RepoBuilder
+
+let usage = """
+    Usage: make-fixtures
+               Records the scripted repo into web/test/fixtures/scripted.json.
+           make-fixtures --from <repo> [--commits <n>] [--name <name>]
+               Records a repo's refs, log and newest n commits (default 200) into web/dev-fixtures/<name>.json,
+               named after the repo's folder by default.
+    """
+
+let webRoot = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    .appendingPathComponent("web", isDirectory: true)
+
+/// A failure of the tool, printed as its message.
+struct ToolError: Error, CustomStringConvertible {
+    let description: String
+}
+
+/// The command line: no options for the scripted repo, or `--from` with its options.
+struct Options {
+    var source: URL?
+    var commits = 200
+    var name: String?
+
+    init(arguments: [String]) throws {
+        var rest = arguments[...]
+        var needsSource = false
+        func value(of option: String) throws -> String {
+            guard let value = rest.popFirst() else { throw ToolError(description: "\(option) needs a value.\n\(usage)") }
+            return value
+        }
+        while let option = rest.popFirst() {
+            switch option {
+            case "--from": source = URL(fileURLWithPath: (try value(of: option) as NSString).expandingTildeInPath, isDirectory: true)
+            case "--commits":
+                guard let count = Int(try value(of: option)), count >= 0 else { throw ToolError(description: "--commits needs a count.\n\(usage)") }
+                commits = count
+                needsSource = true
+            case "--name":
+                let name = try value(of: option)
+                guard !name.isEmpty, !name.contains("/"), !name.hasPrefix(".") else {
+                    throw ToolError(description: "--name needs a file name without \"/\" or a leading \".\".")
+                }
+                self.name = name
+                needsSource = true
+            default: throw ToolError(description: "Unknown option \(option).\n\(usage)")
+            }
+        }
+        if needsSource, source == nil {
+            throw ToolError(description: "--commits and --name need --from.\n\(usage)")
+        }
+    }
+}
+
+/// Records bridge replies from one repo, one per distinct request, and writes them as a fixture file.
+@MainActor
+final class Recorder {
+    private struct Entry: Encodable {
+        let kind: String, params: [String: JSONValue], reply: JSONValue
+    }
+
+    private struct FixtureFile: Encodable {
+        let version: Int, name: String, requests: [Entry]
+    }
+
+    private let client: GitClient
+    private let name: String
+    private var entries: [String: Entry] = [:]
+    private(set) var failures: [String] = []
+
+    init(client: GitClient, name: String) {
+        self.client = client
+        self.name = name
+    }
+
+    /// Decodes a request as the bridge does, runs it and records its reply; returns the reply's data, or nil when it failed.
+    @discardableResult
+    func record(_ kind: String, _ params: [String: JSONValue] = [:]) async throws -> [String: JSONValue]? {
+        let key = kind + " " + (try Self.canonical(params))
+        if let entry = entries[key] { return Self.data(of: entry.reply) }
+
+        let reply: BridgeReply
+        switch try BridgeRequest.decode(kind: kind, params: params) {
+        case .repoInfo:
+            guard case .success(var data) = BridgeReply.repoInfo(client.repo) else { preconditionFailure("repo info always succeeds") }
+            data["root"] = .string("/fixtures/\(name)")
+            reply = .success(data)
+        case .git(let request):
+            reply = await BridgeReply.run(request, on: client)
+        case .prefs, .setPrefs, .copyText:
+            throw ToolError(description: "\(kind) is answered by the bridge itself and isn't recorded.")
+        }
+        if case .failure(_, let message) = reply { failures.append("\(key): \(message)") }
+        entries[key] = Entry(kind: kind, params: params, reply: reply.json)
+        return Self.data(of: reply.json)
+    }
+
+    /// Writes the recorded requests, sorted by kind then params, as a fixture file.
+    func write(to file: URL) throws {
+        let requests = entries.sorted { $0.key < $1.key }.map(\.value)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        var data = try encoder.encode(FixtureFile(version: 1, name: name, requests: requests))
+        data.append(0x0a)
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try data.write(to: file)
+    }
+
+    private static func canonical(_ params: [String: JSONValue]) throws -> String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        return String(decoding: try encoder.encode(params), as: UTF8.self)
+    }
+
+    private static func data(of reply: JSONValue) -> [String: JSONValue]? {
+        guard case .object(let reply) = reply, case .object(let data) = reply["data"] else { return nil }
+        return data
+    }
+}
+
+/// One file a commit changes: its paths and blobs from git's diff-tree raw entry.
+struct Change {
+    let path: String, oldPath: String?, oldBlob: String, newBlob: String
+
+    /// Reads the raw entries of `diff-tree -z --raw --numstat` output, which come before its numstat entries.
+    static func parse(_ output: String) throws -> [Change] {
+        var fields = output.split(separator: "\0", omittingEmptySubsequences: false).map(String.init)[...]
+        func path() throws -> String {
+            guard let field = fields.popFirst(), !field.isEmpty else { throw ToolError(description: "diff-tree output ended inside an entry: \(output)") }
+            return field
+        }
+
+        var changes: [Change] = []
+        while let meta = fields.first, meta.hasPrefix(":") {
+            fields.removeFirst()
+            let parts = meta.split(separator: " ").map(String.init)
+            guard parts.count == 5, let status = parts[4].first else { throw ToolError(description: "Unexpected diff-tree raw entry: \(meta)") }
+            let oldPath = try "RC".contains(status) ? path() : nil
+            changes.append(Change(path: try path(), oldPath: oldPath, oldBlob: parts[2], newBlob: parts[3]))
+        }
+        return changes
+    }
+}
+
+/// Reads the ref names from `refs` data.
+func refNames(_ data: [String: JSONValue]?) throws -> [String] {
+    guard case .string(let output) = data?["forEachRef"] else { throw ToolError(description: "The refs reply has no forEachRef output.") }
+    return try output.split(separator: "\n").map { line in
+        let fields = line.split(separator: "\0", omittingEmptySubsequences: false)
+        guard fields.count == 5 else { throw ToolError(description: "Unexpected for-each-ref line: \(line)") }
+        return String(fields[2])
+    }
+}
+
+/// Reads each commit's hash and parents from `log` data, in the log's order.
+func commits(_ data: [String: JSONValue]?) throws -> [(hash: String, parents: [String])] {
+    guard case .string(let output) = data?["log"] else { throw ToolError(description: "The log reply has no log output.") }
+    var fields = output.split(separator: "\0", omittingEmptySubsequences: false)
+    if fields.count % 6 == 1, fields.last == "" { fields.removeLast() }
+    guard fields.count % 6 == 0 else { throw ToolError(description: "Unexpected log output: expected groups of 6 fields.") }
+    return stride(from: 0, to: fields.count, by: 6).map { (hash: String(fields[$0]), parents: fields[$0 + 1].split(separator: " ").map(String.init)) }
+}
+
+/// Records a commit's details, its changes against each parent, and the diff and blobs of each change.
+@MainActor
+func recordCommit(_ commit: (hash: String, parents: [String]), with recorder: Recorder) async throws {
+    let hash = JSONValue.string(commit.hash)
+    try await recorder.record("commit", ["hash": hash])
+    for parent in commit.parents.isEmpty ? ["empty"] : commit.parents {
+        guard case .string(let diffTree) = try await recorder.record("changes", ["hash": hash, "parent": .string(parent)])?["diffTree"] else {
+            continue
+        }
+        for change in try Change.parse(diffTree) {
+            var params: [String: JSONValue] = ["hash": hash, "parent": .string(parent), "path": .string(change.path)]
+            if let oldPath = change.oldPath { params["oldPath"] = .string(oldPath) }
+            try await recorder.record("fileDiff", params)
+            let ids = [change.oldBlob, change.newBlob].filter { !$0.allSatisfy { $0 == "0" } }
+            // every change, not only binary ones: an LFS pointer under `diff=lfs` without a driver diffs as text
+            if !ids.isEmpty { try await recorder.record("blobs", ["ids": .array(ids.map(JSONValue.string))]) }
+        }
+    }
+}
+
+/// Records every request the scripted repo's UI can make into the committed fixtures.
+@MainActor
+func recordScripted() async throws {
+    let repo = try ScriptedRepo.make()
+    defer { try? repo.remove() }
+    let environment = ProcessInfo.processInfo.environment.merging(["HOME": repo.directory.path, "XDG_CONFIG_HOME": repo.directory.path]) { $1 }
+    let client = try await GitClient.open(repo.root, runner: GitRunner(git: try GitLocator.find(), environment: environment))
+    let recorder = Recorder(client: client, name: "scripted")
+
+    try await recorder.record("repoInfo")
+    let refs = try refNames(try await recorder.record("refs"))
+    let log = try await recorder.record("log", ["scope": .string("all")])
+    try await recorder.record("log", ["scope": .string("head")])
+    for ref in refs { try await recorder.record("log", ["scope": .string(ref)]) }
+    for commit in try commits(log) { try await recordCommit(commit, with: recorder) }
+
+    guard recorder.failures.isEmpty else {
+        throw ToolError(description: "Requests failed on the scripted repo:\n" + recorder.failures.joined(separator: "\n"))
+    }
+    let file = webRoot.appendingPathComponent("test/fixtures/scripted.json")
+    try recorder.write(to: file)
+    print("Wrote \(file.path)")
+}
+
+/// Records a real repo's refs and log, and the requests of its newest commits, into the local dev fixtures.
+@MainActor
+func recordRepo(_ source: URL, commits count: Int, name: String?) async throws {
+    let client = try await GitClient.open(source, runner: GitRunner(git: try GitLocator.find(), environment: ProcessInfo.processInfo.environment))
+    let name = name ?? client.repo.name
+    let recorder = Recorder(client: client, name: name)
+
+    try await recorder.record("repoInfo")
+    try await recorder.record("refs")
+    let log = try await recorder.record("log", ["scope": .string("all")])
+    for commit in try commits(log).prefix(count) { try await recordCommit(commit, with: recorder) }
+
+    for failure in recorder.failures { FileHandle.standardError.write(Data("Recorded a failure: \(failure)\n".utf8)) }
+    let file = webRoot.appendingPathComponent("dev-fixtures/\(name).json")
+    try recorder.write(to: file)
+    print("Wrote \(file.path)")
+}
+
+do {
+    let options = try Options(arguments: Array(CommandLine.arguments.dropFirst()))
+    if let source = options.source {
+        try await recordRepo(source, commits: options.commits, name: options.name)
+    } else {
+        try await recordScripted()
+    }
+} catch {
+    FileHandle.standardError.write(Data("make-fixtures: \(error)\n".utf8))
+    exit(1)
+}

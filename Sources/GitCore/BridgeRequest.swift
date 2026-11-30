@@ -1,0 +1,109 @@
+import Foundation
+
+/// A request from the web UI: a git request for the window's repo, or an app request, decoded and validated from its payload.
+public enum BridgeRequest: Sendable, Equatable {
+    case repoInfo, git(GitRequest), prefs, setPrefs(global: [String: JSONValue]?, repo: [String: JSONValue]?), copyText(String)
+
+    /// The largest `setPrefs` params, in bytes once encoded as JSON.
+    public static let prefsLimit = 64 << 10
+
+    /// Decodes a payload's kind and params, as WebKit delivers them; throws `invalidRequest` naming the field at fault.
+    public static func decode(kind: String, params: [String: Any]) throws(GitError) -> BridgeRequest {
+        guard JSONSerialization.isValidJSONObject(params),
+              let data = try? JSONSerialization.data(withJSONObject: params),
+              let values = try? JSONDecoder().decode([String: JSONValue].self, from: data)
+        else {
+            throw .invalidRequest(field: "params", reason: "expected a JSON object")
+        }
+        return try decode(kind: kind, params: values)
+    }
+
+    /// Decodes a payload's kind and JSON params; throws `invalidRequest` naming the field at fault.
+    public static func decode(kind: String, params: [String: JSONValue]) throws(GitError) -> BridgeRequest {
+        let params = Params(values: params)
+        switch kind {
+        case "repoInfo": return .repoInfo
+        case "refs": return .git(.refs)
+        case "log": return .git(.log(try params.scope("scope")))
+        case "commit": return .git(.commit(try params.hash("hash")))
+        case "changes": return .git(.changes(try params.hash("hash"), try params.parent("parent")))
+        case "fileDiff":
+            return .git(.fileDiff(
+                commit: try params.hash("hash"), parent: try params.parent("parent"), path: try params.path("path"),
+                oldPath: try params.isPresent("oldPath") ? params.path("oldPath") : nil
+            ))
+        case "blobs": return .git(.blobs(try params.hashes("ids")))
+        case "prefs": return .prefs
+        case "setPrefs":
+            guard let encoded = try? JSONEncoder().encode(params.values), encoded.count <= prefsLimit else {
+                throw .invalidRequest(field: "params", reason: "is over 64 KB once encoded")
+            }
+            return .setPrefs(global: try params.optionalObject("global"), repo: try params.optionalObject("repo"))
+        case "copyText": return .copyText(try params.string("text"))
+        default: throw .invalidRequest(field: "kind", reason: "unknown kind \"\(kind)\"")
+        }
+    }
+}
+
+private struct Params {
+    let values: [String: JSONValue]
+
+    // a null value counts as absent, so the page may pass null for an optional param
+    func isPresent(_ name: String) -> Bool {
+        values[name].map { $0 != .null } ?? false
+    }
+
+    func string(_ name: String) throws(GitError) -> String {
+        guard isPresent(name) else { throw .invalidRequest(field: name, reason: "is missing") }
+        guard case .string(let string) = values[name] else { throw .invalidRequest(field: name, reason: "expected a string") }
+        return string
+    }
+
+    func hash(_ name: String) throws(GitError) -> CommitHash {
+        let raw = try string(name)
+        return try Self.naming(name) { () throws(GitError) in try CommitHash(raw) }
+    }
+
+    func parent(_ name: String) throws(GitError) -> Parent {
+        try string(name) == "empty" ? .emptyTree : .commit(hash(name))
+    }
+
+    func scope(_ name: String) throws(GitError) -> LogScope {
+        let raw = try string(name)
+        switch raw {
+        case "all": return .all
+        case "head": return .head
+        default: return .ref(try Self.naming(name) { () throws(GitError) in try RefName(raw) })
+        }
+    }
+
+    func path(_ name: String) throws(GitError) -> RepoPath {
+        let raw = try string(name)
+        return try Self.naming(name) { () throws(GitError) in try RepoPath(raw) }
+    }
+
+    func hashes(_ name: String) throws(GitError) -> [CommitHash] {
+        guard isPresent(name) else { throw .invalidRequest(field: name, reason: "is missing") }
+        guard case .array(let items) = values[name] else { throw .invalidRequest(field: name, reason: "expected an array of hashes") }
+        var hashes: [CommitHash] = []
+        for item in items {
+            guard case .string(let raw) = item else { throw .invalidRequest(field: name, reason: "expected an array of hashes") }
+            hashes.append(try Self.naming(name) { () throws(GitError) in try CommitHash(raw) })
+        }
+        return hashes
+    }
+
+    func optionalObject(_ name: String) throws(GitError) -> [String: JSONValue]? {
+        guard isPresent(name) else { return nil }
+        guard case .object(let object) = values[name] else { throw .invalidRequest(field: name, reason: "expected an object") }
+        return object
+    }
+
+    private static func naming<T>(_ name: String, _ validate: () throws(GitError) -> T) throws(GitError) -> T {
+        do {
+            return try validate()
+        } catch .invalidRequest(field: _, let reason) {
+            throw .invalidRequest(field: name, reason: reason)
+        }
+    }
+}

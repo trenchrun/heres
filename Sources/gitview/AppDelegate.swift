@@ -16,7 +16,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
         window.title = "gitview"
         window.isReleasedWhenClosed = false
-        window.contentView = WebView.make(webRoot: Bundle.main.resourceURL!.appendingPathComponent("web", isDirectory: true))
+        // the first launch argument, as in `open gitview.app --args <path>`, is the repo
+        let repoPath = CommandLine.arguments.dropFirst().first.flatMap { $0.hasPrefix("-") ? nil : $0 }
+            .map { URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath, isDirectory: true) }
+        let bridge = Bridge(repoPath: repoPath)
+        window.contentView = WebView.make(webRoot: Bundle.main.resourceURL!.appendingPathComponent("web", isDirectory: true), bridge: bridge)
         window.center()
         window.makeKeyAndOrderFront(nil)
         self.window = window

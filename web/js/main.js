@@ -1,3 +1,10 @@
-import { version } from './version.js';
+import { createBridge } from './bridge.js';
 
-document.getElementById('version').textContent = version;
+const bridge = createBridge(window.location);
+const repo = document.getElementById('repo');
+
+try {
+  repo.textContent = (await bridge.request('repoInfo', {})).name;
+} catch (error) {
+  repo.textContent = error.code === 'noRepository' ? 'No repository' : `Error: ${error.message}`;
+}

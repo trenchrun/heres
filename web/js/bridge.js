@@ -1,0 +1,111 @@
+/** The page's typed requests to Swift, or to recorded fixtures in mock mode, and the events Swift sends the page. */
+
+/** Returns a bridge to Swift inside the app, else one replaying fixtures when the URL has `?mock` or `?mock=<set>`. */
+export function createBridge(location, { fetch = globalThis.fetch } = {}) {
+  const listeners = new Set();
+  globalThis.gitview = { onEvent: (event) => listeners.forEach((listener) => listener(event)) };
+  const send = transport(location, fetch);
+  return {
+    async request(kind, params = {}) {
+      const reply = await send(kind, params);
+      if (!reply.ok) throw bridgeError(reply.error.code, reply.error.message);
+      return reply.data;
+    },
+    onEvent(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+}
+
+/** Wraps an async function so that a call superseded by a newer one never settles. */
+export function latest(fn) {
+  let newest = 0;
+  return (...args) => {
+    const call = ++newest;
+    return new Promise((resolve, reject) => {
+      Promise.resolve()
+        .then(() => fn(...args))
+        .then(
+          (value) => {
+            if (call === newest) resolve(value);
+          },
+          (error) => {
+            if (call === newest) reject(error);
+          },
+        );
+    });
+  };
+}
+
+function transport(location, fetch) {
+  const handler = globalThis.webkit?.messageHandlers?.gitview;
+  // a JSON round trip leaves only the JSON values Swift decodes, dropping undefined ones
+  if (handler) return (kind, params) => handler.postMessage({ kind, params: JSON.parse(JSON.stringify(params)) });
+  const set = new URLSearchParams(location.search).get('mock');
+  if (set === null) {
+    return async () => failure('noBridge', 'No bridge: open this page in gitview, or add ?mock to its URL.');
+  }
+  return mockTransport(location, set || 'scripted', fetch);
+}
+
+function mockTransport(location, set, fetch) {
+  const prefs = mockPrefs(set);
+  let replies;
+  return async (kind, params) => {
+    if (kind === 'prefs') return { ok: true, data: prefs.read() };
+    if (kind === 'setPrefs') prefs.merge(params);
+    if (kind === 'setPrefs' || kind === 'copyText') return { ok: true, data: {} };
+    replies ??= loadReplies(location, set, fetch);
+    const key = requestKey(kind, params);
+    return (await replies).get(key) ?? failure('notRecorded', `No recorded reply for ${key}.`);
+  };
+}
+
+async function loadReplies(location, set, fetch) {
+  for (const folder of ['test/fixtures', 'dev-fixtures']) {
+    const response = await fetch(new URL(`${folder}/${encodeURIComponent(set)}.json`, location.href).href);
+    if (!response.ok) continue;
+    const fixtures = await response.json();
+    if (fixtures?.version !== 1 || !Array.isArray(fixtures.requests)) {
+      throw bridgeError('invalidFixtures', `${folder}/${set}.json: expected version 1 with a requests array.`);
+    }
+    return new Map(fixtures.requests.map((request) => [requestKey(request.kind, request.params), request.reply]));
+  }
+  throw bridgeError('invalidFixtures', `No fixture set "${set}" in test/fixtures/ or dev-fixtures/.`);
+}
+
+// mirrored to sessionStorage, when there is one, so prefs survive a reload of the page
+function mockPrefs(set) {
+  const key = `gitview.mock.${set}.prefs`;
+  const storage = globalThis.sessionStorage;
+  const prefs = JSON.parse(storage?.getItem(key) ?? 'null') ?? { global: {}, repo: {} };
+  return {
+    read: () => structuredClone(prefs),
+    merge({ global, repo }) {
+      Object.assign(prefs.global, global);
+      Object.assign(prefs.repo, repo);
+      storage?.setItem(key, JSON.stringify(prefs));
+    },
+  };
+}
+
+// the kind and params with keys sorted; null and undefined values count as absent, as they do in Swift
+function requestKey(kind, params) {
+  return `${kind} ${canonical(params ?? {})}`;
+}
+
+function canonical(value) {
+  if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
+  if (value === null || typeof value !== 'object') return JSON.stringify(value);
+  const keys = Object.keys(value).filter((key) => value[key] != null).sort();
+  return `{${keys.map((key) => `${JSON.stringify(key)}:${canonical(value[key])}`).join(',')}}`;
+}
+
+function failure(code, message) {
+  return { ok: false, error: { code, message } };
+}
+
+function bridgeError(code, message) {
+  return Object.assign(new Error(message), { code });
+}
