@@ -57,7 +57,7 @@ common_dir=$(git rev-parse --path-format=absolute --git-common-dir) || exit 1
 main=$(dirname "$common_dir")
 plan=${plan%/}
 if [ -d "$plan" ]; then
-	plan_abs=$(cd "$plan" && pwd)
+	plan_abs=$(cd "$plan" && /bin/pwd -P)
 else
 	plan_abs="$main/$plan"
 fi
