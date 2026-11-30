@@ -14,15 +14,13 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     }
 
     private static let globalPrefsKey = "prefs.global"
-    private static let noRepository = BridgeReply.failure(code: "noRepository", message: "No repository is open in this window.")
 
     weak var webView: WKWebView?
-    private let repo: Task<Result<GitClient, GitError>, Never>?
+    private let client: GitClient
     private let defaults: UserDefaults
 
-    /// Opens the repo containing a folder for the page's requests; without a folder, repo requests reply `noRepository`.
-    init(repoPath: URL?, defaults: UserDefaults = .standard) {
-        repo = repoPath.map { path in Task { await Self.open(path) } }
+    init(client: GitClient, defaults: UserDefaults = .standard) {
+        self.client = client
         self.defaults = defaults
     }
 
@@ -52,15 +50,6 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         webView?.callAsyncJavaScript("window.gitview?.onEvent(event)", arguments: ["event": payload], in: nil, in: .page, completionHandler: nil)
     }
 
-    private static func open(_ path: URL) async -> Result<GitClient, GitError> {
-        do throws(GitError) {
-            let runner = GitRunner(git: try GitLocator.find(), environment: ProcessInfo.processInfo.environment)
-            return .success(try await GitClient.open(path, runner: runner))
-        } catch {
-            return .failure(error)
-        }
-    }
-
     private static func decode(_ body: Any) throws(GitError) -> BridgeRequest {
         guard let body = body as? [String: Any], let kind = body["kind"] as? String else {
             throw .invalidRequest(field: "kind", reason: "expected a string")
@@ -72,14 +61,12 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     private func reply(to request: BridgeRequest) async -> BridgeReply {
         switch request {
         case .repoInfo:
-            return await withClient { client in .repoInfo(client.repo) }
+            return .repoInfo(client.repo)
         case .git(let gitRequest):
-            return await withClient { client in await BridgeReply.run(gitRequest, on: client) }
+            return await BridgeReply.run(gitRequest, on: client)
         case .prefs:
-            var keys = ["global": Self.globalPrefsKey]
-            if let repo, case .success(let client) = await repo.value { keys["repo"] = Self.repoPrefsKey(client.repo.root) }
-            var data: [String: JSONValue] = ["repo": .object([:])]
-            for (name, key) in keys {
+            var data: [String: JSONValue] = [:]
+            for (name, key) in ["global": Self.globalPrefsKey, "repo": Self.repoPrefsKey(client.repo.root)] {
                 do {
                     data[name] = .object(try prefs(key))
                 } catch {
@@ -89,7 +76,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             return .success(data)
         case .setPrefs(let global, let repo):
             if let repo {
-                let reply = await withClient { client in merge(repo, into: Self.repoPrefsKey(client.repo.root)) }
+                let reply = merge(repo, into: Self.repoPrefsKey(client.repo.root))
                 guard case .success = reply else { return reply }
             }
             return global.map { merge($0, into: Self.globalPrefsKey) } ?? .success([:])
@@ -97,14 +84,6 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(text, forType: .string)
             return .success([:])
-        }
-    }
-
-    private func withClient(_ body: (GitClient) async -> BridgeReply) async -> BridgeReply {
-        guard let repo else { return Self.noRepository }
-        switch await repo.value {
-        case .success(let client): return await body(client)
-        case .failure(let error): return BridgeReply(error)
         }
     }
 
