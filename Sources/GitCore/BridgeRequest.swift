@@ -2,7 +2,7 @@ import Foundation
 
 /// A request from the web UI: a git request for the window's repo, or an app request, decoded and validated from its payload.
 public enum BridgeRequest: Sendable, Equatable {
-    case repoInfo, git(GitRequest), prefs, setPrefs(global: [String: JSONValue]?, repo: [String: JSONValue]?), copyText(String)
+    case repoInfo, git(GitRequest), prefs, setPrefs(global: [String: JSONValue]?, repo: [String: JSONValue]?), copyText(String), takeNavigation
 
     /// The largest `setPrefs` params, in bytes once encoded as JSON.
     public static let prefsLimit = 64 << 10
@@ -40,6 +40,7 @@ public enum BridgeRequest: Sendable, Equatable {
             }
             return .setPrefs(global: try params.optionalObject("global"), repo: try params.optionalObject("repo"))
         case "copyText": return .copyText(try params.string("text"))
+        case "takeNavigation": return .takeNavigation
         default: throw .invalidRequest(field: "kind", reason: "unknown kind \"\(kind)\"")
         }
     }

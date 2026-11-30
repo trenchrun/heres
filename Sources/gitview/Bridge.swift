@@ -10,7 +10,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
 
     /// An event for the page's `window.gitview.onEvent`.
     enum Event {
-        case refresh, focusSearch, toggleDiffLayout
+        case refresh, focusSearch, toggleDiffLayout, navigate
     }
 
     private static let globalPrefsKey = "prefs.global"
@@ -18,6 +18,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     weak var webView: WKWebView?
     private let client: GitClient
     private let defaults: UserDefaults
+    private var pendingNavigation: (commit: CommitHash, file: RepoPath?)?
 
     init(client: GitClient, defaults: UserDefaults = .standard) {
         self.client = client
@@ -46,8 +47,15 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         case .refresh: ["type": "refresh"]
         case .focusSearch: ["type": "command", "name": "focusSearch"]
         case .toggleDiffLayout: ["type": "command", "name": "toggleDiffLayout"]
+        case .navigate: ["type": "navigate"]
         }
         webView?.callAsyncJavaScript("window.gitview?.onEvent(event)", arguments: ["event": payload], in: nil, in: .page, completionHandler: nil)
+    }
+
+    /// Keeps a commit and file for the page to take with `takeNavigation`, replacing any it hasn't taken, and tells the page.
+    func queueNavigation(commit: CommitHash, file: RepoPath?) {
+        pendingNavigation = (commit, file)
+        send(.navigate)
     }
 
     private static func decode(_ body: Any) throws(GitError) -> BridgeRequest {
@@ -84,6 +92,12 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(text, forType: .string)
             return .success([:])
+        case .takeNavigation:
+            defer { pendingNavigation = nil }
+            guard let navigation = pendingNavigation else { return .success([:]) }
+            var data: [String: JSONValue] = ["commit": .string(navigation.commit.value)]
+            if let file = navigation.file { data["file"] = .string(file.value) }
+            return .success(data)
         }
     }
 

@@ -71,6 +71,11 @@ private func invalidField(_ error: any Error) -> String? {
         #expect(try BridgeRequest.decode(kind: "copyText", params: ["text": hashA]) == .copyText(hashA))
     }
 
+    @Test func takeNavigationDecodesIgnoringItsParams() throws {
+        #expect(try BridgeRequest.decode(kind: "takeNavigation", params: [:]) == .takeNavigation)
+        #expect(try BridgeRequest.decode(kind: "takeNavigation", params: ["commit": hashA]) == .takeNavigation)
+    }
+
     @Test func anUnknownKindNamesTheKind() {
         #expect { try BridgeRequest.decode(kind: "push", params: [:]) } throws: { invalidField($0) == "kind" }
     }

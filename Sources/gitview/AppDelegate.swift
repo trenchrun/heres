@@ -19,7 +19,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
-        urls.forEach(open)
+        for url in urls {
+            if url.isFileURL {
+                open(url)
+                continue
+            }
+            do throws(GitError) {
+                let target = try OpenTarget(url: url)
+                open(target.folder, commit: target.commit, file: target.file)
+            } catch {
+                showFailure("gitview can't open this link.", error)
+            }
+        }
     }
 
     // AppKit asks at launch without documents and on a Dock click without visible windows
@@ -63,36 +74,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         open(url)
     }
 
-    private func open(_ folder: URL) {
+    private func open(_ folder: URL, commit: CommitHash? = nil, file: RepoPath? = nil) {
         opening += 1
         Task {
             defer { opening -= 1 }
             do throws(GitError) {
                 let runner = GitRunner(git: try GitLocator.find(), environment: ProcessInfo.processInfo.environment)
-                show(try await GitClient.open(folder, runner: runner))
+                let controller = show(try await GitClient.open(folder, runner: runner))
+                if let commit { controller.navigate(commit: commit, file: file) }
             } catch {
-                showOpenFailure(folder, error)
+                showFailure("gitview can't open “\(folder.lastPathComponent)”.", error)
             }
         }
     }
 
-    private func show(_ client: GitClient) {
+    private func show(_ client: GitClient) -> RepoWindowController {
         let key = RepoKey(root: client.repo.root)
-        if let controller = windows[key] {
+        let controller: RepoWindowController
+        if let existing = windows[key] {
+            controller = existing
             controller.showWindow(nil)
         } else {
-            let controller = RepoWindowController(client: client) { [weak self] key in self?.windows[key] = nil }
+            controller = RepoWindowController(client: client) { [weak self] key in self?.windows[key] = nil }
             windows[key] = controller
             controller.open()
         }
         NSApp.activate()
         NSDocumentController.shared.noteNewRecentDocumentURL(URL(fileURLWithPath: client.repo.root, isDirectory: true))
+        return controller
     }
 
-    private func showOpenFailure(_ folder: URL, _ error: GitError) {
+    private func showFailure(_ title: String, _ error: GitError) {
         let alert = NSAlert()
         alert.alertStyle = .warning
-        alert.messageText = "gitview can't open “\(folder.lastPathComponent)”."
+        alert.messageText = title
         if case .failure(_, let message) = BridgeReply(error) { alert.informativeText = message }
         NSApp.activate()
         alert.runModal()

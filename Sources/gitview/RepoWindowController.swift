@@ -52,6 +52,11 @@ final class RepoWindowController: NSWindowController, NSWindowDelegate {
         alert.beginSheetModal(for: window)
     }
 
+    /// Shows a commit, and the file's diff when given, in the page.
+    func navigate(commit: CommitHash, file: RepoPath?) {
+        bridge.queueNavigation(commit: commit, file: file)
+    }
+
     @objc func refreshRepo(_ sender: Any?) {
         bridge.send(.refresh)
     }
