@@ -17,11 +17,14 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
 
     weak var webView: WKWebView?
     private let client: GitClient
+    private let selections: SelectionStore
     private let defaults: UserDefaults
     private var pendingNavigation: (commit: CommitHash, file: RepoPath?)?
+    private var isClosed = false
 
-    init(client: GitClient, defaults: UserDefaults = .standard) {
+    init(client: GitClient, selections: SelectionStore, defaults: UserDefaults = .standard) {
         self.client = client
+        self.selections = selections
         self.defaults = defaults
     }
 
@@ -56,6 +59,11 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     func queueNavigation(commit: CommitHash, file: RepoPath?) {
         pendingNavigation = (commit, file)
         send(.navigate)
+    }
+
+    /// Stops storing the page's selection reports, once its window has closed.
+    func close() {
+        isClosed = true
     }
 
     private static func decode(_ body: Any) throws(GitError) -> BridgeRequest {
@@ -98,6 +106,15 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             var data: [String: JSONValue] = ["commit": .string(navigation.commit.value)]
             if let file = navigation.file { data["file"] = .string(file.value) }
             return .success(data)
+        case .setSelection(let report):
+            // a report the page sent as its window closed would bring the window's entry back
+            guard !isClosed else { return .success([:]) }
+            do {
+                try selections.update(report, for: RepoKey(root: client.repo.root))
+                return .success([:])
+            } catch {
+                return .failure(code: "selectionFailed", message: error.localizedDescription)
+            }
         }
     }
 

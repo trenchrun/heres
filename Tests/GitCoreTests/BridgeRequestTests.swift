@@ -10,6 +10,16 @@ private func invalidField(_ error: any Error) -> String? {
     return field
 }
 
+private func line(kind: String = " ", old: JSONValue = .number(1), new: JSONValue = .number(1), text: JSONValue? = .string("x")) -> JSONValue {
+    var object: [String: JSONValue] = ["kind": .string(kind), "old": old, "new": new]
+    object["text"] = text
+    return .object(object)
+}
+
+private let selectionParams: [String: JSONValue] = [
+    "commit": .string(hashA), "parent": .string(hashB), "file": .object(["path": .string("a.txt")]), "lines": .array([line()]), "truncated": .bool(false),
+]
+
 @Suite struct BridgeRequestTests {
     @Test func repoInfoDecodes() throws {
         #expect(try BridgeRequest.decode(kind: "repoInfo", params: [:]) == .repoInfo)
@@ -74,6 +84,97 @@ private func invalidField(_ error: any Error) -> String? {
     @Test func takeNavigationDecodesIgnoringItsParams() throws {
         #expect(try BridgeRequest.decode(kind: "takeNavigation", params: [:]) == .takeNavigation)
         #expect(try BridgeRequest.decode(kind: "takeNavigation", params: ["commit": hashA]) == .takeNavigation)
+    }
+
+    @Test func setSelectionDecodesTheReport() throws {
+        let request = try BridgeRequest.decode(kind: "setSelection", params: [
+            "commit": hashA, "parent": "empty", "file": ["path": "src/b.txt", "oldPath": "src/a.txt"],
+            "lines": [["kind": "-", "old": 4, "new": NSNull(), "text": "old"], ["kind": "+", "old": NSNull(), "new": 4, "text": "new"]],
+            "truncated": true,
+        ])
+
+        guard case .setSelection(let report) = request else {
+            Issue.record("expected setSelection, got \(request)")
+            return
+        }
+        #expect(report.commit == (try CommitHash(hashA)))
+        #expect(report.parent == .emptyTree)
+        #expect(report.file?.path == (try RepoPath("src/b.txt")))
+        #expect(report.file?.oldPath == (try RepoPath("src/a.txt")))
+        #expect(report.lines.map(\.kind) == [.removed, .added])
+        #expect(report.lines.map(\.old) == [4, nil])
+        #expect(report.lines.map(\.new) == [nil, 4])
+        #expect(report.lines.map(\.text) == ["old", "new"])
+        #expect(report.truncated)
+    }
+
+    @Test func setSelectionDecodesWithoutACommit() throws {
+        guard case .setSelection(let report) = try BridgeRequest.decode(kind: "setSelection", params: [
+            "commit": NSNull(), "parent": NSNull(), "file": NSNull(), "lines": [], "truncated": false,
+        ]) else {
+            Issue.record("expected setSelection")
+            return
+        }
+        #expect(report.commit == nil && report.parent == nil && report.file == nil && report.lines.isEmpty && !report.truncated)
+    }
+
+    @Test(arguments: [
+        ("commit", JSONValue.string("HEAD"), "commit"),
+        ("commit", .string("empty"), "commit"),
+        ("parent", .string("HEAD"), "parent"),
+        ("file", .string("a.txt"), "file"),
+        ("file", .object(["oldPath": .null]), "file.path"),
+        ("file", .object(["path": .string("/etc/passwd")]), "file.path"),
+        ("file", .object(["path": .string("b.txt"), "oldPath": .string("")]), "file.oldPath"),
+        ("lines", .null, "lines"),
+        ("lines", .string("x"), "lines"),
+        ("lines", .array([.string("x")]), "lines[0]"),
+        ("lines", .array([line(), line(kind: "x")]), "lines[1].kind"),
+        ("lines", .array([line(old: .number(0))]), "lines[0].old"),
+        ("lines", .array([line(old: .string("3"))]), "lines[0].old"),
+        ("lines", .array([line(new: .number(1.5))]), "lines[0].new"),
+        ("lines", .array([line(new: .number(-2))]), "lines[0].new"),
+        ("lines", .array([line(text: nil)]), "lines[0].text"),
+        ("truncated", .null, "truncated"),
+        ("truncated", .string("no"), "truncated"),
+    ])
+    func anInvalidSelectionNamesTheField(key: String, value: JSONValue, field: String) {
+        var params = selectionParams
+        params[key] = value
+
+        #expect { try BridgeRequest.decode(kind: "setSelection", params: params) } throws: { invalidField($0) == field }
+    }
+
+    @Test func setSelectionTakes400Lines() throws {
+        var params = selectionParams
+        params["lines"] = .array(Array(repeating: line(), count: 400))
+
+        guard case .setSelection(let report) = try BridgeRequest.decode(kind: "setSelection", params: params) else {
+            Issue.record("expected setSelection")
+            return
+        }
+        #expect(report.lines.count == 400)
+    }
+
+    @Test func setSelectionWith401LinesNamesTheLines() {
+        var params = selectionParams
+        params["lines"] = .array(Array(repeating: line(), count: 401))
+
+        #expect { try BridgeRequest.decode(kind: "setSelection", params: params) } throws: { invalidField($0) == "lines" }
+    }
+
+    @Test func setSelectionOver256KBIsRejected() {
+        var params = selectionParams
+        params["lines"] = .array([line(text: .string(String(repeating: "x", count: 256 << 10)))])
+
+        #expect { try BridgeRequest.decode(kind: "setSelection", params: params) } throws: { invalidField($0) == "params" }
+    }
+
+    @Test func setSelectionJustUnder256KBDecodes() throws {
+        var params = selectionParams
+        params["lines"] = .array([line(text: .string(String(repeating: "x", count: (256 << 10) - 1024)))])
+
+        #expect(throws: Never.self) { try BridgeRequest.decode(kind: "setSelection", params: params) }
     }
 
     @Test func anUnknownKindNamesTheKind() {

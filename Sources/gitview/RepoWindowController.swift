@@ -6,15 +6,17 @@ import GitCore
 final class RepoWindowController: NSWindowController, NSWindowDelegate {
     let key: RepoKey
     private let bridge: Bridge
+    private let selections: SelectionStore
     private let watcher: RepoWatcher
     private let onClose: @MainActor (RepoKey) -> Void
 
-    /// Builds the window for an opened repo; `onClose` runs once it closes.
-    init(client: GitClient, onClose: @escaping @MainActor (RepoKey) -> Void) {
+    /// Builds the window for an opened repo, reporting its selection to `selections`; `onClose` runs once it closes.
+    init(client: GitClient, selections: SelectionStore, onClose: @escaping @MainActor (RepoKey) -> Void) {
         let repo = client.repo
-        let bridge = Bridge(client: client)
+        let bridge = Bridge(client: client, selections: selections)
         key = RepoKey(root: repo.root)
         self.bridge = bridge
+        self.selections = selections
         watcher = RepoWatcher(gitDirs: repo.gitDir == repo.commonDir ? [repo.gitDir] : [repo.gitDir, repo.commonDir]) { bridge.send(.refresh) }
         self.onClose = onClose
 
@@ -70,11 +72,14 @@ final class RepoWindowController: NSWindowController, NSWindowDelegate {
     }
 
     func windowDidBecomeKey(_ notification: Notification) {
+        selections.focus(key)
         bridge.send(.refresh)
     }
 
     func windowWillClose(_ notification: Notification) {
         watcher.stop()
+        bridge.close()
+        selections.remove(key)
         onClose(key)
     }
 }

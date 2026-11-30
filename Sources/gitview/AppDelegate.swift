@@ -5,10 +5,12 @@ import GitCore
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var windows: [RepoKey: RepoWindowController] = [:]
+    private let selections = SelectionStore()
     private var openPanel: NSOpenPanel?
     private var opening = 0
 
     func applicationWillFinishLaunching(_ notification: Notification) {
+        selections.reset()
         // without window tabs, AppKit adds no tab items to the View and Window menus
         NSWindow.allowsAutomaticWindowTabbing = false
         NSApp.mainMenu = MainMenu.make()
@@ -45,6 +47,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         false
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        selections.deleteFile()
     }
 
     /// Shows the Open panel for one folder, or brings it forward when it is already showing.
@@ -95,7 +101,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             controller = existing
             controller.showWindow(nil)
         } else {
-            controller = RepoWindowController(client: client) { [weak self] key in self?.windows[key] = nil }
+            controller = RepoWindowController(client: client, selections: selections) { [weak self] key in self?.windows[key] = nil }
             windows[key] = controller
             controller.open()
         }

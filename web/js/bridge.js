@@ -61,7 +61,9 @@ function mockTransport(location, set, fetch) {
       return { ok: true, data };
     }
     if (kind === 'setPrefs') prefs.merge(params);
-    if (kind === 'setPrefs' || kind === 'copyText') return { ok: true, data: {} };
+    // kept for review in the console
+    if (kind === 'setSelection') globalThis.gitview.lastSelection = structuredClone(params);
+    if (kind === 'setPrefs' || kind === 'copyText' || kind === 'setSelection') return { ok: true, data: {} };
     replies ??= loadReplies(location, set, fetch);
     const key = requestKey(kind, params);
     return (await replies).get(key) ?? failure('notRecorded', `No recorded reply for ${key}.`);

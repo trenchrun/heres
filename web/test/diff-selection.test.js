@@ -1,0 +1,95 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { selectedLines } from '../js/diff-selection.js';
+
+const line = (kind, text, oldLine, newLine) => ({ kind, text, oldLine, newLine, noNewline: false });
+
+const file = {
+  hunks: [
+    {
+      header: '@@ -3,4 +3,4 @@',
+      lines: [line(' ', 'keep', 3, 3), line('-', 'old a', 4, null), line('-', 'old b', 5, null), line('+', 'new a', null, 4), line('+', 'new b', null, 5), line(' ', 'tail', 6, 6)],
+    },
+    {
+      header: '@@ -20,2 +20,3 @@',
+      lines: [line(' ', 'second', 20, 20), line('+', 'added', null, 21), line(' ', 'end', 21, 22)],
+    },
+  ],
+};
+
+const longFile = (count) => ({
+  hunks: [{ header: `@@ -0,0 +1,${count} @@`, lines: Array.from({ length: count }, (_, index) => line('+', `line ${index + 1}`, null, index + 1)) }],
+});
+const positionsOf = (count) => Array.from({ length: count }, (_, index) => ({ hunk: 0, index }));
+
+test('selectedLines reports a context, a removed and an added line with their kind, numbers and text', () => {
+  const { lines } = selectedLines(file, [
+    { hunk: 0, index: 0 },
+    { hunk: 0, index: 1 },
+    { hunk: 0, index: 3 },
+  ]);
+
+  assert.deepEqual(lines, [
+    { kind: ' ', old: 3, new: 3, text: 'keep' },
+    { kind: '-', old: 4, new: null, text: 'old a' },
+    { kind: '+', old: null, new: 4, text: 'new a' },
+  ]);
+});
+
+test('selectedLines reports unified positions across hunks, one line each', () => {
+  const positions = [2, 3, 4, 5].map((index) => ({ hunk: 0, index })).concat([{ hunk: 1, index: 0 }]);
+
+  const { lines } = selectedLines(file, positions);
+
+  assert.deepEqual(
+    lines.map((entry) => entry.text),
+    ['old b', 'new a', 'new b', 'tail', 'second'],
+  );
+});
+
+test('selectedLines keeps a context line once when a split layout selects it on both sides', () => {
+  // the left side's rows come first in the document, then the right side's
+  const left = [0, 1, 2, 5].map((index) => ({ hunk: 0, index }));
+  const right = [0, 3, 4, 5].map((index) => ({ hunk: 0, index }));
+
+  const { lines } = selectedLines(file, [...left, ...right]);
+
+  assert.deepEqual(
+    lines.map((entry) => entry.text),
+    ['keep', 'old a', 'old b', 'new a', 'new b', 'tail'],
+  );
+});
+
+test('selectedLines returns lines in file order whatever the order of the positions', () => {
+  const { lines } = selectedLines(file, [
+    { hunk: 1, index: 2 },
+    { hunk: 0, index: 4 },
+    { hunk: 1, index: 0 },
+    { hunk: 0, index: 1 },
+  ]);
+
+  assert.deepEqual(
+    lines.map((entry) => entry.text),
+    ['old a', 'new b', 'second', 'end'],
+  );
+});
+
+test('selectedLines keeps the first 400 of 401 lines and marks the report truncated', () => {
+  const { lines, truncated } = selectedLines(longFile(401), positionsOf(401).reverse());
+
+  assert.deepEqual({ count: lines.length, first: lines[0].new, last: lines.at(-1).new, truncated }, { count: 400, first: 1, last: 400, truncated: true });
+});
+
+test('selectedLines does not mark exactly 400 lines truncated', () => {
+  const { lines, truncated } = selectedLines(longFile(400), positionsOf(400));
+
+  assert.deepEqual({ count: lines.length, truncated }, { count: 400, truncated: false });
+});
+
+test('selectedLines returns no lines for no positions', () => {
+  assert.deepEqual(selectedLines(file, []), { lines: [], truncated: false });
+});
+
+test('selectedLines rejects a position outside the file, naming it', () => {
+  assert.throws(() => selectedLines(file, [{ hunk: 1, index: 3 }]), /hunk 1, line 3/);
+});

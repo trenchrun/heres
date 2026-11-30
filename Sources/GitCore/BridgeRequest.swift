@@ -3,9 +3,12 @@ import Foundation
 /// A request from the web UI: a git request for the window's repo, or an app request, decoded and validated from its payload.
 public enum BridgeRequest: Sendable, Equatable {
     case repoInfo, git(GitRequest), prefs, setPrefs(global: [String: JSONValue]?, repo: [String: JSONValue]?), copyText(String), takeNavigation
+    case setSelection(SelectionReport)
 
     /// The largest `setPrefs` params, in bytes once encoded as JSON.
     public static let prefsLimit = 64 << 10
+    /// The largest `setSelection` params, in bytes once encoded as JSON.
+    public static let selectionLimit = 256 << 10
 
     /// Decodes a payload's kind and params, as WebKit delivers them; throws `invalidRequest` naming the field at fault.
     public static func decode(kind: String, params: [String: Any]) throws(GitError) -> BridgeRequest {
@@ -41,28 +44,39 @@ public enum BridgeRequest: Sendable, Equatable {
             return .setPrefs(global: try params.optionalObject("global"), repo: try params.optionalObject("repo"))
         case "copyText": return .copyText(try params.string("text"))
         case "takeNavigation": return .takeNavigation
+        case "setSelection":
+            guard let encoded = try? JSONEncoder().encode(params.values), encoded.count <= selectionLimit else {
+                throw .invalidRequest(field: "params", reason: "is over 256 KB once encoded")
+            }
+            return .setSelection(try SelectionReport(params: params.values))
         default: throw .invalidRequest(field: "kind", reason: "unknown kind \"\(kind)\"")
         }
     }
 }
 
-private struct Params {
+/// A request's params, read with errors naming the field at fault: the param's name after `prefix`.
+struct Params {
     let values: [String: JSONValue]
+    var prefix = ""
 
     // a null value counts as absent, so the page may pass null for an optional param
     func isPresent(_ name: String) -> Bool {
         values[name].map { $0 != .null } ?? false
     }
 
+    func field(_ name: String) -> String {
+        prefix + name
+    }
+
     func string(_ name: String) throws(GitError) -> String {
-        guard isPresent(name) else { throw .invalidRequest(field: name, reason: "is missing") }
-        guard case .string(let string) = values[name] else { throw .invalidRequest(field: name, reason: "expected a string") }
+        guard isPresent(name) else { throw .invalidRequest(field: field(name), reason: "is missing") }
+        guard case .string(let string) = values[name] else { throw .invalidRequest(field: field(name), reason: "expected a string") }
         return string
     }
 
     func hash(_ name: String) throws(GitError) -> CommitHash {
         let raw = try string(name)
-        return try Self.naming(name) { () throws(GitError) in try CommitHash(raw) }
+        return try Self.naming(field(name)) { () throws(GitError) in try CommitHash(raw) }
     }
 
     func parent(_ name: String) throws(GitError) -> Parent {
@@ -74,37 +88,37 @@ private struct Params {
         switch raw {
         case "all": return .all
         case "head": return .head
-        default: return .ref(try Self.naming(name) { () throws(GitError) in try RefName(raw) })
+        default: return .ref(try Self.naming(field(name)) { () throws(GitError) in try RefName(raw) })
         }
     }
 
     func path(_ name: String) throws(GitError) -> RepoPath {
         let raw = try string(name)
-        return try Self.naming(name) { () throws(GitError) in try RepoPath(raw) }
+        return try Self.naming(field(name)) { () throws(GitError) in try RepoPath(raw) }
     }
 
     func hashes(_ name: String) throws(GitError) -> [CommitHash] {
-        guard isPresent(name) else { throw .invalidRequest(field: name, reason: "is missing") }
-        guard case .array(let items) = values[name] else { throw .invalidRequest(field: name, reason: "expected an array of hashes") }
+        guard isPresent(name) else { throw .invalidRequest(field: field(name), reason: "is missing") }
+        guard case .array(let items) = values[name] else { throw .invalidRequest(field: field(name), reason: "expected an array of hashes") }
         var hashes: [CommitHash] = []
         for item in items {
-            guard case .string(let raw) = item else { throw .invalidRequest(field: name, reason: "expected an array of hashes") }
-            hashes.append(try Self.naming(name) { () throws(GitError) in try CommitHash(raw) })
+            guard case .string(let raw) = item else { throw .invalidRequest(field: field(name), reason: "expected an array of hashes") }
+            hashes.append(try Self.naming(field(name)) { () throws(GitError) in try CommitHash(raw) })
         }
         return hashes
     }
 
     func optionalObject(_ name: String) throws(GitError) -> [String: JSONValue]? {
         guard isPresent(name) else { return nil }
-        guard case .object(let object) = values[name] else { throw .invalidRequest(field: name, reason: "expected an object") }
+        guard case .object(let object) = values[name] else { throw .invalidRequest(field: field(name), reason: "expected an object") }
         return object
     }
 
-    private static func naming<T>(_ name: String, _ validate: () throws(GitError) -> T) throws(GitError) -> T {
+    private static func naming<T>(_ field: String, _ validate: () throws(GitError) -> T) throws(GitError) -> T {
         do {
             return try validate()
         } catch .invalidRequest(field: _, let reason) {
-            throw .invalidRequest(field: name, reason: reason)
+            throw .invalidRequest(field: field, reason: reason)
         }
     }
 }

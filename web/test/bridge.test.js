@@ -105,6 +105,22 @@ test('mock takeNavigation returns nothing without a navigate parameter', async (
   assert.deepEqual(await mockBridge().request('takeNavigation'), {});
 });
 
+test('mock setSelection replies with nothing and keeps the last report as gitview.lastSelection', async () => {
+  const bridge = mockBridge();
+  const report = {
+    commit: 'ab478e0dbc949ea98285b5102daa4c107dc22dd6',
+    parent: 'empty',
+    file: { path: 'src/util.txt', oldPath: null },
+    lines: [{ kind: '+', old: null, new: 1, text: 'util' }],
+    truncated: false,
+  };
+
+  const reply = await bridge.request('setSelection', { commit: null, parent: null, file: null, lines: [], truncated: false });
+  await bridge.request('setSelection', report);
+
+  assert.deepEqual({ reply, last: globalThis.gitview.lastSelection }, { reply: {}, last: report });
+});
+
 test('the WebKit bridge posts the kind and params and resolves with the reply data', async () => {
   const posted = [];
   const postMessage = async (message) => {

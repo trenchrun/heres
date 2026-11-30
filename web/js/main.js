@@ -2,6 +2,7 @@ import { createBridge, latest } from './bridge.js';
 import { createDetailsView } from './details-view.js';
 import { classify } from './diff-model.js';
 import { findPatch, parsePatch } from './diff-parse.js';
+import { selectedLines } from './diff-selection.js';
 import { createDiffView } from './diff-view.js';
 import { createFilesView } from './files-view.js';
 import { filterCommits, scopeOptions } from './filter.js';
@@ -12,6 +13,8 @@ import { followTarget, navigationStep } from './navigate.js';
 import { createPanes } from './panes.js';
 import { parseBlobs, parseChanges, parseCommit, parseLog, parseRefs } from './parse.js';
 
+const SHARE_DELAY = 300;
+const NO_SELECTION = { commit: null, parent: null, file: null, lines: [], truncated: false };
 const bridge = createBridge(window.location);
 const scopeSelect = document.querySelector('#scope');
 const followHead = document.querySelector('#follow-head');
@@ -22,7 +25,7 @@ const details = createDetailsView(document.querySelector('#details'), {
   onSelectParent: selectParent,
   onCopy: (text) => bridge.request('copyText', { text }),
 });
-const diff = createDiffView(document.querySelector('#diff'), { onLayoutChange: saveLayout });
+const diff = createDiffView(document.querySelector('#diff'), { onLayoutChange: saveLayout, onSelectLines: selectLines });
 const files = createFilesView(document.querySelector('#files'), {
   onSelectFile: selectFile,
   onSelectParent: (index) => loadChanges(state.selected, index),
@@ -40,7 +43,12 @@ const state = {
   selected: null,
   details: null,
   target: null,
+  patch: null,
+  report: { ...NO_SELECTION },
+  shared: null,
+  shareFailure: null,
 };
+let shareTimer;
 
 const fetchHistory = latest(async (scope) => {
   const refs = await bridge.request('refs');
@@ -50,6 +58,7 @@ const fetchHistory = latest(async (scope) => {
 });
 const fetchDetails = latest(async (hash) => (hash === null ? null : parseCommit(await bridge.request('commit', { hash }))));
 const fetchChanges = latest(async (hash, parent) => (hash === null ? null : parseChanges(await bridge.request('changes', { hash, parent }))));
+const sendSelection = latest((report) => bridge.request('setSelection', report));
 const fetchDiff = latest(async (hash, change, parent) => {
   if (change === null) return null;
   // blobs for every change, not only binary ones: an LFS pointer without a diff driver diffs as text
@@ -214,6 +223,7 @@ function showDetails() {
 }
 
 async function loadChanges(commit, index, preferred = null) {
+  updateReport({ commit: commit?.hash ?? null, parent: commit === null ? null : (commit.parents[index] ?? 'empty') });
   try {
     // a root commit has no parents and compares with the empty tree
     const changes = await fetchChanges(commit?.hash ?? null, commit?.parents[index] ?? 'empty');
@@ -232,13 +242,41 @@ function selectParent(hash) {
 }
 
 async function selectFile(change, parent) {
+  updateReport({ file: change && { path: change.path, oldPath: change.oldPath } });
   if (change === null) diff.clear();
   else diff.showLoading(change);
   try {
     const shown = await fetchDiff(state.selected?.hash ?? null, change, parent);
-    if (shown !== null) diff.show(shown.change, shown.file, shown.result);
+    if (shown === null) return;
+    state.patch = shown.file;
+    diff.show(shown.change, shown.file, shown.result);
   } catch (error) {
     diff.showError(change, error.message);
+  }
+}
+
+function selectLines(positions) {
+  updateReport(selectedLines(state.patch, positions));
+}
+
+function updateReport(changes) {
+  Object.assign(state.report, changes);
+  clearTimeout(shareTimer);
+  shareTimer = setTimeout(shareSelection, SHARE_DELAY);
+}
+
+async function shareSelection() {
+  const report = state.report.commit === null ? NO_SELECTION : { ...state.report };
+  const key = JSON.stringify(report);
+  if (key === state.shared) return;
+  try {
+    await sendSelection(report);
+    state.shared = key;
+    if (state.shareFailure !== null && notice.textContent === state.shareFailure) notice.textContent = '';
+    state.shareFailure = null;
+  } catch (error) {
+    state.shareFailure = `Your selection couldn't be shared with agents: ${error.message}`;
+    notice.textContent = state.shareFailure;
   }
 }
 
