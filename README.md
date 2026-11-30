@@ -17,7 +17,7 @@ Then run `gitview` in a repo, or open a folder from the app's File menu.
 
 ## Development
 
-- Tests: `swift test` and `node --test web/test/`.
+- Tests: `swift test` and `node --test 'web/test/**/*.test.js'`.
 - `scripts/dev.sh` serves the web UI in a browser on recorded fixtures, without building the app.
 - `swift run make-fixtures` re-records those fixtures after a change to the git commands.
 

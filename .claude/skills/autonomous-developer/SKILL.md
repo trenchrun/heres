@@ -107,7 +107,7 @@ func add(_ a: Int, _ b: Int) -> Int { a + b }
     - Swift: `swift test --filter <suite>` for the suites covering the code you changed.
     - App shell or bundle changes: `scripts/build.sh debug` succeeds. Fix the warnings in code you wrote or changed; list pre-existing ones in your report.
     - Never launch the app without asking (`CLAUDE.md`). Mock-mode pages may be opened with `open`.
-    - Before finishing the step, run both whole suites once (`swift test`, `node --test web/test/`); there is no pre-push hook or CI.
+    - Before finishing the step, run both whole suites once (`swift test`, `node --test 'web/test/**/*.test.js'`); there is no pre-push hook or CI.
 11. **Testing**: follow a test → implementation approach. See the `tdd` skill.
 
 ## Unattended runs
@@ -141,7 +141,7 @@ Run this check yourself before considering implementation complete. Most of the 
 - [ ] The implementation reflects the plan, including any mid-execution instructions given directly by the user
 - [ ] All plan steps have been implemented
 - [ ] User approved any new dependencies added
-- [ ] `swift test` and `node --test web/test/` pass, and `scripts/build.sh debug` reports no warnings in code you wrote or changed
+- [ ] `swift test` and `node --test 'web/test/**/*.test.js'` pass, and `scripts/build.sh debug` reports no warnings in code you wrote or changed
 - [ ] Comments follow the Documenting limits
 - [ ] No pending work, FIXME or TODO unless explicitly instructed to
 - [ ] No comment restates the code; README files follow the Documenting rules

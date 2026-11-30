@@ -36,7 +36,7 @@ A test lives at the lowest level that can observe its behavior.
 
 ### Cost
 
-- A JS unit test takes about 50 ms or less; `node --test web/test/` stays under 5 s.
+- A JS unit test takes about 50 ms or less; `node --test 'web/test/**/*.test.js'` stays under 5 s.
 - `swift test` stays under 30 s. An integration suite shares one temporary repo when its tests don't change it.
 - No test depends on the clock, the locale or the user's git config: repos get fixed identities and dates, and "now" is passed in.
 
