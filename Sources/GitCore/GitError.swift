@@ -1,0 +1,17 @@
+/// An error from finding git, validating a request, opening a repo or running a git command.
+public enum GitError: Error, Equatable, Sendable {
+    /// No candidate path was an executable file.
+    case gitNotFound(searched: [String])
+    /// A request value failed validation.
+    case invalidRequest(field: String, reason: String)
+    /// The path is not inside a git work tree.
+    case notARepository(path: String)
+    /// The path is a bare repository, which has no work tree.
+    case bareRepository(path: String)
+    /// The command ran past the runner's timeout and was killed.
+    case timeout
+    /// The command's output passed the runner's output limit and the command was killed.
+    case outputTooLarge
+    /// The command could not run, exited with a code it doesn't allow, or printed output that couldn't be read.
+    case failed(exitCode: Int32, stderr: String)
+}

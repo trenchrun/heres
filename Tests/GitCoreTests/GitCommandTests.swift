@@ -1,0 +1,130 @@
+import Testing
+import GitCore
+
+private let global = [
+    "--no-pager", "--literal-pathspecs", "-c", "core.quotepath=off", "-c", "color.ui=never", "-c", "log.showSignature=false",
+    "-c", "i18n.logOutputEncoding=UTF-8", "-c", "diff.noprefix=false", "-c", "diff.mnemonicPrefix=false",
+    "-c", "diff.suppressBlankEmpty=false", "-c", "diff.interHunkContext=0", "-c", "core.fsmonitor=false",
+]
+private let logFormat = ["log", "--topo-order", "--max-count=50001", "-z", "--format=%H%x00%P%x00%aN%x00%aE%x00%at%x00%s"]
+private let sha1EmptyTree = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+private let commitA = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+private let commitB = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+
+@Suite struct GitCommandTests {
+    @Test func openingChecksForABareRepository() {
+        #expect(GitCommand.isBareRepository.arguments == global + ["rev-parse", "--is-bare-repository"])
+    }
+
+    @Test func openingReadsTheRepoLayout() {
+        #expect(GitCommand.repoInfo.arguments == global + [
+            "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-dir", "--git-common-dir",
+            "--is-shallow-repository", "--show-object-format",
+        ])
+    }
+
+    @Test func openingLooksForAnyCommit() {
+        #expect(GitCommand.anyCommit.arguments == global + ["rev-list", "-n", "1", "--all"])
+    }
+
+    @Test func refsListBranchesRemotesAndTags() {
+        #expect(GitCommand.refs.arguments == global + [
+            "for-each-ref", "--format=%(objectname)%00%(*objectname)%00%(refname)%00%(symref)%00%(HEAD)",
+            "refs/heads", "refs/remotes", "refs/tags",
+        ])
+    }
+
+    @Test func headVerifiesHEADAndAllowsExitOneForAnUnbornHEAD() {
+        #expect(GitCommand.head.arguments == global + ["rev-parse", "-q", "--verify", "HEAD"])
+        #expect(GitCommand.head.allowedExitCodes == [0, 1])
+    }
+
+    @Test func otherCommandsAllowOnlyExitZero() throws {
+        let hash = try CommitHash(commitA)
+        let commands: [GitCommand] = [
+            .isBareRepository, .repoInfo, .anyCommit, .refs, .log(.all, headResolves: true), .commit(hash),
+            .changes(hash, parent: .emptyTree, emptyTree: sha1EmptyTree), .blobCheck([hash]), .blobContents([hash]),
+        ]
+        #expect(commands.allSatisfy { $0.allowedExitCodes == [0] })
+    }
+
+    @Test func logOfAllListsBranchesRemotesTagsAndAResolvingHEAD() {
+        #expect(GitCommand.log(.all, headResolves: true).arguments == global + logFormat + ["--branches", "--remotes", "--tags", "HEAD", "--"])
+    }
+
+    @Test func logOfAllLeavesOutAnUnbornHEAD() {
+        #expect(GitCommand.log(.all, headResolves: false).arguments == global + logFormat + ["--branches", "--remotes", "--tags", "--"])
+    }
+
+    @Test func logOfHeadListsHEAD() {
+        #expect(GitCommand.log(.head, headResolves: true).arguments == global + logFormat + ["HEAD", "--"])
+    }
+
+    @Test func logOfARefPutsTheRefAfterEndOfOptions() throws {
+        let ref = try RefName("refs/remotes/origin/main")
+        let command = GitCommand.log(.ref(ref), headResolves: true)
+        #expect(command.arguments == global + logFormat + ["--end-of-options", "refs/remotes/origin/main", "--"])
+    }
+
+    @Test func commitShowsTheHeaderAndFullMessage() throws {
+        #expect(GitCommand.commit(try CommitHash(commitA)).arguments == global + [
+            "show", "-s", "--format=%H%x00%P%x00%aN%x00%aE%x00%at%x00%cN%x00%cE%x00%ct%x00%B", "--end-of-options", commitA, "--",
+        ])
+    }
+
+    @Test func changesCompareTheParentWithTheCommit() throws {
+        let command = GitCommand.changes(try CommitHash(commitB), parent: .commit(try CommitHash(commitA)), emptyTree: sha1EmptyTree)
+        #expect(command.arguments == global + [
+            "diff-tree", "-r", "-z", "-M", "-C", "--raw", "--numstat", "--no-ext-diff", "--no-textconv", "--end-of-options", commitA, commitB,
+        ])
+    }
+
+    @Test func changesOfARootCommitCompareTheEmptyTree() throws {
+        let command = GitCommand.changes(try CommitHash(commitA), parent: .emptyTree, emptyTree: sha1EmptyTree)
+        #expect(command.arguments.suffix(3) == ["--end-of-options", sha1EmptyTree, commitA])
+    }
+
+    @Test func fileDiffOfARenamePassesBothPathsAfterTheSeparator() throws {
+        let command = GitCommand.fileDiff(
+            commit: try CommitHash(commitB), parent: .commit(try CommitHash(commitA)),
+            path: try RepoPath("src/helpers.txt"), oldPath: try RepoPath("src/util.txt"), emptyTree: sha1EmptyTree
+        )
+        #expect(command.arguments == global + [
+            "diff", "--no-color", "--no-ext-diff", "--no-textconv", "-M", "-C", "--histogram", "-U3", "--src-prefix=a/", "--dst-prefix=b/",
+            "--end-of-options", commitA, commitB, "--", "src/util.txt", "src/helpers.txt",
+        ])
+    }
+
+    @Test func fileDiffWithoutAnOldPathPassesOnePathAgainstTheEmptyTree() throws {
+        let command = GitCommand.fileDiff(
+            commit: try CommitHash(commitA), parent: .emptyTree, path: try RepoPath("README.md"), oldPath: nil, emptyTree: sha1EmptyTree
+        )
+        #expect(command.arguments.suffix(5) == ["--end-of-options", sha1EmptyTree, commitA, "--", "README.md"])
+    }
+
+    @Test func pathsBeginningWithADashStayOperandsAfterTheSeparator() throws {
+        let command = GitCommand.fileDiff(
+            commit: try CommitHash(commitA), parent: .emptyTree, path: try RepoPath("-p"), oldPath: try RepoPath("--output=x"),
+            emptyTree: sha1EmptyTree
+        )
+        #expect(command.arguments.suffix(3) == ["--", "--output=x", "-p"])
+    }
+
+    @Test func blobCheckSendsTheIdsOnStdin() throws {
+        let command = GitCommand.blobCheck([try CommitHash(commitA), try CommitHash(commitB)])
+        #expect(command.arguments == global + ["cat-file", "--batch-check=%(objectname) %(objecttype) %(objectsize)"])
+        #expect(command.input == "\(commitA)\n\(commitB)\n")
+    }
+
+    @Test func blobContentsSendsTheIdsOnStdin() throws {
+        let command = GitCommand.blobContents([try CommitHash(commitA)])
+        #expect(command.arguments == global + ["cat-file", "--batch"])
+        #expect(command.input == "\(commitA)\n")
+    }
+
+    @Test func emptyTreeDependsOnTheObjectFormat() {
+        #expect(GitCommand.emptyTree(objectFormat: "sha1") == sha1EmptyTree)
+        #expect(GitCommand.emptyTree(objectFormat: "sha256") == "6ef19b41225c5369f1c104d45d8d85efa9b057b53b14b4b9b939dd74decc5321")
+        #expect(GitCommand.emptyTree(objectFormat: "md5") == nil)
+    }
+}

@@ -9,8 +9,9 @@ let package = Package(
     ],
     targets: [
         .target(name: "GitCore"),
+        .target(name: "RepoBuilder", dependencies: ["GitCore"]),
         .executableTarget(name: "gitview", dependencies: ["GitCore"]),
-        .testTarget(name: "GitCoreTests", dependencies: ["GitCore"]),
+        .testTarget(name: "GitCoreTests", dependencies: ["GitCore", "RepoBuilder"]),
     ],
     swiftLanguageModes: [.v6]
 )

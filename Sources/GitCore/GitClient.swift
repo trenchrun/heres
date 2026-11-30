@@ -1,0 +1,96 @@
+import Foundation
+
+/// An opened repo's top level, name, git dirs, object format and state, read once when it opens.
+public struct RepoInfo: Sendable, Codable, Equatable {
+    public let root: String, name: String, gitDir: String, commonDir: String, objectFormat: String, isShallow: Bool, hasCommits: Bool
+}
+
+/// Runs typed read-only requests in one repo, opened at its top level.
+public struct GitClient: Sendable {
+    private static let smallBlobLimit = 1024
+    // the longest id and its newline take 65 bytes of cat-file's stdin
+    private static let blobBatch = GitRunner.inputLimit / 65
+
+    public let repo: RepoInfo
+    private let runner: GitRunner
+    private let root: URL
+    private let emptyTree: String
+
+    /// Opens the repo containing a folder; throws `notARepository` outside a work tree and `bareRepository` for a bare repo.
+    public static func open(_ path: URL, runner: GitRunner) async throws(GitError) -> GitClient {
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: path.path, isDirectory: &isDirectory), isDirectory.boolValue else {
+            throw .notARepository(path: path.path)
+        }
+        let isBare: String
+        do {
+            isBare = try await runner.run(.isBareRepository, in: path)
+        } catch .failed(exitCode: 128, let stderr) where stderr.contains("not a git repository") {
+            throw .notARepository(path: path.path)
+        }
+        if isBare == "true\n" { throw .bareRepository(path: path.path) }
+
+        let lines = try await runner.run(.repoInfo, in: path).split(separator: "\n").map(String.init)
+        guard lines.count == 5, ["true", "false"].contains(lines[3]) else {
+            throw .failed(
+                exitCode: 0, stderr: "Unexpected output from git rev-parse: expected the top level, git dir, common dir, shallow flag and object format"
+            )
+        }
+        guard let emptyTree = GitCommand.emptyTree(objectFormat: lines[4]) else {
+            throw .failed(exitCode: 0, stderr: "Unsupported object format: \(lines[4])")
+        }
+        let root = URL(fileURLWithPath: lines[0], isDirectory: true)
+        let anyCommit = try await runner.run(.anyCommit, in: root)
+        let repo = RepoInfo(
+            root: lines[0], name: root.lastPathComponent, gitDir: lines[1], commonDir: lines[2], objectFormat: lines[4],
+            isShallow: lines[3] == "true", hasCommits: !anyCommit.isEmpty
+        )
+        return GitClient(repo: repo, runner: runner, root: root, emptyTree: emptyTree)
+    }
+
+    /// Runs a request's git commands and returns their raw outputs.
+    public func run(_ request: GitRequest) async throws(GitError) -> GitResponse {
+        switch request {
+        case .refs:
+            let refs = try await git(.refs)
+            return GitResponse(outputs: ["forEachRef": refs, "head": try await git(.head)])
+        case .log(let scope):
+            let headResolves = try await !git(.head).isEmpty
+            let log = scope == .head && !headResolves ? "" : try await git(.log(scope, headResolves: headResolves))
+            return GitResponse(outputs: ["log": log], limit: GitCommand.logLimit)
+        case .commit(let hash):
+            return GitResponse(outputs: ["show": try await git(.commit(hash))])
+        case .changes(let hash, let parent):
+            return GitResponse(outputs: ["diffTree": try await git(.changes(hash, parent: parent, emptyTree: emptyTree))])
+        case .fileDiff(let commit, let parent, let path, let oldPath):
+            let diff = try await git(.fileDiff(commit: commit, parent: parent, path: path, oldPath: oldPath, emptyTree: emptyTree))
+            return GitResponse(outputs: ["diff": diff])
+        case .blobs(let ids):
+            var check = "", small = ""
+            for batch in Self.batches(ids) { check += try await git(.blobCheck(batch)) }
+            for batch in Self.batches(try Self.smallBlobs(in: check)) { small += try await git(.blobContents(batch)) }
+            return GitResponse(outputs: ["check": check, "small": small])
+        }
+    }
+
+    private func git(_ command: GitCommand) async throws(GitError) -> String {
+        try await runner.run(command, in: root)
+    }
+
+    private static func batches(_ ids: [CommitHash]) -> [[CommitHash]] {
+        stride(from: 0, to: ids.count, by: blobBatch).map { Array(ids[$0..<min($0 + blobBatch, ids.count)]) }
+    }
+
+    private static func smallBlobs(in check: String) throws(GitError) -> [CommitHash] {
+        var ids: [CommitHash] = []
+        for line in check.split(separator: "\n") {
+            let fields = line.split(separator: " ")
+            guard fields.count == 3, fields[1] == "blob", let size = Int(fields[2]), size <= smallBlobLimit else { continue }
+            guard let id = try? CommitHash(String(fields[0])) else {
+                throw .failed(exitCode: 0, stderr: "Unexpected output from git cat-file: expected an object id, got \(fields[0])")
+            }
+            ids.append(id)
+        }
+        return ids
+    }
+}

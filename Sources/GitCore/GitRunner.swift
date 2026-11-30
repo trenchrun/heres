@@ -1,0 +1,147 @@
+import Dispatch
+import Foundation
+
+/// Runs git commands directly, without a shell, in a cleaned environment, with a timeout and an output cap.
+public struct GitRunner: Sendable {
+    /// The most stdin a command may send: it is written before git starts, so it must fit in a pipe's buffer.
+    public static let inputLimit = 8 << 10
+    private static let stderrLimit = 4 << 10
+
+    private let git: URL
+    private let environment: [String: String]
+    private let timeout: Duration
+    private let outputLimit: Int
+
+    /// Creates a runner whose commands see the given environment without its `GIT_*` variables, and never take optional locks or prompt.
+    public init(git: URL, environment: [String: String], timeout: Duration = .seconds(20), outputLimit: Int = 20 << 20) {
+        self.git = git
+        self.environment = environment.filter { !$0.key.hasPrefix("GIT_") }.merging(["GIT_OPTIONAL_LOCKS": "0", "GIT_TERMINAL_PROMPT": "0"]) { $1 }
+        self.timeout = timeout
+        self.outputLimit = outputLimit
+    }
+
+    /// Runs a command in a directory and returns its stdout as UTF-8, with invalid bytes replaced.
+    public func run(_ command: GitCommand, in directory: URL) async throws(GitError) -> String {
+        let process = Process()
+        process.executableURL = git
+        process.arguments = command.arguments
+        process.currentDirectoryURL = directory
+        process.environment = environment
+        let outputPipe = Pipe(), errorPipe = Pipe()
+        process.standardOutput = outputPipe
+        process.standardError = errorPipe
+        process.standardInput = try Self.standardInput(command.input)
+        let (exits, exited) = AsyncStream.makeStream(of: Int32.self)
+        process.terminationHandler = { exited.yield($0.terminationStatus); exited.finish() }
+        do {
+            try process.run()
+        } catch {
+            throw .failed(exitCode: -1, stderr: "Could not run \(git.path): \(error.localizedDescription)")
+        }
+
+        let output = Self.chunks(of: outputPipe.fileHandleForReading), errors = Self.chunks(of: errorPipe.fileHandleForReading)
+        let (timeout, outputLimit) = (self.timeout, self.outputLimit)
+        let outcome = await withTaskGroup(of: Event.self) { group in
+            group.addTask { await Self.collectOutput(output, limit: outputLimit) }
+            group.addTask { await Self.collectErrors(errors) }
+            group.addTask {
+                for await status in exits { return .exited(status) }
+                return .cancelled
+            }
+            group.addTask {
+                do { try await Task.sleep(for: timeout) } catch { return .cancelled }
+                return .failed(.timeout)
+            }
+            var stdout: Data?, stderr: Data?, status: Int32?
+            while let event = await group.next() {
+                switch event {
+                case .output(let data): stdout = data
+                case .errors(let data): stderr = data
+                case .exited(let code): status = code
+                case .failed(let error): group.cancelAll(); return Outcome.failed(error)
+                case .cancelled: group.cancelAll(); return Outcome.failed(.failed(exitCode: -1, stderr: "The git command was cancelled."))
+                }
+                if let stdout, let stderr, let status {
+                    group.cancelAll()
+                    return Outcome.finished(status: status, stdout: stdout, stderr: stderr)
+                }
+            }
+            return Outcome.failed(.failed(exitCode: -1, stderr: "The git command ended without a result."))
+        }
+
+        switch outcome {
+        case .finished(let status, let stdout, let stderr):
+            guard command.allowedExitCodes.contains(status) else {
+                throw .failed(exitCode: status, stderr: String(decoding: stderr, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines))
+            }
+            return String(decoding: stdout, as: UTF8.self)
+        case .failed(let error):
+            if process.isRunning { process.terminate() }
+            throw error
+        }
+    }
+
+    private enum Event: Sendable {
+        case output(Data), errors(Data), exited(Int32), failed(GitError), cancelled
+    }
+
+    private enum Outcome: Sendable {
+        case finished(status: Int32, stdout: Data, stderr: Data)
+        case failed(GitError)
+    }
+
+    private static func standardInput(_ input: String?) throws(GitError) -> Any {
+        guard let input else { return FileHandle.nullDevice }
+        let data = Data(input.utf8)
+        precondition(data.count <= inputLimit, "git's stdin must fit in a pipe's buffer")
+        let pipe = Pipe()
+        do {
+            try pipe.fileHandleForWriting.write(contentsOf: data)
+            try pipe.fileHandleForWriting.close()
+        } catch {
+            throw .failed(exitCode: -1, stderr: "Could not write git's input: \(error.localizedDescription)")
+        }
+        return pipe
+    }
+
+    private static func chunks(of handle: FileHandle) -> AsyncThrowingStream<Data, any Error> {
+        let (stream, continuation) = AsyncThrowingStream.makeStream(of: Data.self)
+        DispatchQueue.global().async {
+            do {
+                while let chunk = try handle.read(upToCount: 1 << 16), !chunk.isEmpty {
+                    continuation.yield(chunk)
+                }
+                continuation.finish()
+            } catch {
+                continuation.finish(throwing: error)
+            }
+        }
+        return stream
+    }
+
+    private static func collectOutput(_ chunks: AsyncThrowingStream<Data, any Error>, limit: Int) async -> Event {
+        var data = Data()
+        do {
+            for try await chunk in chunks {
+                data.append(chunk)
+                if data.count > limit { return .failed(.outputTooLarge) }
+            }
+        } catch {
+            return .failed(.failed(exitCode: -1, stderr: "Could not read git's output: \(error.localizedDescription)"))
+        }
+        return Task.isCancelled ? .cancelled : .output(data)
+    }
+
+    private static func collectErrors(_ chunks: AsyncThrowingStream<Data, any Error>) async -> Event {
+        var data = Data()
+        do {
+            // reads to the end past the limit, so a chatty command never blocks on a full pipe
+            for try await chunk in chunks where data.count < stderrLimit {
+                data.append(chunk.prefix(stderrLimit - data.count))
+            }
+        } catch {
+            return .failed(.failed(exitCode: -1, stderr: "Could not read git's errors: \(error.localizedDescription)"))
+        }
+        return Task.isCancelled ? .cancelled : .errors(data)
+    }
+}

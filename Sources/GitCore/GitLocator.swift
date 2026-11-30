@@ -1,11 +1,5 @@
 import Foundation
 
-/// An error from finding or running git.
-public enum GitError: Error, Equatable, Sendable {
-    /// No candidate path was an executable file.
-    case gitNotFound(searched: [String])
-}
-
 /// Finds the git executable among known install locations.
 public enum GitLocator {
     /// Homebrew on Apple silicon, Homebrew on Intel, then Apple's git, in that order of preference.
