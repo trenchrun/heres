@@ -14,9 +14,10 @@ Implementation plans live in `feature-plans/<feature-id>/`: a `summary.md` and o
 - Install: `scripts/install.sh` copies the app to `~/Applications` and links `bin/gitview` into `~/.local/bin`
 - Open a repo from a terminal: `gitview [path]`
 - Swift tests: `swift test`, or `swift test --filter <suite>`
-- Web tests: `node --test web/test/`, or `node --test web/test/<file>.test.js`
+- Web tests: `node --test 'web/test/**/*.test.js'`, or `node --test web/test/<file>.test.js`
 - Regenerate the web test fixtures after a change to GitCore's commands: `swift run make-fixtures`
 - Mock mode, the web UI in a browser on the recorded fixtures: `scripts/dev.sh`, then open the URL it prints
+- Implement a plan's steps unattended: `scripts/run_plan.sh [options] feature-plans/<feature-id>` (options in its header); the `run-plan` skill starts it and relays its gates
 
 ## Architecture
 
@@ -40,9 +41,9 @@ Rules:
 - Never fail silently. Git errors reach the UI as a visible error state; parsers reject malformed input with an error naming what was expected. If something cannot be achieved as asked, ask instead of removing code or adding stubs.
 - Ask before adding a dependency or tool.
 - Commit, push or change git config only when asked.
-- **Always ask before every launch of the app** (`open build/gitview.app`, `gitview`, opening it after `scripts/install.sh`): it opens a window and takes focus. An approval covers only the launches it named. Mock-mode pages may be opened with `open`.
+- **Always ask before every launch of the app** (`open build/gitview.app`, `gitview`, opening it after `scripts/install.sh`): it opens a window and takes focus. An approval covers only the launches it named; `scripts/run_plan.sh --launch` approves the launches a plan's steps specify. Mock-mode pages may be opened with `open`.
 - When asked to review code, review the code itself. Don't run tests, builds or tools unless asked.
-- Review pages and previews go to local files (the scratchpad unless a path is given), opened with `open`. Publish an Artifact only when asked.
+- Review pages and previews go to local files (the scratchpad unless a path is given), opened with `open`. Publish an Artifact only when asked; the `run-plan` skill publishes its gates' review pages.
 - When a change alters a decision recorded here or in the README, update it.
 - Unless explicitly told to, do not modify this file.
 
