@@ -1,0 +1,359 @@
+/** The commit list: virtualized rows with ref labels, the graph drawn on one canvas, and the selection. */
+
+import { formatDate, shortHash } from './format.js';
+
+const ROW_HEIGHT = 22;
+const LANE_WIDTH = 14;
+const GRAPH_PADDING = 6;
+const NODE_RADIUS = 3.5;
+const LINE_WIDTH = 1.6;
+const OVERSCAN = 10;
+const LANE_COLORS = 8;
+const NAVIGATION_KEYS = new Set(['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End']);
+
+/** Creates the log in an element; `onSelect` gets the selected commit's hash, or null when the selection is cleared. */
+export function createLogView(root, { onSelect = () => {} } = {}) {
+  root.replaceChildren();
+  root.classList.add('log');
+  root.style.setProperty('--log-row-height', `${ROW_HEIGHT}px`);
+  const banner = element('div', 'log-banner');
+  const header = element('div', 'log-header');
+  const subjectColumn = element('div', 'log-subject', 'Subject');
+  header.append(subjectColumn, ...['Author', 'Date', 'Hash'].map((name) => element('div', `log-${name.toLowerCase()}`, name)));
+  const body = element('div', 'log-body');
+  const scroller = element('div', 'log-scroll');
+  scroller.tabIndex = 0;
+  const spacer = element('div', 'log-spacer');
+  const canvas = element('canvas', 'log-graph');
+  const message = element('div', 'log-message');
+  scroller.append(spacer);
+  body.append(scroller, canvas, message);
+  root.append(banner, header, body);
+  banner.hidden = true;
+
+  let data = null;
+  let filter = null;
+  let selectedHash = null;
+  let rows = new Map();
+  let palette = null;
+  let frame = 0;
+  let now = Date.now();
+
+  const count = () => (data === null ? 0 : filter === null ? data.commits.length : filter.length);
+  const commitAt = (position) => (filter === null ? position : filter[position]);
+  const positionOf = (hash) => {
+    const index = hash === null ? undefined : data?.rows.get(hash);
+    if (index === undefined) return -1;
+    return filter === null ? index : sortedIndexOf(filter, index);
+  };
+
+  function showMessage(text, retry) {
+    data = null;
+    filter = null;
+    banner.hidden = true;
+    clearRows();
+    message.className = retry ? 'log-message error' : 'log-message';
+    message.replaceChildren(element('div', '', text));
+    if (retry) {
+      const button = element('button', '', 'Retry');
+      button.addEventListener('click', retry);
+      message.append(button);
+    }
+    message.hidden = false;
+    schedule();
+  }
+
+  function updateMessage() {
+    const text = data.commits.length === 0 ? 'No commits yet' : filter?.length === 0 ? 'No matching commits' : null;
+    message.className = 'log-message';
+    message.replaceChildren(text ?? '');
+    message.hidden = text === null;
+  }
+
+  function clearRows() {
+    for (const row of rows.values()) row.remove();
+    rows = new Map();
+    spacer.style.height = `${count() * ROW_HEIGHT}px`;
+  }
+
+  function selectedOffset() {
+    const position = data === null ? -1 : positionOf(selectedHash);
+    return position === -1 ? null : position * ROW_HEIGHT - scroller.scrollTop;
+  }
+
+  function restore(offset, fallback) {
+    const position = positionOf(selectedHash);
+    if (position === -1) scroller.scrollTop = 0;
+    else if (offset !== null) scroller.scrollTop = position * ROW_HEIGHT - offset;
+    else reveal(position, fallback);
+  }
+
+  function reveal(position, mode) {
+    const top = position * ROW_HEIGHT;
+    const height = scroller.clientHeight;
+    if (top >= scroller.scrollTop && top + ROW_HEIGHT <= scroller.scrollTop + height) return;
+    if (mode === 'center') scroller.scrollTop = top - (height - ROW_HEIGHT) / 2;
+    else scroller.scrollTop = top < scroller.scrollTop ? top : top + ROW_HEIGHT - height;
+  }
+
+  function choose(hash, mode) {
+    const changed = hash !== selectedHash;
+    selectedHash = hash;
+    const position = positionOf(hash);
+    if (position !== -1) reveal(position, mode);
+    schedule();
+    if (changed) onSelect(hash);
+  }
+
+  function move(key) {
+    const total = count();
+    if (total === 0) return;
+    const page = Math.max(1, Math.floor(scroller.clientHeight / ROW_HEIGHT) - 1);
+    const at = positionOf(selectedHash);
+    const steps = { ArrowUp: -1, ArrowDown: 1, PageUp: -page, PageDown: page };
+    let next;
+    if (key === 'Home') next = 0;
+    else if (key === 'End') next = total - 1;
+    else next = at === -1 ? 0 : at + steps[key];
+    choose(data.commits[commitAt(Math.min(Math.max(next, 0), total - 1))].hash, 'nearest');
+  }
+
+  function schedule() {
+    frame ||= requestAnimationFrame(render);
+  }
+
+  function render() {
+    frame = 0;
+    renderRows();
+    drawGraph();
+  }
+
+  function visibleRange(extra) {
+    const top = scroller.scrollTop;
+    const first = Math.max(0, Math.floor(top / ROW_HEIGHT) - extra);
+    const last = Math.min(count() - 1, Math.ceil((top + scroller.clientHeight) / ROW_HEIGHT) + extra);
+    return [first, last];
+  }
+
+  function renderRows() {
+    if (data === null) return;
+    const [first, last] = visibleRange(OVERSCAN);
+    const wanted = new Set();
+    for (let position = first; position <= last; position++) {
+      const index = commitAt(position);
+      wanted.add(index);
+      let row = rows.get(index);
+      if (!row) {
+        row = createRow(index, position);
+        rows.set(index, row);
+        spacer.append(row);
+      }
+      row.classList.toggle('selected', data.commits[index].hash === selectedHash);
+    }
+    for (const [index, row] of rows) {
+      if (wanted.has(index)) continue;
+      row.remove();
+      rows.delete(index);
+    }
+  }
+
+  function createRow(index, position) {
+    const commit = data.commits[index];
+    const row = element('div', 'log-row');
+    row.dataset.index = index;
+    row.style.top = `${position * ROW_HEIGHT}px`;
+    const subject = element('div', 'log-subject');
+    subject.style.paddingLeft = `${graphWidth(filter === null ? data.lanes[index] : 1)}px`;
+    for (const label of data.labels.get(commit.hash) ?? []) {
+      const ref = element('span', `ref ref-${label.kind}`, label.text);
+      ref.title = label.title;
+      subject.append(ref);
+    }
+    const text = element('span', commit.subject === '' ? 'log-text empty' : 'log-text', commit.subject || '(no message)');
+    subject.append(text);
+    subject.title = commit.subject;
+    const author = element('div', 'log-author', commit.author);
+    author.title = `${commit.author} <${commit.email}>`;
+    const hash = element('div', 'log-hash', shortHash(commit.hash));
+    hash.title = commit.hash;
+    row.append(subject, author, element('div', 'log-date', formatDate(commit.time, now)), hash);
+    return row;
+  }
+
+  function drawGraph() {
+    const width = subjectColumn.offsetWidth;
+    const height = scroller.clientHeight;
+    const ratio = window.devicePixelRatio || 1;
+    if (canvas.width !== Math.round(width * ratio) || canvas.height !== Math.round(height * ratio)) {
+      canvas.width = Math.round(width * ratio);
+      canvas.height = Math.round(height * ratio);
+      canvas.style.width = `${width}px`;
+      canvas.style.height = `${height}px`;
+    }
+    const context = canvas.getContext('2d');
+    context.setTransform(ratio, 0, 0, ratio, 0, 0);
+    context.clearRect(0, 0, width, height);
+    if (count() === 0) return;
+
+    palette ??= lanePalette(root);
+    const color = (index) => palette[index % palette.length];
+    const top = scroller.scrollTop;
+    const y = (position) => position * ROW_HEIGHT + ROW_HEIGHT / 2 - top;
+    const [first, last] = visibleRange(1);
+    const { nodes, edges, tails } = data.graph;
+    context.lineWidth = LINE_WIDTH;
+    context.lineCap = 'round';
+    if (filter === null) {
+      for (let row = Math.max(0, first - 1); row <= last; row++) {
+        for (const edge of row === count() - 1 ? tails : edges[row]) {
+          // a tail runs to the bottom edge of the last row, towards a parent outside the loaded commits
+          const end = row === count() - 1 ? y(row) + ROW_HEIGHT / 2 : y(row + 1);
+          line(context, laneX(edge.from), y(row), laneX(edge.to), end, color(edge.color));
+        }
+      }
+    }
+    for (let position = first; position <= last; position++) {
+      const index = commitAt(position);
+      context.beginPath();
+      context.arc(laneX(filter === null ? nodes[index].lane : 0), y(position), NODE_RADIUS, 0, 2 * Math.PI);
+      context.fillStyle = color(nodes[index].color);
+      context.fill();
+    }
+  }
+
+  scroller.addEventListener('scroll', schedule);
+  scroller.addEventListener('click', (event) => {
+    const row = event.target.closest('.log-row');
+    if (row) choose(data.commits[Number(row.dataset.index)].hash, 'nearest');
+  });
+  scroller.addEventListener('keydown', (event) => {
+    if (!NAVIGATION_KEYS.has(event.key) || event.metaKey || event.altKey || event.ctrlKey) return;
+    event.preventDefault();
+    move(event.key);
+  });
+  new ResizeObserver(schedule).observe(scroller);
+  new ResizeObserver(schedule).observe(subjectColumn);
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+    palette = null;
+    schedule();
+  });
+
+  return {
+    /** Shows a loading indicator in place of the commits. */
+    showLoading() {
+      showMessage('Loading commits…');
+    },
+    /** Shows an error's message in place of the commits, with a Retry button calling `retry`. */
+    showError(text, retry) {
+      showMessage(text, retry);
+    },
+    /** Shows a laid-out log; keeps the selected commit at its place when it is still loaded, else selects HEAD or the first commit. */
+    setData({ commits, graph, refs, head, truncated, limit }) {
+      const offset = selectedOffset();
+      const previous = selectedHash;
+      const byHash = new Map(commits.map((commit, index) => [commit.hash, index]));
+      data = { commits, graph, rows: byHash, labels: refLabels(refs, head), lanes: lanesReached(graph) };
+      filter = null;
+      now = Date.now();
+      banner.hidden = !truncated;
+      banner.textContent = `Only the newest ${limit?.toLocaleString('en-US')} commits are shown.`;
+      clearRows();
+      updateMessage();
+      if (previous !== null && data.rows.has(previous)) {
+        restore(offset, 'center');
+      } else {
+        selectedHash = data.rows.has(head.hash) ? head.hash : (commits[0]?.hash ?? null);
+        restore(null, 'center');
+      }
+      schedule();
+      if (selectedHash !== previous) onSelect(selectedHash);
+    },
+    /** Shows only the commits at the given indices, without graph lines, or every commit for null. */
+    setFilter(indices) {
+      if (data === null) return;
+      const offset = selectedOffset();
+      filter = indices;
+      clearRows();
+      updateMessage();
+      restore(offset, 'center');
+      schedule();
+    },
+    /** Selects a loaded commit and scrolls it into view; returns false when the commit isn't loaded. */
+    select(hash) {
+      if (hash !== null && !data?.rows.has(hash)) return false;
+      choose(hash, 'center');
+      return true;
+    },
+    /** Returns the selected commit's hash, or null. */
+    selected() {
+      return selectedHash;
+    },
+    /** Moves the keyboard focus to the list. */
+    focus() {
+      scroller.focus();
+    },
+  };
+}
+
+function refLabels(refs, head) {
+  const labels = new Map();
+  const add = (hash, label) => labels.set(hash, [...(labels.get(hash) ?? []), label]);
+  if (head.hash !== null && head.ref === null) add(head.hash, { kind: 'head', text: 'HEAD', title: 'HEAD (detached)' });
+  for (const ref of refs) if (ref.current) add(ref.hash, { kind: 'current', text: ref.short, title: `${ref.name} (HEAD)` });
+  for (const [kind, labelKind] of [['branch', 'local'], ['remote', 'remote'], ['tag', 'tag']]) {
+    for (const ref of refs) if (ref.kind === kind && !ref.current) add(ref.hash, { kind: labelKind, text: ref.short, title: ref.name });
+  }
+  return labels;
+}
+
+function lanesReached({ nodes, edges, tails }) {
+  const counts = new Uint16Array(nodes.length);
+  const reach = (list, max) => list.reduce((widest, edge) => Math.max(widest, edge.from, edge.to), max);
+  for (let row = 0; row < nodes.length; row++) {
+    let widest = reach(edges[row], nodes[row].lane);
+    if (row > 0) widest = reach(edges[row - 1], widest);
+    if (row === nodes.length - 1) widest = reach(tails, widest);
+    counts[row] = widest + 1;
+  }
+  return counts;
+}
+
+function lanePalette(root) {
+  const style = getComputedStyle(root);
+  return Array.from({ length: LANE_COLORS }, (_, index) => style.getPropertyValue(`--lane-${index}`).trim());
+}
+
+function line(context, x1, y1, x2, y2, color) {
+  context.beginPath();
+  context.moveTo(x1, y1);
+  context.lineTo(x2, y2);
+  context.strokeStyle = color;
+  context.stroke();
+}
+
+function laneX(lane) {
+  return GRAPH_PADDING + lane * LANE_WIDTH + LANE_WIDTH / 2;
+}
+
+function graphWidth(lanes) {
+  return 2 * GRAPH_PADDING + lanes * LANE_WIDTH;
+}
+
+function sortedIndexOf(sorted, value) {
+  let low = 0;
+  let high = sorted.length - 1;
+  while (low <= high) {
+    const middle = (low + high) >> 1;
+    if (sorted[middle] === value) return middle;
+    if (sorted[middle] < value) low = middle + 1;
+    else high = middle - 1;
+  }
+  return -1;
+}
+
+function element(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
