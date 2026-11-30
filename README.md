@@ -13,7 +13,7 @@ scripts/build.sh release
 scripts/install.sh
 ```
 
-Then run `gitview` in a repo, or open a folder from the app's File menu.
+Then run `gitview` in a repo, or open a folder from the app's File menu. `gitview --commit <rev> [--file <path>]` also selects a commit, and a file's diff; `gitview --help` lists the options.
 
 ## Development
 
@@ -25,5 +25,7 @@ Then run `gitview` in a repo, or open a folder from the app's File menu.
 ## How it works
 
 A Swift shell runs a fixed set of read-only git commands and hosts the web UI (`web/`) in a WKWebView. The UI parses git's output, lays out the graph and renders the views. It never writes to a repo.
+
+The `gitview` command ships inside the app bundle. It checks its arguments with the same read-only git layer, then hands the app a `gitview://open` link, launching it when needed.
 
 Plans: `feature-plans/`.

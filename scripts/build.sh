@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# Builds the app and assembles build/gitview.app, signed ad hoc.
+# Builds the app and its gitview command and assembles build/gitview.app, signed ad hoc.
 # Usage: scripts/build.sh [debug|release], debug by default.
 set -euo pipefail
 
@@ -14,15 +14,18 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
 
 swift build -c "$config" --product gitview
+swift build -c "$config" --product gitview-cli
 bin=$(swift build -c "$config" --show-bin-path)
 
 app="$root/build/gitview.app"
 rm -rf "$app"
-mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Helpers" "$app/Contents/Resources"
 cp "$bin/gitview" "$app/Contents/MacOS/gitview"
+cp "$bin/gitview-cli" "$app/Contents/Helpers/gitview"
 cp resources/Info.plist "$app/Contents/Info.plist"
 cp -R web "$app/Contents/Resources/web"
 rm -rf "$app/Contents/Resources/web/test" "$app/Contents/Resources/web/dev-fixtures"
 
+codesign --force --sign - "$app/Contents/Helpers/gitview"
 codesign --force --sign - "$app"
 echo "$app"

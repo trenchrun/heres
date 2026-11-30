@@ -11,8 +11,10 @@ let package = Package(
         .target(name: "GitCore"),
         .target(name: "RepoBuilder", dependencies: ["GitCore"]),
         .executableTarget(name: "gitview", dependencies: ["GitCore"]),
+        .executableTarget(name: "gitview-cli", dependencies: ["GitCore"]),
         .executableTarget(name: "make-fixtures", dependencies: ["GitCore", "RepoBuilder"]),
         .testTarget(name: "GitCoreTests", dependencies: ["GitCore", "RepoBuilder"]),
+        .testTarget(name: "CLITests", dependencies: ["gitview-cli"]),
     ],
     swiftLanguageModes: [.v6]
 )

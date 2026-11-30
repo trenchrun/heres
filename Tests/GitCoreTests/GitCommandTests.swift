@@ -39,6 +39,12 @@ private let commitB = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
         #expect(GitCommand.head.allowedExitCodes == [0, 1])
     }
 
+    @Test func resolveCommitVerifiesTheRevisionPeeledToACommitAfterEndOfOptions() throws {
+        let command = GitCommand.resolveCommit(try Revision("v1.0"))
+        #expect(command.arguments == global + ["rev-parse", "-q", "--verify", "--end-of-options", "v1.0^{commit}"])
+        #expect(command.allowedExitCodes == [0, 1])
+    }
+
     @Test func otherCommandsAllowOnlyExitZero() throws {
         let hash = try CommitHash(commitA)
         let commands: [GitCommand] = [

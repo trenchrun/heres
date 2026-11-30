@@ -46,6 +46,24 @@ public struct RepoPath: Sendable, Hashable {
     }
 }
 
+/// A revision as the user typed it, validated so git can only read it as one revision:
+/// non-empty, at most 256 bytes, without NUL, control characters or a leading `-`.
+public struct Revision: Sendable, Hashable {
+    private static let maxBytes = 256
+
+    public let value: String
+
+    public init(_ raw: String) throws(GitError) {
+        func reject(_ reason: String) -> GitError { .invalidRequest(field: "revision", reason: reason) }
+        if raw.isEmpty { throw reject("is empty") }
+        if raw.utf8.count > Self.maxBytes { throw reject("is longer than \(Self.maxBytes) bytes") }
+        if raw.contains("\u{0}") { throw reject("contains NUL") }
+        if raw.unicodeScalars.contains(where: { $0.value < 0x20 || $0.value == 0x7f }) { throw reject("contains a control character") }
+        if raw.hasPrefix("-") { throw reject("starts with \"-\"") }
+        value = raw
+    }
+}
+
 /// The side a commit's changes are compared against: one of its parents, or the empty tree for a root commit.
 public enum Parent: Sendable, Hashable {
     case commit(CommitHash)

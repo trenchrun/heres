@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # Builds the release app and installs it in ~/Applications, replacing any previous copy,
-# and links the gitview launcher into ~/.local/bin.
+# and links its gitview command into ~/.local/bin.
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -19,5 +19,5 @@ if [[ -e "$links/gitview" && ! -L "$links/gitview" ]]; then
 	echo "$links/gitview exists and isn't a link; not replacing it" >&2
 	exit 1
 fi
-ln -sfn "$root/bin/gitview" "$links/gitview"
+ln -sfn "$dest/gitview.app/Contents/Helpers/gitview" "$links/gitview"
 echo "Linked $links/gitview"

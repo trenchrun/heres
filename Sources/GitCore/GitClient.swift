@@ -73,6 +73,16 @@ public struct GitClient: Sendable {
         }
     }
 
+    /// Returns the full hash of the commit a revision names, or nil when it names none.
+    public func resolveCommit(_ revision: Revision) async throws(GitError) -> CommitHash? {
+        let output = try await git(.resolveCommit(revision))
+        if output.isEmpty { return nil }
+        guard output.hasSuffix("\n"), let hash = try? CommitHash(String(output.dropLast())), [40, 64].contains(hash.value.utf8.count) else {
+            throw .failed(exitCode: 0, stderr: "Unexpected output from git rev-parse: expected a full commit hash on one line")
+        }
+        return hash
+    }
+
     private func git(_ command: GitCommand) async throws(GitError) -> String {
         try await runner.run(command, in: root)
     }

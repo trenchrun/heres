@@ -47,6 +47,11 @@ public struct GitCommand: Sendable, Hashable {
     /// Prints HEAD's commit, or nothing with exit code 1 when HEAD is unborn.
     public static let head = GitCommand(.revParse, ["-q", "--verify", "HEAD"], allowedExitCodes: [0, 1])
 
+    /// Prints the full hash of the commit a revision names (tags peeled), or nothing with exit code 1 when it names none.
+    public static func resolveCommit(_ revision: Revision) -> GitCommand {
+        GitCommand(.revParse, ["-q", "--verify", "--end-of-options", revision.value + "^{commit}"], allowedExitCodes: [0, 1])
+    }
+
     /// Lists a scope's commits in topological order as NUL-separated fields; the all scope adds HEAD when it resolves.
     public static func log(_ scope: LogScope, headResolves: Bool) -> GitCommand {
         let revisions: [String]
