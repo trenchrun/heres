@@ -1,16 +1,30 @@
 import { createBridge, latest } from './bridge.js';
+import { createDetailsView } from './details-view.js';
+import { createFilesView } from './files-view.js';
 import { filterCommits, scopeOptions } from './filter.js';
+import { shortHash } from './format.js';
 import { layoutGraph } from './graph.js';
 import { createLogView } from './log-view.js';
-import { parseLog, parseRefs } from './parse.js';
+import { createPanes } from './panes.js';
+import { parseChanges, parseCommit, parseLog, parseRefs } from './parse.js';
 
 const bridge = createBridge(window.location);
 const scopeSelect = document.querySelector('#scope');
 const search = document.querySelector('#search');
 const notice = document.querySelector('#notice');
-const log = createLogView(document.querySelector('#log'));
+const diff = document.querySelector('#diff');
+const panes = createPanes(document.querySelector('.panes'), { onChange: saveSplits });
+const details = createDetailsView(document.querySelector('#details'), {
+  onSelectParent: selectParent,
+  onCopy: (text) => bridge.request('copyText', { text }),
+});
+const files = createFilesView(document.querySelector('#files'), {
+  onSelectFile: showDiffPlaceholder,
+  onSelectParent: (index) => loadChanges(state.selected, index),
+});
+const log = createLogView(document.querySelector('#log'), { onSelect: selectCommit });
 
-const state = { ready: false, scope: 'all', raw: null, commits: [], options: [] };
+const state = { ready: false, scope: 'all', raw: null, commits: [], byHash: new Map(), options: [], selected: null, details: null };
 
 const fetchHistory = latest(async (scope) => {
   const refs = await bridge.request('refs');
@@ -18,6 +32,8 @@ const fetchHistory = latest(async (scope) => {
   const available = options.some((option) => option.value === scope) ? scope : 'all';
   return { refs, log: await bridge.request('log', { scope: available }), options, scope: available };
 });
+const fetchDetails = latest(async (hash) => (hash === null ? null : parseCommit(await bridge.request('commit', { hash }))));
+const fetchChanges = latest(async (hash, parent) => (hash === null ? null : parseChanges(await bridge.request('changes', { hash, parent }))));
 
 async function start() {
   log.showLoading();
@@ -25,6 +41,7 @@ async function start() {
     const [info, prefs] = await Promise.all([bridge.request('repoInfo'), bridge.request('prefs')]);
     document.title = info.name;
     if (typeof prefs.repo.scope === 'string') state.scope = prefs.repo.scope;
+    panes.set(prefs.repo.splits);
   } catch (error) {
     log.showError(error.message, start);
     return;
@@ -42,10 +59,13 @@ async function load() {
     const { refs, head } = parseRefs(history.refs);
     const { commits, truncated } = parseLog(history.log);
     const graph = layoutGraph(commits);
-    Object.assign(state, { raw: { refs: history.refs, log: history.log.log }, commits, scope: history.scope });
+    const byHash = new Map(commits.map((commit) => [commit.hash, commit]));
+    Object.assign(state, { raw: { refs: history.refs, log: history.log.log }, commits, byHash, scope: history.scope });
     showScopes(history.options);
     log.setData({ commits, graph, refs, head, truncated, limit: history.log.limit });
     applyFilter();
+    // the selection survived the reload, but its refs and which parents are loaded may have changed
+    if (state.details !== null && state.details.hash === log.selected()) showDetails();
   } catch (error) {
     state.raw = null;
     log.showError(error.message, () => {
@@ -75,6 +95,67 @@ function applyFilter() {
   log.setFilter(search.value.trim() === '' ? null : filterCommits(state.commits, search.value));
 }
 
+function clearSearch() {
+  search.value = '';
+  applyFilter();
+}
+
+function selectCommit(hash) {
+  state.selected = state.byHash.get(hash) ?? null;
+  state.details = null;
+  files.setCommit(state.selected && { hash: state.selected.hash, parents: state.selected.parents });
+  loadDetails(state.selected?.hash ?? null);
+  loadChanges(state.selected, 0);
+}
+
+async function loadDetails(hash) {
+  if (hash === null) details.clear();
+  else details.showLoading();
+  try {
+    state.details = await fetchDetails(hash);
+    if (state.details !== null) showDetails();
+  } catch (error) {
+    details.showError(error.message);
+  }
+}
+
+function showDetails() {
+  details.setCommit(state.details, { labels: log.labels(state.details.hash), isLoaded: (hash) => state.byHash.has(hash) });
+}
+
+async function loadChanges(commit, index) {
+  try {
+    // a root commit has no parents and compares with the empty tree
+    const changes = await fetchChanges(commit?.hash ?? null, commit?.parents[index] ?? 'empty');
+    if (changes !== null) files.setChanges(changes, index);
+  } catch (error) {
+    files.showError(error.message);
+  }
+}
+
+function selectParent(hash) {
+  const parent = state.byHash.get(hash);
+  if (!parent) return;
+  if (search.value.trim() !== '' && filterCommits([parent], search.value).length === 0) clearSearch();
+  log.select(hash);
+  log.focus();
+}
+
+function showDiffPlaceholder(change, parent) {
+  let text = 'Select a file';
+  if (change !== null) text = `${change.path}, compared with ${parent === 'empty' ? 'the empty tree' : `parent ${shortHash(parent)}`}`;
+  diff.replaceChildren(Object.assign(document.createElement('div'), { className: 'pane-message', textContent: text }));
+}
+
+async function saveSplits(splits) {
+  try {
+    await bridge.request('setPrefs', { repo: { splits } });
+    notice.textContent = '';
+  } catch (error) {
+    notice.textContent = `The pane sizes couldn't be saved: ${error.message}`;
+  }
+}
+
 function focusSearch() {
   search.focus();
   search.select();
@@ -95,8 +176,7 @@ search.addEventListener('input', applyFilter);
 search.addEventListener('keydown', (event) => {
   if (event.key !== 'Escape') return;
   event.preventDefault();
-  search.value = '';
-  applyFilter();
+  clearSearch();
   log.focus();
 });
 
@@ -111,4 +191,5 @@ bridge.onEvent((event) => {
   if (event.type === 'command' && event.name === 'focusSearch') focusSearch();
 });
 
+showDiffPlaceholder(null, null);
 start();

@@ -288,6 +288,10 @@ export function createLogView(root, { onSelect = () => {} } = {}) {
     selected() {
       return selectedHash;
     },
+    /** Returns the ref labels the log shows on a commit. */
+    labels(hash) {
+      return data?.labels.get(hash) ?? [];
+    },
     /** Moves the keyboard focus to the list. */
     focus() {
       scroller.focus();

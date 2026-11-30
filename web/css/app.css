@@ -16,6 +16,12 @@
   --ref-tag-fg: #5c4300;
   --ref-head: #c47f00;
   --ref-on-fill: #ffffff;
+  --status-added: #2b8a3e;
+  --status-modified: #2f6fd6;
+  --status-deleted: #c42b1c;
+  --status-renamed: #8e5bd8;
+  --status-copied: #0f8f94;
+  --status-type: #b86e00;
   --lane-0: #2f7de1;
   --lane-1: #e8710a;
   --lane-2: #1e9e5a;
@@ -45,6 +51,12 @@
     --ref-tag-fg: #fff3cf;
     --ref-head: #e0a22e;
     --ref-on-fill: #1e1e20;
+    --status-added: #4cc36a;
+    --status-modified: #6aa5ff;
+    --status-deleted: #ff6b5e;
+    --status-renamed: #b18cf2;
+    --status-copied: #3fc6cc;
+    --status-type: #e0a22e;
     --lane-0: #5a9cf8;
     --lane-1: #f59b4c;
     --lane-2: #4cc38a;
@@ -104,6 +116,7 @@ select {
 }
 
 .panes {
+  position: relative;
   display: grid;
   flex: 1;
   min-height: 0;
@@ -111,14 +124,59 @@ select {
     'log details'
     'log files'
     'diff diff';
-  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-  grid-template-rows: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.6fr);
+}
+
+.panes.resizing {
+  user-select: none;
 }
 
 .pane {
   min-width: 0;
   min-height: 0;
   overflow: hidden;
+}
+
+.pane-message {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  height: 100%;
+  padding: 16px;
+  color: var(--fg-dim);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.pane-message[hidden] {
+  display: none;
+}
+
+.pane-message.error {
+  color: var(--error);
+}
+
+/* splitters sit over the pane borders, with a wider hit area than the line */
+
+.splitter {
+  position: absolute;
+  z-index: 2;
+}
+
+.splitter-vertical {
+  top: 0;
+  width: 7px;
+  margin-left: -4px;
+  cursor: col-resize;
+}
+
+.splitter-horizontal {
+  right: 0;
+  left: 0;
+  height: 7px;
+  margin-top: -4px;
+  cursor: row-resize;
 }
 
 #log {
@@ -319,4 +377,209 @@ select {
   background: var(--ref-head);
   color: var(--ref-on-fill);
   font-weight: 600;
+}
+
+/* details */
+
+.details {
+  overflow-y: auto;
+}
+
+.details-content {
+  padding: 10px 12px;
+  cursor: auto;
+  user-select: text;
+}
+
+.details-subject,
+.details-body {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.details-subject {
+  font-weight: 600;
+}
+
+.details-subject.empty {
+  color: var(--fg-dim);
+  font-style: italic;
+  font-weight: normal;
+}
+
+.details-body {
+  margin-top: 8px;
+}
+
+.details-meta {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 5px 12px;
+  align-items: baseline;
+  margin: 14px 0 0;
+}
+
+.details-meta dt {
+  color: var(--fg-dim);
+}
+
+.details-meta dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.details-date,
+.details-none,
+.details-copy-status {
+  color: var(--fg-dim);
+}
+
+.details-hash {
+  font: var(--mono);
+}
+
+.details-copy,
+.details-parent {
+  padding: 0 6px;
+  font-size: 11px;
+}
+
+.details-parent {
+  font: var(--mono);
+}
+
+.details-copy-status {
+  font-size: 11px;
+}
+
+.details-copy-status.error {
+  color: var(--error);
+}
+
+/* changed files */
+
+.files {
+  display: flex;
+  flex-direction: column;
+}
+
+.files-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+  padding: 2px 8px;
+  border-bottom: 1px solid var(--border);
+  color: var(--fg-dim);
+  font-size: 11px;
+}
+
+.files-header[hidden],
+.files-parent[hidden],
+.files-list:empty,
+.tree-group[hidden] {
+  display: none;
+}
+
+.files-parent {
+  max-width: 14rem;
+  margin-left: auto;
+  font-size: 11px;
+}
+
+.files-list {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  outline: none;
+}
+
+.tree-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding-right: 8px;
+  white-space: nowrap;
+}
+
+.tree-row.selected {
+  background: var(--selection-inactive);
+}
+
+.files-list:focus .tree-row.selected {
+  background: var(--selection);
+}
+
+.tree-chevron {
+  flex: none;
+  width: 10px;
+  color: var(--fg-dim);
+  font-size: 10px;
+  text-align: center;
+}
+
+.tree-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tree-count {
+  color: var(--fg-dim);
+  font-size: 11px;
+}
+
+.file-status {
+  flex: none;
+  width: 10px;
+  font: 600 11px ui-monospace, SFMono-Regular, Menlo, monospace;
+  text-align: center;
+}
+
+.status-A,
+.file-added {
+  color: var(--status-added);
+}
+
+.status-M {
+  color: var(--status-modified);
+}
+
+.status-D,
+.file-deleted {
+  color: var(--status-deleted);
+}
+
+.status-R {
+  color: var(--status-renamed);
+}
+
+.status-C {
+  color: var(--status-copied);
+}
+
+.status-T {
+  color: var(--status-type);
+}
+
+.file-old,
+.file-zero,
+.file-binary {
+  color: var(--fg-dim);
+}
+
+.file-counts {
+  display: flex;
+  flex: none;
+  gap: 6px;
+  margin-left: auto;
+  padding-left: 8px;
+  font: var(--mono);
+  font-size: 11px;
 }
