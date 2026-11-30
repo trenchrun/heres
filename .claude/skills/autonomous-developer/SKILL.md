@@ -117,9 +117,9 @@ func add(_ a: Int, _ b: Int) -> Int { a + b }
 - **Plan conflicts and reverts** (rule 7, `CLAUDE.md`'s Mindful Limits): apply the smallest fix that keeps the step's scope and the contracts later steps rely on, and list it under Deviations. A fix that changes either is a gate.
 - **Dependencies** (rule 5): add only those the plan summary lists; any other is a gate.
 - **App launches** (rule 10, `CLAUDE.md`): the launches the step specifies are approved when the prompt says so; quit the app once its check is done. Any other launch, or any launch without that approval, is a gate.
-- **Mock-mode reviews** the step specifies: finish the step, then gate with the mock-mode page as the review page.
-- **Always gates:** picks and approvals on a review page, actions auto mode denies (never work around a denial), and anything else an instruction requires asking the user for.
-- **Review pages, when the prompt says gates are answered from a phone:** don't open the page. Build it in a folder of its own that holds every file it references, by relative paths inside the folder; the user's session publishes it.
+- **Mock-mode reviews** the step specifies: finish the step, then gate with the mock-mode page as the review page. When the prompt says review gates are off, check what the review covers headlessly instead, take your recommendation on any pick the page would offer (listed under Decisions), and report DONE with the page on a `review: <path>` line; the script keeps the page for the end of the run.
+- **Always gates:** picks and approvals on a review page (unless review gates are off), actions auto mode denies (never work around a denial), and anything else an instruction requires asking the user for.
+- **Review pages, when the prompt says gates are answered from a phone or review gates are off:** don't open the page. Build it in a folder of its own that holds every file it references, by relative paths inside the folder; the script copies it from there.
 - No 150K-token check-in.
 
 At a gate, first finish the work that doesn't depend on the answer, then end the session; the answer comes as the next message in the same session. Rule 8 still holds: the script commits.

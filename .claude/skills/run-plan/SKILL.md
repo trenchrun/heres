@@ -7,10 +7,10 @@ description: Run a feature plan's steps unattended with scripts/run_plan.sh from
 
 `scripts/run_plan.sh` implements the steps (its header lists the options); this session only starts it and relays its gates. Never edit the worktree, answer a gate yourself, or read the step logs unless the user asks.
 
-1. Take the plan folder (`feature-plans/<feature-id>`) and the options the user names: `--from`, `--to`, `--launch`, `--budget`. Don't ask about options they didn't mention.
+1. Take the plan folder (`feature-plans/<feature-id>`) and the options the user names: `--from`, `--to`, `--launch`, `--no-review-gates`, `--budget`. Don't ask about options they didn't mention.
 2. Run `scripts/run_plan.sh --relay <options> <plan folder>` with Bash `run_in_background: true`. A run lasts hours; don't poll it, its exit notifies you.
 3. When it exits:
-   - **0, done:** send a push notification, then report the commits (`git -C .claude/worktrees/<feature-id> log --oneline main..`) and the run's last line.
+   - **0, done:** send a push notification, then report the commits (`git -C .claude/worktrees/<feature-id> log --oneline main..`) and the run's last line. When it lists review pages passed without a gate, publish each as in 4 and give their links.
    - **3, a gate:** send a push notification naming what's needed ("step 5: review the log view"), read `<git common dir>/plan-runs/<feature-id>/gate.md`, and ask with `AskUserQuestion`: the gate's options, its recommendation first, plus "Stop the run". Then rerun in the background with the same options and `--from <step> --answer '<answer>'`, quoted for the shell: the choice's label, with the user's notes when they add any. On "Stop the run", don't rerun; say the same command resumes it later.
    - **4, a start-up question** (the worktree or branch already exists), printed on stderr: ask it; on yes, rerun with `--yes`.
    - **Any other code:** show the error lines and the log path, and ask how to go on.

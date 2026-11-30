@@ -5,6 +5,7 @@
 # Usage: scripts/run_plan.sh [options] feature-plans/<feature-id>
 # --from <step>, --to <step>: the steps to run, all by default. --from resumes a step's interrupted session when it has one.
 # --launch approves the app launches the steps specify; without it each launch is a gate.
+# --no-review-gates passes the mock-mode reviews the steps specify on the sessions' own checks; the run lists their pages at its end.
 # --budget <usd> caps each session call at that API-equivalent cost (not what a subscription bills); uncapped by default.
 # --relay is for a session relaying gates (the run-plan skill). It never reads the terminal: at a gate it writes
 # plan-runs/<feature-id>/gate.md, with the review page's folder copied under review/, and exits 3; at a start-up question it
@@ -13,7 +14,7 @@
 # to the session twice before it waits for the user. Logs stay in <git common dir>/plan-runs/<feature-id>/; commits stay local.
 
 usage() {
-	echo "Usage: scripts/run_plan.sh [--from <step>] [--to <step>] [--launch] [--budget <usd>] [--relay]" \
+	echo "Usage: scripts/run_plan.sh [--from <step>] [--to <step>] [--launch] [--no-review-gates] [--budget <usd>] [--relay]" \
 		"[--answer <text>] [--yes] feature-plans/<feature-id>" >&2
 	exit 1
 }
@@ -26,6 +27,7 @@ fail() {
 from=1
 to=""
 launch=0
+review_gates=1
 budget=""
 relay=0
 answer_given=0
@@ -37,6 +39,7 @@ while [ $# -gt 0 ]; do
 		--from) [ $# -ge 2 ] || usage; from=$2; shift 2 ;;
 		--to) [ $# -ge 2 ] || usage; to=$2; shift 2 ;;
 		--launch) launch=1; shift ;;
+		--no-review-gates) review_gates=0; shift ;;
 		--budget) [ $# -ge 2 ] || usage; budget=$2; shift 2 ;;
 		--relay) relay=1; shift ;;
 		--answer) [ $# -ge 2 ] || usage; answer_arg=$2; answer_given=1; shift 2 ;;
@@ -81,6 +84,9 @@ wt="$main/.claude/worktrees/$id"
 branch="worktree-$id"
 run_dir="$common_dir/plan-runs/$id"
 body_file="$run_dir/body.txt"
+# the review pages --no-review-gates passed, kept across the reruns that answer gates
+reviews="$run_dir/reviews.txt"
+[ "$answer_given" = 1 ] || rm -f "$reviews"
 msg_file="$run_dir/commit_message.txt"
 mkdir -p "$run_dir" || exit 1
 
@@ -132,6 +138,11 @@ if [ "$launch" = 1 ]; then
 	launch_text="approved for the launches the step specifies"
 else
 	launch_text="not approved, so each one is a gate"
+fi
+if [ "$review_gates" = 1 ]; then
+	review_text="Mock-mode reviews are gates."
+else
+	review_text="Review gates are off: mock-mode reviews pass on your own checks."
 fi
 n=""
 total_cost=0
@@ -239,6 +250,23 @@ stage_review() {
 		"$body_file" > "$body_file.tmp" && mv "$body_file.tmp" "$body_file" || exit 1
 }
 
+# with --no-review-gates: copies the review page of a DONE report like a gate's, records it for the list at the run's end
+# and drops its line from the report, which becomes the commit message
+keep_review() {
+	grep -q '^review:' "$body_file" || return 0
+	stage_review
+	local page
+	page=$(sed -n 's/^review:[[:space:]]*//p' "$body_file" | head -n 1)
+	# a step reports DONE again after a failed gate, so its earlier entry goes
+	if [ -f "$reviews" ]; then
+		grep -v "^step $n: " "$reviews" > "$reviews.tmp"
+		mv "$reviews.tmp" "$reviews" || exit 1
+	fi
+	echo "step $n: $page" >> "$reviews"
+	grep -v '^review:' "$body_file" > "$body_file.tmp"
+	mv "$body_file.tmp" "$body_file" || exit 1
+}
+
 # runs one gate check ($1, logged as $2) in the worktree; on a failure writes its output tail to $body_file
 gate_check() {
 	local name=$1 log="$run_dir/step$n.$calls.gate-$2.log" code
@@ -303,7 +331,7 @@ for n in "${steps[@]}"; do
 	else
 		message="Implement step $n of the plan $plan_rel (step$n.md) with the autonomous-developer skill, as an unattended"
 		message+=" run (its Unattended runs section). The session is already in the plan's worktree; read the plan from"
-		message+=" $plan_abs when the worktree lacks it. App launches are $launch_text."
+		message+=" $plan_abs when the worktree lacks it. App launches are $launch_text. $review_text"
 		[ "$relay" = 0 ] || message+=" Gates are answered from a phone."
 		if [ -n "$(git -C "$wt" status --porcelain)" ]; then
 			message+=" The worktree holds uncommitted changes from an earlier run of this step; continue from them."
@@ -326,6 +354,7 @@ for n in "${steps[@]}"; do
 				ask "needs input" "Take your recommendation."
 				;;
 			DONE)
+				[ "$review_gates" = 1 ] || keep_review
 				{ printf 'Step %s: %s\n\n' "$n" "$title"; cat "$body_file"; } > "$msg_file"
 				commit_and_gate && break
 				gate_fails=$((gate_fails + 1))
@@ -354,4 +383,8 @@ for n in "${steps[@]}"; do
 done
 n=""
 echo
+if [ -s "$reviews" ]; then
+	echo "run_plan: review pages passed without a gate (--no-review-gates):"
+	sed 's/^/  /' "$reviews"
+fi
 echo "run_plan: steps $from to $to done in $wt ($branch), $total_cost USD API-equivalent. Review the commits on $branch."
