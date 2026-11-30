@@ -1,0 +1,204 @@
+/** Parsers turning the bridge's raw git output into refs, commits, commit details, changed files and blob info. */
+
+/** @typedef {{ name: string, short: string, kind: 'branch'|'remote'|'tag', hash: string, current: boolean }} Ref */
+/** @typedef {{ hash: string|null, ref: string|null }} Head */
+/** @typedef {{ hash: string, parents: string[], author: string, email: string, time: number, subject: string }} Commit */
+/** @typedef {{ hash: string, parents: string[], author: string, authorEmail: string, authorTime: number,
+               committer: string, committerEmail: string, committerTime: number, message: string }} CommitDetails */
+/** @typedef {{ status: 'A'|'M'|'D'|'R'|'C'|'T', path: string, oldPath: string|null, similarity: number|null,
+               oldMode: string, newMode: string, oldBlob: string, newBlob: string, added: number|null, deleted: number|null }} Change */
+/** @typedef {{ id: string, type: string, size: number, lfs: { oid: string, size: number }|null }} BlobInfo */
+
+const REF_KINDS = [
+  ['refs/heads/', 'branch'],
+  ['refs/remotes/', 'remote'],
+  ['refs/tags/', 'tag'],
+];
+const LOG_FIELDS = 6;
+const RAW_ENTRY = /^:(\d{6}) (\d{6}) ([0-9a-f]{4,64}) ([0-9a-f]{4,64}) (\S)(\d*)$/;
+const NUMSTAT_ENTRY = /^(\d+|-)\t(\d+|-)\t(.*)$/s;
+const STATUSES = new Set(['A', 'M', 'D', 'R', 'C', 'T']);
+// the blobs request returns the contents of the blobs up to this size, as GitClient selects them
+const SMALL_BLOB_LIMIT = 1024;
+const LFS_VERSION = 'version https://git-lfs.github.com/spec/v1\n';
+
+/** Reads the branches, remote branches and tags, without symbolic refs, and the commit and branch HEAD points at. */
+export function parseRefs({ forEachRef, head }) {
+  const refs = [];
+  for (const line of lineRecords(forEachRef, 'parseRefs')) {
+    const fields = line.split('\0');
+    if (fields.length !== 5) throw malformed('parseRefs', `5 NUL-separated fields per ref, got ${fields.length}`);
+    const [object, peeled, name, symref, headFlag] = fields;
+    if (symref !== '') continue;
+    const [prefix, kind] = REF_KINDS.find(([prefix]) => name.startsWith(prefix)) ?? [];
+    if (!kind) throw malformed('parseRefs', `a ref under refs/heads/, refs/remotes/ or refs/tags/, got ${JSON.stringify(name)}`);
+    refs.push({ name, short: name.slice(prefix.length), kind, hash: peeled || object, current: headFlag === '*' });
+  }
+  if (head !== '' && !/^[0-9a-f]{4,64}\n$/.test(head)) throw malformed('parseRefs', `HEAD's hash on a line, got ${JSON.stringify(head)}`);
+  return { refs, head: { hash: head.trim() || null, ref: refs.find((ref) => ref.current)?.name ?? null } };
+}
+
+/** Reads a log's commits, keeping the first `limit` and flagging a longer log as truncated. */
+export function parseLog({ log, limit }) {
+  if (!Number.isInteger(limit)) throw malformed('parseLog', `an integer limit, got ${JSON.stringify(limit)}`);
+  const fields = nulRecords(log, 'parseLog');
+  if (fields.length % LOG_FIELDS !== 0) {
+    throw malformed('parseLog', `groups of ${LOG_FIELDS} NUL-separated fields, got ${fields.length} fields`);
+  }
+  const total = fields.length / LOG_FIELDS;
+  const commits = new Array(Math.min(total, limit));
+  for (let index = 0; index < commits.length; index++) {
+    const at = index * LOG_FIELDS;
+    commits[index] = {
+      hash: fields[at],
+      parents: hashList(fields[at + 1]),
+      author: fields[at + 2],
+      email: fields[at + 3],
+      time: unixTime(fields[at + 4], 'parseLog'),
+      subject: fields[at + 5],
+    };
+  }
+  return { commits, truncated: total > limit };
+}
+
+/** Reads a commit's parents, author, committer and full message. */
+export function parseCommit({ show }) {
+  const fields = show.split('\0');
+  if (fields.length !== 9) throw malformed('parseCommit', `9 NUL-separated fields, got ${fields.length}`);
+  const [hash, parents, author, authorEmail, authorTime, committer, committerEmail, committerTime, message] = fields;
+  return {
+    hash,
+    parents: hashList(parents),
+    author,
+    authorEmail,
+    authorTime: unixTime(authorTime, 'parseCommit'),
+    committer,
+    committerEmail,
+    committerTime: unixTime(committerTime, 'parseCommit'),
+    message: message.replace(/\n+$/, ''),
+  };
+}
+
+/** Reads the files a commit changes from `--raw` entries, joined by path with their `--numstat` line counts. */
+export function parseChanges({ diffTree }) {
+  const tokens = nulRecords(diffTree, 'parseChanges');
+  const changes = [];
+  let at = 0;
+  while (at < tokens.length && tokens[at].startsWith(':')) {
+    const entry = RAW_ENTRY.exec(tokens[at]);
+    if (!entry) {
+      throw malformed('parseChanges', `a raw entry ":<mode> <mode> <blob> <blob> <status>", got ${JSON.stringify(tokens[at])}`);
+    }
+    const [, oldMode, newMode, oldBlob, newBlob, status, score] = entry;
+    if (!STATUSES.has(status)) throw malformed('parseChanges', `a status of A, M, D, R, C or T, got ${JSON.stringify(status)}`);
+    const paired = status === 'R' || status === 'C';
+    if (paired && score === '') throw malformed('parseChanges', `a similarity score after ${status}`);
+    const paths = tokens.slice(at + 1, at + (paired ? 3 : 2));
+    if (paths.length !== (paired ? 2 : 1)) throw malformed('parseChanges', `the paths of the raw entry ${JSON.stringify(tokens[at])}`);
+    changes.push({
+      status,
+      path: paths.at(-1),
+      oldPath: paired ? paths[0] : null,
+      similarity: paired ? Number(score) : null,
+      oldMode,
+      newMode,
+      oldBlob,
+      newBlob,
+      added: null,
+      deleted: null,
+    });
+    at += 1 + paths.length;
+  }
+
+  const counts = new Map();
+  while (at < tokens.length) {
+    const entry = NUMSTAT_ENTRY.exec(tokens[at]);
+    if (!entry) {
+      throw malformed('parseChanges', `a numstat entry "<added>\\t<deleted>\\t<path>", got ${JSON.stringify(tokens[at])}`);
+    }
+    const [, added, deleted, path] = entry;
+    // a rename or copy leaves the path empty and follows it with the old and new paths
+    const key = path === '' ? tokens[at + 2] : path;
+    if (key === undefined) throw malformed('parseChanges', 'the old and new paths after a numstat entry with an empty path');
+    counts.set(key, { added: lineCount(added), deleted: lineCount(deleted) });
+    at += path === '' ? 3 : 1;
+  }
+  for (const change of changes) {
+    const count = counts.get(change.path);
+    if (!count) throw malformed('parseChanges', `a numstat entry for ${JSON.stringify(change.path)}`);
+    Object.assign(change, count);
+    counts.delete(change.path);
+  }
+  const [unmatched] = counts.keys();
+  if (unmatched !== undefined) throw malformed('parseChanges', `a raw entry for ${JSON.stringify(unmatched)}`);
+  return changes;
+}
+
+/** Reads each object's type and size by id, marking small blobs that are Git LFS pointers; missing objects are left out. */
+export function parseBlobs({ check, small }) {
+  const blobs = new Map();
+  const withContent = [];
+  for (const line of lineRecords(check, 'parseBlobs')) {
+    const fields = line.split(' ');
+    if (fields.length === 2 && fields[1] === 'missing') continue;
+    if (fields.length !== 3 || !/^\d+$/.test(fields[2])) {
+      throw malformed('parseBlobs', `"<id> <type> <size>" or "<id> missing", got ${JSON.stringify(line)}`);
+    }
+    const blob = { id: fields[0], type: fields[1], size: Number(fields[2]), lfs: null };
+    blobs.set(blob.id, blob);
+    if (blob.type === 'blob' && blob.size <= SMALL_BLOB_LIMIT) withContent.push(blob);
+  }
+
+  // contents are UTF-8 decoded with invalid bytes replaced, so each one ends at the next header rather than after its size in bytes
+  const header = (blob) => `${blob.id} blob ${blob.size}\n`;
+  let at = 0;
+  withContent.forEach((blob, index) => {
+    if (!small.startsWith(header(blob), at)) throw malformed('parseBlobs', `the contents of ${blob.id} at offset ${at}`);
+    const start = at + header(blob).length;
+    const next = withContent[index + 1];
+    const end = next ? small.indexOf(`\n${header(next)}`, start) : small.length - 1;
+    if (end < start || small[end] !== '\n') throw malformed('parseBlobs', `the contents of ${blob.id} to end with a newline`);
+    blob.lfs = lfsPointer(small.slice(start, end));
+    at = end + 1;
+  });
+  if (at !== small.length) throw malformed('parseBlobs', `no contents after offset ${at}`);
+  return blobs;
+}
+
+function lfsPointer(text) {
+  if (!text.startsWith(LFS_VERSION)) return null;
+  const oid = /^oid sha256:([0-9a-f]{64})$/m.exec(text);
+  const size = /^size (\d+)$/m.exec(text);
+  return oid && size ? { oid: oid[1], size: Number(size[1]) } : null;
+}
+
+function lineCount(text) {
+  return text === '-' ? null : Number(text);
+}
+
+function nulRecords(text, parser) {
+  if (text === '') return [];
+  const fields = text.split('\0');
+  if (fields.pop() !== '') throw malformed(parser, 'output ending in a NUL');
+  return fields;
+}
+
+function lineRecords(text, parser) {
+  if (text === '') return [];
+  const lines = text.split('\n');
+  if (lines.pop() !== '') throw malformed(parser, 'output ending in a newline');
+  return lines;
+}
+
+function hashList(text) {
+  return text === '' ? [] : text.split(' ');
+}
+
+function unixTime(text, parser) {
+  if (!/^\d+$/.test(text)) throw malformed(parser, `a Unix time in seconds, got ${JSON.stringify(text)}`);
+  return Number(text);
+}
+
+function malformed(parser, expected) {
+  return new Error(`${parser}: expected ${expected}`);
+}
