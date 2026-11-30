@@ -1,4 +1,5 @@
 import Foundation
+import GitCore
 import Testing
 @testable import gitview_cli
 
@@ -52,6 +53,99 @@ import Testing
     @Test func aFileWithoutACommitIsAUsageError() {
         #expect(throws: UsageError(message: "--file requires --commit")) { try CLI.parse(["--file", "a.txt"]) }
     }
+
+    @Test func selectionAsTheFirstArgumentAsksForTheSelection() throws {
+        #expect(try CLI.parse(["selection"]) == .selection)
+    }
+
+    @Test(arguments: [["selection", "repo"], ["selection", "--help"], ["selection", "selection"]])
+    func selectionWithMoreArgumentsIsAUsageError(arguments: [String]) {
+        #expect(throws: UsageError.self) { try CLI.parse(arguments) }
+    }
+
+    @Test func aFolderNamedSelectionOpensWithAPathPrefix() throws {
+        #expect(try CLI.parse(["./selection"]) == .open(path: "./selection", commit: nil, file: nil))
+        #expect(try CLI.parse(["--commit", "HEAD", "selection"]) == .open(path: "selection", commit: "HEAD", file: nil))
+    }
+}
+
+@Suite struct PrintSelectionTests {
+    @Test func aStoppedAppIsAnErrorEvenWithAFileLeft() throws {
+        try withStateFile(validFile) { url in
+            var output = ""
+            #expect(throws: CLIError("gitview isn't running.")) { try CLI.printSelection(fileURL: url, isAppRunning: false, to: &output) }
+            #expect(output.isEmpty)
+        }
+    }
+
+    @Test func noFilePrintsTheEmptySnapshot() throws {
+        try withStateFile(nil) { url in
+            var output = ""
+            try CLI.printSelection(fileURL: url, isAppRunning: true, to: &output)
+
+            #expect(try JSONDecoder().decode(SelectionSnapshot.self, from: Data(output.utf8)) == SelectionSnapshot(windows: []))
+            #expect(output.hasSuffix("}\n"))
+        }
+    }
+
+    @Test func aVersion2FileIsAnErrorNamingTheFile() throws {
+        try withStateFile(#"{"version":2,"windows":[]}"#) { url in
+            var output = ""
+            let error = #expect(throws: CLIError.self) { try CLI.printSelection(fileURL: url, isAppRunning: true, to: &output) }
+
+            #expect(error?.message.contains(url.path) == true)
+            #expect(error?.message.contains("expected version 1, got 2") == true)
+            #expect(output.isEmpty)
+        }
+    }
+
+    @Test func aValidFilePrintsPrettyWithSortedKeysAndPlainSlashes() throws {
+        try withStateFile(validFile) { url in
+            var output = ""
+            try CLI.printSelection(fileURL: url, isAppRunning: true, to: &output)
+
+            #expect(output == """
+                {
+                  "version" : 1,
+                  "windows" : [
+                    {
+                      "commit" : "\(hashA)",
+                      "file" : {
+                        "oldPath" : null,
+                        "path" : "src/a.txt"
+                      },
+                      "lines" : [
+                        {
+                          "kind" : "+",
+                          "new" : 4,
+                          "old" : null,
+                          "text" : "new"
+                        }
+                      ],
+                      "parent" : "\(hashB)",
+                      "repo" : "/tmp/one",
+                      "truncated" : false
+                    }
+                  ]
+                }
+
+                """)
+        }
+    }
+}
+
+private let hashA = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+private let hashB = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+private let validFile = #"{"version":1,"windows":[{"commit":"\#(hashA)","file":{"oldPath":null,"path":"src\/a.txt"},"#
+    + #""lines":[{"kind":"+","new":4,"old":null,"text":"new"}],"parent":"\#(hashB)","repo":"\/tmp\/one","truncated":false}]}"#
+
+private func withStateFile(_ contents: String?, _ body: (URL) throws -> Void) throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent("gitview-selection-\(UUID().uuidString)", isDirectory: true)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let url = directory.appendingPathComponent("selection.json")
+    if let contents { try Data(contents.utf8).write(to: url) }
+    try body(url)
 }
 
 @Suite(Tree.Scope()) struct RepoPathTests {

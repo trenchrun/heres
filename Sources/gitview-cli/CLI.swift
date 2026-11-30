@@ -4,6 +4,7 @@ import GitCore
 /// What the command line asks for.
 enum CLICommand: Equatable {
     case open(path: String, commit: String?, file: String?)
+    case selection
     case help
 }
 
@@ -27,11 +28,14 @@ struct CLIError: Error, Equatable {
     }
 }
 
-/// The `gitview` command: opens a repo in the app and, optionally, selects a commit and a file in it.
+/// The `gitview` command: opens a repo in the app, optionally selecting a commit and a file, or prints the app's selection.
 enum CLI {
     private static let bundleIdentifier = "local.gitview"
 
-    static let usage = "Usage: gitview [--commit <rev>] [--file <path>] [path]"
+    static let usage = """
+        Usage: gitview [--commit <rev>] [--file <path>] [path]
+               gitview selection
+        """
     static let help = """
         \(usage)
 
@@ -40,6 +44,9 @@ enum CLI {
           --commit <rev>   Selects a commit: any revision git accepts, such as HEAD~2, a tag or a short hash.
           --file <path>    Selects a file the commit changes, relative to the current folder. Requires --commit.
           -h, --help       Shows this help.
+
+        gitview selection prints the commit, file and diff lines selected in each open window as JSON,
+        the most recently focused window first. A folder named selection opens as ./selection.
 
         """
 
@@ -64,11 +71,26 @@ enum CLI {
                 printError("gitview: \(error.message)")
                 return 1
             }
+        case .selection:
+            do throws(CLIError) {
+                let isAppRunning = !NSRunningApplication.runningApplications(withBundleIdentifier: bundleIdentifier).isEmpty
+                var output = ""
+                try printSelection(fileURL: SelectionSnapshot.fileURL, isAppRunning: isAppRunning, to: &output)
+                print(output, terminator: "")
+                return 0
+            } catch {
+                printError("gitview: \(error.message)")
+                return 1
+            }
         }
     }
 
     /// Parses the arguments after the executable name; throws a usage error naming the problem.
     static func parse(_ arguments: [String]) throws(UsageError) -> CLICommand {
+        if arguments.first == "selection" {
+            guard arguments.count == 1 else { throw UsageError(message: "selection takes no arguments") }
+            return .selection
+        }
         var path: String?, commit: String?, file: String?
         var remaining = arguments[...]
         while let argument = remaining.popFirst() {
@@ -116,6 +138,25 @@ enum CLI {
         return try reportingGitErrors { () throws(GitError) in try RepoPath(relative) }
     }
 
+    /// Prints the open windows' selection as JSON, or throws when gitview isn't running or the state file is unreadable.
+    static func printSelection(fileURL: URL, isAppRunning: Bool, to output: inout some TextOutputStream) throws(CLIError) {
+        // a crash leaves the file behind, so it is only read while the app runs
+        guard isAppRunning else { throw CLIError("gitview isn't running.") }
+        var snapshot = SelectionSnapshot(windows: [])
+        do {
+            snapshot = try JSONDecoder().decode(SelectionSnapshot.self, from: Data(contentsOf: fileURL))
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
+            // the app hasn't written it yet, so no window has a selection
+        } catch {
+            throw CLIError("The selection file \(fileURL.path) can't be read: \(describe(error))")
+        }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        let data: Data
+        do { data = try encoder.encode(snapshot) } catch { throw CLIError("The selection couldn't be written as JSON: \(error.localizedDescription)") }
+        print(String(decoding: data, as: UTF8.self), to: &output)
+    }
+
     private static func open(path: String, commit: String?, file: String?) async throws(CLIError) {
         let currentDirectory = URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true)
         let folder = URL(fileURLWithPath: path, isDirectory: true, relativeTo: currentDirectory).absoluteURL
@@ -159,6 +200,17 @@ enum CLI {
         }
         if let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleIdentifier) { return app }
         throw CLIError("gitview.app wasn't found; install it with scripts/install.sh.")
+    }
+
+    private static func describe(_ error: any Error) -> String {
+        guard let error = error as? DecodingError else { return error.localizedDescription }
+        let context: DecodingError.Context
+        switch error {
+        case .dataCorrupted(let found), .keyNotFound(_, let found), .typeMismatch(_, let found), .valueNotFound(_, let found): context = found
+        @unknown default: return String(describing: error)
+        }
+        let path = context.codingPath.map { key in key.intValue.map { "[\($0)]" } ?? ".\(key.stringValue)" }.joined().drop { $0 == "." }
+        return path.isEmpty ? context.debugDescription : "\(path): \(context.debugDescription)"
     }
 
     private static func reportingGitErrors<T>(_ body: () throws(GitError) -> T) throws(CLIError) -> T {

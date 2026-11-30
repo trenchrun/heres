@@ -11,8 +11,9 @@ Implementation plans live in `feature-plans/<feature-id>/`: a `summary.md` and o
 ## Commands
 
 - Build the app: `scripts/build.sh [debug|release]` → `build/gitview.app`
-- Install: `scripts/install.sh` copies the app to `~/Applications` and links its `gitview` command into `~/.local/bin`
+- Install: `scripts/install.sh` copies the app to `~/Applications`, links its `gitview` command into `~/.local/bin`, and links `skills/gitview` into `~/.claude/skills` and `$CLAUDE_CONFIG_DIR/skills`
 - Open a repo from a terminal: `gitview [--commit <rev>] [--file <path>] [path]`, selecting a commit and a file's diff when given (`--file` needs `--commit`)
+- Print what is selected in each open window as JSON, most recently focused first: `gitview selection`
 - Swift tests: `swift test`, or `swift test --filter <suite>`
 - Web tests: `node --test 'web/test/**/*.test.js'`, or `node --test web/test/<file>.test.js`
 - Regenerate the web test fixtures after a change to GitCore's commands: `swift run make-fixtures`
@@ -23,8 +24,9 @@ Implementation plans live in `feature-plans/<feature-id>/`: a `summary.md` and o
 
 - `Sources/GitCore`: finds git, resolves repos, validates typed requests, builds and runs the read-only git commands; shared by the app and the CLI. Foundation and Dispatch only (no AppKit, WebKit or Darwin-only APIs), so it stays portable.
 - `Sources/gitview`: the AppKit app: windows, menus, recents, FSEvents refresh, the `gitview://` scheme handler serving `web/`, and the JS bridge.
-- `Sources/gitview-cli`: the `gitview` command, shipped as `Contents/Helpers/gitview` in the app. It checks the repo, revision and file through GitCore and hands its own app a `gitview://open` URL.
+- `Sources/gitview-cli`: the `gitview` command, shipped as `Contents/Helpers/gitview` in the app. It checks the repo, revision and file through GitCore and hands its own app a `gitview://open` URL; `gitview selection` prints the app's selection state file.
 - `Sources/make-fixtures`: builds a scripted repo and records GitCore's command outputs into `web/test/fixtures/`.
+- `skills/gitview/`: the global Claude Code skill that teaches any session the `gitview` command; `scripts/install.sh` links it.
 - `web/js/`: pure modules (parsers, graph layout, diff, word diff, filtering, formatting) that import no DOM and run under node, and view modules that render their results.
 
 Rules:
