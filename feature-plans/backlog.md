@@ -6,17 +6,15 @@ Features agreed on but not planned yet, and the order to run them in alongside t
 
 | # | Feature | State | Why here |
 |---|---|---|---|
-| 1 | `agent-pointing` | Backlog | Small, on the CLI as it is. |
-| 2 | `selection-handoff` | Backlog | Small. Its Send command later carries reviews. |
-| 3 | `working-tree` | Backlog | Adds `heres diff`. |
-| 4 | `range-review` | Backlog | Needs `working-tree`'s `heres diff`. |
-| 5 | `agent-notes` | Backlog | After both diff sources above exist, so line anchors are designed once for commits, uncommitted changes and ranges. |
-| 6 | `review-comments` | Backlog | Joins 2 to 5. |
-| 7 | `mcp-server` | Backlog | Mirrors the CLI once its agent commands are complete, and adds push. |
-| 8 | `agent-plugin` | Backlog | Packages the skill, 2's hook and 7's server. |
-| — | `partial-clone` | Planned | Any time: stops reads from fetching in partial clones and adds Download. Before `public-release`, whose README states what writes. |
-| — | `public-release` | Planned | Any time: publishes the repo and ships the Homebrew release. Before `agent-plugin`'s marketplace listing. |
-| — | `agent-provenance` | Backlog | Independent: any time, its worktree part after 4. |
+| 1 | `selection-handoff` | Backlog | Small. Its Send command later carries reviews. |
+| 2 | `working-tree` | Backlog | Adds `heres diff`. |
+| 3 | `range-review` | Backlog | Needs `working-tree`'s `heres diff`. |
+| 4 | `agent-notes` | Backlog | After both diff sources above exist, so line anchors are designed once for commits, uncommitted changes and ranges. |
+| 5 | `review-comments` | Backlog | Joins 1 to 4. |
+| 6 | `mcp-server` | Backlog | Mirrors the CLI once its agent commands are complete, and adds push. |
+| 7 | `agent-plugin` | Backlog | Packages the skill, 1's hook and 6's server. |
+| — | `public-release` | Planned | Any time: publishes the repo and ships the Homebrew release. Before `agent-plugin`'s marketplace listing. Written before `partial-clone` and `agent-pointing` merged: check its steps against them first. |
+| — | `agent-provenance` | Backlog | Independent: any time, its worktree part after 3. |
 | — | Other candidates | Unplanned | Listed at the end. |
 
 Planned: `feature-plans/<feature-id>/` exists and its steps haven't run.
@@ -38,7 +36,8 @@ Planned: `feature-plans/<feature-id>/` exists and its steps haven't run.
 - **No index writes.** Status and working-tree diffs must not refresh or lock the index. The runner already sets `GIT_OPTIONAL_LOCKS=0` (`Sources/GitCore/GitRunner.swift:20`), and every command passes `core.fsmonitor=false`. Verify in a scratch repo that each new command leaves `.git/index` untouched.
 - **Likely commands:** `status --porcelain=v2 -z` (or `diff-files` and `diff-index`) for the file list, `diff HEAD` for patches, and untracked files diffed as all-added. Each is a new subcommand in GitCore's allowed set.
 - **Refresh.** FSEvents today watches only the git dirs. Changes in the working tree need their own watcher, debounced, with ignored paths and large repos in mind.
-- **CLI.** `heres diff` opens the window of the current directory's repo on its uncommitted changes. It joins the CLI's subcommands (`selection`, and `link` from `agent-pointing`), so a folder named `diff` opens as `heres ./diff`. Its positional arguments are revisions (`range-review`), so it can't take the repo path as `heres [path]` does. It reaches the app as a new `OpenTarget` URL parameter: `OpenTarget` rejects parameters it doesn't know, so the parameter must be added there.
+- **CLI.** `heres diff` opens the window of the current directory's repo on its uncommitted changes. It joins the CLI's subcommands (`link` and `selection`), so a folder named `diff` opens as `heres ./diff`. Its positional arguments are revisions (`range-review`), so it can't take the repo path as `heres [path]` does. It reaches the app as a new `OpenTarget` URL parameter: `OpenTarget` rejects parameters it doesn't know, so the parameter must be added there.
+- **Line targets.** `--lines`, `--side` and `--background` select lines in a commit's diff (`LineRange` in `Sources/GitCore/Values.swift`, `OpenTarget`'s `lines`, `side` and `background`). They extend to the uncommitted changes, with `old` numbering lines in HEAD.
 - **Selection and skill.** The selection report needs a way to say "uncommitted" in place of a commit. The skill gains a section on `heres diff`.
 
 **Questions to settle:**
@@ -48,6 +47,7 @@ Planned: `feature-plans/<feature-id>/` exists and its steps haven't run.
 - How large or binary untracked files show.
 - Merge-conflict states and submodules.
 - How Follow HEAD interacts with the uncommitted changes.
+- Whether `heres link` prints links to the uncommitted changes, whose lines move as they change.
 
 ### range-review
 
@@ -56,8 +56,8 @@ Planned: `feature-plans/<feature-id>/` exists and its steps haven't run.
 **Depends on:** `working-tree`, for the `heres diff` subcommand and for comparing the working tree with a revision.
 
 **Known starting points:**
-- **CLI and skill.** `heres diff` takes `git diff`'s revision forms: `<a> <b>` and `<a>..<b>` compare two revisions, `<a>...<b>` compares `<b>` with the merge base of `<a>` and `<b>`, and a single `<rev>` compares the working tree with `<rev>`. Each end resolves with `GitClient.resolveCommit`. A range reaches the app as new `OpenTarget` URL parameters. The skill gains a section on ranges.
-- **Diffs.** The existing `changes` and `fileDiff` requests already compare a commit against any `Parent.commit`, so a range's combined diff can reuse them with the base as the parent.
+- **CLI and skill.** `heres diff` takes `git diff`'s revision forms: `<a> <b>` and `<a>..<b>` compare two revisions, `<a>...<b>` compares `<b>` with the merge base of `<a>` and `<b>`, and a single `<rev>` compares the working tree with `<rev>`. Each end resolves with `GitClient.resolveCommit`. A range reaches the app as new `OpenTarget` URL parameters. Line targets extend to the combined diff, with `old` numbering lines in the base. The skill gains a section on ranges.
+- **Diffs.** The existing `changes` and `fileDiff` requests already compare a commit against any `Parent.commit`, so a range's combined diff can reuse them with the base as the parent. So can the Download action, which takes the same `Parent`, when a partial clone lacks the objects.
 - **Log.** The range's log needs a new `LogScope` case (`log <base>..<head>`).
 - **Three-dot ranges** need `merge-base`, a subcommand not yet in GitCore's allowed set.
 
@@ -69,25 +69,7 @@ Planned: `feature-plans/<feature-id>/` exists and its steps haven't run.
 
 ## Agent integration
 
-An agent reaches Heres through the `heres` command, which the `heres` skill teaches: it opens a commit and a file, and reads the selection when the user refers to it. Both happen only when the agent calls. The entries below let the agent point at lines and speak inside Heres, let the user hand things to the agent, and give both an MCP transport.
-
-### agent-pointing
-
-**Goal.** An agent points at exact diff lines, can update Heres without taking focus, and cites history as `heres://` links the user clicks.
-
-**Depends on:** nothing.
-
-**Known starting points:**
-- **Lines.** `OpenTarget` (`Sources/GitCore/OpenTarget.swift`) carries `repo`, `commit` and `file`, and rejects parameters it doesn't know; lines are a new parameter that requires `file`. The CLI gains an option for them in `CLI.parse` (`Sources/heres-cli/CLI.swift`). The page scrolls to the lines and selects them, so the selection report (`web/js/diff-selection.js`) then lists them.
-- **Focus.** Every open activates the app: the CLI sets `NSWorkspace.OpenConfiguration.activates`, and `AppDelegate.show` calls `NSApp.activate()`. A quiet option updates the window without either.
-- **Links.** A clicked `heres://open` URL already reaches `AppDelegate.application(_:open:)`, which needs an absolute repo path and a full hash. A `heres link` subcommand, taking `open`'s arguments, prints the URL after the same checks (revision resolved to a full hash, file made repo-relative), so agents never build URLs. The skill tells the agent to cite commits, files and lines as these links.
-- **Any source.** A link can come from any app or web page, checked only by `OpenTarget` and `GitClient.open`. Confirm that stays enough once links carry more parameters.
-
-**Questions to settle:**
-- Whether Claude Code renders a `heres://` Markdown link as a clickable terminal hyperlink (OSC 8), and in which terminals; otherwise the agent prints the bare URL.
-- The line syntax: a range and a side (`--lines 40-58 --side new`), or one argument (`+40-58`, `-12`).
-- A quiet open when the repo has no window: open it behind the frontmost app, or do nothing.
-- Whether the skill still forbids unprompted opens once they can be quiet.
+An agent reaches Heres through the `heres` command, which the `heres` skill teaches: it cites commits, files and lines as `heres://` links built with `heres link`, opens a commit, a file and lines in its diff (in the background when asked), and reads the selection. Links come unprompted; opens happen only when the user asks, and reads when the user refers to the selection. The entries below let the agent speak inside Heres, let the user hand things to the agent, and give both an MCP transport.
 
 ### selection-handoff
 
@@ -110,7 +92,7 @@ An agent reaches Heres through the `heres` command, which the `heres` skill teac
 
 **Goal.** An agent speaks inside Heres: notes pinned to diff lines, and guided tours, a list of stops (commit, file, lines, note) the user steps through, for requests such as "walk me through this branch" or "how did X evolve".
 
-**Depends on:** `agent-pointing`, for lines; `range-review`, so anchors cover commits, uncommitted changes and ranges.
+**Depends on:** `agent-pointing`, merged, for line targets (`LineRange`); `range-review`, so anchors cover commits, uncommitted changes and ranges.
 
 **Known starting points:**
 - **Read-only.** Notes and tours live in the app, never in the repo.
@@ -149,7 +131,7 @@ An agent reaches Heres through the `heres` command, which the `heres` skill teac
 
 **Known starting points:**
 - **Server.** `heres mcp`, JSON-RPC over stdio, written on Foundation (no SDK).
-- **Tools** mirror the CLI: open (lines, quiet), link, selection, notes and tours, review. Inputs validate through GitCore as the CLI's do. No git query tools (see Decided against).
+- **Tools** mirror the CLI: open (lines, background), link, selection, notes and tours, review. Inputs validate through GitCore as the CLI's do. No git query tools (see Decided against).
 - **Resources.** The selection as a resource the client subscribes to, updated by watching the state file.
 - **Push.** Claude Code's channels let an MCP server send events into a running session, so Send and Send Review reach the session working in the repo without a waiting call.
 
