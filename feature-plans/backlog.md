@@ -6,17 +6,16 @@ Features agreed on but not planned yet, and the order to run them in alongside t
 
 | # | Feature | State | Why here |
 |---|---|---|---|
-| 1 | `rebrand` | Planned | Before the agent features, so their commands, link scheme, MCP server and plugin carry the final names from the start. Links in the old URL scheme break at the rename, which is harmless only while nothing prints them. |
-| 2 | `agent-pointing` | Backlog | Small, on the CLI as it is. |
-| 3 | `selection-handoff` | Backlog | Small. Its Send command later carries reviews. |
-| 4 | `working-tree` | Backlog | Adds `heres diff`. |
-| 5 | `range-review` | Backlog | Needs `working-tree`'s `heres diff`. |
-| 6 | `agent-notes` | Backlog | After both diff sources above exist, so line anchors are designed once for commits, uncommitted changes and ranges. |
-| 7 | `review-comments` | Backlog | Joins 3 to 6. |
-| 8 | `mcp-server` | Backlog | Mirrors the CLI once its agent commands are complete, and adds push. |
-| 9 | `agent-plugin` | Backlog | Packages the skill, 3's hook and 8's server. |
-| — | `public-release` | Planned | Any time after `rebrand`: publishes the repo and ships the Homebrew release. Before `agent-plugin`'s marketplace listing. |
-| — | `agent-provenance` | Backlog | Independent: any time, its worktree part after 5. |
+| 1 | `agent-pointing` | Backlog | Small, on the CLI as it is. |
+| 2 | `selection-handoff` | Backlog | Small. Its Send command later carries reviews. |
+| 3 | `working-tree` | Backlog | Adds `heres diff`. |
+| 4 | `range-review` | Backlog | Needs `working-tree`'s `heres diff`. |
+| 5 | `agent-notes` | Backlog | After both diff sources above exist, so line anchors are designed once for commits, uncommitted changes and ranges. |
+| 6 | `review-comments` | Backlog | Joins 2 to 5. |
+| 7 | `mcp-server` | Backlog | Mirrors the CLI once its agent commands are complete, and adds push. |
+| 8 | `agent-plugin` | Backlog | Packages the skill, 2's hook and 7's server. |
+| — | `public-release` | Planned | Any time: publishes the repo and ships the Homebrew release. Before `agent-plugin`'s marketplace listing. |
+| — | `agent-provenance` | Backlog | Independent: any time, its worktree part after 4. |
 | — | Other candidates | Unplanned | Listed at the end. |
 
 Planned: `feature-plans/<feature-id>/` exists and its steps haven't run.
@@ -35,7 +34,7 @@ Planned: `feature-plans/<feature-id>/` exists and its steps haven't run.
 
 **Known starting points:**
 - **Out of scope until now.** v1 left out the working tree and the index (`log-viewer/summary.md`).
-- **No index writes.** Status and working-tree diffs must not refresh or lock the index. The runner already sets `GIT_OPTIONAL_LOCKS=0` (`Sources/GitCore/GitRunner.swift:18`), and every command passes `core.fsmonitor=false`. Verify in a scratch repo that each new command leaves `.git/index` untouched.
+- **No index writes.** Status and working-tree diffs must not refresh or lock the index. The runner already sets `GIT_OPTIONAL_LOCKS=0` (`Sources/GitCore/GitRunner.swift:20`), and every command passes `core.fsmonitor=false`. Verify in a scratch repo that each new command leaves `.git/index` untouched.
 - **Likely commands:** `status --porcelain=v2 -z` (or `diff-files` and `diff-index`) for the file list, `diff HEAD` for patches, and untracked files diffed as all-added. Each is a new subcommand in GitCore's allowed set.
 - **Refresh.** FSEvents today watches only the git dirs. Changes in the working tree need their own watcher, debounced, with ignored paths and large repos in mind.
 - **CLI.** `heres diff` opens the window of the current directory's repo on its uncommitted changes. It joins the CLI's subcommands (`selection`, and `link` from `agent-pointing`), so a folder named `diff` opens as `heres ./diff`. Its positional arguments are revisions (`range-review`), so it can't take the repo path as `heres [path]` does. It reaches the app as a new `OpenTarget` URL parameter: `OpenTarget` rejects parameters it doesn't know, so the parameter must be added there.
@@ -75,7 +74,7 @@ An agent reaches Heres through the `heres` command, which the `heres` skill teac
 
 **Goal.** An agent points at exact diff lines, can update Heres without taking focus, and cites history as `heres://` links the user clicks.
 
-**Depends on:** nothing new; ordered after `rebrand` for the names.
+**Depends on:** nothing.
 
 **Known starting points:**
 - **Lines.** `OpenTarget` (`Sources/GitCore/OpenTarget.swift`) carries `repo`, `commit` and `file`, and rejects parameters it doesn't know; lines are a new parameter that requires `file`. The CLI gains an option for them in `CLI.parse` (`Sources/heres-cli/CLI.swift`). The page scrolls to the lines and selects them, so the selection report (`web/js/diff-selection.js`) then lists them.
@@ -93,7 +92,7 @@ An agent reaches Heres through the `heres` command, which the `heres` skill teac
 
 **Goal.** The user hands the selection to the agent instead of waiting to be asked: a Send command in Heres, a CLI call that waits for it, and the changed selection added to each prompt.
 
-**Depends on:** nothing new; ordered after `rebrand` for the names.
+**Depends on:** nothing.
 
 **Known starting points:**
 - **Send.** A menu command with a shortcut marks the window's current selection as sent. The page reports every selection change, and `SelectionStore` (`Sources/Heres/SelectionStore.swift`) rewrites `selection.json`. A send needs a marker the CLI can see, such as a per-window send count in `SelectionSnapshot`, which is version 1 and rejects other versions.
