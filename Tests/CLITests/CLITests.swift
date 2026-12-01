@@ -5,28 +5,49 @@ import Testing
 
 @Suite struct ParseTests {
     @Test func noArgumentsOpenTheCurrentFolder() throws {
-        #expect(try CLI.parse([]) == .open(path: ".", commit: nil, file: nil))
+        #expect(try CLI.parse([]) == open())
     }
 
     @Test func aPathOpensThatFolder() throws {
-        #expect(try CLI.parse(["../other"]) == .open(path: "../other", commit: nil, file: nil))
+        #expect(try CLI.parse(["../other"]) == open("../other"))
     }
 
     @Test func commitAndFileTakeTheNextArgument() throws {
-        #expect(try CLI.parse(["--commit", "HEAD~2", "--file", "src/a.txt"]) == .open(path: ".", commit: "HEAD~2", file: "src/a.txt"))
+        #expect(try CLI.parse(["--commit", "HEAD~2", "--file", "src/a.txt"]) == open(commit: "HEAD~2", file: "src/a.txt"))
     }
 
     @Test func optionsAndThePathComeInAnyOrder() throws {
-        let expected = CLICommand.open(path: "repo", commit: "v1", file: "a.txt")
+        let expected = open("repo", commit: "v1", file: "a.txt")
         #expect(try CLI.parse(["repo", "--file", "a.txt", "--commit", "v1"]) == expected)
         #expect(try CLI.parse(["--file", "a.txt", "repo", "--commit", "v1"]) == expected)
     }
 
-    @Test func anOptionValueMayStartWithADash() throws {
-        #expect(try CLI.parse(["--commit", "HEAD", "--file", "-p"]) == .open(path: ".", commit: "HEAD", file: "-p"))
+    @Test func linesAreNewLinesInTheFile() throws {
+        let expected = try open(commit: "HEAD", file: "a.txt", lines: LineRange(side: .new, start: 40, end: 58))
+        #expect(try CLI.parse(["--commit", "HEAD", "--file", "a.txt", "--lines", "40-58"]) == expected)
     }
 
-    @Test(arguments: [["-h"], ["--help"], ["repo", "--help"]])
+    @Test func sideOldMakesThemOldLines() throws {
+        let expected = try open(commit: "HEAD", file: "a.txt", lines: LineRange(side: .old, start: 40, end: 58))
+        #expect(try CLI.parse(["--commit", "HEAD", "--file", "a.txt", "--lines", "40-58", "--side", "old"]) == expected)
+        #expect(try CLI.parse(["--side", "old", "--lines", "40-58", "--file", "a.txt", "--commit", "HEAD"]) == expected)
+    }
+
+    @Test func oneLineReadsAsARangeOfOne() throws {
+        let expected = try open(commit: "HEAD", file: "a.txt", lines: LineRange(side: .new, start: 7, end: 7))
+        #expect(try CLI.parse(["--commit", "HEAD", "--file", "a.txt", "--lines", "7"]) == expected)
+    }
+
+    @Test func backgroundOpensInTheBackground() throws {
+        #expect(try CLI.parse(["--background"]) == open(background: true))
+        #expect(try CLI.parse(["repo", "--background", "--commit", "HEAD"]) == open("repo", commit: "HEAD", background: true))
+    }
+
+    @Test func anOptionValueMayStartWithADash() throws {
+        #expect(try CLI.parse(["--commit", "HEAD", "--file", "-p"]) == open(commit: "HEAD", file: "-p"))
+    }
+
+    @Test(arguments: [["-h"], ["--help"], ["repo", "--help"], ["link", "--help"], ["link", "--background", "-h"]])
     func helpAsksForTheUsage(arguments: [String]) throws {
         #expect(try CLI.parse(arguments) == .help)
     }
@@ -41,7 +62,12 @@ import Testing
         #expect(throws: UsageError.self) { try CLI.parse(arguments) }
     }
 
-    @Test(arguments: [["--commit", "a", "--commit", "b"], ["--commit", "a", "--file", "x", "--file", "y"]])
+    @Test(arguments: [
+        ["--commit", "a", "--commit", "b"], ["--commit", "a", "--file", "x", "--file", "y"],
+        ["--commit", "a", "--file", "x", "--lines", "1", "--lines", "2"],
+        ["--commit", "a", "--file", "x", "--lines", "1", "--side", "old", "--side", "new"],
+        ["--background", "--background"],
+    ])
     func aRepeatedOptionIsAUsageError(arguments: [String]) {
         #expect(throws: UsageError.self) { try CLI.parse(arguments) }
     }
@@ -54,6 +80,36 @@ import Testing
         #expect(throws: UsageError(message: "--file requires --commit")) { try CLI.parse(["--file", "a.txt"]) }
     }
 
+    @Test func linesWithoutAFileIsAUsageError() {
+        #expect(throws: UsageError(message: "--lines requires --file")) { try CLI.parse(["--commit", "HEAD", "--lines", "3"]) }
+    }
+
+    @Test func aSideWithoutLinesIsAUsageError() {
+        #expect(throws: UsageError(message: "--side requires --lines")) { try CLI.parse(["--commit", "HEAD", "--file", "a.txt", "--side", "old"]) }
+    }
+
+    @Test(arguments: [["--lines", "0"], ["--lines", "9-3"], ["--lines", "x"], ["--lines", "3", "--side", "both"]])
+    func anInvalidLinesOrSideIsAUsageError(arguments: [String]) {
+        #expect(throws: UsageError.self) { try CLI.parse(["--commit", "HEAD", "--file", "a.txt"] + arguments) }
+    }
+
+    @Test func linkAsTheFirstArgumentPrintsTheTargetsLink() throws {
+        let expected = try CLICommand.link(OpenArguments(path: ".", commit: "HEAD", file: "a.txt", lines: LineRange(side: .new, start: 3, end: 3)))
+        #expect(try CLI.parse(["link", "--commit", "HEAD", "--file", "a.txt", "--lines", "3"]) == expected)
+    }
+
+    @Test func linkAloneLinksTheCurrentFolder() throws {
+        #expect(try CLI.parse(["link"]) == .link(OpenArguments(path: ".", commit: nil, file: nil, lines: nil)))
+    }
+
+    @Test func linkInTheBackgroundIsAUsageError() {
+        #expect(throws: UsageError(message: "--background can't be used with link")) { try CLI.parse(["link", "--background"]) }
+    }
+
+    @Test func aFolderNamedLinkOpensWithAPathPrefix() throws {
+        #expect(try CLI.parse(["./link"]) == open("./link"))
+    }
+
     @Test func selectionAsTheFirstArgumentAsksForTheSelection() throws {
         #expect(try CLI.parse(["selection"]) == .selection)
     }
@@ -64,9 +120,13 @@ import Testing
     }
 
     @Test func aFolderNamedSelectionOpensWithAPathPrefix() throws {
-        #expect(try CLI.parse(["./selection"]) == .open(path: "./selection", commit: nil, file: nil))
-        #expect(try CLI.parse(["--commit", "HEAD", "selection"]) == .open(path: "selection", commit: "HEAD", file: nil))
+        #expect(try CLI.parse(["./selection"]) == open("./selection"))
+        #expect(try CLI.parse(["--commit", "HEAD", "selection"]) == open("selection", commit: "HEAD"))
     }
+}
+
+private func open(_ path: String = ".", commit: String? = nil, file: String? = nil, lines: LineRange? = nil, background: Bool = false) -> CLICommand {
+    .open(OpenArguments(path: path, commit: commit, file: file, lines: lines), background: background)
 }
 
 @Suite struct PrintSelectionTests {

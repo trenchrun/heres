@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { selectedLines } from '../js/diff-selection.js';
+import { selectedLines, targetPositions } from '../js/diff-selection.js';
 
 const line = (kind, text, oldLine, newLine) => ({ kind, text, oldLine, newLine, noNewline: false });
 
@@ -92,4 +92,59 @@ test('selectedLines returns no lines for no positions', () => {
 
 test('selectedLines rejects a position outside the file, naming it', () => {
   assert.throws(() => selectedLines(file, [{ hunk: 1, index: 3 }]), /hunk 1, line 3/);
+});
+
+test('targetPositions finds new lines 3–5 as the context and added lines, skipping the removed lines between', () => {
+  assert.deepEqual(targetPositions(file, { side: 'new', start: 3, end: 5 }), {
+    positions: [
+      { hunk: 0, index: 0 },
+      { hunk: 0, index: 3 },
+      { hunk: 0, index: 4 },
+    ],
+    shown: 'all',
+  });
+});
+
+test('targetPositions finds old lines 4–5 as the removed lines', () => {
+  assert.deepEqual(targetPositions(file, { side: 'old', start: 4, end: 5 }), {
+    positions: [
+      { hunk: 0, index: 1 },
+      { hunk: 0, index: 2 },
+    ],
+    shown: 'all',
+  });
+});
+
+test('targetPositions finds the shown lines of a target spanning two hunks and the gap between, as some', () => {
+  assert.deepEqual(targetPositions(file, { side: 'new', start: 5, end: 21 }), {
+    positions: [
+      { hunk: 0, index: 4 },
+      { hunk: 0, index: 5 },
+      { hunk: 1, index: 0 },
+      { hunk: 1, index: 1 },
+    ],
+    shown: 'some',
+  });
+});
+
+test('targetPositions finds nothing for lines between the hunks', () => {
+  assert.deepEqual(targetPositions(file, { side: 'new', start: 8, end: 12 }), { positions: [], shown: 'none' });
+});
+
+test('targetPositions finds a single old line in the second hunk', () => {
+  assert.deepEqual(targetPositions(file, { side: 'old', start: 20, end: 20 }), { positions: [{ hunk: 1, index: 0 }], shown: 'all' });
+});
+
+test('targetPositions finds nothing in a file without hunks', () => {
+  assert.deepEqual(targetPositions({ hunks: [] }, { side: 'new', start: 1, end: 3 }), { positions: [], shown: 'none' });
+});
+
+test('selectedLines on a target\'s positions lists exactly the target\'s lines', () => {
+  const { positions } = targetPositions(file, { side: 'new', start: 3, end: 5 });
+
+  assert.deepEqual(selectedLines(file, positions).lines, [
+    { kind: ' ', old: 3, new: 3, text: 'keep' },
+    { kind: '+', old: null, new: 4, text: 'new a' },
+    { kind: '+', old: null, new: 5, text: 'new b' },
+  ]);
 });

@@ -1,4 +1,4 @@
-/** The diff lines selected in the diff view, as the selection report sends them. */
+/** Maps between the diff view's selected rows and diff lines: the selection report's lines from row positions, and a line target's row positions. */
 
 const MAX_LINES = 400;
 
@@ -13,4 +13,17 @@ export function selectedLines(file, positions) {
     return { kind: line.kind, old: line.oldLine, new: line.newLine, text: line.text };
   });
   return { lines, truncated: ordered.length > MAX_LINES };
+}
+
+/** Finds the shown rows a line target names: the positions of its lines in file order, and whether all, some or none are shown. */
+export function targetPositions(file, { side, start, end }) {
+  const number = side === 'old' ? 'oldLine' : 'newLine';
+  const positions = [];
+  file.hunks.forEach((hunk, at) =>
+    hunk.lines.forEach((line, index) => {
+      if (line[number] !== null && line[number] >= start && line[number] <= end) positions.push({ hunk: at, index });
+    }),
+  );
+  const shown = positions.length === 0 ? 'none' : positions.length === end - start + 1 ? 'all' : 'some';
+  return { positions, shown };
 }

@@ -44,9 +44,17 @@ final class RepoWindowController: NSWindowController, NSWindowDelegate {
         fatalError("RepoWindowController is created in code")
     }
 
-    /// Shows the window and starts watching the repo's git dirs, saying so on the window when that fails.
-    func open() {
-        showWindow(nil)
+    /// Shows the window and starts watching the repo's git dirs, saying so on the window when that fails; in the background, without making it key.
+    func open(background: Bool) {
+        if !background {
+            showWindow(nil)
+        } else if NSApp.isActive, let front = NSApp.mainWindow ?? NSApp.keyWindow {
+            // behind the window the user is in: the main window, as the key one may be its sheet or a panel
+            window?.order(.below, relativeTo: front.windowNumber)
+        } else {
+            // an inactive app's window goes in front of its other windows but stays behind the active app's
+            window?.orderFront(nil)
+        }
         guard !watcher.start(), let window else { return }
         let alert = NSAlert()
         alert.messageText = "Automatic refresh is off for this repository."
@@ -54,9 +62,9 @@ final class RepoWindowController: NSWindowController, NSWindowDelegate {
         alert.beginSheetModal(for: window)
     }
 
-    /// Shows a commit, and the file's diff when given, in the page.
-    func navigate(commit: CommitHash, file: RepoPath?) {
-        bridge.queueNavigation(commit: commit, file: file)
+    /// Shows a commit, the file's diff when given, and lines in it when given, in the page.
+    func navigate(commit: CommitHash, file: RepoPath?, lines: LineRange?) {
+        bridge.queueNavigation(commit: commit, file: file, lines: lines)
     }
 
     @objc func refreshRepo(_ sender: Any?) {

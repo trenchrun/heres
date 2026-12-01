@@ -106,4 +106,42 @@ import GitCore
     func revisionRejectsALeadingDash(raw: String) {
         #expect(throws: GitError.self) { try Revision(raw) }
     }
+
+    @Test func lineRangeReadsOneLine() throws {
+        let lines = try LineRange("40", side: .new)
+
+        #expect(lines == (try LineRange(side: .new, start: 40, end: 40)))
+        #expect(lines.text == "40")
+    }
+
+    @Test func lineRangeReadsARange() throws {
+        let lines = try LineRange("40-58", side: .old)
+
+        #expect(lines == (try LineRange(side: .old, start: 40, end: 58)))
+        #expect(lines.text == "40-58")
+    }
+
+    @Test func lineRangeWritesARangeOfOneLineAsOneNumber() throws {
+        #expect(try LineRange("7-7", side: .new).text == "7")
+    }
+
+    @Test(arguments: ["", "0", "0-3", "58-40", "-4", "+4", "4-", "a", "4,8", " 4", "4 ", "1-2-3", "1234567890", "٤", "4-５"])
+    func lineRangeRejectsTextOtherThanOneOrTwoPositiveNumbersInOrder(text: String) {
+        #expect {
+            try LineRange(text, side: .new)
+        } throws: { error in
+            guard case GitError.invalidRequest(field: "lines", reason: _) = error else { return false }
+            return true
+        }
+    }
+
+    @Test(arguments: [(0, 0), (0, 3), (5, 4), (-1, 2)])
+    func lineRangeRejectsAStartBelowOneOrAfterTheEnd(start: Int, end: Int) {
+        #expect {
+            try LineRange(side: .new, start: start, end: end)
+        } throws: { error in
+            guard case GitError.invalidRequest(field: "lines", reason: _) = error else { return false }
+            return true
+        }
+    }
 }

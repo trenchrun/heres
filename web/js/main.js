@@ -2,7 +2,7 @@ import { createBridge, latest } from './bridge.js';
 import { createDetailsView } from './details-view.js';
 import { blobIds, classify } from './diff-model.js';
 import { findPatch, parsePatch } from './diff-parse.js';
-import { selectedLines } from './diff-selection.js';
+import { selectedLines, targetPositions } from './diff-selection.js';
 import { createDiffView } from './diff-view.js';
 import { createFilesView } from './files-view.js';
 import { filterCommits, scopeOptions } from './filter.js';
@@ -63,6 +63,7 @@ const state = {
   selected: null,
   details: null,
   target: null,
+  lineTarget: null,
   patch: null,
   report: { ...NO_SELECTION },
   shared: null,
@@ -252,6 +253,8 @@ function navigate() {
     return;
   }
   state.target = null;
+  // kept until the target file's diff shows
+  state.lineTarget = step.kind === 'missing' || target.lines === undefined ? null : { commit: target.commit, file: target.file, lines: target.lines };
   if (step.kind === 'missing') {
     notice.textContent = `Commit ${shortHash(target.commit)} isn't in the loaded history: no branch or tag reaches it, or it's past the commit limit.`;
     return;
@@ -326,9 +329,11 @@ async function loadChanges(commit, index, preferred = null) {
     // a root commit has no parents and compares with the empty tree
     const changes = await fetchChanges(commit?.hash ?? null, commit?.parents[index] ?? 'empty');
     if (changes !== null && !files.setChanges(changes, index, preferred)) {
+      state.lineTarget = null;
       notice.textContent = `${preferred} isn't changed in ${shortHash(commit.hash)}.`;
     }
   } catch (error) {
+    state.lineTarget = null;
     if (error.code === 'contentsNotDownloaded') showNotDownloaded({ commit, index, preferred }, error.message);
     else files.showError(error.message);
   }
@@ -389,14 +394,41 @@ async function selectFile(change, parent) {
   updateReport({ file: change && { path: change.path, oldPath: change.oldPath } });
   if (change === null) diff.clear();
   else diff.showLoading(change);
+  const hash = state.selected?.hash ?? null;
   try {
-    const shown = await fetchDiff(state.selected?.hash ?? null, change, parent);
+    const shown = await fetchDiff(hash, change, parent);
     if (shown === null) return;
     state.patch = shown.file;
-    diff.show(shown.change, shown.file, shown.result);
+    diff.show(shown.change, shown.file, shown.result, takeLineTarget(hash, shown));
   } catch (error) {
+    state.lineTarget = null;
     diff.showError(change, error.message);
   }
+}
+
+// consumes the pending line target with the first diff shown after it, and returns the diff view's target when that diff is the target's file
+function takeLineTarget(hash, { change, file, result }) {
+  const pending = state.lineTarget;
+  state.lineTarget = null;
+  if (pending === null || hash !== pending.commit || (change.path !== pending.file && change.oldPath !== pending.file)) return null;
+  const { side, start, end } = pending.lines;
+  const single = start === end;
+  const name = `${side === 'old' ? 'old ' : ''}${single ? `line ${start}` : `lines ${start}–${end}`}`;
+  const subject = name[0].toUpperCase() + name.slice(1);
+  if ((result.state !== 'text' && result.state !== 'large') || file.hunks.length === 0) {
+    notice.textContent = `${change.path} has no text diff to select ${name} in.`;
+    return null;
+  }
+  const { positions, shown } = targetPositions(file, pending.lines);
+  const context = 'the diff, which shows changed lines and the lines around them';
+  if (shown === 'none') {
+    notice.textContent = `${subject} ${single ? "isn't" : "aren't"} in ${context}.`;
+    return null;
+  }
+  const notices = shown === 'some' ? [`Only some of ${name} are in ${context}.`] : [];
+  if (result.state === 'large') notices.push(`${shown === 'some' ? 'They' : subject} ${single ? 'is' : 'are'} selected once you show the diff.`);
+  if (notices.length > 0) notice.textContent = notices.join(' ');
+  return { side, positions };
 }
 
 function selectLines(positions) {

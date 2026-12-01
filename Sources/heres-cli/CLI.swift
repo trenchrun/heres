@@ -3,9 +3,18 @@ import GitCore
 
 /// What the command line asks for.
 enum CLICommand: Equatable {
-    case open(path: String, commit: String?, file: String?)
+    case open(OpenArguments, background: Bool)
+    case link(OpenArguments)
     case selection
     case help
+}
+
+/// The target arguments `heres` and `heres link` share, as typed.
+struct OpenArguments: Equatable {
+    let path: String
+    let commit: String?
+    let file: String?
+    let lines: LineRange?
 }
 
 /// A mistake in the arguments, reported with the usage and exit code 2.
@@ -28,10 +37,11 @@ struct CLIError: Error, Equatable {
     }
 }
 
-/// The `heres` command: opens a repo in the app, optionally selecting a commit and a file, or prints the app's selection.
+/// The `heres` command: opens a target in the app or prints its link, or prints the app's selection.
 enum CLI {
     static let usage = """
-        Usage: heres [--commit <rev>] [--file <path>] [path]
+        Usage: heres [--commit <rev>] [--file <path>] [--lines <n>[-<m>]] [--side old|new] [--background] [path]
+               heres link [--commit <rev>] [--file <path>] [--lines <n>[-<m>]] [--side old|new] [path]
                heres selection
         """
     static let help = """
@@ -39,9 +49,15 @@ enum CLI {
 
         Opens the Git repository containing path, the current folder by default, in Heres.
 
-          --commit <rev>   Selects a commit: any revision git accepts, such as HEAD~2, a tag or a short hash.
-          --file <path>    Selects a file the commit changes, relative to the current folder. Requires --commit.
-          -h, --help       Shows this help.
+          --commit <rev>      Selects a commit: any revision git accepts, such as HEAD~2, a tag or a short hash.
+          --file <path>       Selects a file the commit changes, relative to the current folder. Requires --commit.
+          --lines <n>[-<m>]   Selects one line or a range of lines in the file's diff. Requires --file.
+          --side old|new      Numbers the lines in the commit (new, the default) or in its first parent (old). Requires --lines.
+          --background        Updates Heres without bringing it to the front.
+          -h, --help          Shows this help.
+
+        heres link prints the heres:// URL that opens the same target, for a link to click, without opening Heres.
+        A folder named link opens as ./link.
 
         heres selection prints the commit, file and diff lines selected in each open window as JSON,
         the most recently focused window first. A folder named selection opens as ./selection.
@@ -61,9 +77,19 @@ enum CLI {
         case .help:
             print(help, terminator: "")
             return 0
-        case .open(let path, let commit, let file):
+        case .open(let arguments, let background):
             do throws(CLIError) {
-                try await open(path: path, commit: commit, file: file)
+                let target = try await target(arguments, background: background)
+                try await openInApp(target.url, activates: !background)
+                return 0
+            } catch {
+                printError("heres: \(error.message)")
+                return 1
+            }
+        case .link(let arguments):
+            do throws(CLIError) {
+                let target = try await target(arguments, background: false)
+                print(target.url.absoluteString)
                 return 0
             } catch {
                 printError("heres: \(error.message)")
@@ -89,25 +115,42 @@ enum CLI {
             guard arguments.count == 1 else { throw UsageError(message: "selection takes no arguments") }
             return .selection
         }
-        var path: String?, commit: String?, file: String?
-        var remaining = arguments[...]
+        let isLink = arguments.first == "link"
+        var path: String?, values: [String: String] = [:], background = false
+        var remaining = arguments.dropFirst(isLink ? 1 : 0)
         while let argument = remaining.popFirst() {
             switch argument {
             case "-h", "--help":
                 return .help
-            case "--commit", "--file":
+            case "--commit", "--file", "--lines", "--side":
                 guard let value = remaining.popFirst() else { throw UsageError(message: "\(argument) needs a value") }
-                let previous = argument == "--commit" ? commit : file
-                if previous != nil { throw UsageError(message: "\(argument) is given more than once") }
-                if argument == "--commit" { commit = value } else { file = value }
+                if values.updateValue(value, forKey: argument) != nil { throw UsageError(message: "\(argument) is given more than once") }
+            case "--background":
+                if background { throw UsageError(message: "--background is given more than once") }
+                background = true
             default:
                 if argument.hasPrefix("-") { throw UsageError(message: "unknown option \(argument)") }
                 if path != nil { throw UsageError(message: "only one path may be given") }
                 path = argument
             }
         }
+        if isLink, background { throw UsageError(message: "--background can't be used with link") }
+        let commit = values["--commit"], file = values["--file"]
         if file != nil, commit == nil { throw UsageError(message: "--file requires --commit") }
-        return .open(path: path ?? ".", commit: commit, file: file)
+        if values["--lines"] != nil, file == nil { throw UsageError(message: "--lines requires --file") }
+        if values["--side"] != nil, values["--lines"] == nil { throw UsageError(message: "--side requires --lines") }
+        let side = try values["--side"].map { (raw) throws(UsageError) in
+            guard let side = LineRange.Side(rawValue: raw) else { throw UsageError(message: "--side expects old or new") }
+            return side
+        }
+        let lines = try values["--lines"].map { (raw) throws(UsageError) in
+            guard let lines = try? LineRange(raw, side: side ?? .new) else {
+                throw UsageError(message: "--lines expects <n>[-<m>], lines n to m with 1 ≤ n ≤ m, such as 40 or 40-58")
+            }
+            return lines
+        }
+        let target = OpenArguments(path: path ?? ".", commit: commit, file: file, lines: lines)
+        return isLink ? .link(target) : .open(target, background: background)
     }
 
     /// Turns a `--file` argument into a path relative to the repo's top level; throws when it is outside the repo or is the top level itself.
@@ -155,9 +198,9 @@ enum CLI {
         print(String(decoding: data, as: UTF8.self), to: &output)
     }
 
-    private static func open(path: String, commit: String?, file: String?) async throws(CLIError) {
+    private static func target(_ arguments: OpenArguments, background: Bool) async throws(CLIError) -> OpenTarget {
         let currentDirectory = URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true)
-        let folder = URL(fileURLWithPath: path, isDirectory: true, relativeTo: currentDirectory).absoluteURL
+        let folder = URL(fileURLWithPath: arguments.path, isDirectory: true, relativeTo: currentDirectory).absoluteURL
         let runner = try reportingGitErrors { () throws(GitError) in
             GitRunner(git: try GitLocator.find(), environment: ProcessInfo.processInfo.environment)
         }
@@ -165,21 +208,22 @@ enum CLI {
         do throws(GitError) { client = try await GitClient.open(folder, runner: runner) } catch { throw CLIError(error) }
 
         var hash: CommitHash?
-        if let commit {
+        if let commit = arguments.commit {
             let revision = try reportingGitErrors { () throws(GitError) in try Revision(commit) }
             do throws(GitError) { hash = try await client.resolveCommit(revision) } catch { throw CLIError(error) }
             if hash == nil { throw CLIError("\(commit) doesn't name a commit in \(client.repo.name).") }
         }
         let root = URL(fileURLWithPath: realPath(client.repo.root) ?? client.repo.root, isDirectory: true)
-        let repoFile = try file.map { (file) throws(CLIError) in try repoPath(file, currentDirectory: currentDirectory, root: root) }
-        let target = try reportingGitErrors { () throws(GitError) in try OpenTarget(folder: root, commit: hash, file: repoFile) }
-        try await openInApp(target.url)
+        let repoFile = try arguments.file.map { (file) throws(CLIError) in try repoPath(file, currentDirectory: currentDirectory, root: root) }
+        return try reportingGitErrors { () throws(GitError) in
+            try OpenTarget(folder: root, commit: hash, file: repoFile, lines: arguments.lines, background: background)
+        }
     }
 
-    private static func openInApp(_ url: URL) async throws(CLIError) {
+    private static func openInApp(_ url: URL, activates: Bool) async throws(CLIError) {
         let app = try findApp()
         let configuration = NSWorkspace.OpenConfiguration()
-        configuration.activates = true
+        configuration.activates = activates
         do {
             _ = try await NSWorkspace.shared.open([url], withApplicationAt: app, configuration: configuration)
         } catch {

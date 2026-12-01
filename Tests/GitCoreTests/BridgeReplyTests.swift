@@ -1,6 +1,8 @@
 import Testing
 import GitCore
 
+private let hashA = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+
 @Suite struct BridgeReplyTests {
     @Test func aGitResponseRepliesWithItsOutputsAndLimit() {
         let reply = BridgeReply.git(GitResponse(outputs: ["log": "abc\u{0}"], limit: 50_000))
@@ -42,5 +44,20 @@ import GitCore
         #expect(BridgeReply(.contentsNotDownloaded) == .failure(
             code: "contentsNotDownloaded", message: "This partial clone doesn't have these files' contents yet; they need downloading from its remote."
         ))
+    }
+
+    @Test func aNavigationToACommitHasOnlyTheCommit() throws {
+        let reply = BridgeReply.navigation(commit: try CommitHash(hashA), file: nil, lines: nil)
+
+        #expect(reply == .success(["commit": .string(hashA)]))
+    }
+
+    @Test func aNavigationToLinesHasTheirSideStartAndEnd() throws {
+        let reply = BridgeReply.navigation(commit: try CommitHash(hashA), file: try RepoPath("src/a.txt"), lines: try LineRange(side: .old, start: 40, end: 58))
+
+        #expect(reply.json == .object(["ok": .bool(true), "data": .object([
+            "commit": .string(hashA), "file": .string("src/a.txt"),
+            "lines": .object(["side": .string("old"), "start": .number(40), "end": .number(58)]),
+        ])]))
     }
 }

@@ -27,8 +27,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 continue
             }
             do throws(GitError) {
-                let target = try OpenTarget(url: url)
-                open(target.folder, commit: target.commit, file: target.file)
+                open(try OpenTarget(url: url))
             } catch {
                 showFailure("Heres can't open this link.", error)
             }
@@ -80,32 +79,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         open(url)
     }
 
-    private func open(_ folder: URL, commit: CommitHash? = nil, file: RepoPath? = nil) {
+    private func open(_ folder: URL) {
+        do throws(GitError) {
+            open(try OpenTarget(folder: folder, commit: nil, file: nil))
+        } catch {
+            showFailure("Heres can't open “\(folder.lastPathComponent)”.", error)
+        }
+    }
+
+    private func open(_ target: OpenTarget) {
         opening += 1
         Task {
             defer { opening -= 1 }
             do throws(GitError) {
                 let runner = GitRunner(git: try GitLocator.find(), environment: ProcessInfo.processInfo.environment)
-                let controller = show(try await GitClient.open(folder, runner: runner))
-                if let commit { controller.navigate(commit: commit, file: file) }
+                let controller = show(try await GitClient.open(target.folder, runner: runner), background: target.background)
+                if let commit = target.commit { controller.navigate(commit: commit, file: target.file, lines: target.lines) }
             } catch {
-                showFailure("Heres can't open “\(folder.lastPathComponent)”.", error)
+                showFailure("Heres can't open “\(target.folder.lastPathComponent)”.", error)
             }
         }
     }
 
-    private func show(_ client: GitClient) -> RepoWindowController {
+    private func show(_ client: GitClient, background: Bool) -> RepoWindowController {
         let key = RepoKey(root: client.repo.root)
         let controller: RepoWindowController
         if let existing = windows[key] {
             controller = existing
-            controller.showWindow(nil)
+            if !background { controller.showWindow(nil) }
         } else {
             controller = RepoWindowController(client: client, selections: selections) { [weak self] key in self?.windows[key] = nil }
             windows[key] = controller
-            controller.open()
+            controller.open(background: background)
         }
-        NSApp.activate()
+        if !background { NSApp.activate() }
         NSDocumentController.shared.noteNewRecentDocumentURL(URL(fileURLWithPath: client.repo.root, isDirectory: true))
         return controller
     }

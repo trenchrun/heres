@@ -29,6 +29,34 @@ private func link(_ string: String) -> URL {
         #expect(target.file == (try RepoPath("src/a.txt")))
     }
 
+    @Test func aTargetWithLinesAndBackgroundHasTheDocumentedForm() throws {
+        let target = try OpenTarget(
+            folder: URL(fileURLWithPath: "/tmp/repo"), commit: CommitHash(sha1), file: RepoPath("src/a.txt"),
+            lines: LineRange(side: .new, start: 40, end: 58), background: true)
+
+        #expect(target.url.absoluteString == "heres://open?repo=/tmp/repo&commit=\(sha1)&file=src/a.txt&lines=40-58&side=new&background=1")
+    }
+
+    @Test func theDocumentedFormWithLinesSideAndBackgroundReads() throws {
+        let target = try OpenTarget(url: link("heres://open?repo=/tmp/repo&commit=\(sha1)&file=src/a.txt&lines=40-58&side=old&background=1"))
+
+        #expect(target.lines == (try LineRange(side: .old, start: 40, end: 58)))
+        #expect(target.background)
+    }
+
+    @Test func linesWithoutASideAreNewLines() throws {
+        let target = try OpenTarget(url: link("heres://open?repo=/tmp/repo&commit=\(sha1)&file=a.txt&lines=7"))
+
+        #expect(target.lines == (try LineRange(side: .new, start: 7, end: 7)))
+    }
+
+    @Test func aTargetWithoutLinesOrBackgroundReadsAsSuch() throws {
+        let target = try OpenTarget(url: link("heres://open?repo=/tmp/repo&commit=\(sha1)&file=a.txt"))
+
+        #expect(target.lines == nil)
+        #expect(!target.background)
+    }
+
     @Test func aFolderAloneReads() throws {
         let target = try OpenTarget(url: link("heres://open?repo=/tmp/repo"))
 
@@ -70,6 +98,39 @@ private func link(_ string: String) -> URL {
         let target = try OpenTarget(folder: URL(fileURLWithPath: "/tmp/repo", isDirectory: true), commit: CommitHash(sha256), file: nil)
 
         #expect(try OpenTarget(url: target.url) == target)
+    }
+
+    @Test(arguments: [
+        (LineRange.Side.old, 40, 58, false),
+        (.new, 40, 58, false),
+        (.new, 7, 7, false),
+        (.old, 1, 1, true),
+    ])
+    func aTargetWithLinesRoundTrips(side: LineRange.Side, start: Int, end: Int, background: Bool) throws {
+        let target = try OpenTarget(
+            folder: URL(fileURLWithPath: "/tmp/repo", isDirectory: true), commit: CommitHash(sha1), file: RepoPath("a.txt"),
+            lines: LineRange(side: side, start: start, end: end), background: background)
+
+        #expect(try OpenTarget(url: target.url) == target)
+    }
+
+    @Test func aBackgroundFolderRoundTrips() throws {
+        let target = try OpenTarget(folder: URL(fileURLWithPath: "/tmp/repo", isDirectory: true), commit: nil, file: nil, background: true)
+
+        #expect(try OpenTarget(url: target.url) == target)
+    }
+
+    @Test func parenthesesAreEncodedSoTheURLIsOneMarkdownLinkDestination() throws {
+        let target = try OpenTarget(
+            folder: URL(fileURLWithPath: "/tmp/a (1)", isDirectory: true), commit: CommitHash(sha1), file: RepoPath("b (2).txt"),
+            lines: LineRange(side: .new, start: 3, end: 5))
+
+        #expect(!target.url.absoluteString.contains("("))
+        #expect(!target.url.absoluteString.contains(")"))
+        let read = try OpenTarget(url: target.url)
+        #expect(read == target)
+        #expect(read.folder.path == "/tmp/a (1)")
+        #expect(read.file?.value == "b (2).txt")
     }
 
     @Test func aFolderWithoutATrailingSlashEqualsTheSameFolderWithOne() throws {
@@ -117,8 +178,26 @@ private func link(_ string: String) -> URL {
         ("heres://open?repo=/tmp/a&repo=/tmp/b", "repo"),
         ("heres://open?repo=/tmp/repo&commit=\(sha1)&commit=\(sha1)", "commit"),
         ("heres://open?repo=/tmp/repo&commit=\(sha1)&file=a.txt&file=b.txt", "file"),
+        ("heres://open?repo=/tmp/repo&commit=\(sha1)&file=a.txt&lines=1&lines=2", "lines"),
+        ("heres://open?repo=/tmp/repo&commit=\(sha1)&file=a.txt&lines=1&side=old&side=old", "side"),
+        ("heres://open?repo=/tmp/repo&background=1&background=1", "background"),
     ])
     func aDuplicatedParameterNamesIt(string: String, field: String) {
+        #expect { try OpenTarget(url: link(string)) } throws: { invalidField($0) == field }
+    }
+
+    @Test(arguments: [
+        ("heres://open?repo=/tmp/repo&commit=\(sha1)&lines=3", "lines"),
+        ("heres://open?repo=/tmp/repo&commit=\(sha1)&file=a.txt&side=old", "side"),
+        ("heres://open?repo=/tmp/repo&commit=\(sha1)&file=a.txt&lines=3&side=both", "side"),
+        ("heres://open?repo=/tmp/repo&commit=\(sha1)&file=a.txt&lines=3&side=", "side"),
+        ("heres://open?repo=/tmp/repo&commit=\(sha1)&file=a.txt&lines=0", "lines"),
+        ("heres://open?repo=/tmp/repo&commit=\(sha1)&file=a.txt&lines=58-40", "lines"),
+        ("heres://open?repo=/tmp/repo&background=0", "background"),
+        ("heres://open?repo=/tmp/repo&background=true", "background"),
+        ("heres://open?repo=/tmp/repo&background=", "background"),
+    ])
+    func anInvalidLinesSideOrBackgroundNamesIt(string: String, field: String) {
         #expect { try OpenTarget(url: link(string)) } throws: { invalidField($0) == field }
     }
 
@@ -146,5 +225,11 @@ private func link(_ string: String) -> URL {
         #expect {
             try OpenTarget(folder: URL(fileURLWithPath: "/tmp/repo"), commit: nil, file: RepoPath("a.txt"))
         } throws: { invalidField($0) == "file" }
+    }
+
+    @Test func theMemberwiseInitRejectsLinesWithoutAFile() {
+        #expect {
+            try OpenTarget(folder: URL(fileURLWithPath: "/tmp/repo"), commit: CommitHash(sha1), file: nil, lines: LineRange(side: .new, start: 1, end: 2))
+        } throws: { invalidField($0) == "lines" }
     }
 }

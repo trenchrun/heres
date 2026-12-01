@@ -39,6 +39,7 @@ export function createDiffView(root, { onLayoutChange = () => {}, onSelectLines 
   let layout = 'unified';
   let current = null;
   let revealed = false;
+  let target = null;
   let reportedLines = '[]';
   let selectionTimer;
 
@@ -51,6 +52,7 @@ export function createDiffView(root, { onLayoutChange = () => {}, onSelectLines 
 
   function showMessage(change, text, error = false) {
     current = null;
+    target = null;
     showHeader(change);
     body.replaceChildren(element('div', error ? 'pane-message error' : 'pane-message', text));
     resetLines();
@@ -81,6 +83,10 @@ export function createDiffView(root, { onLayoutChange = () => {}, onSelectLines 
       );
     }
     resetLines();
+    if (target !== null && showsRows()) {
+      selectRows(body, layout, target);
+      target = null;
+    }
   }
 
   function setLayout(value) {
@@ -113,10 +119,12 @@ export function createDiffView(root, { onLayoutChange = () => {}, onSelectLines 
     showError(change, text) {
       showMessage(change, text, true);
     },
-    /** Shows a change's patch as its classification says: the diff rows for `text`, else the state, with a gate for `large`. */
-    show(change, file, result) {
+    /** Shows a change's patch as its classification says: the diff rows for `text`, else the state, with a gate for `large`; selects a target's rows. */
+    show(change, file, result, lineTarget = null) {
       current = { change, file, result };
       revealed = false;
+      // a large diff keeps the target until the user reveals it
+      target = result.state === 'text' || result.state === 'large' ? lineTarget : null;
       showHeader(change);
       render();
     },
@@ -207,6 +215,20 @@ function lineRow(line, ranges, numbers, position) {
     row.append(marker);
   }
   return row;
+}
+
+function selectRows(container, layout, { side, positions }) {
+  const columns = container.querySelectorAll('.diff-lines');
+  const column = layout === 'split' && side === 'new' ? columns[1] : columns[0];
+  const [first, last] = [positions[0], positions.at(-1)].map(({ hunk, index }) => column.querySelector(`.diff-row[data-hunk="${hunk}"][data-index="${index}"]`));
+  const range = document.createRange();
+  // whole rows, so that a first or last row with empty code counts as selected
+  range.setStartBefore(first);
+  range.setEndAfter(last);
+  const selection = document.getSelection();
+  selection.removeAllRanges();
+  selection.addRange(range);
+  first.scrollIntoView({ block: 'center', inline: 'nearest' });
 }
 
 function selectedPositions(container) {

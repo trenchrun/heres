@@ -64,6 +64,40 @@ public struct Revision: Sendable, Hashable {
     }
 }
 
+/// Lines `start` to `end` on one side of a diff: `new` numbers them in the commit, `old` in the compared parent.
+public struct LineRange: Sendable, Hashable {
+    public enum Side: String, Sendable { case old, new }
+
+    private static let syntax = GitError.invalidRequest(field: "lines", reason: "expected <start>[-<end>] with line numbers from 1, such as 40 or 40-58")
+
+    public let side: Side
+    public let start: Int
+    public let end: Int
+
+    public init(side: Side, start: Int, end: Int) throws(GitError) {
+        guard start >= 1 else { throw Self.syntax }
+        guard start <= end else { throw .invalidRequest(field: "lines", reason: "expected a start line no later than the end line") }
+        self.side = side
+        self.start = start
+        self.end = end
+    }
+
+    /// Reads `<start>[-<end>]`, as `--lines` and the `lines` URL parameter write it.
+    public init(_ text: String, side: Side) throws(GitError) {
+        let numbers = text.split(separator: "-", omittingEmptySubsequences: false).map(Self.number)
+        guard numbers.count <= 2, let start = numbers[0], let end = numbers[numbers.count - 1] else { throw Self.syntax }
+        try self.init(side: side, start: start, end: end)
+    }
+
+    /// `<start>`, or `<start>-<end>` when they differ.
+    public var text: String { start == end ? "\(start)" : "\(start)-\(end)" }
+
+    private static func number(_ text: Substring) -> Int? {
+        guard (1...9).contains(text.utf8.count), text.utf8.allSatisfy({ (UInt8(ascii: "0")...UInt8(ascii: "9")).contains($0) }) else { return nil }
+        return Int(text)
+    }
+}
+
 /// The side a commit's changes are compared against: one of its parents, or the empty tree for a root commit.
 public enum Parent: Sendable, Hashable {
     case commit(CommitHash)

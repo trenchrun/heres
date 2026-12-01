@@ -103,6 +103,48 @@ test('mock takeNavigation returns a commit without a file when the URL names non
   assert.deepEqual(await bridge.request('takeNavigation'), { commit: '16c33b17543517e10cdb58d18be3b1380048dcf5' });
 });
 
+test('mock takeNavigation returns the URL\'s lines as new lines', async () => {
+  const bridge = mockBridge('?mock&navigate=16c33b17543517e10cdb58d18be3b1380048dcf5&file=src/util.txt&lines=3-5');
+
+  assert.deepEqual(await bridge.request('takeNavigation'), {
+    commit: '16c33b17543517e10cdb58d18be3b1380048dcf5',
+    file: 'src/util.txt',
+    lines: { side: 'new', start: 3, end: 5 },
+  });
+});
+
+test('mock takeNavigation returns old lines for side=old', async () => {
+  const bridge = mockBridge('?mock&navigate=16c33b17543517e10cdb58d18be3b1380048dcf5&file=src/util.txt&lines=3-5&side=old');
+
+  assert.deepEqual((await bridge.request('takeNavigation')).lines, { side: 'old', start: 3, end: 5 });
+});
+
+test('mock takeNavigation reads a single line as a range of one', async () => {
+  const bridge = mockBridge('?mock&navigate=16c33b17543517e10cdb58d18be3b1380048dcf5&file=src/util.txt&lines=7');
+
+  assert.deepEqual((await bridge.request('takeNavigation')).lines, { side: 'new', start: 7, end: 7 });
+});
+
+test('mock takeNavigation ignores lines without a file', async () => {
+  const bridge = mockBridge('?mock&navigate=16c33b17543517e10cdb58d18be3b1380048dcf5&lines=3-5');
+
+  assert.deepEqual(await bridge.request('takeNavigation'), { commit: '16c33b17543517e10cdb58d18be3b1380048dcf5' });
+});
+
+test('mock takeNavigation fails naming lines when they are malformed', async () => {
+  for (const lines of ['0', '3-', 'a', '5-3', '1-2-3']) {
+    const bridge = mockBridge(`?mock&navigate=16c33b17543517e10cdb58d18be3b1380048dcf5&file=src/util.txt&lines=${lines}`);
+
+    await assert.rejects(bridge.request('takeNavigation'), { code: 'invalidRequest', message: /^Invalid lines: / }, `lines=${lines}`);
+  }
+});
+
+test('mock takeNavigation fails naming side when it is neither old nor new', async () => {
+  const bridge = mockBridge('?mock&navigate=16c33b17543517e10cdb58d18be3b1380048dcf5&file=src/util.txt&lines=3&side=left');
+
+  await assert.rejects(bridge.request('takeNavigation'), { code: 'invalidRequest', message: /^Invalid side: / });
+});
+
 test('mock takeNavigation returns nothing without a navigate parameter', async () => {
   assert.deepEqual(await mockBridge().request('takeNavigation'), {});
 });

@@ -1,21 +1,33 @@
 ---
 name: heres
-description: Show a commit or file in the Heres app when the user asks, or read what the user has selected in Heres when they refer to "this commit", "these lines" or what they're looking at in Heres.
+description: Cite commits, files and diff lines as links that open in the Heres app whenever pointing the user at specific history in a Git repo; show a commit, file or lines in Heres when the user asks; or read what the user has selected in Heres when they refer to "this commit", "these lines" or what they're looking at in Heres.
 ---
 
 # Heres
 
-Heres, a history viewer for Git, shows a repo's committed history on macOS: the commit graph, a commit's changed files and their diffs. The `heres` command opens it and reports what the user has selected in it.
+Heres, a history viewer for Git, shows a repo's committed history on macOS: the commit graph, a commit's changed files and their diffs. The `heres` command opens it, prints links that open it, and reports what the user has selected in it.
+
+## Linking
+
+When you point the user at commits, files or lines to look at, cite them as Markdown links, unprompted. `heres link` builds each URL: it takes the same arguments as opening, except `--background`, and prints a `heres://open` URL. It doesn't need Heres running.
+
+- Write `[label](url)`, never inside backticks or a code block. Keep labels short: a short hash, a path, `path:40-58`.
+- Link what the user should look at, not every mention.
+- Chain several calls in one shell command, such as `heres link --commit a1b2c3d && heres link --commit a1b2c3d --file src/app.js --lines 40-58`; each prints one URL.
+- Clicking a link brings Heres to the front on the target. The URL holds this machine's path to the repo.
 
 ## Opening
 
-Run `heres [--commit <rev>] [--file <path>] [path]` only when the user asks to see something in Heres. It brings Heres to the front and selects the commit, and the file's diff when given.
+Run `heres [--commit <rev>] [--file <path>] [--lines <n>[-<m>]] [--side old|new] [--background] [path]` only when the user asks to see something in Heres. It brings Heres to the front and selects the commit, the file's diff when given, and the lines in it when given.
 
 - `path`: a folder in the repo, the current directory by default.
 - `<rev>`: any git revision, such as `HEAD~1`, a tag or a short hash.
 - `--file <path>`: relative to the current directory, or absolute. It needs `--commit`.
+- `--lines <n>[-<m>]`: one line or a range of lines in the file's diff. It needs `--file`.
+- `--side old|new`: `new`, the default, numbers the lines in the commit; `old` numbers them in its parent, the first parent of a merge. It needs `--lines`.
+- `--background`: updates Heres without bringing it to the front. Use it when the user asked Heres to follow along without interrupting them.
 
-The window shows a notice when the commit isn't in its loaded history or doesn't change the file.
+The window shows a notice when the commit isn't in its loaded history, when it doesn't change the file, and when the lines aren't all in the diff, which shows only changed lines and their context.
 
 ## Reading the selection
 
@@ -25,7 +37,7 @@ Run `heres selection`. It prints `{"version": 1, "windows": [...]}`, the most re
 - `commit`: the selected commit's full hash, or null.
 - `parent`: the commit it is compared with, `"empty"` for a root commit, or null.
 - `file`: the shown diff's `path`, and its `oldPath` before a rename or copy; or null.
-- `lines`: the diff lines the user selected, each with `kind` (`" "`, `"-"` or `"+"`), its `old` (parent) and `new` (commit) line numbers, null on the side that lacks it, and `text`. `truncated` is true when more were selected than listed.
+- `lines`: the diff lines the user selected, each with `kind` (`" "`, `"-"` or `"+"`), its `old` (parent) and `new` (commit) line numbers, null on the side that lacks it, and `text`. `truncated` is true when more were selected than listed. Lines selected with `--lines` appear here like the user's own.
 
 When more context is needed, read it with git in `repo`: `git show <commit>`, `git diff <parent> <commit> -- <path>`.
 
@@ -38,4 +50,4 @@ When more context is needed, read it with git in `repo`: `git show <commit>`, `g
 
 - Heres shows committed history only, not uncommitted changes.
 - Its only writes are the user's own Fetch and Pull, from its toolbar or menu, and Download, from its changed files in a partial clone. The `heres` command neither fetches, pulls nor downloads.
-- Don't open it unprompted or repeatedly: each run takes focus.
+- Don't run `heres` unprompted, even with `--background`: an open replaces what the window shows, and can widen its branch scope and clear its search. Without `--background`, it also takes focus. Links are the unprompted way to point.

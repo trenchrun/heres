@@ -16,7 +16,7 @@ From Latin *hērēs*, heir: every commit inherits from the ones before it.
 - Shows their diffs, unified or side by side, with word-level changes highlighted.
 - Refreshes live as the repo changes.
 - Writes to a repo only when you click a button or use a menu command: Fetch (remote-tracking refs, tags and objects), a fast-forward-only Pull of the checked-out branch, and, in a partial clone, Download of a commit's missing file contents.
-- Comes with a command and a Claude Code skill: open a commit from the terminal, and let an agent read what you've selected.
+- Comes with a command and a Claude Code skill: open a commit or lines from the terminal, let an agent cite history as links that open in Heres, and let it read what you've selected.
 
 ## Build from source
 
@@ -32,13 +32,17 @@ scripts/install.sh
 ## Usage
 
 ```
-heres [path]
-heres --commit <rev> [--file <path>] [path]
+heres [--background] [path]
+heres --commit <rev> [--file <path>] [--lines <n>[-<m>]] [--side old|new] [--background] [path]
+heres link [--commit <rev>] [--file <path>] [--lines <n>[-<m>]] [--side old|new] [path]
 heres selection
 ```
 
 - `heres` opens the repo containing `path`, the current directory by default. You can also open a folder from the app's File menu.
 - `--commit` selects a commit, any revision git understands, and `--file` shows that file's diff in it.
+- `--lines` selects one line or a range, such as `40-58`, in that diff, numbered in the commit; `--side old` numbers them in the parent it's compared with. The window says when some of them aren't in the diff, which shows only changed lines and their context.
+- `--background` updates Heres without bringing it to the front. A repo without a window opens one behind the app you're in.
+- `heres link` prints the `heres://` URL that opens the same target, for a link to click, without opening Heres.
 - `heres selection` prints what is selected in each open window as JSON, diff lines included, the most recently focused window first.
 - `heres --help` lists the options.
 
@@ -46,7 +50,7 @@ The toolbar shows how far the checked-out branch is ahead of and behind its upst
 
 In a partial clone (`git clone --filter=…`), Heres doesn't download missing contents by itself. A commit whose contents are missing shows a Download button in its changed files, which fetches what that commit needs from the remote.
 
-The `skills/heres` skill teaches Claude Code to open Heres on request and to read what you've selected in it. `install.sh` links it into `~/.claude/skills` (and `$CLAUDE_CONFIG_DIR/skills` when set). The link points into the checkout, so install from one you keep.
+The `skills/heres` skill teaches Claude Code to cite commits, files and lines as links that open in Heres, to open Heres on request and to read what you've selected in it. `install.sh` links it into `~/.claude/skills` (and `$CLAUDE_CONFIG_DIR/skills` when set). The link points into the checkout, so install from one you keep.
 
 ## Development
 

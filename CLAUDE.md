@@ -12,7 +12,8 @@ Implementation plans live in `feature-plans/<feature-id>/`: a `summary.md` and o
 
 - Build the app: `scripts/build.sh [debug|release]` → `build/Heres.app`
 - Install: `scripts/install.sh` copies the app to `~/Applications`, links its `heres` command into `~/.local/bin`, and links `skills/heres` into `~/.claude/skills` and `$CLAUDE_CONFIG_DIR/skills`
-- Open a repo from a terminal: `heres [--commit <rev>] [--file <path>] [path]`, selecting a commit and a file's diff when given (`--file` needs `--commit`)
+- Open a repo from a terminal: `heres [--commit <rev>] [--file <path>] [--lines <n>[-<m>]] [--side old|new] [--background] [path]`, selecting a commit, a file's diff and lines in it when given (`--file` needs `--commit`, `--lines` needs `--file`, `--side` needs `--lines`); `--background` updates Heres without bringing it to the front
+- Print the `heres://open` URL of the same target instead of opening it: `heres link` with the options above except `--background`
 - Print what is selected in each open window as JSON, most recently focused first: `heres selection`
 - Swift tests: `swift test`, or `swift test --filter <suite>`
 - Web tests: `node --test 'web/test/**/*.test.js'`, or `node --test web/test/<file>.test.js`
@@ -25,7 +26,7 @@ Implementation plans live in `feature-plans/<feature-id>/`: a `summary.md` and o
 
 - `Sources/GitCore`: finds git, resolves repos, validates typed requests, builds and runs the git commands: read-only requests, and the user's Fetch, Pull and Download actions; shared by the app and the CLI. Foundation and Dispatch only (no AppKit, WebKit or Darwin-only APIs), so it stays portable.
 - `Sources/Heres`: the AppKit app: windows, menus, recents, FSEvents refresh, the `heres://` scheme handler serving `web/`, and the JS bridge.
-- `Sources/heres-cli`: the `heres` command, shipped as `Contents/Helpers/heres` in the app. It checks the repo, revision and file through GitCore and hands its own app a `heres://open` URL; `heres selection` prints the app's selection state file.
+- `Sources/heres-cli`: the `heres` command, shipped as `Contents/Helpers/heres` in the app. It checks the repo, revision, file and lines through GitCore and hands its own app a `heres://open` URL, which `heres link` prints instead; `heres selection` prints the app's selection state file.
 - `Sources/make-fixtures`: builds a scripted repo and records GitCore's command outputs into `web/test/fixtures/`.
 - `Sources/make-icon`: renders an SVG into an iconset with AppKit and builds an `.icns` with `iconutil`; dev-only, the built app uses the committed `resources/AppIcon.icns`.
 - `branding/`: the logo mark, app icon and wordmark sources, and the palette.

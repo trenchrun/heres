@@ -19,7 +19,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     private let client: GitClient
     private let selections: SelectionStore
     private let defaults: UserDefaults
-    private var pendingNavigation: (commit: CommitHash, file: RepoPath?)?
+    private var pendingNavigation: (commit: CommitHash, file: RepoPath?, lines: LineRange?)?
     private var isClosed = false
 
     init(client: GitClient, selections: SelectionStore, defaults: UserDefaults = .standard) {
@@ -57,9 +57,9 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         webView?.callAsyncJavaScript("window.heres?.onEvent(event)", arguments: ["event": payload], in: nil, in: .page, completionHandler: nil)
     }
 
-    /// Keeps a commit and file for the page to take with `takeNavigation`, replacing any it hasn't taken, and tells the page.
-    func queueNavigation(commit: CommitHash, file: RepoPath?) {
-        pendingNavigation = (commit, file)
+    /// Keeps a commit, file and lines for the page to take with `takeNavigation`, replacing any it hasn't taken, and tells the page.
+    func queueNavigation(commit: CommitHash, file: RepoPath?, lines: LineRange?) {
+        pendingNavigation = (commit, file, lines)
         send(.navigate)
     }
 
@@ -112,9 +112,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         case .takeNavigation:
             defer { pendingNavigation = nil }
             guard let navigation = pendingNavigation else { return .success([:]) }
-            var data: [String: JSONValue] = ["commit": .string(navigation.commit.value)]
-            if let file = navigation.file { data["file"] = .string(file.value) }
-            return .success(data)
+            return .navigation(commit: navigation.commit, file: navigation.file, lines: navigation.lines)
         case .setSelection(let report):
             // a report the page sent as its window closed would bring the window's entry back
             guard !isClosed else { return .success([:]) }

@@ -30,6 +30,16 @@ public enum BridgeReply: Sendable, Equatable {
         ])
     }
 
+    /// The `takeNavigation` target: `{ commit, file?, lines?: { side, start, end } }`.
+    public static func navigation(commit: CommitHash, file: RepoPath?, lines: LineRange?) -> BridgeReply {
+        var data: [String: JSONValue] = ["commit": .string(commit.value)]
+        if let file { data["file"] = .string(file.value) }
+        if let lines {
+            data["lines"] = .object(["side": .string(lines.side.rawValue), "start": .number(Double(lines.start)), "end": .number(Double(lines.end))])
+        }
+        return .success(data)
+    }
+
     /// A git response's outputs by key, plus its `limit` when it has one.
     public static func git(_ response: GitResponse) -> BridgeReply {
         var data = response.outputs.mapValues(JSONValue.string)

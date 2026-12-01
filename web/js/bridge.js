@@ -88,9 +88,9 @@ function mockTransport(location, set, fetch, actionDelay) {
     if (kind === 'aheadBehind' && aheadBehind !== null) return { ok: true, data: { counts: `${aheadBehind.replace(',', '\t')}\n` } };
     if (kind === 'prefs') return { ok: true, data: prefs.read() };
     if (kind === 'takeNavigation') {
-      const data = navigation;
-      navigation = {};
-      return { ok: true, data };
+      const reply = navigation;
+      navigation = { ok: true, data: {} };
+      return reply;
     }
     if (kind === 'setPrefs') prefs.merge(params);
     // kept for review in the console
@@ -115,13 +115,22 @@ async function loadReplies(location, set, fetch) {
   throw bridgeError('invalidFixtures', `No fixture set "${set}" in test/fixtures/ or dev-fixtures/.`);
 }
 
-// the target of ?navigate=<hash>[&file=<path>], which the page takes once
+// the reply with the target of ?navigate=<hash>[&file=<path>[&lines=<n>[-<m>]][&side=old]], which the page takes once
 function mockNavigation(location) {
   const query = new URLSearchParams(location.search);
   const commit = query.get('navigate');
-  if (commit === null) return {};
+  if (commit === null) return { ok: true, data: {} };
   const file = query.get('file');
-  return file === null ? { commit } : { commit, file };
+  if (file === null) return { ok: true, data: { commit } };
+  const lines = query.get('lines');
+  if (lines === null) return { ok: true, data: { commit, file } };
+  const side = query.get('side') ?? 'new';
+  if (side !== 'old' && side !== 'new') return failure('invalidRequest', 'Invalid side: expected old or new.');
+  const [, start, end = start] = lines.match(/^(\d{1,9})(?:-(\d{1,9}))?$/) ?? [];
+  if (start === undefined || Number(start) < 1 || Number(start) > Number(end)) {
+    return failure('invalidRequest', 'Invalid lines: expected <start>[-<end>] with line numbers from 1 and the start no later than the end, such as 40 or 40-58.');
+  }
+  return { ok: true, data: { commit, file, lines: { side, start: Number(start), end: Number(end) } } };
 }
 
 // mirrored to sessionStorage, when there is one, so prefs survive a reload of the page
