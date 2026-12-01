@@ -18,11 +18,11 @@ private func link(_ string: String) -> URL {
     @Test func aTargetsURLHasTheDocumentedForm() throws {
         let target = try OpenTarget(folder: URL(fileURLWithPath: "/tmp/repo"), commit: CommitHash(sha1), file: RepoPath("src/a.txt"))
 
-        #expect(target.url.absoluteString == "gitview://open?repo=/tmp/repo&commit=\(sha1)&file=src/a.txt")
+        #expect(target.url.absoluteString == "heres://open?repo=/tmp/repo&commit=\(sha1)&file=src/a.txt")
     }
 
     @Test func theDocumentedFormReads() throws {
-        let target = try OpenTarget(url: link("gitview://open?repo=/tmp/repo&commit=\(sha1)&file=src/a.txt"))
+        let target = try OpenTarget(url: link("heres://open?repo=/tmp/repo&commit=\(sha1)&file=src/a.txt"))
 
         #expect(target.folder.path == "/tmp/repo")
         #expect(target.commit == (try CommitHash(sha1)))
@@ -30,7 +30,7 @@ private func link(_ string: String) -> URL {
     }
 
     @Test func aFolderAloneReads() throws {
-        let target = try OpenTarget(url: link("gitview://open?repo=/tmp/repo"))
+        let target = try OpenTarget(url: link("heres://open?repo=/tmp/repo"))
 
         #expect(target.folder.path == "/tmp/repo")
         #expect(target.commit == nil)
@@ -38,11 +38,11 @@ private func link(_ string: String) -> URL {
     }
 
     @Test func aStrayAmpersandIsIgnored() throws {
-        #expect(try OpenTarget(url: link("gitview://open?&repo=/tmp/repo&")).folder.path == "/tmp/repo")
+        #expect(try OpenTarget(url: link("heres://open?&repo=/tmp/repo&")).folder.path == "/tmp/repo")
     }
 
     @Test func aPlusSignReadsAsAPlusSign() throws {
-        let target = try OpenTarget(url: link("gitview://open?repo=/tmp/c++&commit=\(sha1)&file=a+b.txt"))
+        let target = try OpenTarget(url: link("heres://open?repo=/tmp/c++&commit=\(sha1)&file=a+b.txt"))
 
         #expect(target.folder.path == "/tmp/c++")
         #expect(target.file == (try RepoPath("a+b.txt")))
@@ -84,48 +84,48 @@ private func link(_ string: String) -> URL {
         #expect { try OpenTarget(url: link(string)) } throws: { invalidField($0) == "scheme" }
     }
 
-    @Test(arguments: ["gitview://close?repo=/tmp/repo", "gitview:open?repo=/tmp/repo"])
+    @Test(arguments: ["heres://close?repo=/tmp/repo", "heres:open?repo=/tmp/repo"])
     func anotherHostNamesTheHost(string: String) {
         #expect { try OpenTarget(url: link(string)) } throws: { invalidField($0) == "host" }
     }
 
-    @Test(arguments: ["gitview://open/x?repo=/tmp/repo", "gitview://open?repo=/tmp/a#b", "gitview://me@open?repo=/tmp/repo", "gitview://open:1?repo=/tmp/repo"])
+    @Test(arguments: ["heres://open/x?repo=/tmp/repo", "heres://open?repo=/tmp/a#b", "heres://me@open?repo=/tmp/repo", "heres://open:1?repo=/tmp/repo"])
     func aPathFragmentUserOrPortNamesTheURL(string: String) {
         #expect { try OpenTarget(url: link(string)) } throws: { invalidField($0) == "url" }
     }
 
-    @Test(arguments: ["gitview://open", "gitview://open?", "gitview://open?repo", "gitview://open?repo=", "gitview://open?repo=tmp/repo", "gitview://open?repo=/tmp/a%00b"])
+    @Test(arguments: ["heres://open", "heres://open?", "heres://open?repo", "heres://open?repo=", "heres://open?repo=tmp/repo", "heres://open?repo=/tmp/a%00b"])
     func aMissingEmptyOrRelativeRepoNamesTheRepo(string: String) {
         #expect { try OpenTarget(url: link(string)) } throws: { invalidField($0) == "repo" }
     }
 
     @Test(arguments: ["HEAD", "", "0123456", String(repeating: "a", count: 39), sha1.uppercased(), sha1 + "0"])
     func aCommitOtherThanAFullHashNamesTheCommit(commit: String) {
-        #expect { try OpenTarget(url: link("gitview://open?repo=/tmp/repo&commit=\(commit)")) } throws: { invalidField($0) == "commit" }
+        #expect { try OpenTarget(url: link("heres://open?repo=/tmp/repo&commit=\(commit)")) } throws: { invalidField($0) == "commit" }
     }
 
     @Test func aFileWithoutACommitNamesTheFile() {
-        #expect { try OpenTarget(url: link("gitview://open?repo=/tmp/repo&file=a.txt")) } throws: { invalidField($0) == "file" }
+        #expect { try OpenTarget(url: link("heres://open?repo=/tmp/repo&file=a.txt")) } throws: { invalidField($0) == "file" }
     }
 
     @Test(arguments: ["", "/etc/passwd"])
     func aFileThatRepoPathRejectsNamesTheFile(file: String) {
-        #expect { try OpenTarget(url: link("gitview://open?repo=/tmp/repo&commit=\(sha1)&file=\(file)")) } throws: { invalidField($0) == "file" }
+        #expect { try OpenTarget(url: link("heres://open?repo=/tmp/repo&commit=\(sha1)&file=\(file)")) } throws: { invalidField($0) == "file" }
     }
 
     @Test(arguments: [
-        ("gitview://open?repo=/tmp/a&repo=/tmp/b", "repo"),
-        ("gitview://open?repo=/tmp/repo&commit=\(sha1)&commit=\(sha1)", "commit"),
-        ("gitview://open?repo=/tmp/repo&commit=\(sha1)&file=a.txt&file=b.txt", "file"),
+        ("heres://open?repo=/tmp/a&repo=/tmp/b", "repo"),
+        ("heres://open?repo=/tmp/repo&commit=\(sha1)&commit=\(sha1)", "commit"),
+        ("heres://open?repo=/tmp/repo&commit=\(sha1)&file=a.txt&file=b.txt", "file"),
     ])
     func aDuplicatedParameterNamesIt(string: String, field: String) {
         #expect { try OpenTarget(url: link(string)) } throws: { invalidField($0) == field }
     }
 
     @Test(arguments: [
-        ("gitview://open?repo=/tmp/repo&range=a..b", "range"),
-        ("gitview://open?range=a..b", "range"),
-        ("gitview://open?Repo=/tmp/repo", "Repo"),
+        ("heres://open?repo=/tmp/repo&range=a..b", "range"),
+        ("heres://open?range=a..b", "range"),
+        ("heres://open?Repo=/tmp/repo", "Repo"),
     ])
     func anUnknownParameterNamesIt(string: String, field: String) {
         #expect { try OpenTarget(url: link(string)) } throws: { invalidField($0) == field }

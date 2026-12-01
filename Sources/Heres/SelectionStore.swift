@@ -50,7 +50,7 @@ final class SelectionStore {
         } catch let error as CocoaError where error.code == .fileNoSuchFile {
             return
         } catch {
-            NSLog("gitview couldn't delete %@: %@", fileURL.path, error.localizedDescription)
+            NSLog("Heres couldn't delete %@: %@", fileURL.path, error.localizedDescription)
         }
     }
 
@@ -69,7 +69,7 @@ final class SelectionStore {
         do {
             try write()
         } catch {
-            NSLog("gitview couldn't write %@: %@", fileURL.path, error.localizedDescription)
+            NSLog("Heres couldn't write %@: %@", fileURL.path, error.localizedDescription)
         }
     }
 }

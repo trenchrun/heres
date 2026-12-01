@@ -4,6 +4,7 @@ import AppKit
 @MainActor
 enum MainMenu {
     private static let recentFolders = RecentFolders()
+    private static let aboutAction = AboutAction()
 
     static func make() -> NSMenu {
         let mainMenu = NSMenu()
@@ -19,15 +20,15 @@ enum MainMenu {
     }
 
     private static func appMenu() -> NSMenu {
-        let menu = NSMenu(title: "gitview")
-        menu.addItem(withTitle: "About gitview", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        let menu = NSMenu(title: "Heres")
+        menu.addItem(withTitle: "About Heres", action: #selector(AboutAction.showAboutPanel(_:)), keyEquivalent: "").target = aboutAction
         menu.addItem(.separator())
-        menu.addItem(withTitle: "Hide gitview", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        menu.addItem(withTitle: "Hide Heres", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
         menu.addItem(withTitle: "Hide Others", action: #selector(NSApplication.hideOtherApplications(_:)), keyEquivalent: "h")
             .keyEquivalentModifierMask = [.command, .option]
         menu.addItem(withTitle: "Show All", action: #selector(NSApplication.unhideAllApplications(_:)), keyEquivalent: "")
         menu.addItem(.separator())
-        menu.addItem(withTitle: "Quit gitview", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        menu.addItem(withTitle: "Quit Heres", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         return menu
     }
 
@@ -83,6 +84,13 @@ enum MainMenu {
         let item = NSMenuItem(title: menu.title, action: nil, keyEquivalent: "")
         item.submenu = menu
         return item
+    }
+}
+
+@MainActor
+private final class AboutAction: NSObject {
+    @objc func showAboutPanel(_ sender: Any?) {
+        NSApp.orderFrontStandardAboutPanel(options: [.credits: AboutPanel.credits()])
     }
 }
 

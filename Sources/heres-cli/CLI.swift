@@ -28,24 +28,22 @@ struct CLIError: Error, Equatable {
     }
 }
 
-/// The `gitview` command: opens a repo in the app, optionally selecting a commit and a file, or prints the app's selection.
+/// The `heres` command: opens a repo in the app, optionally selecting a commit and a file, or prints the app's selection.
 enum CLI {
-    private static let bundleIdentifier = "local.gitview"
-
     static let usage = """
-        Usage: gitview [--commit <rev>] [--file <path>] [path]
-               gitview selection
+        Usage: heres [--commit <rev>] [--file <path>] [path]
+               heres selection
         """
     static let help = """
         \(usage)
 
-        Opens the Git repository containing path, the current folder by default, in gitview.
+        Opens the Git repository containing path, the current folder by default, in Heres.
 
           --commit <rev>   Selects a commit: any revision git accepts, such as HEAD~2, a tag or a short hash.
           --file <path>    Selects a file the commit changes, relative to the current folder. Requires --commit.
           -h, --help       Shows this help.
 
-        gitview selection prints the commit, file and diff lines selected in each open window as JSON,
+        heres selection prints the commit, file and diff lines selected in each open window as JSON,
         the most recently focused window first. A folder named selection opens as ./selection.
 
         """
@@ -56,7 +54,7 @@ enum CLI {
         do throws(UsageError) {
             command = try parse(arguments)
         } catch {
-            printError("gitview: \(error.message)\n\(usage)")
+            printError("heres: \(error.message)\n\(usage)")
             return 2
         }
         switch command {
@@ -68,18 +66,18 @@ enum CLI {
                 try await open(path: path, commit: commit, file: file)
                 return 0
             } catch {
-                printError("gitview: \(error.message)")
+                printError("heres: \(error.message)")
                 return 1
             }
         case .selection:
             do throws(CLIError) {
-                let isAppRunning = !NSRunningApplication.runningApplications(withBundleIdentifier: bundleIdentifier).isEmpty
+                let isAppRunning = !NSRunningApplication.runningApplications(withBundleIdentifier: AppIdentity.bundleID).isEmpty
                 var output = ""
                 try printSelection(fileURL: SelectionSnapshot.fileURL, isAppRunning: isAppRunning, to: &output)
                 print(output, terminator: "")
                 return 0
             } catch {
-                printError("gitview: \(error.message)")
+                printError("heres: \(error.message)")
                 return 1
             }
         }
@@ -138,10 +136,10 @@ enum CLI {
         return try reportingGitErrors { () throws(GitError) in try RepoPath(relative) }
     }
 
-    /// Prints the open windows' selection as JSON, or throws when gitview isn't running or the state file is unreadable.
+    /// Prints the open windows' selection as JSON, or throws when Heres isn't running or the state file is unreadable.
     static func printSelection(fileURL: URL, isAppRunning: Bool, to output: inout some TextOutputStream) throws(CLIError) {
         // a crash leaves the file behind, so it is only read while the app runs
-        guard isAppRunning else { throw CLIError("gitview isn't running.") }
+        guard isAppRunning else { throw CLIError("Heres isn't running.") }
         var snapshot = SelectionSnapshot(windows: [])
         do {
             snapshot = try JSONDecoder().decode(SelectionSnapshot.self, from: Data(contentsOf: fileURL))
@@ -185,21 +183,21 @@ enum CLI {
         do {
             _ = try await NSWorkspace.shared.open([url], withApplicationAt: app, configuration: configuration)
         } catch {
-            throw CLIError("gitview couldn't be opened: \(error.localizedDescription)")
+            throw CLIError("Heres couldn't be opened: \(error.localizedDescription)")
         }
     }
 
-    // the helper sits at <app>/Contents/Helpers/gitview, run directly or through the ~/.local/bin link
+    // the helper sits at <app>/Contents/Helpers/heres, run directly or through the ~/.local/bin link
     private static func findApp() throws(CLIError) -> URL {
         if let executable = Bundle.main.executableURL?.resolvingSymlinksInPath() {
             let app = executable.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            if Array(executable.pathComponents.suffix(3)) == ["Contents", "Helpers", "gitview"], app.pathExtension == "app",
-               Bundle(url: app)?.bundleIdentifier == bundleIdentifier {
+            if Array(executable.pathComponents.suffix(3)) == ["Contents", "Helpers", "heres"], app.pathExtension == "app",
+               Bundle(url: app)?.bundleIdentifier == AppIdentity.bundleID {
                 return app
             }
         }
-        if let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleIdentifier) { return app }
-        throw CLIError("gitview.app wasn't found; install it with scripts/install.sh.")
+        if let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: AppIdentity.bundleID) { return app }
+        throw CLIError("Heres.app wasn't found; install it with scripts/install.sh.")
     }
 
     private static func describe(_ error: any Error) -> String {

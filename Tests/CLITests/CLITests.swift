@@ -1,7 +1,7 @@
 import Foundation
 import GitCore
 import Testing
-@testable import gitview_cli
+@testable import heres_cli
 
 @Suite struct ParseTests {
     @Test func noArgumentsOpenTheCurrentFolder() throws {
@@ -73,7 +73,7 @@ import Testing
     @Test func aStoppedAppIsAnErrorEvenWithAFileLeft() throws {
         try withStateFile(validFile) { url in
             var output = ""
-            #expect(throws: CLIError("gitview isn't running.")) { try CLI.printSelection(fileURL: url, isAppRunning: false, to: &output) }
+            #expect(throws: CLIError("Heres isn't running.")) { try CLI.printSelection(fileURL: url, isAppRunning: false, to: &output) }
             #expect(output.isEmpty)
         }
     }
@@ -140,7 +140,7 @@ private let validFile = #"{"version":1,"windows":[{"commit":"\#(hashA)","file":{
     + #""lines":[{"kind":"+","new":4,"old":null,"text":"new"}],"parent":"\#(hashB)","repo":"\/tmp\/one","truncated":false}]}"#
 
 private func withStateFile(_ contents: String?, _ body: (URL) throws -> Void) throws {
-    let directory = FileManager.default.temporaryDirectory.appendingPathComponent("gitview-selection-\(UUID().uuidString)", isDirectory: true)
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent("heres-selection-\(UUID().uuidString)", isDirectory: true)
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: directory) }
     let url = directory.appendingPathComponent("selection.json")
@@ -225,7 +225,7 @@ private struct Tree: Sendable {
     struct Scope: SuiteTrait, TestScoping {
         func provideScope(for test: Test, testCase: Test.Case?, performing function: @Sendable () async throws -> Void) async throws {
             let files = FileManager.default
-            let directory = files.temporaryDirectory.appendingPathComponent("gitview-cli-\(UUID().uuidString)", isDirectory: true)
+            let directory = files.temporaryDirectory.appendingPathComponent("heres-cli-\(UUID().uuidString)", isDirectory: true)
             defer { try? files.removeItem(at: directory) }
             let root = directory.appendingPathComponent("repo", isDirectory: true)
             try files.createDirectory(at: root.appendingPathComponent("src"), withIntermediateDirectories: true)

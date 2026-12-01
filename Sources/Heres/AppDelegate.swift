@@ -14,7 +14,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // without window tabs, AppKit adds no tab items to the View and Window menus
         NSWindow.allowsAutomaticWindowTabbing = false
         NSApp.mainMenu = MainMenu.make()
-        // the first launch argument, as in `open gitview.app --args <path>`, is a folder to open
+        // the first launch argument, as in `open Heres.app --args <path>`, is a folder to open
         if let path = CommandLine.arguments.dropFirst().first, !path.hasPrefix("-") {
             open(URL(fileURLWithPath: (path as NSString).expandingTildeInPath, isDirectory: true))
         }
@@ -30,7 +30,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 let target = try OpenTarget(url: url)
                 open(target.folder, commit: target.commit, file: target.file)
             } catch {
-                showFailure("gitview can't open this link.", error)
+                showFailure("Heres can't open this link.", error)
             }
         }
     }
@@ -89,7 +89,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 let controller = show(try await GitClient.open(folder, runner: runner))
                 if let commit { controller.navigate(commit: commit, file: file) }
             } catch {
-                showFailure("gitview can't open “\(folder.lastPathComponent)”.", error)
+                showFailure("Heres can't open “\(folder.lastPathComponent)”.", error)
             }
         }
     }

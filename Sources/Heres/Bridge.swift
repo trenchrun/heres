@@ -5,10 +5,10 @@ import WebKit
 /// Answers the page's bridge requests for one window's repo, keeps its preferences, and sends it events.
 @MainActor
 final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
-    /// The page reaches the bridge as `window.webkit.messageHandlers.gitview`.
-    static let name = "gitview"
+    /// The page reaches the bridge as `window.webkit.messageHandlers.heres`.
+    static let name = "heres"
 
-    /// An event for the page's `window.gitview.onEvent`.
+    /// An event for the page's `window.heres.onEvent`.
     enum Event {
         case refresh, focusSearch, toggleDiffLayout, fetch, pull, navigate
     }
@@ -54,7 +54,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         case .pull: ["type": "command", "name": "pull"]
         case .navigate: ["type": "navigate"]
         }
-        webView?.callAsyncJavaScript("window.gitview?.onEvent(event)", arguments: ["event": payload], in: nil, in: .page, completionHandler: nil)
+        webView?.callAsyncJavaScript("window.heres?.onEvent(event)", arguments: ["event": payload], in: nil, in: .page, completionHandler: nil)
     }
 
     /// Keeps a commit and file for the page to take with `takeNavigation`, replacing any it hasn't taken, and tells the page.

@@ -1,9 +1,10 @@
+import GitCore
 import WebKit
 
-/// Serves `gitview://app/<path>` from the files under a web root, answering 404 for anything missing or outside it.
+/// Serves `heres://app/<path>` from the files under a web root, answering 404 for anything missing or outside it.
 @MainActor
 final class SchemeHandler: NSObject, WKURLSchemeHandler {
-    static let scheme = "gitview"
+    static let scheme = AppIdentity.urlScheme
     static let host = "app"
     static let indexURL = URL(string: "\(scheme)://\(host)/index.html")!
 

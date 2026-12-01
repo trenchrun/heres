@@ -4,29 +4,32 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-gitview is a lightweight macOS viewer for Git history, modelled on JetBrains' Log tab: a commit tree with branch lanes and merges, the selected commit's changed files, and their diffs. A Swift (AppKit) shell runs git and hosts a web UI (HTML, CSS, ES modules) in a WKWebView. It is a personal tool: macOS 14+, built locally, signed ad hoc.
+Heres is a lightweight macOS viewer for Git history, modelled on JetBrains' Log tab: a commit tree with branch lanes and merges, the selected commit's changed files, and their diffs. A Swift (AppKit) shell runs git and hosts a web UI (HTML, CSS, ES modules) in a WKWebView. It is free and open source (MIT): macOS 14+, built locally, signed ad hoc.
 
 Implementation plans live in `feature-plans/<feature-id>/`: a `summary.md` and one `step<n>.md` per step.
 
 ## Commands
 
-- Build the app: `scripts/build.sh [debug|release]` → `build/gitview.app`
-- Install: `scripts/install.sh` copies the app to `~/Applications`, links its `gitview` command into `~/.local/bin`, and links `skills/gitview` into `~/.claude/skills` and `$CLAUDE_CONFIG_DIR/skills`
-- Open a repo from a terminal: `gitview [--commit <rev>] [--file <path>] [path]`, selecting a commit and a file's diff when given (`--file` needs `--commit`)
-- Print what is selected in each open window as JSON, most recently focused first: `gitview selection`
+- Build the app: `scripts/build.sh [debug|release]` → `build/Heres.app`
+- Install: `scripts/install.sh` copies the app to `~/Applications`, links its `heres` command into `~/.local/bin`, and links `skills/heres` into `~/.claude/skills` and `$CLAUDE_CONFIG_DIR/skills`
+- Open a repo from a terminal: `heres [--commit <rev>] [--file <path>] [path]`, selecting a commit and a file's diff when given (`--file` needs `--commit`)
+- Print what is selected in each open window as JSON, most recently focused first: `heres selection`
 - Swift tests: `swift test`, or `swift test --filter <suite>`
 - Web tests: `node --test 'web/test/**/*.test.js'`, or `node --test web/test/<file>.test.js`
 - Regenerate the web test fixtures after a change to GitCore's commands: `swift run make-fixtures`
+- Regenerate the app icon after a change to its source: `swift run make-icon branding/icon.svg resources/AppIcon.icns`
 - Mock mode, the web UI in a browser on the recorded fixtures: `scripts/dev.sh`, then open the URL it prints
 - Implement a plan's steps unattended: `scripts/run_plan.sh [options] feature-plans/<feature-id>` (options in its header); the `run-plan` skill starts it and relays its gates
 
 ## Architecture
 
 - `Sources/GitCore`: finds git, resolves repos, validates typed requests, builds and runs the git commands: read-only requests, and the user's Fetch and Pull actions; shared by the app and the CLI. Foundation and Dispatch only (no AppKit, WebKit or Darwin-only APIs), so it stays portable.
-- `Sources/gitview`: the AppKit app: windows, menus, recents, FSEvents refresh, the `gitview://` scheme handler serving `web/`, and the JS bridge.
-- `Sources/gitview-cli`: the `gitview` command, shipped as `Contents/Helpers/gitview` in the app. It checks the repo, revision and file through GitCore and hands its own app a `gitview://open` URL; `gitview selection` prints the app's selection state file.
+- `Sources/Heres`: the AppKit app: windows, menus, recents, FSEvents refresh, the `heres://` scheme handler serving `web/`, and the JS bridge.
+- `Sources/heres-cli`: the `heres` command, shipped as `Contents/Helpers/heres` in the app. It checks the repo, revision and file through GitCore and hands its own app a `heres://open` URL; `heres selection` prints the app's selection state file.
 - `Sources/make-fixtures`: builds a scripted repo and records GitCore's command outputs into `web/test/fixtures/`.
-- `skills/gitview/`: the global Claude Code skill that teaches any session the `gitview` command; `scripts/install.sh` links it.
+- `Sources/make-icon`: renders an SVG into an iconset with AppKit and builds an `.icns` with `iconutil`; dev-only, the built app uses the committed `resources/AppIcon.icns`.
+- `branding/`: the logo mark, app icon and wordmark sources, and the palette.
+- `skills/heres/`: the global Claude Code skill that teaches any session the `heres` command; `scripts/install.sh` links it.
 - `web/js/`: pure modules (parsers, graph layout, diff, word diff, filtering, formatting) that import no DOM and run under node, and view modules that render their results.
 
 Rules:
@@ -47,7 +50,7 @@ Rules:
 - Never fail silently. Git errors reach the UI as a visible error state; parsers reject malformed input with an error naming what was expected. If something cannot be achieved as asked, ask instead of removing code or adding stubs.
 - Ask before adding a dependency or tool.
 - Commit, push or change git config only when asked.
-- **Always ask before every launch of the app** (`open build/gitview.app`, `gitview`, opening it after `scripts/install.sh`): it opens a window and takes focus. An approval covers only the launches it named; `scripts/run_plan.sh --launch` approves the launches a plan's steps specify. Mock-mode pages may be opened with `open`.
+- **Always ask before every launch of the app** (`open build/Heres.app`, `heres`, opening it after `scripts/install.sh`): it opens a window and takes focus. An approval covers only the launches it named; `scripts/run_plan.sh --launch` approves the launches a plan's steps specify. Mock-mode pages may be opened with `open`.
 - When asked to review code, review the code itself. Don't run tests, builds or tools unless asked.
 - Review pages and previews go to local files (the scratchpad unless a path is given), opened with `open`. Publish an Artifact only when asked; the `run-plan` skill publishes its gates' review pages.
 - When a change alters a decision recorded here or in the README, update it.

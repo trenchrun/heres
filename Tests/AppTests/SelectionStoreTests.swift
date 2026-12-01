@@ -1,17 +1,17 @@
 import Foundation
 import GitCore
 import Testing
-@testable import gitview
+@testable import Heres
 
-private let one = RepoKey(root: "/tmp/gitview-tests/one")
-private let two = RepoKey(root: "/tmp/gitview-tests/two")
+private let one = RepoKey(root: "/tmp/heres-tests/one")
+private let two = RepoKey(root: "/tmp/heres-tests/two")
 
 private func report(_ hash: String) throws -> SelectionReport {
     try SelectionReport(params: ["commit": .string(hash), "parent": .string("empty"), "lines": .array([]), "truncated": .bool(false)])
 }
 
 private func temporaryDirectory() throws -> URL {
-    let directory = FileManager.default.temporaryDirectory.appendingPathComponent("gitview-store-\(UUID().uuidString)", isDirectory: true)
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent("heres-store-\(UUID().uuidString)", isDirectory: true)
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     return directory
 }

@@ -12,7 +12,7 @@ const ACTION_ERROR = [
 /** Returns a bridge to Swift inside the app, else one replaying fixtures when the URL has `?mock` or `?mock=<set>`. */
 export function createBridge(location, { fetch = globalThis.fetch, actionDelay = ACTION_DELAY } = {}) {
   const listeners = new Set();
-  globalThis.gitview = { onEvent: (event) => listeners.forEach((listener) => listener(event)) };
+  globalThis.heres = { onEvent: (event) => listeners.forEach((listener) => listener(event)) };
   const send = transport(location, fetch, actionDelay);
   return {
     async request(kind, params = {}) {
@@ -48,12 +48,12 @@ export function latest(fn) {
 }
 
 function transport(location, fetch, actionDelay) {
-  const handler = globalThis.webkit?.messageHandlers?.gitview;
+  const handler = globalThis.webkit?.messageHandlers?.heres;
   // a JSON round trip leaves only the JSON values Swift decodes, dropping undefined ones
   if (handler) return (kind, params) => handler.postMessage({ kind, params: JSON.parse(JSON.stringify(params)) });
   const set = new URLSearchParams(location.search).get('mock');
   if (set === null) {
-    return async () => failure('noBridge', 'No bridge: open this page in gitview, or add ?mock to its URL.');
+    return async () => failure('noBridge', 'No bridge: open this page in Heres, or add ?mock to its URL.');
   }
   return mockTransport(location, set || 'scripted', fetch, actionDelay);
 }
@@ -80,7 +80,7 @@ function mockTransport(location, set, fetch, actionDelay) {
     }
     if (kind === 'setPrefs') prefs.merge(params);
     // kept for review in the console
-    if (kind === 'setSelection') globalThis.gitview.lastSelection = structuredClone(params);
+    if (kind === 'setSelection') globalThis.heres.lastSelection = structuredClone(params);
     if (kind === 'setPrefs' || kind === 'copyText' || kind === 'setSelection') return { ok: true, data: {} };
     replies ??= loadReplies(location, set, fetch);
     const key = requestKey(kind, params);
@@ -112,7 +112,7 @@ function mockNavigation(location) {
 
 // mirrored to sessionStorage, when there is one, so prefs survive a reload of the page
 function mockPrefs(set) {
-  const key = `gitview.mock.${set}.prefs`;
+  const key = `heres.mock.${set}.prefs`;
   const storage = globalThis.sessionStorage;
   const prefs = JSON.parse(storage?.getItem(key) ?? 'null') ?? { global: {}, repo: {} };
   return {

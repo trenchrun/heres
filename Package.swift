@@ -2,20 +2,21 @@
 import PackageDescription
 
 let package = Package(
-    name: "gitview",
+    name: "Heres",
     platforms: [.macOS(.v14)],
     products: [
-        .executable(name: "gitview", targets: ["gitview"]),
+        .executable(name: "Heres", targets: ["Heres"]),
     ],
     targets: [
         .target(name: "GitCore"),
         .target(name: "RepoBuilder", dependencies: ["GitCore"]),
-        .executableTarget(name: "gitview", dependencies: ["GitCore"]),
-        .executableTarget(name: "gitview-cli", dependencies: ["GitCore"]),
+        .executableTarget(name: "Heres", dependencies: ["GitCore"]),
+        .executableTarget(name: "heres-cli", dependencies: ["GitCore"]),
         .executableTarget(name: "make-fixtures", dependencies: ["GitCore", "RepoBuilder"]),
+        .executableTarget(name: "make-icon"),
         .testTarget(name: "GitCoreTests", dependencies: ["GitCore", "RepoBuilder"]),
-        .testTarget(name: "CLITests", dependencies: ["gitview-cli"]),
-        .testTarget(name: "AppTests", dependencies: ["gitview"]),
+        .testTarget(name: "CLITests", dependencies: ["heres-cli"]),
+        .testTarget(name: "AppTests", dependencies: ["Heres"]),
     ],
     swiftLanguageModes: [.v6]
 )

@@ -1,6 +1,6 @@
 import Foundation
 
-/// A repo folder to open in gitview and, optionally, a commit and a file in it to show; the payload of a `gitview://open` URL.
+/// A repo folder to open in Heres and, optionally, a commit and a file in it to show; the payload of a `heres://open` URL.
 public struct OpenTarget: Sendable, Equatable {
     private static let parameters: Set = ["repo", "commit", "file"]
     private static let fullHash = GitError.invalidRequest(field: "commit", reason: "expected a full hash of 40 or 64 lowercase hexadecimal characters")
@@ -20,23 +20,23 @@ public struct OpenTarget: Sendable, Equatable {
         self.file = file
     }
 
-    /// Reads a `gitview://open` URL; throws `invalidRequest` naming the URL part or the parameter at fault.
+    /// Reads a `heres://open` URL; throws `invalidRequest` naming the URL part or the parameter at fault.
     public init(url: URL) throws(GitError) {
-        guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false), components.scheme?.lowercased() == "gitview" else {
-            throw .invalidRequest(field: "scheme", reason: "expected gitview")
+        guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false), components.scheme?.lowercased() == AppIdentity.urlScheme else {
+            throw .invalidRequest(field: "scheme", reason: "expected \(AppIdentity.urlScheme)")
         }
         guard components.host?.lowercased() == "open" else { throw .invalidRequest(field: "host", reason: "expected open") }
         guard components.percentEncodedPath.isEmpty, components.fragment == nil, components.user == nil, components.password == nil,
               components.port == nil
         else {
-            throw .invalidRequest(field: "url", reason: "expected only a query after gitview://open")
+            throw .invalidRequest(field: "url", reason: "expected only a query after \(AppIdentity.urlScheme)://open")
         }
 
         var values: [String: String] = [:]
         // a stray "&" reads as an item without a name or a value
         for item in components.queryItems ?? [] where !item.name.isEmpty || item.value != nil {
             guard Self.parameters.contains(item.name) else {
-                throw .invalidRequest(field: item.name, reason: "is not a parameter this version of gitview supports")
+                throw .invalidRequest(field: item.name, reason: "is not a parameter this version of Heres supports")
             }
             guard values.updateValue(item.value ?? "", forKey: item.name) == nil else {
                 throw .invalidRequest(field: item.name, reason: "is given more than once")
@@ -60,10 +60,10 @@ public struct OpenTarget: Sendable, Equatable {
         try self.init(folder: URL(fileURLWithPath: repo, isDirectory: true), commit: commit, file: file)
     }
 
-    /// The target as a `gitview://open` URL.
+    /// The target as a `heres://open` URL.
     public var url: URL {
         var components = URLComponents()
-        components.scheme = "gitview"
+        components.scheme = AppIdentity.urlScheme
         components.host = "open"
         let values: [(String, String?)] = [("repo", folder.path), ("commit", commit?.value), ("file", file?.value)]
         components.queryItems = values.compactMap { name, value in value.map { URLQueryItem(name: name, value: $0) } }

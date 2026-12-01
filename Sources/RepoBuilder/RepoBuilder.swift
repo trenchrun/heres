@@ -25,7 +25,7 @@ public final class RepoBuilder {
 
     private init(creatingWith arguments: [String]) throws {
         git = try GitLocator.find()
-        directory = FileManager.default.temporaryDirectory.appendingPathComponent("gitview-\(UUID().uuidString)", isDirectory: true)
+        directory = FileManager.default.temporaryDirectory.appendingPathComponent("heres-\(UUID().uuidString)", isDirectory: true)
         root = directory.appendingPathComponent("repo", isDirectory: true)
         environment = ProcessInfo.processInfo.environment.filter { !$0.key.hasPrefix("GIT_") }.merging([
             "HOME": directory.path, "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null",

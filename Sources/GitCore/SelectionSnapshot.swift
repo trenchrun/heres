@@ -7,10 +7,10 @@ public struct SelectionSnapshot: Sendable, Codable, Equatable {
     public let version: Int
     public let windows: [WindowSelection]
 
-    /// The state file, `local.gitview/selection.json` in the user's Application Support folder.
+    /// The state file, `selection.json` in a folder named by the bundle ID in the user's Application Support folder.
     public static var fileURL: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("local.gitview", isDirectory: true)
+            .appendingPathComponent(AppIdentity.bundleID, isDirectory: true)
             .appendingPathComponent("selection.json", isDirectory: false)
     }
 

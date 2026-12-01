@@ -22,7 +22,7 @@ public enum ScriptedRepo {
     private static func build(_ repo: RepoBuilder) throws {
         var main = mainLines
         main[2] = "let total = a + b\n"
-        try repo.write("README.md", "# Scripted\n\nThe history gitview's fixtures are recorded from.\n")
+        try repo.write("README.md", "# Scripted\n\nThe history the Heres fixtures are recorded from.\n")
         try repo.write("src/app/main.txt", main.joined())
         try repo.write("src/util.txt", utilLines.joined())
         try repo.write("assets/logo.png", bytes: Data(pngHeader))

@@ -1,7 +1,7 @@
 #!/bin/bash
 
-# Builds the release app and installs it in ~/Applications, replacing any previous copy, links its gitview command
-# into ~/.local/bin, and links the gitview skill into ~/.claude/skills and $CLAUDE_CONFIG_DIR/skills.
+# Builds the release app and installs it in ~/Applications, replacing any previous copy, links its heres command
+# into ~/.local/bin, and links the heres skill into ~/.claude/skills and $CLAUDE_CONFIG_DIR/skills.
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -9,18 +9,18 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 
 dest="$HOME/Applications"
 mkdir -p "$dest"
-rm -rf "$dest/gitview.app"
-ditto "$root/build/gitview.app" "$dest/gitview.app"
-echo "Installed $dest/gitview.app"
+rm -rf "$dest/Heres.app"
+ditto "$root/build/Heres.app" "$dest/Heres.app"
+echo "Installed $dest/Heres.app"
 
 links="$HOME/.local/bin"
 mkdir -p "$links"
-if [[ -e "$links/gitview" && ! -L "$links/gitview" ]]; then
-	echo "$links/gitview exists and isn't a link; not replacing it" >&2
+if [[ -e "$links/heres" && ! -L "$links/heres" ]]; then
+	echo "$links/heres exists and isn't a link; not replacing it" >&2
 	exit 1
 fi
-ln -sfn "$dest/gitview.app/Contents/Helpers/gitview" "$links/gitview"
-echo "Linked $links/gitview"
+ln -sfn "$dest/Heres.app/Contents/Helpers/heres" "$links/heres"
+echo "Linked $links/heres"
 
 configs=("$HOME/.claude")
 if [[ -n "${CLAUDE_CONFIG_DIR:-}" ]]; then
@@ -38,10 +38,10 @@ for config in "${configs[@]}"; do
 	fi
 	linked+="|$resolved|"
 	mkdir -p "$config/skills"
-	if [[ -e "$config/skills/gitview" && ! -L "$config/skills/gitview" ]]; then
-		echo "$config/skills/gitview exists and isn't a link; not replacing it" >&2
+	if [[ -e "$config/skills/heres" && ! -L "$config/skills/heres" ]]; then
+		echo "$config/skills/heres exists and isn't a link; not replacing it" >&2
 		exit 1
 	fi
-	ln -sfn "$root/skills/gitview" "$config/skills/gitview"
-	echo "Linked $config/skills/gitview"
+	ln -sfn "$root/skills/heres" "$config/skills/heres"
+	echo "Linked $config/skills/heres"
 done

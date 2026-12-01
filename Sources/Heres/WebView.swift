@@ -1,6 +1,6 @@
 import WebKit
 
-/// Builds the web view that shows the web UI, served from a web root through the `gitview://` scheme.
+/// Builds the web view that shows the web UI, served from a web root through the `heres://` scheme.
 @MainActor
 enum WebView {
     /// Returns a web view with the scheme handler and the bridge registered, loading the UI's index page.
