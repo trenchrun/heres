@@ -60,7 +60,6 @@ NSApp.orderFrontStandardAboutPanel(options: [.credits: AboutPanel.credits()])
 8. **License:**
    - MIT.
    - The sentence "Git is a trademark of Software Freedom Conservancy; Heres is not affiliated with the Git project."
-   - "Inspired by the Log tab in JetBrains IDEs."
 
 **Screenshots:**
 - Captured from the real app, a window of about 1440×900 points, with a commit selected that has a readable diff.

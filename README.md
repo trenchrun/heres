@@ -42,13 +42,13 @@ heres selection
 - `heres selection` prints what is selected in each open window as JSON, diff lines included, the most recently focused window first.
 - `heres --help` lists the options.
 
-The toolbar shows how far the checked-out branch is ahead of and behind its upstream. Fetch (⇧⌘F) fetches all remotes; Pull (⇧⌘P) fetches, then fast-forwards the checked-out branch, and never merges, rebases or overwrites local changes.
+The toolbar shows how far the checked-out branch is ahead of and behind its upstream. Fetch (⇧⌘F) fetches all remotes; Pull (⇧⌘P) fetches, then fast-forwards the checked-out branch, and never creates a merge commit, rebases or overwrites local changes. Like `git pull`, it may then run git's automatic maintenance (`gc --auto`).
 
 The `skills/heres` skill teaches Claude Code to open Heres on request and to read what you've selected in it. `install.sh` links it into `~/.claude/skills` (and `$CLAUDE_CONFIG_DIR/skills` when set). The link points into the checkout, so install from one you keep.
 
 ## Development
 
-- Tests: `swift test` and `node --test 'web/test/**/*.test.js'` (Node 20 or later).
+- Tests: `swift test` and `node --test 'web/test/**/*.test.js'` (Node 22 or later).
 - `scripts/dev.sh` serves the web UI in a browser on recorded fixtures, without building the app.
 - `swift run make-fixtures` re-records those fixtures after a change to the git commands.
 - `swift run make-fixtures --from <repo>` records a real repo into `web/dev-fixtures/` (not committed), shown with `?mock=<name>`.
@@ -64,5 +64,3 @@ If Heres is useful to you, you can [sponsor its development on GitHub](https://g
 [MIT](LICENSE).
 
 Git is a trademark of Software Freedom Conservancy; Heres is not affiliated with the Git project.
-
-Inspired by the Log tab in JetBrains IDEs.

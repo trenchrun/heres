@@ -30,7 +30,7 @@ Planned: `feature-plans/<feature-id>/` exists and its steps haven't run.
 
 **Depends on:** `cli-integration`, merged.
 
-**Decided:** the uncommitted changes are staged, unstaged and untracked changes against HEAD, shown as one set (like JetBrains' Local Changes), not split into staged and unstaged.
+**Decided:** the uncommitted changes are staged, unstaged and untracked changes against HEAD, shown as one set, not split into staged and unstaged.
 
 **Known starting points:**
 - **Out of scope until now.** v1 left out the working tree and the index (`log-viewer/summary.md`).
@@ -142,7 +142,7 @@ An agent reaches Heres through the `heres` command, which the `heres` skill teac
 
 ### mcp-server
 
-**Goal.** Heres as a Model Context Protocol server: any MCP client (Claude Code, Codex, Cursor, Claude Desktop) uses it through typed tools, and Heres can push to a running session.
+**Goal.** Heres as a Model Context Protocol server: any MCP client, such as Claude Code, uses it through typed tools, and Heres can push to a running session.
 
 **Depends on:** `review-comments`, so the CLI commands it mirrors are complete.
 

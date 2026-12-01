@@ -2,13 +2,13 @@
 
 ## Goal
 
-A lightweight, read-only macOS app that shows a Git repository's history the way JetBrains' Log tab does: a commit tree with branch lanes and merges, the selected commit's details and changed files, and the diff of a selected file.
+A lightweight, read-only macOS app that shows a Git repository's history: a commit tree with branch lanes and merges, the selected commit's details and changed files, and the diff of a selected file.
 
 ## Scope (v1)
 
 - **Opening a repo:** File › Open (⌘O), File › Open Recent, a folder dropped on the Dock icon, Finder's Open With, and `gitview [path]` in a terminal. One window per repo; opening a repo that is already open focuses its window. A subfolder opens its repo's top level.
 - **Log:** all branches (default), HEAD only, or one local or remote branch. Columns: graph and subject, author, date, short hash. The graph has coloured lanes, fork and merge lines, and labels for local branches, remote branches, tags and HEAD. A branch keeps its colour along its first-parent line. The list is virtualized.
-- **Search:** filters by subject, author name or email, or hash prefix. While a filter is active only matching commits show, without graph lines, as in JetBrains.
+- **Search:** filters by subject, author name or email, or hash prefix. While a filter is active only matching commits show, without graph lines.
 - **Details:** full message, author and committer with dates, full hash with a copy button, parents (clicking one selects it), and the refs that point at the commit.
 - **Changed files:** a directory tree with collapsible folders. Each file shows its status (added, modified, deleted, renamed, copied, type changed), `old → new` for renames, and +/− line counts. A merge commit compares with its first parent by default, with a selector for each parent. A root commit compares with the empty tree.
 - **Diff:** unified or side-by-side, toggled and remembered. Changed lines show their changed words highlighted. 3 context lines, hunk headers. Dedicated states for binary files (size before → after), LFS pointers (LFS object, size before → after), mode-only changes, and large diffs (over 3,000 lines or 1 MB, collapsed behind a "Show diff" button).
