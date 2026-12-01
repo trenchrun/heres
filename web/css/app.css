@@ -265,6 +265,12 @@ select {
   color: var(--error);
 }
 
+.pane-message.with-action {
+  flex-direction: column;
+  gap: 8px;
+  white-space: pre-line;
+}
+
 /* splitters sit over the pane borders, with a wider hit area than the line */
 
 .splitter {

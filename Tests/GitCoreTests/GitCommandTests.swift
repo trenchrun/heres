@@ -22,7 +22,9 @@ private func readCommands() throws -> [GitCommand] {
     ]
 }
 
-private let actionCommands: [GitCommand] = [.fetchAll, .fetchBranchRemote, .fastForward]
+private func actionCommands() throws -> [GitCommand] {
+    [.fetchAll, .fetchBranchRemote, .fastForward, .downloadContents(try CommitHash(commitA), parent: .emptyTree, emptyTree: sha1EmptyTree)]
+}
 
 @Suite struct GitCommandTests {
     @Test func openingChecksForABareRepository() {
@@ -63,8 +65,8 @@ private let actionCommands: [GitCommand] = [.fetchAll, .fetchBranchRemote, .fast
         let commands: [GitCommand] = [
             .isBareRepository, .repoInfo, .anyCommit, .refs, .log(.all, headResolves: true), .commit(hash),
             .changes(hash, parent: .emptyTree, emptyTree: sha1EmptyTree), .blobCheck([hash]), .blobContents([hash]),
-            .upstreams, .remotes, .aheadBehind(try RefName("refs/remotes/origin/main")), .fetchAll, .fetchBranchRemote, .fastForward,
-        ]
+            .upstreams, .remotes, .aheadBehind(try RefName("refs/remotes/origin/main")),
+        ] + (try actionCommands())
         #expect(commands.allSatisfy { $0.allowedExitCodes == [0] })
     }
 
@@ -95,14 +97,22 @@ private let actionCommands: [GitCommand] = [.fetchAll, .fetchBranchRemote, .fast
         ])
     }
 
+    @Test func downloadContentsRunsTheChangesDiffWithoutAutomaticMaintenance() throws {
+        let command = GitCommand.downloadContents(try CommitHash(commitB), parent: .commit(try CommitHash(commitA)), emptyTree: sha1EmptyTree)
+        #expect(command.arguments == global + [
+            "-c", "maintenance.auto=false",
+            "diff-tree", "-r", "-z", "-M", "-C", "--raw", "--numstat", "--no-ext-diff", "--no-textconv", "--end-of-options", commitA, commitB,
+        ])
+    }
+
     @Test func onlyTheActionCommandsWrite() throws {
-        #expect(actionCommands.allSatisfy { $0.writes })
+        #expect(try actionCommands().allSatisfy { $0.writes })
         #expect(try readCommands().allSatisfy { !$0.writes })
     }
 
     @Test func onlyTheActionCommandsCarryTheActionTimeout() throws {
         #expect(GitCommand.actionTimeout == .seconds(300))
-        #expect(actionCommands.allSatisfy { $0.timeout == GitCommand.actionTimeout })
+        #expect(try actionCommands().allSatisfy { $0.timeout == GitCommand.actionTimeout })
         #expect(try readCommands().allSatisfy { $0.timeout == nil })
     }
 
@@ -124,9 +134,9 @@ private let actionCommands: [GitCommand] = [.fetchAll, .fetchBranchRemote, .fast
         #expect(command.arguments == global + logFormat + ["--end-of-options", "refs/remotes/origin/main", "--"])
     }
 
-    @Test func commitShowsTheHeaderAndFullMessage() throws {
+    @Test func commitLogsOnlyThatCommitsHeaderAndFullMessage() throws {
         #expect(GitCommand.commit(try CommitHash(commitA)).arguments == global + [
-            "show", "-s", "--format=%H%x00%P%x00%aN%x00%aE%x00%at%x00%cN%x00%cE%x00%ct%x00%B", "--end-of-options", commitA, "--",
+            "log", "--no-walk", "--format=%H%x00%P%x00%aN%x00%aE%x00%at%x00%cN%x00%cE%x00%ct%x00%B", "--end-of-options", commitA, "--",
         ])
     }
 

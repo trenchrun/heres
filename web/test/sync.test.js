@@ -139,6 +139,26 @@ test('actionStates disables both actions while one runs and gives the running on
   ]);
 });
 
+test('actionStates enables Download when nothing runs', () => {
+  assert.deepEqual(actionStates({ tracking: tracking(0, 0), remotes, running: null }).download, { enabled: true, reason: null });
+});
+
+test('actionStates disables Download while a fetch runs, saying so', () => {
+  assert.deepEqual(actionStates({ tracking: tracking(0, 0), remotes, running: 'fetch' }).download, { enabled: false, reason: 'A fetch is running.' });
+});
+
+test('actionStates disables Fetch and Pull while a download runs, keeping their labels', () => {
+  const { fetch, pull } = actionStates({ tracking: tracking(0, 3), remotes, running: 'download' });
+
+  assert.deepEqual(
+    [fetch, pull].map(({ enabled, label, reason }) => ({ enabled, label, reason })),
+    [
+      { enabled: false, label: 'Fetch', reason: 'A download is running.' },
+      { enabled: false, label: 'Pull ↓3', reason: 'A download is running.' },
+    ],
+  );
+});
+
 test('fetchNotice counts new, updated and removed remote branches and new tags', () => {
   const before = [
     ref('refs/remotes/origin/main', 'a1'),

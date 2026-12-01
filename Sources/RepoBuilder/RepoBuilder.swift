@@ -23,6 +23,13 @@ public final class RepoBuilder {
         try self.init(creatingWith: ["clone", "-q", "--", source.root.path, "."])
     }
 
+    /// Clones a repo over file:// with a filter such as `blob:none`: a partial clone whose promisor remote is the source.
+    public convenience init(partiallyCloning source: RepoBuilder, filter: String) throws {
+        // without it the source ignores the filter and sends a complete clone
+        try source.config("uploadpack.allowFilter", "true")
+        try self.init(creatingWith: ["clone", "-q", "--filter=\(filter)", "--", source.root.absoluteString, "."])
+    }
+
     private init(creatingWith arguments: [String]) throws {
         git = try GitLocator.find()
         directory = FileManager.default.temporaryDirectory.appendingPathComponent("heres-\(UUID().uuidString)", isDirectory: true)

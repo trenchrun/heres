@@ -39,6 +39,7 @@ public enum BridgeRequest: Sendable, Equatable {
         case "aheadBehind": return .git(.aheadBehind(try params.ref("upstream")))
         case "fetch": return .action(.fetch)
         case "pull": return .action(.pull)
+        case "download": return .action(.download(try params.hash("hash"), try params.parent("parent")))
         case "prefs": return .prefs
         case "setPrefs":
             guard let encoded = try? JSONEncoder().encode(params.values), encoded.count <= prefsLimit else {

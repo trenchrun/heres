@@ -1,6 +1,6 @@
 import { createBridge, latest } from './bridge.js';
 import { createDetailsView } from './details-view.js';
-import { classify } from './diff-model.js';
+import { blobIds, classify } from './diff-model.js';
 import { findPatch, parsePatch } from './diff-parse.js';
 import { selectedLines } from './diff-selection.js';
 import { createDiffView } from './diff-view.js';
@@ -56,6 +56,7 @@ const state = {
   countsKey: null,
   countsFailure: null,
   running: null,
+  downloading: null,
   finished: null,
   actionError: null,
   options: [],
@@ -82,7 +83,7 @@ const sendSelection = latest((report) => bridge.request('setSelection', report))
 const fetchDiff = latest(async (hash, change, parent) => {
   if (change === null) return null;
   // blobs for every change, not only binary ones: an LFS pointer without a diff driver diffs as text
-  const ids = [change.oldBlob, change.newBlob].filter((id) => !/^0+$/.test(id));
+  const ids = blobIds(change);
   const [patch, blobs] = await Promise.all([
     bridge.request('fileDiff', { hash, parent, path: change.path, oldPath: change.oldPath }),
     ids.length === 0 ? null : bridge.request('blobs', { ids }),
@@ -328,8 +329,54 @@ async function loadChanges(commit, index, preferred = null) {
       notice.textContent = `${preferred} isn't changed in ${shortHash(commit.hash)}.`;
     }
   } catch (error) {
-    files.showError(error.message);
+    if (error.code === 'contentsNotDownloaded') showNotDownloaded({ commit, index, preferred }, error.message);
+    else files.showError(error.message);
   }
+}
+
+// a commit and parent selected again while they download show Downloading…
+function showNotDownloaded(target, text, failed = false) {
+  const busy = samePair(state.downloading, pairOf(target));
+  files.showDownload({ text: busy ? 'Downloading…' : text, error: failed, busy, onDownload: () => downloadContents(target) });
+}
+
+async function downloadContents(target) {
+  const { actions } = syncStates();
+  if (actions === null) {
+    notice.textContent = "The history hasn't loaded yet.";
+    return;
+  }
+  if (!actions.download.enabled) {
+    notice.textContent = actions.download.reason;
+    return;
+  }
+  const pair = pairOf(target);
+  Object.assign(state, { running: 'download', downloading: pair });
+  const busy = syncStates().actions.download.reason;
+  notice.textContent = '';
+  showSync();
+  showNotDownloaded(target, '');
+  let error = null;
+  try {
+    await bridge.request('download', pair);
+  } catch (failure) {
+    error = failure.message;
+  }
+  Object.assign(state, { running: null, downloading: null });
+  showSync();
+  // an action clicked during the download left the busy reason, and no result notice replaces it
+  if (notice.textContent === busy) notice.textContent = '';
+  if (!samePair({ hash: state.report.commit, parent: state.report.parent }, pair)) return;
+  if (error === null) loadChanges(target.commit, target.index, target.preferred);
+  else showNotDownloaded(target, error, true);
+}
+
+function pairOf({ commit, index }) {
+  return { hash: commit.hash, parent: commit.parents[index] ?? 'empty' };
+}
+
+function samePair(a, b) {
+  return a !== null && a.hash === b.hash && a.parent === b.parent;
 }
 
 function selectParent(hash) {

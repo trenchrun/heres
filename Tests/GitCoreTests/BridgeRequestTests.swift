@@ -68,6 +68,13 @@ private let selectionParams: [String: JSONValue] = [
         #expect(try BridgeRequest.decode(kind: "pull", params: [:]) == .action(.pull))
     }
 
+    @Test func downloadDecodesAParentHashOrTheEmptyTree() throws {
+        #expect(try BridgeRequest.decode(kind: "download", params: ["hash": hashA, "parent": hashB])
+            == .action(.download(CommitHash(hashA), .commit(CommitHash(hashB)))))
+        #expect(try BridgeRequest.decode(kind: "download", params: ["hash": hashA, "parent": "empty"])
+            == .action(.download(CommitHash(hashA), .emptyTree)))
+    }
+
     @Test func prefsDecodes() throws {
         #expect(try BridgeRequest.decode(kind: "prefs", params: [:]) == .prefs)
     }
@@ -193,7 +200,7 @@ private let selectionParams: [String: JSONValue] = [
 
     @Test(arguments: [
         ("commit", "hash"), ("log", "scope"), ("changes", "parent"), ("fileDiff", "path"), ("blobs", "ids"), ("copyText", "text"),
-        ("aheadBehind", "upstream"),
+        ("aheadBehind", "upstream"), ("download", "hash"), ("download", "parent"),
     ])
     func aMissingParamNamesTheField(kind: String, field: String) {
         var params: [String: Any] = [
@@ -216,7 +223,7 @@ private let selectionParams: [String: JSONValue] = [
         #expect { try BridgeRequest.decode(kind: "setPrefs", params: ["global": "split"]) } throws: { invalidField($0) == "global" }
     }
 
-    @Test(arguments: [("commit", "hash"), ("changes", "parent"), ("blobs", "ids")])
+    @Test(arguments: [("commit", "hash"), ("changes", "parent"), ("blobs", "ids"), ("download", "hash"), ("download", "parent")])
     func anInvalidHashNamesTheField(kind: String, field: String) {
         var params: [String: Any] = ["hash": hashA, "parent": hashB, "ids": [hashA]]
         params[field] = field == "ids" ? ["HEAD"] : "HEAD"

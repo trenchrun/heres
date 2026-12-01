@@ -15,6 +15,10 @@ public enum BridgeReply: Sendable, Equatable {
         case .outputTooLarge: self = .failure(code: "outputTooLarge", message: "Git's output was too large to show.")
         case .failed(let exitCode, let stderr):
             self = .failure(code: "gitFailed", message: stderr.isEmpty ? "Git failed with exit code \(exitCode)." : stderr)
+        case .contentsNotDownloaded:
+            self = .failure(
+                code: "contentsNotDownloaded", message: "This partial clone doesn't have these files' contents yet; they need downloading from its remote."
+            )
         }
     }
 

@@ -1,13 +1,20 @@
 /** The page's typed requests to Swift, or to recorded fixtures in mock mode, and the events Swift sends the page. */
 
 const ACTION_DELAY = 600;
-// git's refusal of a pull that would overwrite local changes, which mock mode's ?actionError=<kind> replies with
+// git's refusal of a pull that would overwrite local changes, which mock mode's ?actionError=fetch or pull replies with
 const ACTION_ERROR = [
   'error: Your local changes to the following files would be overwritten by merge:',
   '\tsrc/app/main.txt',
   'Please commit your changes or stash them before you merge.',
   'Aborting',
 ].join('\n');
+// git's failure to reach a partial clone's promisor remote, which ?actionError=download replies with
+const DOWNLOAD_ERROR = [
+  "fatal: unable to access 'https://git.example.com/heres.git/': Could not resolve host: git.example.com",
+  'fatal: could not fetch 78981922613b2afb6025042ff6bd878ac1994e85 from promisor remote',
+].join('\n');
+// BridgeReply's message for contentsNotDownloaded
+const NOT_DOWNLOADED = "This partial clone doesn't have these files' contents yet; they need downloading from its remote.";
 
 /** Returns a bridge to Swift inside the app, else one replaying fixtures when the URL has `?mock` or `?mock=<set>`. */
 export function createBridge(location, { fetch = globalThis.fetch, actionDelay = ACTION_DELAY } = {}) {
@@ -63,12 +70,19 @@ function mockTransport(location, set, fetch, actionDelay) {
   const query = new URLSearchParams(location.search);
   const actionError = query.get('actionError');
   const aheadBehind = query.get('aheadBehind');
+  // ?notDownloaded fails every changes request until a download of its hash and parent succeeds
+  const downloaded = query.has('notDownloaded') ? new Set() : null;
   let navigation = mockNavigation(location);
   let replies;
   return async (kind, params) => {
-    if (kind === 'fetch' || kind === 'pull') {
+    if (kind === 'fetch' || kind === 'pull' || kind === 'download') {
       await new Promise((done) => setTimeout(done, actionDelay));
-      return kind === actionError ? failure('gitFailed', ACTION_ERROR) : { ok: true, data: {} };
+      if (kind === actionError) return failure('gitFailed', kind === 'download' ? DOWNLOAD_ERROR : ACTION_ERROR);
+      if (kind === 'download') downloaded?.add(`${params.hash} ${params.parent}`);
+      return { ok: true, data: {} };
+    }
+    if (kind === 'changes' && downloaded?.has(`${params.hash} ${params.parent}`) === false) {
+      return failure('contentsNotDownloaded', NOT_DOWNLOADED);
     }
     // ?aheadBehind=<ahead>,<behind> replaces the recorded counts
     if (kind === 'aheadBehind' && aheadBehind !== null) return { ok: true, data: { counts: `${aheadBehind.replace(',', '\t')}\n` } };

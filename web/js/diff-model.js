@@ -10,6 +10,16 @@ import { pairLines } from './word-diff.js';
 const MAX_LINES = 3000;
 const MAX_SIZE = 1024 * 1024;
 const NO_OBJECT = /^0+$/;
+const SUBMODULE = '160000';
+
+/** Returns the ids of a change's blobs for the `blobs` request: each side that exists and isn't a submodule commit. */
+export function blobIds(change) {
+  const sides = [
+    [change.oldBlob, change.oldMode],
+    [change.newBlob, change.newMode],
+  ];
+  return sides.filter(([id, mode]) => !NO_OBJECT.test(id) && mode !== SUBMODULE).map(([id]) => id);
+}
 
 /** Picks the state a change's diff shows from its patch, its blobs by id and the raw patch's length, with that state's details. */
 export function classify(change, file, blobs, rawSize) {

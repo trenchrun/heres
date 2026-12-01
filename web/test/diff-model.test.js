@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { classify, splitRows, unifiedRows } from '../js/diff-model.js';
+import { blobIds, classify, splitRows, unifiedRows } from '../js/diff-model.js';
 import { findPatch, parsePatch } from '../js/diff-parse.js';
 import { parseBlobs } from '../js/parse.js';
 import { loadFixtures, recordedDiff } from './helpers.js';
@@ -157,6 +157,25 @@ test('classify reads a raw diff over 1 MB as large', () => {
 const lineText = (side) => side && side.line.kind + side.line.text;
 const modified = (...hunkLines) =>
   parsePatch(['diff --git a/f b/f', 'index a1b2c3d..e5f6a7b 100644', '--- a/f', '+++ b/f', ...hunkLines, ''].join('\n'))[0];
+
+test('blobIds lists both blobs of a modified file', () => {
+  assert.deepEqual(blobIds(change()), ['a1b2c3d4', 'e5f6a7b8']);
+});
+
+test('blobIds lists only the side that exists for an added and a deleted file', () => {
+  const added = change({ status: 'A', oldMode: '000000', oldBlob: zeros });
+  const deleted = change({ status: 'D', newMode: '000000', newBlob: zeros });
+
+  assert.deepEqual([blobIds(added), blobIds(deleted)], [['e5f6a7b8'], ['a1b2c3d4']]);
+});
+
+test('blobIds lists nothing for a submodule change', () => {
+  assert.deepEqual(blobIds(change({ oldMode: '160000', newMode: '160000' })), []);
+});
+
+test('blobIds lists only the old blob of a file replaced by a submodule', () => {
+  assert.deepEqual(blobIds(change({ status: 'T', newMode: '160000' })), ['a1b2c3d4']);
+});
 
 test('splitRows puts context on both sides and fills the shorter side of a change block with null', () => {
   const file = modified('@@ -1,4 +1,3 @@', ' a', '-b', '-c', '+B', ' d');

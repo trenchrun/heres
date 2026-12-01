@@ -1,4 +1,4 @@
-/** Decisions about the checked-out branch and its upstream: the tracking state, whether Fetch and Pull can run, and their result notices. */
+/** Decisions about the checked-out branch and its upstream, and the action gate: the tracking state, which actions can run, and Fetch's and Pull's notices. */
 
 import { shortHash } from './format.js';
 
@@ -25,7 +25,7 @@ export function trackingLabel(tracking) {
   return { text: [upstream, ...counts].join(' '), title: relation(tracking), muted: false };
 }
 
-/** Whether Fetch and Pull can run, with their labels and the reason when they can't. */
+/** Whether Fetch, Pull and Download can run, with Fetch's and Pull's labels, and the reason when they can't. */
 export function actionStates({ tracking, remotes, running }) {
   const busy = running === null ? null : `A ${running} is running.`;
   const behind = tracking.kind === 'tracking' ? (tracking.behind ?? 0) : 0;
@@ -42,6 +42,7 @@ export function actionStates({ tracking, remotes, running }) {
       reason: pullReason,
       emphasised: pullReason === null && behind > 0,
     },
+    download: { enabled: busy === null, reason: busy },
   };
 }
 

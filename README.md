@@ -15,7 +15,7 @@ From Latin *hērēs*, heir: every commit inherits from the ones before it.
 - Lists each commit's changed files as a tree.
 - Shows their diffs, unified or side by side, with word-level changes highlighted.
 - Refreshes live as the repo changes.
-- Writes to a repo only when you click a button or use a menu command: Fetch (remote-tracking refs, tags and objects) and a fast-forward-only Pull of the checked-out branch.
+- Writes to a repo only when you click a button or use a menu command: Fetch (remote-tracking refs, tags and objects), a fast-forward-only Pull of the checked-out branch, and, in a partial clone, Download of a commit's missing file contents.
 - Comes with a command and a Claude Code skill: open a commit from the terminal, and let an agent read what you've selected.
 
 ## Build from source
@@ -43,6 +43,8 @@ heres selection
 - `heres --help` lists the options.
 
 The toolbar shows how far the checked-out branch is ahead of and behind its upstream. Fetch (⇧⌘F) fetches all remotes; Pull (⇧⌘P) fetches, then fast-forwards the checked-out branch, and never creates a merge commit, rebases or overwrites local changes. Like `git pull`, it may then run git's automatic maintenance (`gc --auto`).
+
+In a partial clone (`git clone --filter=…`), Heres doesn't download missing contents by itself. A commit whose contents are missing shows a Download button in its changed files, which fetches what that commit needs from the remote.
 
 The `skills/heres` skill teaches Claude Code to open Heres on request and to read what you've selected in it. `install.sh` links it into `~/.claude/skills` (and `$CLAUDE_CONFIG_DIR/skills` when set). The link points into the checkout, so install from one you keep.
 

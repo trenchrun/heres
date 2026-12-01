@@ -117,7 +117,42 @@ import GitCore
 
             let variables = try await runner.run(.refs, in: dir).split(separator: "\n")
 
-            #expect(variables.filter { $0.hasPrefix("GIT_") }.sorted() == ["GIT_OPTIONAL_LOCKS=0", "GIT_TERMINAL_PROMPT=0"])
+            #expect(variables.filter { $0.hasPrefix("GIT_") }.sorted() == ["GIT_ALLOW_PROTOCOL=", "GIT_OPTIONAL_LOCKS=0", "GIT_TERMINAL_PROMPT=0"])
+        }
+    }
+
+    @Test func aReadRunsWithEveryTransportDisallowed() async throws {
+        try await withTemporaryDirectory { dir in
+            let env = try makeScript(in: dir, body: "exec /usr/bin/env")
+            let runner = GitRunner(git: env, environment: [:])
+
+            let variables = try await runner.run(.refs, in: dir).split(separator: "\n")
+
+            #expect(variables.filter { $0.hasPrefix("GIT_ALLOW_PROTOCOL=") } == ["GIT_ALLOW_PROTOCOL="])
+        }
+    }
+
+    @Test func aWritingCommandRunsWithoutTheTransportBlock() async throws {
+        try await withTemporaryDirectory { dir in
+            let env = try makeScript(in: dir, body: "exec /usr/bin/env")
+            let runner = GitRunner(git: env, environment: [:])
+
+            let variables = try await runner.run(.fetchAll, in: dir).split(separator: "\n")
+
+            #expect(!variables.contains { $0.hasPrefix("GIT_ALLOW_PROTOCOL=") })
+        }
+    }
+
+    @Test func anInheritedAllowedProtocolListReachesNoCommand() async throws {
+        try await withTemporaryDirectory { dir in
+            let env = try makeScript(in: dir, body: "exec /usr/bin/env")
+            let runner = GitRunner(git: env, environment: ["GIT_ALLOW_PROTOCOL": "file:https"])
+
+            let read = try await runner.run(.refs, in: dir).split(separator: "\n")
+            let write = try await runner.run(.fetchAll, in: dir).split(separator: "\n")
+
+            #expect(read.filter { $0.hasPrefix("GIT_ALLOW_PROTOCOL=") } == ["GIT_ALLOW_PROTOCOL="])
+            #expect(!write.contains { $0.hasPrefix("GIT_ALLOW_PROTOCOL=") })
         }
     }
 }

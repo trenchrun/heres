@@ -152,6 +152,15 @@ export function createFilesView(root, { onSelectFile = () => {}, onSelectParent 
     showError(text) {
       showMessage(text, true);
     },
+    /** Shows that a commit's contents aren't downloaded: `text`, as an error when `error`, and a Download button that is disabled while `busy`. */
+    showDownload({ text, error = false, busy = false, onDownload }) {
+      showMessage(text, error);
+      const button = element('button', '', 'Download');
+      button.disabled = busy;
+      button.addEventListener('click', onDownload);
+      message.classList.add('with-action');
+      message.replaceChildren(element('div', '', text), button);
+    },
     /** Selects a file by its new or old path, expanding its directories; returns false when the commit doesn't change it. */
     select(path) {
       const entry = entryAt(path);

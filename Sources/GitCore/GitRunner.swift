@@ -29,7 +29,8 @@ public struct GitRunner: Sendable {
         process.executableURL = git
         process.arguments = command.arguments
         process.currentDirectoryURL = directory
-        process.environment = environment
+        // an empty allow list fails every transport, so a read can't fetch a partial clone's missing objects
+        process.environment = command.writes ? environment : environment.merging(["GIT_ALLOW_PROTOCOL": ""]) { $1 }
         let outputPipe = Pipe(), errorPipe = Pipe()
         process.standardOutput = outputPipe
         process.standardError = errorPipe

@@ -14,4 +14,6 @@ public enum GitError: Error, Equatable, Sendable {
     case outputTooLarge
     /// The command could not run, exited with a code it doesn't allow, or printed output that couldn't be read.
     case failed(exitCode: Int32, stderr: String)
+    /// A read needed objects a partial clone hasn't downloaded, and reads may not fetch them.
+    case contentsNotDownloaded
 }

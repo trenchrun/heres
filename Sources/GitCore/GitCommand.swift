@@ -1,15 +1,10 @@
 /// One git invocation: its full argument list, its stdin, the exit codes it allows and its own timeout.
 /// Only the builders below create commands: the read builders run read-only commands, and only the action builders run writing ones.
 public struct GitCommand: Sendable, Hashable {
-    /// The git subcommands the app may run; only `fetch` and `merge` write.
+    /// The git subcommands the app may run.
     public enum Subcommand: String, Sendable {
-        case revParse = "rev-parse", revList = "rev-list", forEachRef = "for-each-ref", log, show, diffTree = "diff-tree", diff
+        case revParse = "rev-parse", revList = "rev-list", forEachRef = "for-each-ref", log, diffTree = "diff-tree", diff
         case catFile = "cat-file", remote, fetch, merge
-
-        /// True for `fetch` and `merge`, which only `RepoAction`s run.
-        public var writes: Bool {
-            self == .fetch || self == .merge
-        }
     }
 
     /// Options before every subcommand, overriding the user config that changes output.
@@ -32,22 +27,20 @@ public struct GitCommand: Sendable, Hashable {
     public let arguments: [String]
     public let input: String?
     public let allowedExitCodes: Set<Int32>
+    /// True when the command writes to the repo; only the action builders return such commands.
+    public let writes: Bool
     /// Overrides the runner's timeout; set on the action commands only.
     public let timeout: Duration?
 
-    /// True when the command writes to the repo; only the action builders return such commands.
-    public var writes: Bool {
-        subcommand.writes
-    }
-
     private init(
         _ subcommand: Subcommand, _ arguments: [String], config: [String] = [], input: String? = nil, allowedExitCodes: Set<Int32> = [0],
-        timeout: Duration? = nil
+        writes: Bool = false, timeout: Duration? = nil
     ) {
         self.subcommand = subcommand
         self.arguments = Self.globalOptions + config + [subcommand.rawValue] + arguments
         self.input = input
         self.allowedExitCodes = allowedExitCodes
+        self.writes = writes
         self.timeout = timeout
     }
 
@@ -89,15 +82,12 @@ public struct GitCommand: Sendable, Hashable {
 
     /// Prints a commit's parents, author, committer and full message as NUL-separated fields.
     public static func commit(_ hash: CommitHash) -> GitCommand {
-        GitCommand(.show, ["-s", "--format=%H%x00%P%x00%aN%x00%aE%x00%at%x00%cN%x00%cE%x00%ct%x00%B", "--end-of-options", hash.value, "--"])
+        GitCommand(.log, ["--no-walk", "--format=%H%x00%P%x00%aN%x00%aE%x00%at%x00%cN%x00%cE%x00%ct%x00%B", "--end-of-options", hash.value, "--"])
     }
 
     /// Lists the files a commit changes against a parent, with their status, blobs and line counts.
     public static func changes(_ hash: CommitHash, parent: Parent, emptyTree: String) -> GitCommand {
-        GitCommand(.diffTree, [
-            "-r", "-z", "-M", "-C", "--raw", "--numstat", "--no-ext-diff", "--no-textconv",
-            "--end-of-options", revision(of: parent, emptyTree: emptyTree), hash.value,
-        ])
+        GitCommand(.diffTree, changesArguments(hash, parent: parent, emptyTree: emptyTree))
     }
 
     /// Prints the patch of one file a commit changes against a parent; a rename passes its old path too.
@@ -130,16 +120,24 @@ public struct GitCommand: Sendable, Hashable {
     }
 
     /// Writes: fetches every remote, pruning remote branches deleted on their remote and following tags.
-    public static let fetchAll = GitCommand(.fetch, ["--all"] + fetchOptions, timeout: actionTimeout)
+    public static let fetchAll = GitCommand(.fetch, ["--all"] + fetchOptions, writes: true, timeout: actionTimeout)
 
     /// Writes: fetches the checked-out branch's remote, or `origin`, as `fetchAll` fetches each remote.
-    public static let fetchBranchRemote = GitCommand(.fetch, fetchOptions, timeout: actionTimeout)
+    public static let fetchBranchRemote = GitCommand(.fetch, fetchOptions, writes: true, timeout: actionTimeout)
 
     /// Writes: fast-forwards the checked-out branch to its upstream, refusing to merge, autostash or overwrite local changes.
     public static let fastForward = GitCommand(
         .merge, ["--ff-only", "--no-autostash", "--no-stat", "--end-of-options", "@{upstream}"], config: ["-c", "submodule.recurse=false"],
-        timeout: actionTimeout
+        writes: true, timeout: actionTimeout
     )
+
+    /// Writes: fetches what comparing a commit with a parent needs from a partial clone's promisor remote, without automatic maintenance.
+    public static func downloadContents(_ hash: CommitHash, parent: Parent, emptyTree: String) -> GitCommand {
+        GitCommand(
+            .diffTree, changesArguments(hash, parent: parent, emptyTree: emptyTree), config: ["-c", "maintenance.auto=false"],
+            writes: true, timeout: actionTimeout
+        )
+    }
 
     /// Returns the empty tree's id for an object format, or nil for an unknown format.
     public static func emptyTree(objectFormat: String) -> String? {
@@ -148,6 +146,13 @@ public struct GitCommand: Sendable, Hashable {
         case "sha256": "6ef19b41225c5369f1c104d45d8d85efa9b057b53b14b4b9b939dd74decc5321"
         default: nil
         }
+    }
+
+    private static func changesArguments(_ hash: CommitHash, parent: Parent, emptyTree: String) -> [String] {
+        [
+            "-r", "-z", "-M", "-C", "--raw", "--numstat", "--no-ext-diff", "--no-textconv",
+            "--end-of-options", revision(of: parent, emptyTree: emptyTree), hash.value,
+        ]
     }
 
     private static func revision(of parent: Parent, emptyTree: String) -> String {

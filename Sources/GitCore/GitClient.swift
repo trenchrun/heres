@@ -48,8 +48,17 @@ public struct GitClient: Sendable {
         return GitClient(repo: repo, runner: runner, root: root, emptyTree: emptyTree)
     }
 
-    /// Runs a request's git commands and returns their raw outputs.
+    /// Runs a request's git commands and returns their raw outputs; throws `contentsNotDownloaded` when a partial clone lacks objects they need.
     public func run(_ request: GitRequest) async throws(GitError) -> GitResponse {
+        do {
+            return try await outputs(of: request)
+        } catch .failed(exitCode: 128, let stderr) where stderr.contains(/transport '[^'\n]+' not allowed/) {
+            // reads use no transport otherwise, so git's protocol check only refuses a lazy fetch of missing objects
+            throw .contentsNotDownloaded
+        }
+    }
+
+    private func outputs(of request: GitRequest) async throws(GitError) -> GitResponse {
         switch request {
         case .refs:
             let refs = try await git(.refs), head = try await git(.head), upstreams = try await git(.upstreams)
@@ -75,7 +84,7 @@ public struct GitClient: Sendable {
         }
     }
 
-    /// Runs a user-started action: fetch updates every remote's tracking refs; pull fetches the branch's remote, then fast-forwards the branch.
+    /// Runs a user-started action: fetch and pull update from remotes; download fetches a partial clone's objects a comparison needs.
     public func perform(_ action: RepoAction) async throws(GitError) {
         switch action {
         case .fetch:
@@ -83,6 +92,8 @@ public struct GitClient: Sendable {
         case .pull:
             _ = try await git(.fetchBranchRemote)
             _ = try await git(.fastForward)
+        case .download(let hash, let parent):
+            _ = try await git(.downloadContents(hash, parent: parent, emptyTree: emptyTree))
         }
     }
 

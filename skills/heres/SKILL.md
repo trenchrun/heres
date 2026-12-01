@@ -37,5 +37,5 @@ When more context is needed, read it with git in `repo`: `git show <commit>`, `g
 ## Limits
 
 - Heres shows committed history only, not uncommitted changes.
-- Its only writes are the user's own Fetch and Pull, from its toolbar or menu. The `heres` command neither fetches nor pulls.
+- Its only writes are the user's own Fetch and Pull, from its toolbar or menu, and Download, from its changed files in a partial clone. The `heres` command neither fetches, pulls nor downloads.
 - Don't open it unprompted or repeatedly: each run takes focus.

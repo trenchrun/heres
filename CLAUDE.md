@@ -23,7 +23,7 @@ Implementation plans live in `feature-plans/<feature-id>/`: a `summary.md` and o
 
 ## Architecture
 
-- `Sources/GitCore`: finds git, resolves repos, validates typed requests, builds and runs the git commands: read-only requests, and the user's Fetch and Pull actions; shared by the app and the CLI. Foundation and Dispatch only (no AppKit, WebKit or Darwin-only APIs), so it stays portable.
+- `Sources/GitCore`: finds git, resolves repos, validates typed requests, builds and runs the git commands: read-only requests, and the user's Fetch, Pull and Download actions; shared by the app and the CLI. Foundation and Dispatch only (no AppKit, WebKit or Darwin-only APIs), so it stays portable.
 - `Sources/Heres`: the AppKit app: windows, menus, recents, FSEvents refresh, the `heres://` scheme handler serving `web/`, and the JS bridge.
 - `Sources/heres-cli`: the `heres` command, shipped as `Contents/Helpers/heres` in the app. It checks the repo, revision and file through GitCore and hands its own app a `heres://open` URL; `heres selection` prints the app's selection state file.
 - `Sources/make-fixtures`: builds a scripted repo and records GitCore's command outputs into `web/test/fixtures/`.
@@ -34,8 +34,8 @@ Implementation plans live in `feature-plans/<feature-id>/`: a `summary.md` and o
 
 Rules:
 - **Never changes your work unasked.** Only GitCore builds git arguments, from typed requests and actions, for the subcommands it allows; never through a shell. JS never passes arguments.
-  - Requests only read: no git command that writes, takes a lock or contacts a remote.
-  - The exceptions are the two user actions. Fetch fetches all remotes and writes remote-tracking refs, tags and objects. Pull fetches the branch's remote, then fast-forwards the checked-out branch with a merge that never autostashes and may run git's automatic maintenance (`gc --auto`).
+  - Requests only read: no git command that writes, takes a lock or contacts a remote. They run with every transport disallowed (`GIT_ALLOW_PROTOCOL` empty), so a partial clone can't fetch missing objects for them.
+  - The exceptions are the three user actions. Fetch fetches all remotes and writes remote-tracking refs, tags and objects. Pull fetches the branch's remote, then fast-forwards the checked-out branch with a merge that never autostashes and may run git's automatic maintenance (`gc --auto`). Download fetches what a commit's comparison with a parent needs from a partial clone's promisor remote, writing only object packs.
   - The actions run only from a button or a menu command, never from refresh, focus, FSEvents, the CLI or `make-fixtures`.
 - **Deterministic output.** Every git call overrides the user config that changes output and uses NUL-separated formats.
 - **Parsing lives in JS.** Swift returns raw stdout, except the repo info it needs itself; the pure modules parse it.

@@ -3,10 +3,12 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { createBridge, latest } from '../js/bridge.js';
+import { parseLog } from '../js/parse.js';
 import { loadFixtures, recorded } from './helpers.js';
 
 const page = new URL('../index.html', import.meta.url);
 const scripted = loadFixtures();
+const { commits } = parseLog(recorded(scripted, 'log', { scope: 'all' }));
 
 async function readWebFile(url) {
   try {
@@ -136,6 +138,46 @@ test('mock actionError=pull fails pull with git\'s multi-line message and leaves
     return true;
   });
   assert.deepEqual(await bridge.request('fetch'), {});
+});
+
+test('mock download succeeds with nothing', async () => {
+  const [{ hash, parents }] = commits;
+
+  assert.deepEqual(await mockBridge().request('download', { hash, parent: parents[0] }), {});
+});
+
+test('mock actionError=download fails download with git\'s message naming the unreachable remote', async () => {
+  const [{ hash, parents }] = commits;
+
+  await assert.rejects(mockBridge('?mock&actionError=download').request('download', { hash, parent: parents[0] }), (error) => {
+    assert.equal(error.code, 'gitFailed');
+    assert.match(error.message, /^fatal: unable to access 'https:\/\/\S+': /);
+    return true;
+  });
+});
+
+test('mock notDownloaded fails changes with contentsNotDownloaded until a download of that hash and parent', async () => {
+  const [first, second] = commits.map(({ hash, parents }) => ({ hash, parent: parents[0] ?? 'empty' }));
+  const bridge = mockBridge('?mock&notDownloaded');
+  const outcome = (params) => bridge.request('changes', params).then((data) => data, (error) => error.code);
+
+  const before = await outcome(first);
+  await bridge.request('download', first);
+
+  assert.deepEqual([before, await outcome(first), await outcome(second)], [
+    'contentsNotDownloaded',
+    recorded(scripted, 'changes', first),
+    'contentsNotDownloaded',
+  ]);
+});
+
+test('mock notDownloaded keeps failing changes after a failed download', async () => {
+  const [{ hash, parents }] = commits;
+  const bridge = mockBridge('?mock&notDownloaded&actionError=download');
+
+  await assert.rejects(bridge.request('download', { hash, parent: parents[0] }));
+
+  await assert.rejects(bridge.request('changes', { hash, parent: parents[0] }), { code: 'contentsNotDownloaded' });
 });
 
 test('mock aheadBehind=0,3 replaces the recorded counts', async () => {

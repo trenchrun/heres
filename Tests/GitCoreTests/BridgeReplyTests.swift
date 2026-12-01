@@ -22,6 +22,7 @@ import GitCore
         (GitError.timeout, "timeout"),
         (GitError.outputTooLarge, "outputTooLarge"),
         (GitError.failed(exitCode: 128, stderr: "fatal: bad revision"), "gitFailed"),
+        (GitError.contentsNotDownloaded, "contentsNotDownloaded"),
     ])
     func anErrorRepliesWithItsCode(error: GitError, code: String) {
         guard case .object(let reply) = BridgeReply(error).json, case .object(let detail) = reply["error"] else {
@@ -35,5 +36,11 @@ import GitCore
 
     @Test func aFailedCommandsMessageIsItsStderr() {
         #expect(BridgeReply(.failed(exitCode: 128, stderr: "fatal: bad revision")) == .failure(code: "gitFailed", message: "fatal: bad revision"))
+    }
+
+    @Test func contentsNotDownloadedSaysTheyNeedDownloadingFromTheRemote() {
+        #expect(BridgeReply(.contentsNotDownloaded) == .failure(
+            code: "contentsNotDownloaded", message: "This partial clone doesn't have these files' contents yet; they need downloading from its remote."
+        ))
     }
 }

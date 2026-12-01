@@ -156,6 +156,66 @@ import RepoBuilder
             #expect(try snapshot(gitDir) == before)
         }
     }
+
+    @Test func readsNeedingMissingContentsThrowContentsNotDownloadedAndWriteNothing() async throws {
+        try await withPartialClone(filter: "blob:none") { source, clone, client in
+            let reads = try renameComparison(in: source).reads
+            let gitDir = clone.root.appendingPathComponent(".git")
+            let before = try snapshot(gitDir)
+
+            for request in reads {
+                await #expect(throws: GitError.contentsNotDownloaded) { try await client.run(request) }
+            }
+            #expect(try snapshot(gitDir) == before)
+        }
+    }
+
+    @Test(arguments: ["blob:none", "tree:0"])
+    func commitDetailsNeedNoDownload(filter: String) async throws {
+        try await withPartialClone(filter: filter) { source, clone, client in
+            let commit = try CommitHash(source.revParse("HEAD~1"))
+            let expected = try await sourceClient(source).run(.commit(commit))
+            let gitDir = clone.root.appendingPathComponent(".git")
+            let before = try snapshot(gitDir)
+
+            #expect(try await client.run(.commit(commit)) == expected)
+            #expect(try snapshot(gitDir) == before)
+        }
+    }
+
+    @Test(arguments: ["blob:none", "tree:0"])
+    func downloadLetsTheReadsOfThatComparisonSucceed(filter: String) async throws {
+        try await withPartialClone(filter: filter) { source, clone, client in
+            try await expectDownloadCompletes(try renameComparison(in: source), source: source, clone: clone, client: client)
+        }
+    }
+
+    @Test func downloadOfARootCommitFetchesWhatItsComparisonWithTheEmptyTreeNeeds() async throws {
+        try await withPartialClone(filter: "blob:none") { source, clone, client in
+            try await expectDownloadCompletes(try rootComparison(in: source), source: source, clone: clone, client: client)
+        }
+    }
+
+    @Test func downloadFromAMissingPromisorRemoteThrowsGitsError() async throws {
+        try await withPartialClone(filter: "blob:none") { source, clone, client in
+            let download = try renameComparison(in: source).download
+            try clone.config("remote.origin.url", clone.directory.appendingPathComponent("missing.git").path)
+
+            await #expect { try await client.perform(download) } throws: { failure($0, contains: "missing.git") }
+        }
+    }
+
+    @Test func pullFastForwardsABloblessCloneAndUpdatesItsFiles() async throws {
+        try await withPartialClone(filter: "blob:none") { source, clone, client in
+            try source.write("src/b.txt", "b4\n")
+            let head = try source.commit("Edit b once more")
+
+            try await client.perform(.pull)
+
+            #expect(try clone.revParse("HEAD") == head)
+            #expect(try String(contentsOf: clone.root.appendingPathComponent("src/b.txt"), encoding: .utf8) == "b4\n")
+        }
+    }
 }
 
 private func withClone(_ body: (RepoBuilder, RepoBuilder, GitClient) async throws -> Void) async throws {
@@ -170,6 +230,69 @@ private func withClone(_ body: (RepoBuilder, RepoBuilder, GitClient) async throw
     let clone = try RepoBuilder(cloning: source)
     defer { try? clone.remove() }
     try await body(source, clone, try await GitClient.open(clone.root, runner: makeRunner(home: clone.directory)))
+}
+
+private func withPartialClone(filter: String, _ body: (RepoBuilder, RepoBuilder, GitClient) async throws -> Void) async throws {
+    let source = try RepoBuilder()
+    defer { try? source.remove() }
+    try source.write("README.md", "# Remote\n")
+    try source.write("src/a.txt", "one\ntwo\nthree\nfour\nfive\n")
+    try source.write("src/b.txt", "b\n")
+    try source.commit("Initial commit")
+    try source.move("src/a.txt", to: "src/c.txt")
+    try source.write("src/c.txt", "one\ntwo\nthree\nfour\nfive\nsix\n")
+    try source.write("src/b.txt", "b2\n")
+    try source.commit("Rename a to c with an edit, and edit b")
+    try source.write("src/b.txt", "b3\n")
+    try source.commit("Edit b again")
+    let clone = try RepoBuilder(partiallyCloning: source, filter: filter)
+    defer { try? clone.remove() }
+    try await body(source, clone, try await GitClient.open(clone.root, runner: makeRunner(home: clone.directory)))
+}
+
+private struct Comparison {
+    let download: RepoAction, changes: GitRequest, fileDiff: GitRequest, blobs: GitRequest
+
+    var reads: [GitRequest] {
+        [changes, fileDiff, blobs]
+    }
+}
+
+private func renameComparison(in source: RepoBuilder) throws -> Comparison {
+    let commit = try CommitHash(source.revParse("HEAD~1")), parent = Parent.commit(try CommitHash(source.revParse("HEAD~2")))
+    return Comparison(
+        download: .download(commit, parent), changes: .changes(commit, parent),
+        fileDiff: .fileDiff(commit: commit, parent: parent, path: try RepoPath("src/c.txt"), oldPath: try RepoPath("src/a.txt")),
+        blobs: .blobs([try CommitHash(source.revParse("HEAD~2:src/a.txt")), try CommitHash(source.revParse("HEAD~1:src/b.txt"))])
+    )
+}
+
+private func rootComparison(in source: RepoBuilder) throws -> Comparison {
+    let commit = try CommitHash(source.revParse("HEAD~2"))
+    return Comparison(
+        download: .download(commit, .emptyTree), changes: .changes(commit, .emptyTree),
+        fileDiff: .fileDiff(commit: commit, parent: .emptyTree, path: try RepoPath("src/a.txt"), oldPath: nil),
+        blobs: .blobs([try CommitHash(source.revParse("HEAD~2:src/a.txt"))])
+    )
+}
+
+private func expectDownloadCompletes(_ comparison: Comparison, source: RepoBuilder, clone: RepoBuilder, client: GitClient) async throws {
+    await #expect(throws: GitError.contentsNotDownloaded) { try await client.run(comparison.changes) }
+    let refs = try await client.run(.refs)
+
+    try await client.perform(comparison.download)
+
+    let full = try await sourceClient(source)
+    for request in comparison.reads {
+        let expected = try await full.run(request)
+        #expect(try await client.run(request) == expected)
+    }
+    #expect(try await client.run(.refs) == refs)
+    #expect(!FileManager.default.fileExists(atPath: clone.root.appendingPathComponent(".git/FETCH_HEAD").path))
+}
+
+private func sourceClient(_ source: RepoBuilder) async throws -> GitClient {
+    try await GitClient.open(source.root, runner: makeRunner(home: source.directory))
 }
 
 private func addUnreachableRemote(to clone: RepoBuilder) throws {

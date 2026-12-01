@@ -7,7 +7,7 @@ public enum GitRequest: Sendable, Hashable {
 
 /// A user-started action that writes to the repo a `GitClient` is bound to.
 public enum RepoAction: Sendable, Hashable {
-    case fetch, pull
+    case fetch, pull, download(CommitHash, Parent)
 }
 
 /// The raw stdout of a request's git commands by output key, with the commit cap for a log.
