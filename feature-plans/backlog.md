@@ -14,6 +14,7 @@ Features agreed on but not planned yet, and the order to run them in alongside t
 | 6 | `review-comments` | Backlog | Joins 2 to 5. |
 | 7 | `mcp-server` | Backlog | Mirrors the CLI once its agent commands are complete, and adds push. |
 | 8 | `agent-plugin` | Backlog | Packages the skill, 2's hook and 7's server. |
+| — | `partial-clone` | Planned | Any time: stops reads from fetching in partial clones and adds Download. Before `public-release`, whose README states what writes. |
 | — | `public-release` | Planned | Any time: publishes the repo and ships the Homebrew release. Before `agent-plugin`'s marketplace listing. |
 | — | `agent-provenance` | Backlog | Independent: any time, its worktree part after 4. |
 | — | Other candidates | Unplanned | Listed at the end. |
