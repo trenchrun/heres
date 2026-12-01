@@ -6,15 +6,14 @@ Features agreed on but not planned yet, and the order to run them in alongside t
 
 | # | Feature | State | Why here |
 |---|---|---|---|
-| 1 | `selection-handoff` | Backlog | Small. Its Send command later carries reviews. |
-| 2 | `working-tree` | Backlog | Adds `heres diff`. |
-| 3 | `range-review` | Backlog | Needs `working-tree`'s `heres diff`. |
-| 4 | `agent-notes` | Backlog | After both diff sources above exist, so line anchors are designed once for commits, uncommitted changes and ranges. |
-| 5 | `review-comments` | Backlog | Joins 1 to 4. |
-| 6 | `mcp-server` | Backlog | Mirrors the CLI once its agent commands are complete, and adds push. |
-| 7 | `agent-plugin` | Backlog | Packages the skill, 1's hook and 6's server. |
-| — | `public-release` | Planned | Any time: publishes the repo and ships the Homebrew release. Before `agent-plugin`'s marketplace listing. Written before `partial-clone` and `agent-pointing` merged: check its steps against them first. |
-| — | `agent-provenance` | Backlog | Independent: any time, its worktree part after 3. |
+| 1 | `working-tree` | Backlog | Adds `heres diff`. |
+| 2 | `range-review` | Backlog | Needs `working-tree`'s `heres diff`. |
+| 3 | `agent-notes` | Backlog | After both diff sources above exist, so line anchors are designed once for commits, uncommitted changes and ranges. |
+| 4 | `review-comments` | Backlog | Joins 1 to 3, and sends reviews the way Send sends the selection. |
+| 5 | `mcp-server` | Backlog | Mirrors the CLI once its agent commands are complete, and adds push. |
+| 6 | `agent-plugin` | Backlog | Packages the skill, `heres hook` and 5's server. |
+| — | `public-release` | Planned | Any time: publishes the repo and ships the Homebrew release. Before `agent-plugin`'s marketplace listing. Written before `partial-clone`, `agent-pointing` and `selection-handoff` merged: check its steps against them first, such as whether its Homebrew caveats show the hook entry beside the skill link. |
+| — | `agent-provenance` | Backlog | Independent: any time, its worktree part after 2. |
 | — | Other candidates | Unplanned | Listed at the end. |
 
 Planned: `feature-plans/<feature-id>/` exists and its steps haven't run.
@@ -36,9 +35,9 @@ Planned: `feature-plans/<feature-id>/` exists and its steps haven't run.
 - **No index writes.** Status and working-tree diffs must not refresh or lock the index. The runner already sets `GIT_OPTIONAL_LOCKS=0` (`Sources/GitCore/GitRunner.swift:20`), and every command passes `core.fsmonitor=false`. Verify in a scratch repo that each new command leaves `.git/index` untouched.
 - **Likely commands:** `status --porcelain=v2 -z` (or `diff-files` and `diff-index`) for the file list, `diff HEAD` for patches, and untracked files diffed as all-added. Each is a new subcommand in GitCore's allowed set.
 - **Refresh.** FSEvents today watches only the git dirs. Changes in the working tree need their own watcher, debounced, with ignored paths and large repos in mind.
-- **CLI.** `heres diff` opens the window of the current directory's repo on its uncommitted changes. It joins the CLI's subcommands (`link` and `selection`), so a folder named `diff` opens as `heres ./diff`. Its positional arguments are revisions (`range-review`), so it can't take the repo path as `heres [path]` does. It reaches the app as a new `OpenTarget` URL parameter: `OpenTarget` rejects parameters it doesn't know, so the parameter must be added there.
+- **CLI.** `heres diff` opens the window of the current directory's repo on its uncommitted changes. It joins the CLI's subcommands (`link`, `selection` and `hook`), so a folder named `diff` opens as `heres ./diff`. Its positional arguments are revisions (`range-review`), so it can't take the repo path as `heres [path]` does. It reaches the app as a new `OpenTarget` URL parameter: `OpenTarget` rejects parameters it doesn't know, so the parameter must be added there.
 - **Line targets.** `--lines`, `--side` and `--background` select lines in a commit's diff (`LineRange` in `Sources/GitCore/Values.swift`, `OpenTarget`'s `lines`, `side` and `background`). They extend to the uncommitted changes, with `old` numbering lines in HEAD.
-- **Selection and skill.** The selection report needs a way to say "uncommitted" in place of a commit. The skill gains a section on `heres diff`.
+- **Selection and skill.** The selection report, and so a Send, needs a way to say "uncommitted" in place of a commit. The skill gains a section on `heres diff`.
 
 **Questions to settle:**
 - Whether the uncommitted changes appear as a pseudo-commit row at the top of the log or as a mode of their own.
@@ -69,24 +68,7 @@ Planned: `feature-plans/<feature-id>/` exists and its steps haven't run.
 
 ## Agent integration
 
-An agent reaches Heres through the `heres` command, which the `heres` skill teaches: it cites commits, files and lines as `heres://` links built with `heres link`, opens a commit, a file and lines in its diff (in the background when asked), and reads the selection. Links come unprompted; opens happen only when the user asks, and reads when the user refers to the selection. The entries below let the agent speak inside Heres, let the user hand things to the agent, and give both an MCP transport.
-
-### selection-handoff
-
-**Goal.** The user hands the selection to the agent instead of waiting to be asked: a Send command in Heres, a CLI call that waits for it, and the changed selection added to each prompt.
-
-**Depends on:** nothing.
-
-**Known starting points:**
-- **Send.** A menu command with a shortcut marks the window's current selection as sent. The page reports every selection change, and `SelectionStore` (`Sources/Heres/SelectionStore.swift`) rewrites `selection.json`. A send needs a marker the CLI can see, such as a per-window send count in `SelectionSnapshot`, which is version 1 and rejects other versions.
-- **`heres selection --wait`.** Blocks until the next Send, then prints that window's selection. The state file is written atomically, so a watcher watches its folder. Agent shell calls time out (Claude Code's default is 2 minutes), so it needs a timeout with its own exit code.
-- **Prompt hook.** A Claude Code `UserPromptSubmit` hook runs `heres selection` and prints the selection of the window whose repo contains the hook's `cwd`, when it changed since that session's last prompt. The hook can keep the last output's hash per `session_id`, so the snapshot format doesn't change. "Heres isn't running." prints nothing; other errors show.
-- **Skill.** Gains `--wait`, and says the selection may already be in the prompt's context.
-
-**Questions to settle:**
-- How the hook is installed before `agent-plugin`: `install.sh` adding it to the user's Claude Code settings (after asking), by hand from the README, or not until the plugin.
-- Whether the hook adds every changed selection or only sent ones.
-- The shortcut, and what Send shows when nothing waits for it.
+An agent reaches Heres through the `heres` command, which the `heres` skill teaches: it cites commits, files and lines as `heres://` links built with `heres link`, opens a commit, a file and lines in its diff (in the background when asked), and reads the selection. Links come unprompted; opens happen only when the user asks, and reads when the user refers to the selection. The user hands the selection over with Edit ▸ Send Selection to Agent (⌘↩): each Send reaches one agent, a waiting `heres selection --wait` or, through the `heres hook` prompt hook added by hand from the README, the next prompt of a session in that repository. The entries below let the agent speak inside Heres, let the user hand reviews to the agent, and give both an MCP transport.
 
 ### agent-notes
 
@@ -96,7 +78,7 @@ An agent reaches Heres through the `heres` command, which the `heres` skill teac
 
 **Known starting points:**
 - **Read-only.** Notes and tours live in the app, never in the repo.
-- **Input.** A CLI subcommand reads notes or a tour as JSON from a file or stdin, validated through GitCore like other requests (full hashes, repo paths, line numbers). The CLI hands the app a `heres://open` URL, too small for a tour, so tours need another handoff, such as a file in Application Support that the URL names.
+- **Input.** A CLI subcommand reads notes or a tour as JSON from a file or stdin, validated through GitCore like other requests (full hashes, repo paths, line numbers). The CLI hands the app a `heres://open` URL, too small for a tour, so tours need another handoff, such as a file that the URL names in Heres' Application Support folder, where `selection.json` and the CLI's `delivered/` markers already live.
 - **View.** Notes render under their lines in `web/js/diff-view.js`. A tour moves with the existing navigation (`web/js/navigate.js`), with a bar showing the stop, its note, and previous and next.
 - **Selection.** The report gains the tour stop the user is on.
 
@@ -110,14 +92,15 @@ An agent reaches Heres through the `heres` command, which the `heres` skill teac
 
 **Goal.** The user reviews an agent's work in Heres and sends the review back: comments on diff lines of the uncommitted changes or a range, sent as one batch; the agent answers each and marks it addressed while the diff refreshes.
 
-**Depends on:** `working-tree`, `range-review`, `selection-handoff` (Send) and `agent-notes` (notes under lines).
+**Depends on:** `working-tree`, `range-review` and `agent-notes` (notes under lines); `selection-handoff`, merged, for Send.
 
 **Known starting points:**
 - Comments are notes the user writes, on `agent-notes`' layer, kept in the app.
-- Send Review delivers the batch as JSON (file, side, line range, the lines' text, comment) through a waiting CLI call like `selection --wait`, until `mcp-server` adds push.
+- Send Review delivers the batch as JSON (file, side, line range, the lines' text, comment) as Send delivers the selection, until `mcp-server` adds push. A Send is a window's `sent` in `selection.json` (`SentSelection` in `Sources/GitCore/SelectionSnapshot.swift`), taken once by `heres selection --wait` or `heres hook` through a `delivered/<id>` marker (`CLI.takeSend` in `Sources/heres-cli/SendWait.swift`). A window holds one Send, so a review needs its own key or kind beside it.
 - The agent replies and resolves through `agent-notes`' input.
 
 **Questions to settle:**
+- How a review longer than the hook's 9,000-character context reaches the agent: `json(within:)` drops lines from the end, which would lose comments.
 - Comments on lines the agent then changes: moved by matching their text, or marked outdated as GitHub does.
 - Whether a review belongs to the window, or to the uncommitted changes or range it was written on.
 - Whether reviews survive a restart.
@@ -131,14 +114,14 @@ An agent reaches Heres through the `heres` command, which the `heres` skill teac
 
 **Known starting points:**
 - **Server.** `heres mcp`, JSON-RPC over stdio, written on Foundation (no SDK).
-- **Tools** mirror the CLI: open (lines, background), link, selection, notes and tours, review. Inputs validate through GitCore as the CLI's do. No git query tools (see Decided against).
-- **Resources.** The selection as a resource the client subscribes to, updated by watching the state file.
-- **Push.** Claude Code's channels let an MCP server send events into a running session, so Send and Send Review reach the session working in the repo without a waiting call.
+- **Tools** mirror the CLI: open (lines, background), link, selection and its wait, notes and tours, review. Inputs validate through GitCore as the CLI's do. No git query tools (see Decided against).
+- **Resources.** The selection as a resource the client subscribes to, updated by watching the state folder as `--wait` does (`CLI.waitForSend`).
+- **Push.** Claude Code's channels let an MCP server send events into a running session, so Send and Send Review reach the session working in the repo without a waiting call or a prompt.
 
 **Questions to settle:**
 - The state of Claude Code channels (a research preview when this entry was written): how a session opts in, and whether a custom server can be one.
-- Which session receives a Send when several work in the repo or its worktrees.
-- Whether `--wait` and the prompt hook stay once push works.
+- Which session receives a Send when several work in the repo or its worktrees. Today the first to take it does.
+- Whether `--wait` and `heres hook` stay once push works.
 - Whether the server lives in the CLI target or a target of its own.
 
 ### agent-plugin
@@ -149,6 +132,7 @@ An agent reaches Heres through the `heres` command, which the `heres` skill teac
 
 **Known starting points:**
 - `scripts/install.sh` links `skills/heres` into `~/.claude/skills` and `$CLAUDE_CONFIG_DIR/skills`; the plugin replaces that link for users.
+- The prompt hook is added by hand: the README's Prompt hook section shows the `UserPromptSubmit` entry running `heres hook`. The plugin's hook replaces it. Each Send is taken once, so a hand-added entry beside the plugin's delivers nothing twice.
 - The plugin calls the CLI the app bundle ships (`Contents/Helpers/heres`), from PATH.
 - Homebrew installs the app and the CLI; the plugin is added in Claude Code from a marketplace.
 
@@ -174,7 +158,7 @@ An agent reaches Heres through the `heres` command, which the `heres` skill teac
 
 ## Decided against
 
-- **An agent panel in the app** (running `claude -p`): it duplicates the session the user already has, adds a runtime dependency, and needs a locked-down tool set to stay read-only. `selection-handoff` and `mcp-server` send to the existing session instead.
+- **An agent panel in the app** (running `claude -p`): it duplicates the session the user already has, adds a runtime dependency, and needs a locked-down tool set to stay read-only. Send and `mcp-server` send to the existing session instead.
 - **Git queries for agents** through the CLI or the MCP server (log, show, a graph export): agents run git themselves.
 
 ## Other candidates
