@@ -43,7 +43,7 @@ The product is "a history viewer for Git". Where the docs said read-only, they n
   - The notes say gitview shows committed history only, not uncommitted changes.
   - They also say its only writes are the user's own Fetch and Pull, and that the `gitview` command neither fetches nor pulls.
 - **`public-release` plan, while it hasn't run**
-  - "Kleio, a read-only history viewer for Git" becomes "Kleio, a history viewer for Git" (summary scope, step 1).
+  - "Heres, a read-only history viewer for Git" becomes "Heres, a history viewer for Git" (summary scope, step 1).
   - Step 3's README line and its bullet "read-only: never writes, locks or fetches" follow the statement above.
   - Step 4's repo description becomes "A history viewer for Git on macOS".
   - Step 5's formula `desc` becomes "History viewer for Git".

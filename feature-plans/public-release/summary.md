@@ -1,32 +1,32 @@
-# Public release as Kleio — plan summary
+# Public release as Heres — plan summary
 
 ## Goal
 
-Rename gitview to Kleio, give it a brand, and publish it free and open source (MIT): a public GitHub repo and an install from a personal Homebrew tap that needs no Apple Developer account and no Xcode.
+Rename gitview to Heres, give it a brand, and publish it free and open source (MIT): a public GitHub repo and an install from a personal Homebrew tap that needs no Apple Developer account and no Xcode.
 
 Runs after `cli-integration` has merged: that plan introduces most of the names the rename covers.
 
-`<handle>` below is the user's GitHub login when step 1 runs (`gh api user -q .login`). A handle change must happen before step 1. The bundle ID built from it never changes after the first release, even if the handle does later.
+The GitHub handle is `trenchrun`. The bundle ID built from it never changes after the first release, even if the handle does later.
 
 ## Scope
 
-- **Rename** every identifier, using the names below. The product is described as "Kleio, a history viewer for Git": the Git trademark policy allows "for Git" but not "Git" inside a product name.
+- **Rename** every identifier, using the names below. The product is described as "Heres, a history viewer for Git": the Git trademark policy allows "for Git" but not "Git" inside a product name. The name is always written "Heres", never "Here's".
 
   | What | From | To |
   |---|---|---|
-  | App name (`CFBundleName`, menus, alerts, page title) | gitview | Kleio |
-  | Package, app target and product, `CFBundleExecutable`, bundle | `gitview`, `gitview.app` | `Kleio`, `Kleio.app` |
-  | CLI target, command, bundled helper | `gitview-cli`, `gitview`, `Contents/Helpers/gitview` | `kleio-cli`, `kleio`, `Contents/Helpers/kleio` |
-  | Bundle ID, also the URL type name, the CLI's LaunchServices lookup and the Application Support folder | `local.gitview` | `io.github.<handle>.kleio` |
-  | URL scheme: CLI handoff and in-WebView assets | `gitview://` | `kleio://` |
-  | JS bridge handler, page global, mock prefs key prefix | `gitview` | `kleio` |
-  | Skill folder and its link | `skills/gitview/`, `~/.claude/skills/gitview` | `skills/kleio/`, `~/.claude/skills/kleio` |
-  | Launcher link, RepoBuilder temp-dir prefix, scripted fixture text | `gitview` | `kleio` |
+  | App name (`CFBundleName`, menus, alerts, page title) | gitview | Heres |
+  | Package, app target and product, `CFBundleExecutable`, bundle | `gitview`, `gitview.app` | `Heres`, `Heres.app` |
+  | CLI target, command, bundled helper | `gitview-cli`, `gitview`, `Contents/Helpers/gitview` | `heres-cli`, `heres`, `Contents/Helpers/heres` |
+  | Bundle ID, also the URL type name, the CLI's LaunchServices lookup and the Application Support folder | `local.gitview` | `io.github.trenchrun.heres` |
+  | URL scheme: CLI handoff and in-WebView assets | `gitview://` | `heres://` |
+  | JS bridge handler, page global, mock prefs key prefix | `gitview` | `heres` |
+  | Skill folder and its link | `skills/gitview/`, `~/.claude/skills/gitview` | `skills/heres/`, `~/.claude/skills/heres` |
+  | Launcher link, RepoBuilder temp-dir prefix, scripted fixture text | `gitview` | `heres` |
 
   Completed plans (`log-viewer`, `cli-integration`) keep their text as records. `feature-plans/backlog.md` and any plan not yet executed are updated.
 - **Branding:**
   - A logo mark and macOS app icon. Three concepts go on a local review page, and the user picks one.
-  - A wordmark (mark plus "Kleio") in light and dark versions.
+  - A wordmark (mark plus "Heres") in light and dark versions.
   - A small palette in `branding/README.md`.
   - Light and dark screenshots of the app.
 - **Open-source readiness:**
@@ -34,11 +34,11 @@ Runs after `cli-integration` has merged: that plan introduces most of the names 
   - A rewritten README with a wordmark header and screenshots.
   - About panel links to the repo and GitHub Sponsors.
   - `.github/FUNDING.yml`.
-- **Publishing:** a fresh public repo `<handle>/kleio`, carrying `main`'s history with author and committer emails rewritten to the GitHub no-reply address. The private `gitview` repo stays private and unchanged, as the archive.
+- **Publishing:** a fresh public repo `trenchrun/heres`, carrying `main`'s history with author and committer emails rewritten to the GitHub no-reply address. The private `gitview` repo stays private and unchanged, as the archive.
 - **Release and Homebrew:**
   - A packaging script.
   - A tag-triggered GitHub Actions release that builds, tests and attaches the archive.
-  - A tap `<handle>/homebrew-tap` with formula `kleio`: a prebuilt download as the default, and a source build with `--HEAD`.
+  - A tap `trenchrun/homebrew-tap` with formula `heres`: a prebuilt download as the default, and a source build with `--HEAD`.
   - README install docs.
 
 ## Out of scope
@@ -83,7 +83,7 @@ Runs after `cli-integration` has merged: that plan introduces most of the names 
 - **Users:** Homebrew 7.x on Apple Silicon with macOS 14 or later.
 - **Accounts the user sets up:**
   - GitHub Sponsors.
-  - The public repos `kleio` and `homebrew-tap`.
+  - The public repos `heres` and `homebrew-tap`.
   - GitHub's "Keep my email addresses private" setting.
 - **Authorization:** approving this plan approves the `CLAUDE.md` edits its steps list.
 
@@ -91,9 +91,8 @@ Runs after `cli-integration` has merged: that plan introduces most of the names 
 
 | Question | Default | What would change it |
 |---|---|---|
-| GitHub handle | `trenchrun`, the user's rename before step 1, read from the login when step 1 runs | — |
 | Identity on the public project | Credited: the real author name stays in commits, and LICENSE names the user | Pseudonymous: step 4's rewrite also replaces the author name, and LICENSE names the handle |
-| Trademark on "Kleio" | Proceed. An arts-documentation tool (kleio.com) uses the name in another field. No software tool or command conflict was found. USPTO and EUIPO weren't checked | A registered mark in software classes (9, 42): rename before step 4 |
+| Trademark on "Heres" | Proceed. No live mark in software classes was found: the US filings HERES (handbags) and HERESWARE (class 9) were abandoned in 2019, and an EU application covers wine. The name is free on npm, PyPI, crates.io and Homebrew. Checked through aggregator sites; the user checks USPTO and EUIPO directly before step 4 | A registered mark in software classes (9, 42): rename before step 4 |
 | Plans written before this lands (`range-review`, `working-tree`) | Step 1's rename covers them | — |
 | First public version | `CFBundleShortVersionString` when step 5 runs (0.1.0 today), tagged `v<version>` | — |
 | Tap updates | Manual: the release notes give the url and sha256 for the formula | Frequent releases: a workflow job with a fine-grained token pushes the bump |
@@ -101,7 +100,7 @@ Runs after `cli-integration` has merged: that plan introduces most of the names 
 | Prefs and Open Recent after the bundle ID change | Reset; step 1 gives the developer a `defaults export`/`import` one-liner | — |
 | Dark screenshot | Launch with the `-AppleInterfaceStyle Dark` argument | If the window ignores it, the user switches the system appearance by hand |
 | Wordmark letterforms | Chosen at the concept review: custom paths, or outlines of an OFL font (font file not committed) | — |
-| Local working copy after publishing | A fresh clone at `~/Projects/kleio`. The old folder keeps the private repo as its remote | Keeping the old folder: re-point its remotes and reset `main` to the rewritten history |
+| Local working copy after publishing | A fresh clone at `~/Projects/heres`. The old folder keeps the private repo as its remote | Keeping the old folder: re-point its remotes and reset `main` to the rewritten history |
 
 ## Risk and rollback
 
@@ -111,7 +110,7 @@ Runs after `cli-integration` has merged: that plan introduces most of the names 
   - The selection state file moves to the new Application Support folder. It's transient, so nothing is lost.
 - **Developer machine:**
   - The installed `gitview.app`, `~/.local/bin/gitview` and the `gitview` skill links are left behind. Step 1 lists commands to remove them.
-  - `kleio` can be on PATH twice: the `install.sh` link and Homebrew's. The first in PATH wins; the README says so.
+  - `heres` can be on PATH twice: the `install.sh` link and Homebrew's. The first in PATH wins; the README says so.
 - **URL scheme:** `gitview://` links stop working. Nothing depends on them.
 - **Publishing can't be undone:**
   - Public content can be forked or cached, so the audits run before the push: no Gmail address in commit metadata, messages or files, no secrets, and ignored local files staying out.
@@ -129,8 +128,8 @@ Runs after `cli-integration` has merged: that plan introduces most of the names 
 
 | # | Step | Depends on | Verified by |
 |---|---|---|---|
-| 1 | Rename to Kleio: package, targets, bundle, URL scheme, bridge, CLI, skill, scripts, fixtures, docs | `cli-integration` merged | `swift test`; `node --test`; fixtures regenerated; `build.sh` and `codesign --verify --deep --strict`; leftover `git grep`; launch (asked first) via `kleio` and `kleio://open` |
+| 1 | Rename to Heres: package, targets, bundle, URL scheme, bridge, CLI, skill, scripts, fixtures, docs | `cli-integration` merged | `swift test`; `node --test`; fixtures regenerated; `build.sh` and `codesign --verify --deep --strict`; leftover `git grep`; launch (asked first) via `heres` and `heres://open` |
 | 2 | Logo and app icon: three concepts, the chosen mark, icon and wordmarks in `branding/`, the `make-icon` target, `AppIcon.icns` in the bundle | 1 | Concept review page (user picks one); `iconutil` round-trip and sizes; `build.sh` and `codesign`; launch (asked first): Dock, Finder, About |
 | 3 | Open-source readiness: MIT license, About panel links, `FUNDING.yml`, README with wordmark header and screenshots | 2 | `swift test` and `build.sh`; launch (asked first): About panel and screenshot capture; screenshot and README review |
 | 4 | Publish (run attended): rewritten history pushed to the fresh public repo, local working copy switched | 3 | Rewrite audit: same commit count and trees, no Gmail address in metadata, messages or files; push confirmed by the user; public repo page checked |
-| 5 | Release pipeline and Homebrew tap (run attended): `package.sh`, `build.sh` sandbox flag, release workflow, formula, install docs, first release | 4 | `package.sh` locally (archive contents, signature, no quarantine, arm64, minimum macOS 14); green release run; `brew install` from the tap: no quarantine, `codesign --verify`, `brew test`, `brew audit`; `--HEAD` build; launch (asked first) via `kleio .` |
+| 5 | Release pipeline and Homebrew tap (run attended): `package.sh`, `build.sh` sandbox flag, release workflow, formula, install docs, first release | 4 | `package.sh` locally (archive contents, signature, no quarantine, arm64, minimum macOS 14); green release run; `brew install` from the tap: no quarantine, `codesign --verify`, `brew test`, `brew audit`; `--HEAD` build; launch (asked first) via `heres .` |

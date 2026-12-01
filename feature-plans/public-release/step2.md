@@ -2,7 +2,7 @@
 
 ## Goal
 
-Kleio gets its mark: three concepts for the user to choose from, then the chosen mark as SVG sources, a macOS app icon generated from them and shipped in the bundle, and light and dark wordmarks for the README.
+Heres gets its mark: three concepts for the user to choose from, then the chosen mark as SVG sources, a macOS app icon generated from them and shipped in the bundle, and light and dark wordmarks for the README.
 
 ## Files affected
 
@@ -10,7 +10,7 @@ Kleio gets its mark: three concepts for the user to choose from, then the chosen
 - `Package.swift`: executable target `make-icon`. It uses AppKit and isn't a product.
 - `branding/icon.svg` (new): the app icon source.
 - `branding/mark.svg` (new): the logo mark without the icon's tile.
-- `branding/wordmark-light.svg`, `branding/wordmark-dark.svg` (new): the mark beside "Kleio", one for light backgrounds and one for dark.
+- `branding/wordmark-light.svg`, `branding/wordmark-dark.svg` (new): the mark beside "Heres", one for light backgrounds and one for dark.
 - `branding/README.md` (new): what each asset is for, the palette, minimum size, the font credit if one is used, and the command that regenerates the icon.
 - `resources/AppIcon.icns` (new, generated and committed).
 - `resources/Info.plist`: `CFBundleIconFile` = `AppIcon`.
@@ -35,8 +35,8 @@ swift run make-icon branding/icon.svg resources/AppIcon.icns
 
 **Concepts (the review gate).** This comes first, once `make-icon` exists.
 - Three concepts, one per motif:
-  1. Branch lanes and commit dots forming a "K".
-  2. Kleio's scroll, its lines drawn as lanes with a merge.
+  1. Branch lanes and commit dots forming an "H": two lanes joined by a merge.
+  2. A signet seal, the token an heir inherits, engraved with lanes and a merge.
   3. A Greek meander whose path reads as lanes.
 - Each concept has an icon tile, a bare mark and a wordmark sketch.
 - They go on a local review page in the scratchpad, opened with `open`. It shows each icon:
@@ -53,7 +53,7 @@ swift run make-icon branding/icon.svg resources/AppIcon.icns
   - It must stay legible at 32 px: no detail thinner than about 48 units on the canvas.
 - **SVG features:** only what AppKit's SVG renderer draws: paths, basic shapes, solid fills and strokes, linear and radial gradients, opacity, transforms. No filters, masks, embedded images, CSS or `<text>`.
 - **Palette:** two or three colors that work on light and dark backgrounds, with hex values recorded in `branding/README.md`. Applying them to the app's UI is out of scope.
-- **Wordmark letterforms are outlined paths,** either drawn for Kleio or outlined from an OFL-licensed font. The font file isn't committed; its name, license and source go in `branding/README.md`.
+- **Wordmark letterforms are outlined paths,** either drawn for Heres or outlined from an OFL-licensed font. The font file isn't committed; its name, license and source go in `branding/README.md`.
 - **Wordmark files:**
   - A tight `viewBox` and a transparent background.
   - The light version uses dark ink, the dark version light ink.
@@ -68,8 +68,8 @@ There's no automated test for `make-icon`: it's a dev tool, and its output is ch
 - `make-icon` fails with a message for a missing file and for a non-square SVG.
 - A final review page shows the chosen icon as AppKit renders it at every size, and both wordmarks on light and dark backgrounds.
 - `scripts/build.sh release`, then:
-  - `codesign --verify --deep --strict build/Kleio.app` passes.
-  - `plutil -extract CFBundleIconFile raw build/Kleio.app/Contents/Info.plist` prints `AppIcon`.
+  - `codesign --verify --deep --strict build/Heres.app` passes.
+  - `plutil -extract CFBundleIconFile raw build/Heres.app/Contents/Info.plist` prints `AppIcon`.
   - `Contents/Resources/AppIcon.icns` exists.
-- Launch, asked first: the icon shows in the Dock, in Finder's Get Info and in the About panel, in light and dark appearance. If Finder shows a cached icon, `touch build/Kleio.app`.
+- Launch, asked first: the icon shows in the Dock, in Finder's Get Info and in the About panel, in light and dark appearance. If Finder shows a cached icon, `touch build/Heres.app`.
 - macOS 26 isn't available on this Mac. When a Tahoe Mac is available, check that the icon isn't wrapped in the gray fallback tile.

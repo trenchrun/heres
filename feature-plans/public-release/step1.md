@@ -1,26 +1,25 @@
-# Step 1: Rename to Kleio
+# Step 1: Rename to Heres
 
 ## Goal
 
-Every gitview identifier becomes Kleio's. The package, targets, bundle, bundle ID, URL scheme, bridge, CLI, skill, scripts, fixtures and docs all change. The app builds, tests pass and the CLI opens the app under the new names.
+Every gitview identifier takes the Heres name. The package, targets, bundle, bundle ID, URL scheme, bridge, CLI, skill, scripts, fixtures and docs all change. The app builds, tests pass and the CLI opens the app under the new names.
 
 **Before starting:**
 - `cli-integration` has merged into `main` and its worktree is gone.
-- `<handle>` is `gh api user -q .login`. A planned handle change happens before this step.
 
 ## Files affected
 
 The list reflects `main` after `cli-integration`. The leftover search in Verification finds anything else. Nearly every change is a one-line rename found by search: no logic changes beyond `AppIdentity`.
 
-- `Package.swift`: the package and the app product and target `Kleio`, the CLI target `kleio-cli`, and test-target dependencies to match.
-- `Sources/gitview/` → `Sources/Kleio/` (moved with `git mv`):
+- `Package.swift`: the package and the app product and target `Heres`, the CLI target `heres-cli`, and test-target dependencies to match.
+- `Sources/gitview/` → `Sources/Heres/` (moved with `git mv`):
   - `Bridge.swift`: the message handler name.
   - `SchemeHandler.swift`: the scheme.
   - `MainMenu.swift`: the app menu titles.
   - `AppDelegate.swift`: the alert text and the launch-argument comment.
   - `WebView.swift`: its doc comment.
-- `Sources/gitview-cli/` → `Sources/kleio-cli/` (moved): `CLI.swift` changes the command name in usage and errors, the helper name and the app lookup.
-- `Tests/CLITests/CLITests.swift`: `@testable import kleio_cli` and the expected strings.
+- `Sources/gitview-cli/` → `Sources/heres-cli/` (moved): `CLI.swift` changes the command name in usage and errors, the helper name and the app lookup.
+- `Tests/CLITests/CLITests.swift`: `@testable import heres_cli` and the expected strings.
 - `Sources/GitCore/AppIdentity.swift` (new): the bundle ID and URL scheme, defined once.
 - `Sources/GitCore/OpenTarget.swift` and `SelectionSnapshot.swift`: use `AppIdentity`. `Tests/GitCoreTests/OpenTargetTests.swift` and `SelectionSnapshotTests.swift` change their expected strings.
 - `Tests/GitCoreTests/AppIdentityTests.swift` (new): `resources/Info.plist` agrees with `AppIdentity`.
@@ -31,13 +30,13 @@ The list reflects `main` after `cli-integration`. The leftover search in Verific
 - `web/js/bridge.js`: the handler, the page global, the mock prefs key prefix and the no-bridge message. `web/test/bridge.test.js`: the same names.
 - `web/index.html`: the page title.
 - `scripts/build.sh`: product names, bundle path, helper path. `scripts/install.sh`: installed app path, launcher link, skill link names.
-- `skills/gitview/` → `skills/kleio/` (moved): `SKILL.md` changes its name, commands and app name.
+- `skills/gitview/` → `skills/heres/` (moved): `SKILL.md` changes its name, commands and app name.
 - `README.md`: names and commands.
 - `CLAUDE.md`, as approved with the plan:
   - The project paragraph's name.
   - Commands.
-  - Architecture paths: `Sources/Kleio`, `Sources/kleio-cli`, `skills/kleio/`, the `kleio://` scheme.
-  - The launch rule's examples: `open build/Kleio.app`, `kleio`.
+  - Architecture paths: `Sources/Heres`, `Sources/heres-cli`, `skills/heres/`, the `heres://` scheme.
+  - The launch rule's examples: `open build/Heres.app`, `heres`.
 - `feature-plans/backlog.md`: CLI flags and commands. Any plan not yet executed changes the same way. Completed plans keep their text.
 
 ## Change surface
@@ -46,27 +45,27 @@ The list reflects `main` after `cli-integration`. The leftover search in Verific
 
 | What | From | To |
 |---|---|---|
-| App name (`CFBundleName`, menus "About/Hide/Quit Kleio", alerts, page title) | gitview | Kleio |
-| Package, app product and target, `CFBundleExecutable` | `gitview` | `Kleio` |
-| App bundle | `gitview.app` | `Kleio.app` |
-| CLI target, module, command, helper | `gitview-cli`, `gitview_cli`, `gitview`, `Contents/Helpers/gitview` | `kleio-cli`, `kleio_cli`, `kleio`, `Contents/Helpers/kleio` |
-| Bundle ID: `CFBundleIdentifier`, `CFBundleURLName`, the CLI's LaunchServices fallback, the Application Support folder | `local.gitview` | `io.github.<handle>.kleio` |
-| URL scheme: `CFBundleURLSchemes`, `OpenTarget`, the in-WebView asset scheme | `gitview` | `kleio` |
-| Bridge: `webkit.messageHandlers.<name>`, `window.<name>.onEvent` | `gitview` | `kleio` |
-| Mock prefs key (browser `localStorage`) | `gitview.mock.<set>.prefs` | `kleio.mock.<set>.prefs` |
-| Skill folder and links | `skills/gitview/`, `~/.claude/skills/gitview` (and under `$CLAUDE_CONFIG_DIR`) | `skills/kleio/`, `~/.claude/skills/kleio` |
-| Launcher link | `~/.local/bin/gitview` | `~/.local/bin/kleio` |
-| RepoBuilder temp dirs | `gitview-<uuid>` | `kleio-<uuid>` |
+| App name (`CFBundleName`, menus "About/Hide/Quit Heres", alerts, page title) | gitview | Heres |
+| Package, app product and target, `CFBundleExecutable` | `gitview` | `Heres` |
+| App bundle | `gitview.app` | `Heres.app` |
+| CLI target, module, command, helper | `gitview-cli`, `gitview_cli`, `gitview`, `Contents/Helpers/gitview` | `heres-cli`, `heres_cli`, `heres`, `Contents/Helpers/heres` |
+| Bundle ID: `CFBundleIdentifier`, `CFBundleURLName`, the CLI's LaunchServices fallback, the Application Support folder | `local.gitview` | `io.github.trenchrun.heres` |
+| URL scheme: `CFBundleURLSchemes`, `OpenTarget`, the in-WebView asset scheme | `gitview` | `heres` |
+| Bridge: `webkit.messageHandlers.<name>`, `window.<name>.onEvent` | `gitview` | `heres` |
+| Mock prefs key (browser `localStorage`) | `gitview.mock.<set>.prefs` | `heres.mock.<set>.prefs` |
+| Skill folder and links | `skills/gitview/`, `~/.claude/skills/gitview` (and under `$CLAUDE_CONFIG_DIR`) | `skills/heres/`, `~/.claude/skills/heres` |
+| Launcher link | `~/.local/bin/gitview` | `~/.local/bin/heres` |
+| RepoBuilder temp dirs | `gitview-<uuid>` | `heres-<uuid>` |
 
-User-facing text that describes the product says "Kleio, a history viewer for Git". "Git" never appears inside the product name.
+User-facing text that describes the product says "Heres, a history viewer for Git". "Git" never appears inside the product name. The name is always written "Heres", never "Here's".
 
 **`AppIdentity`** holds the values the app, the CLI and the tests must agree on:
 
 ```swift
 /// Identifiers shared by the app bundle, the CLI and the handoff URL.
 public enum AppIdentity {
-    public static let bundleID: String   // "io.github.<handle>.kleio"
-    public static let urlScheme: String  // "kleio"
+    public static let bundleID: String   // "io.github.trenchrun.heres"
+    public static let urlScheme: String  // "heres"
 }
 
 let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: AppIdentity.bundleID)  // the CLI's fallback lookup
@@ -81,10 +80,10 @@ let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: AppIdentity
 - No migration code. The developer copies prefs once, with both apps quit:
 
   ```
-  defaults export local.gitview - | defaults import io.github.<handle>.kleio -
+  defaults export local.gitview - | defaults import io.github.trenchrun.heres -
   ```
 
-**Fixtures:** `ScriptedRepo`'s README reads "The history Kleio's fixtures are recorded from."
+**Fixtures:** `ScriptedRepo`'s README reads "The history the Heres fixtures are recorded from."
 - `swift run make-fixtures` re-records them, which changes the scripted commits' hashes.
 - Tests find commits by subject. Update any test or doc that quotes a scripted hash.
 
@@ -100,10 +99,10 @@ Then run `scripts/install.sh`.
 
 - `swift test`, including `AppIdentityTests` and the renamed CLI and OpenTarget tests.
 - `swift run make-fixtures`, then `node --test 'web/test/**/*.test.js'`.
-- `scripts/build.sh release` produces `build/Kleio.app` with `Contents/MacOS/Kleio` and `Contents/Helpers/kleio`. Then:
-  - `codesign --verify --deep --strict build/Kleio.app` passes.
-  - `plutil -extract CFBundleIdentifier raw build/Kleio.app/Contents/Info.plist` prints `io.github.<handle>.kleio`.
-- Mock mode (`scripts/dev.sh`): the page title is Kleio and the mock bridge works on the recorded fixtures.
+- `scripts/build.sh release` produces `build/Heres.app` with `Contents/MacOS/Heres` and `Contents/Helpers/heres`. Then:
+  - `codesign --verify --deep --strict build/Heres.app` passes.
+  - `plutil -extract CFBundleIdentifier raw build/Heres.app/Contents/Info.plist` prints `io.github.trenchrun.heres`.
+- Mock mode (`scripts/dev.sh`): the page title is Heres and the mock bridge works on the recorded fixtures.
 - Leftover search. It prints nothing:
 
   ```
@@ -111,8 +110,8 @@ Then run `scripts/install.sh`.
   ```
 
 - Launch, asked first, after `scripts/install.sh`:
-  - `kleio .` opens this repo.
-  - `kleio --commit HEAD~1 .` selects that commit.
-  - `open 'kleio://open?repo=<abs path>&commit=<full hash>'` selects it.
-  - `kleio selection` prints the open window's selection.
-  - The app menu reads "About Kleio", and About shows Kleio.
+  - `heres .` opens this repo.
+  - `heres --commit HEAD~1 .` selects that commit.
+  - `open 'heres://open?repo=<abs path>&commit=<full hash>'` selects it.
+  - `heres selection` prints the open window's selection.
+  - The app menu reads "About Heres", and About shows Heres.

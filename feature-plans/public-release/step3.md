@@ -8,25 +8,25 @@ The repo is ready to publish: an MIT license, an About panel with the repo and S
 - The user starts the GitHub Sponsors application early, because approval can take days. If the profile isn't live when step 4 publishes, the links start working once it's approved.
 - Identity decides the copyright holder:
   - Credited (the default): "Max Toskhoparan".
-  - Pseudonymous: `<handle>`.
+  - Pseudonymous: `trenchrun`.
 
 ## Files affected
 
 - `LICENSE` (new): the MIT license, "Copyright (c) 2026 <holder>".
-- `.github/FUNDING.yml` (new): `github: [<handle>]`.
+- `.github/FUNDING.yml` (new): `github: [trenchrun]`.
 - `resources/Info.plist`: `NSHumanReadableCopyright` = "© 2026 <holder>. MIT License."
-- `Sources/Kleio/MainMenu.swift`: "About Kleio" opens the standard About panel with credits.
-- `Sources/Kleio/AboutPanel.swift` (new): builds those credits.
+- `Sources/Heres/MainMenu.swift`: "About Heres" opens the standard About panel with credits.
+- `Sources/Heres/AboutPanel.swift` (new): builds those credits.
 - `branding/screenshots/light.png`, `branding/screenshots/dark.png` (new).
 - `README.md`: rewritten.
 - `CLAUDE.md`, as approved with the plan: the project paragraph says free and open source (MIT) rather than a personal tool.
 
 ## Change surface
 
-**About panel.** "About Kleio" calls `orderFrontStandardAboutPanel(options:)`. The name, icon, version and copyright come from the bundle. The credits are an attributed string:
+**About panel.** "About Heres" calls `orderFrontStandardAboutPanel(options:)`. The name, icon, version and copyright come from the bundle. The credits are an attributed string:
 - the line "A history viewer for Git";
-- a link to `https://github.com/<handle>/kleio`;
-- a link "Sponsor on GitHub" to `https://github.com/sponsors/<handle>`.
+- a link to `https://github.com/trenchrun/heres`;
+- a link "Sponsor on GitHub" to `https://github.com/sponsors/trenchrun`.
 
 The two URLs are constants in `AboutPanel.swift`. The links open in the default browser.
 
@@ -40,7 +40,7 @@ NSApp.orderFrontStandardAboutPanel(options: [.credits: AboutPanel.credits()])
 ```
 
 **README.** The sections, in order:
-1. **Header:** a `<picture>` element showing `branding/wordmark-dark.svg` under `(prefers-color-scheme: dark)` and `branding/wordmark-light.svg` otherwise, with alt text "Kleio". Under it, the tagline "A history viewer for Git on macOS."
+1. **Header:** a `<picture>` element showing `branding/wordmark-dark.svg` under `(prefers-color-scheme: dark)` and `branding/wordmark-light.svg` otherwise, with alt text "Heres". Under it, the tagline "A history viewer for Git on macOS." and the line "From Latin *hērēs*, heir: every commit inherits from the ones before it."
 2. **Screenshot:** a `<picture>` element pairing `light.png` and `dark.png` the same way.
 3. **What it does,** in four or five bullets:
    - the commit graph with branch lanes and merges;
@@ -54,12 +54,12 @@ NSApp.orderFrontStandardAboutPanel(options: [.credits: AboutPanel.credits()])
    - The commands `scripts/build.sh release` and `scripts/install.sh`.
 
    Step 5 adds the Homebrew Install section above this one.
-5. **Usage:** `kleio [path]`, `--commit`, `--file` and `kleio selection`, and linking the Claude Code skill.
+5. **Usage:** `heres [path]`, `--commit`, `--file` and `heres selection`, and linking the Claude Code skill.
 6. **Development:** the current content (tests, mock mode, fixtures).
 7. **Support:** the GitHub Sponsors link.
 8. **License:**
    - MIT.
-   - The sentence "Git is a trademark of Software Freedom Conservancy; Kleio is not affiliated with the Git project."
+   - The sentence "Git is a trademark of Software Freedom Conservancy; Heres is not affiliated with the Git project."
    - "Inspired by the Log tab in JetBrains IDEs."
 
 **Screenshots:**
