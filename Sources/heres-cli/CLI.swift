@@ -6,6 +6,8 @@ enum CLICommand: Equatable {
     case open(OpenArguments, background: Bool)
     case link(OpenArguments)
     case selection
+    case waitForSend(timeout: Int)
+    case hook
     case help
 }
 
@@ -39,10 +41,14 @@ struct CLIError: Error, Equatable {
 
 /// The `heres` command: opens a target in the app or prints its link, or prints the app's selection.
 enum CLI {
+    /// The most UTF-16 code units the selection JSON takes, under Claude Code's default Bash output limit of 30,000.
+    static let outputLimit = 25_000
+
     static let usage = """
         Usage: heres [--commit <rev>] [--file <path>] [--lines <n>[-<m>]] [--side old|new] [--background] [path]
                heres link [--commit <rev>] [--file <path>] [--lines <n>[-<m>]] [--side old|new] [path]
-               heres selection
+               heres selection [--wait [--timeout <seconds>]]
+               heres hook
         """
     static let help = """
         \(usage)
@@ -62,6 +68,13 @@ enum CLI {
         heres selection prints the commit, file and diff lines selected in each open window as JSON,
         the most recently focused window first. A folder named selection opens as ./selection.
 
+        heres selection --wait waits for the next selection sent from Heres with Edit ▸ Send Selection to Agent (⌘↩)
+        and prints it. It gives up after --timeout seconds, 600 by default, with exit status 3.
+
+        heres hook is a Claude Code UserPromptSubmit hook that reads the hook's input on stdin. It adds a selection
+        sent from Heres for the session's repository to the prompt. The README shows how to set it up.
+        A folder named hook opens as ./hook.
+
         """
 
     /// Runs the command line after the executable name and returns the exit code.
@@ -71,7 +84,8 @@ enum CLI {
             command = try parse(arguments)
         } catch {
             printError("heres: \(error.message)\n\(usage)")
-            return 2
+            // exit 2 from a UserPromptSubmit hook blocks the user's prompt
+            return arguments.first == "hook" ? 1 : 2
         }
         switch command {
         case .help:
@@ -97,10 +111,41 @@ enum CLI {
             }
         case .selection:
             do throws(CLIError) {
-                let isAppRunning = !NSRunningApplication.runningApplications(withBundleIdentifier: AppIdentity.bundleID).isEmpty
                 var output = ""
-                try printSelection(fileURL: SelectionSnapshot.fileURL, isAppRunning: isAppRunning, to: &output)
+                try printSelection(fileURL: SelectionSnapshot.fileURL, isAppRunning: isAppRunning(), to: &output)
                 print(output, terminator: "")
+                return 0
+            } catch {
+                printError("heres: \(error.message)")
+                return 1
+            }
+        case .waitForSend(let timeout):
+            do throws(CLIError) {
+                let window = try await waitForSend(fileURL: SelectionSnapshot.fileURL, timeout: .seconds(timeout), isAppRunning: { isAppRunning() })
+                guard let window else {
+                    printError("heres: No selection was sent within \(timeout) seconds.")
+                    return 3
+                }
+                var output = ""
+                try printSnapshot(SelectionSnapshot(windows: [window]), to: &output)
+                print(output, terminator: "")
+                return 0
+            } catch {
+                printError("heres: \(error.message)")
+                return 1
+            }
+        case .hook:
+            do throws(CLIError) {
+                let input: Data
+                do {
+                    input = try FileHandle.standardInput.readToEnd() ?? Data()
+                } catch {
+                    throw CLIError("The hook's input couldn't be read: \(error.localizedDescription)")
+                }
+                let output = try await hookOutput(
+                    input: input, fileURL: SelectionSnapshot.fileURL, isAppRunning: isAppRunning(), now: Date(), commonDir: commonDir(of:)
+                )
+                if let output { print(output) }
                 return 0
             } catch {
                 printError("heres: \(error.message)")
@@ -111,9 +156,10 @@ enum CLI {
 
     /// Parses the arguments after the executable name; throws a usage error naming the problem.
     static func parse(_ arguments: [String]) throws(UsageError) -> CLICommand {
-        if arguments.first == "selection" {
-            guard arguments.count == 1 else { throw UsageError(message: "selection takes no arguments") }
-            return .selection
+        if arguments.first == "selection" { return try parseSelection(arguments.dropFirst()) }
+        if arguments.first == "hook" {
+            guard arguments.count == 1 else { throw UsageError(message: "hook takes no arguments") }
+            return .hook
         }
         let isLink = arguments.first == "link"
         var path: String?, values: [String: String] = [:], background = false
@@ -153,6 +199,32 @@ enum CLI {
         return isLink ? .link(target) : .open(target, background: background)
     }
 
+    private static func parseSelection(_ arguments: ArraySlice<String>) throws(UsageError) -> CLICommand {
+        var wait = false, timeout: String?
+        var remaining = arguments
+        while let argument = remaining.popFirst() {
+            switch argument {
+            case "--wait":
+                if wait { throw UsageError(message: "--wait is given more than once") }
+                wait = true
+            case "--timeout":
+                guard let value = remaining.popFirst() else { throw UsageError(message: "--timeout needs a value") }
+                if timeout != nil { throw UsageError(message: "--timeout is given more than once") }
+                timeout = value
+            default:
+                throw UsageError(message: "selection takes only --wait and --timeout <seconds>")
+            }
+        }
+        guard wait else {
+            if timeout != nil { throw UsageError(message: "--timeout requires --wait") }
+            return .selection
+        }
+        guard let seconds = Int(timeout ?? "600"), (1...3600).contains(seconds) else {
+            throw UsageError(message: "--timeout expects whole seconds from 1 to 3600")
+        }
+        return .waitForSend(timeout: seconds)
+    }
+
     /// Turns a `--file` argument into a path relative to the repo's top level; throws when it is outside the repo or is the top level itself.
     static func repoPath(_ argument: String, currentDirectory: URL, root: URL) throws(CLIError) -> RepoPath {
         let joined = argument.hasPrefix("/") ? argument : currentDirectory.path + "/" + argument
@@ -183,19 +255,27 @@ enum CLI {
     static func printSelection(fileURL: URL, isAppRunning: Bool, to output: inout some TextOutputStream) throws(CLIError) {
         // a crash leaves the file behind, so it is only read while the app runs
         guard isAppRunning else { throw CLIError("Heres isn't running.") }
-        var snapshot = SelectionSnapshot(windows: [])
+        try printSnapshot(try readSnapshot(fileURL: fileURL), to: &output)
+    }
+
+    /// Reads the state file, a missing one as no windows; throws when it is unreadable.
+    static func readSnapshot(fileURL: URL) throws(CLIError) -> SelectionSnapshot {
         do {
-            snapshot = try JSONDecoder().decode(SelectionSnapshot.self, from: Data(contentsOf: fileURL))
+            return try JSONDecoder().decode(SelectionSnapshot.self, from: Data(contentsOf: fileURL))
         } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
             // the app hasn't written it yet, so no window has a selection
+            return SelectionSnapshot(windows: [])
         } catch {
             throw CLIError("The selection file \(fileURL.path) can't be read: \(describe(error))")
         }
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        let data: Data
-        do { data = try encoder.encode(snapshot) } catch { throw CLIError("The selection couldn't be written as JSON: \(error.localizedDescription)") }
-        print(String(decoding: data, as: UTF8.self), to: &output)
+    }
+
+    private static func printSnapshot(_ snapshot: SelectionSnapshot, to output: inout some TextOutputStream) throws(CLIError) {
+        do {
+            print(try snapshot.printed.json(within: outputLimit), to: &output)
+        } catch {
+            throw CLIError("The selection couldn't be written as JSON: \(error.localizedDescription)")
+        }
     }
 
     private static func target(_ arguments: OpenArguments, background: Bool) async throws(CLIError) -> OpenTarget {
@@ -218,6 +298,19 @@ enum CLI {
         return try reportingGitErrors { () throws(GitError) in
             try OpenTarget(folder: root, commit: hash, file: repoFile, lines: arguments.lines, background: background)
         }
+    }
+
+    private static func commonDir(of folder: URL) async throws(GitError) -> String? {
+        let runner = GitRunner(git: try GitLocator.find(), environment: ProcessInfo.processInfo.environment)
+        do throws(GitError) {
+            return try await GitClient.open(folder, runner: runner).repo.commonDir
+        } catch .notARepository, .bareRepository {
+            return nil
+        }
+    }
+
+    private static func isAppRunning() -> Bool {
+        !NSRunningApplication.runningApplications(withBundleIdentifier: AppIdentity.bundleID).isEmpty
     }
 
     private static func openInApp(_ url: URL, activates: Bool) async throws(CLIError) {

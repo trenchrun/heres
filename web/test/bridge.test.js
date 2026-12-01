@@ -165,6 +165,27 @@ test('mock setSelection replies with nothing and keeps the last report as heres.
   assert.deepEqual({ reply, last: globalThis.heres.lastSelection }, { reply: {}, last: report });
 });
 
+test('mock sendSelection replies with nothing and keeps the sent report as heres.lastSent', async () => {
+  const bridge = mockBridge();
+  const report = {
+    commit: '16c33b17543517e10cdb58d18be3b1380048dcf5',
+    parent: 'empty',
+    file: { path: 'src/util.txt', oldPath: null },
+    lines: [{ kind: '+', old: null, new: 1, text: 'util' }],
+    truncated: false,
+  };
+
+  const reply = await bridge.request('sendSelection', report);
+
+  assert.deepEqual({ reply, last: globalThis.heres.lastSent }, { reply: {}, last: report });
+});
+
+test('mock sendError fails sendSelection with selectionFailed', async () => {
+  const report = { commit: '16c33b17543517e10cdb58d18be3b1380048dcf5', parent: 'empty', file: null, lines: [], truncated: false };
+
+  await assert.rejects(mockBridge('?mock&sendError').request('sendSelection', report), { code: 'selectionFailed' });
+});
+
 test('mock fetch and pull succeed with nothing', async () => {
   const bridge = mockBridge();
 

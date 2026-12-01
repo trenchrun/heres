@@ -35,7 +35,7 @@ scripts/install.sh
 heres [--background] [path]
 heres --commit <rev> [--file <path>] [--lines <n>[-<m>]] [--side old|new] [--background] [path]
 heres link [--commit <rev>] [--file <path>] [--lines <n>[-<m>]] [--side old|new] [path]
-heres selection
+heres selection [--wait [--timeout <seconds>]]
 ```
 
 - `heres` opens the repo containing `path`, the current directory by default. You can also open a folder from the app's File menu.
@@ -44,13 +44,33 @@ heres selection
 - `--background` updates Heres without bringing it to the front. A repo without a window opens one behind the app you're in.
 - `heres link` prints the `heres://` URL that opens the same target, for a link to click, without opening Heres.
 - `heres selection` prints what is selected in each open window as JSON, diff lines included, the most recently focused window first.
+- Edit ▸ Send Selection to Agent (⌘↩) sends the window's selection to an agent waiting with `heres selection --wait`, or with the [prompt hook](#prompt-hook) to your next Claude Code prompt. The wait prints it once, takes no Send made before it started, and gives up after `--timeout` seconds, 600 by default, with exit status 3.
+- `heres selection` and the wait print compact JSON. A long selection leaves out its last lines to stay under 25,000 characters, and sets `truncated`.
 - `heres --help` lists the options.
 
 The toolbar shows how far the checked-out branch is ahead of and behind its upstream. Fetch (⇧⌘F) fetches all remotes; Pull (⇧⌘P) fetches, then fast-forwards the checked-out branch, and never creates a merge commit, rebases or overwrites local changes. Like `git pull`, it may then run git's automatic maintenance (`gc --auto`).
 
 In a partial clone (`git clone --filter=…`), Heres doesn't download missing contents by itself. A commit whose contents are missing shows a Download button in its changed files, which fetches what that commit needs from the remote.
 
-The `skills/heres` skill teaches Claude Code to cite commits, files and lines as links that open in Heres, to open Heres on request and to read what you've selected in it. `install.sh` links it into `~/.claude/skills` (and `$CLAUDE_CONFIG_DIR/skills` when set). The link points into the checkout, so install from one you keep.
+The `skills/heres` skill teaches Claude Code to cite commits, files and lines as links that open in Heres, to open Heres on request, to read what you've selected in it and to wait for a selection you send. `install.sh` links it into `~/.claude/skills` (and `$CLAUDE_CONFIG_DIR/skills` when set). The link points into the checkout, so install from one you keep.
+
+### Prompt hook
+
+With Heres' Claude Code hook, a selection you send reaches the next prompt you submit in a Claude Code session working in that repository, in any of its worktrees, unless an agent waiting with `heres selection --wait` took it first. Each Send arrives once, and expires after 30 minutes.
+
+To set it up, merge this into `~/.claude/settings.json`, or `$CLAUDE_CONFIG_DIR/settings.json`:
+
+```json
+{
+  "hooks": {
+    "UserPromptSubmit": [
+      { "hooks": [{ "type": "command", "command": "heres hook" }] }
+    ]
+  }
+}
+```
+
+`heres` must be on the PATH Claude Code runs with; otherwise give its full path, such as `~/.local/bin/heres`.
 
 ## Development
 

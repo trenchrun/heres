@@ -15,6 +15,8 @@ const DOWNLOAD_ERROR = [
 ].join('\n');
 // BridgeReply's message for contentsNotDownloaded
 const NOT_DOWNLOADED = "This partial clone doesn't have these files' contents yet; they need downloading from its remote.";
+// a failed write of the state file, which ?sendError replies to sendSelection with
+const SEND_ERROR = 'You don’t have permission to save the file “selection.json” in the folder “io.github.trenchrun.heres”.';
 
 /** Returns a bridge to Swift inside the app, else one replaying fixtures when the URL has `?mock` or `?mock=<set>`. */
 export function createBridge(location, { fetch = globalThis.fetch, actionDelay = ACTION_DELAY } = {}) {
@@ -70,6 +72,7 @@ function mockTransport(location, set, fetch, actionDelay) {
   const query = new URLSearchParams(location.search);
   const actionError = query.get('actionError');
   const aheadBehind = query.get('aheadBehind');
+  const sendError = query.has('sendError');
   // ?notDownloaded fails every changes request until a download of its hash and parent succeeds
   const downloaded = query.has('notDownloaded') ? new Set() : null;
   let navigation = mockNavigation(location);
@@ -92,10 +95,12 @@ function mockTransport(location, set, fetch, actionDelay) {
       navigation = { ok: true, data: {} };
       return reply;
     }
+    if (kind === 'sendSelection' && sendError) return failure('selectionFailed', SEND_ERROR);
     if (kind === 'setPrefs') prefs.merge(params);
     // kept for review in the console
     if (kind === 'setSelection') globalThis.heres.lastSelection = structuredClone(params);
-    if (kind === 'setPrefs' || kind === 'copyText' || kind === 'setSelection') return { ok: true, data: {} };
+    if (kind === 'sendSelection') globalThis.heres.lastSent = structuredClone(params);
+    if (['setPrefs', 'copyText', 'setSelection', 'sendSelection'].includes(kind)) return { ok: true, data: {} };
     replies ??= loadReplies(location, set, fetch);
     const key = requestKey(kind, params);
     return (await replies).get(key) ?? failure('notRecorded', `No recorded reply for ${key}.`);

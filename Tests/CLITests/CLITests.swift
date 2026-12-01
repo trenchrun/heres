@@ -119,9 +119,56 @@ import Testing
         #expect(throws: UsageError.self) { try CLI.parse(arguments) }
     }
 
+    @Test func selectionWaitWaits600SecondsByDefault() throws {
+        #expect(try CLI.parse(["selection", "--wait"]) == .waitForSend(timeout: 600))
+    }
+
+    @Test(arguments: ["1", "30", "3600"])
+    func aTimeoutComesOnEitherSideOfWait(seconds: String) throws {
+        let expected = CLICommand.waitForSend(timeout: Int(seconds)!)
+        #expect(try CLI.parse(["selection", "--wait", "--timeout", seconds]) == expected)
+        #expect(try CLI.parse(["selection", "--timeout", seconds, "--wait"]) == expected)
+    }
+
+    @Test func aTimeoutWithoutWaitIsAUsageError() {
+        #expect(throws: UsageError(message: "--timeout requires --wait")) { try CLI.parse(["selection", "--timeout", "30"]) }
+    }
+
+    @Test(arguments: ["0", "3601", "x", "-5", "2.5"])
+    func aTimeoutOutsideWholeSecondsFrom1To3600IsAUsageError(seconds: String) {
+        #expect(throws: UsageError(message: "--timeout expects whole seconds from 1 to 3600")) {
+            try CLI.parse(["selection", "--wait", "--timeout", seconds])
+        }
+    }
+
+    @Test(arguments: [
+        ["selection", "--wait", "--timeout"], ["selection", "--wait", "--wait"], ["selection", "--wait", "--timeout", "5", "--timeout", "6"],
+        ["selection", "--wait", "repo"], ["selection", "--wait", "--help"],
+    ])
+    func aWaitWithAMissingRepeatedOrOtherArgumentIsAUsageError(arguments: [String]) {
+        #expect(throws: UsageError.self) { try CLI.parse(arguments) }
+    }
+
     @Test func aFolderNamedSelectionOpensWithAPathPrefix() throws {
         #expect(try CLI.parse(["./selection"]) == open("./selection"))
         #expect(try CLI.parse(["--commit", "HEAD", "selection"]) == open("selection", commit: "HEAD"))
+    }
+
+    @Test func hookAloneRunsThePromptHook() throws {
+        #expect(try CLI.parse(["hook"]) == .hook)
+    }
+
+    @Test(arguments: [["hook", "x"], ["hook", "--help"]])
+    func hookWithMoreArgumentsIsAUsageError(arguments: [String]) {
+        #expect(throws: UsageError.self) { try CLI.parse(arguments) }
+    }
+
+    @Test func aFolderNamedHookOpensWithAPathPrefix() throws {
+        #expect(try CLI.parse(["./hook"]) == open("./hook"))
+    }
+
+    @Test func aHookUsageErrorExits1SoThePromptGoesAhead() async {
+        #expect(await CLI.run(["hook", "x"]) == 1)
     }
 }
 
@@ -159,37 +206,47 @@ private func open(_ path: String = ".", commit: String? = nil, file: String? = n
         }
     }
 
-    @Test func aValidFilePrintsPrettyWithSortedKeysAndPlainSlashes() throws {
+    @Test func aFileWithACommonDirAndASendPrintsWithoutThem() throws {
+        let window = #"{"commit":"\#(hashA)","commonDir":"\/tmp\/one\/.git","file":null,"lines":[],"parent":"empty","repo":"\/tmp\/one","#
+            + #""sent":{"at":"2026-12-01T14:03:22Z","commit":"\#(hashA)","file":null,"id":"8F0C2D4E-1B2A-4C3D-9E8F-0A1B2C3D4E5F","#
+            + #""lines":[],"parent":"empty","truncated":false},"truncated":false}"#
+        try withStateFile(#"{"version":1,"windows":[\#(window)]}"#) { url in
+            var output = ""
+            try CLI.printSelection(fileURL: url, isAppRunning: true, to: &output)
+
+            let report = try SelectionReport(params: ["commit": .string(hashA), "parent": .string("empty"), "lines": .array([]), "truncated": .bool(false)])
+            let printed = try JSONDecoder().decode(SelectionSnapshot.self, from: Data(output.utf8))
+            #expect(printed == SelectionSnapshot(windows: [WindowSelection(repo: "/tmp/one", report: report)]))
+        }
+    }
+
+    @Test func aValidFilePrintsCompactOnOneLineWithSortedKeysAndPlainSlashes() throws {
         try withStateFile(validFile) { url in
             var output = ""
             try CLI.printSelection(fileURL: url, isAppRunning: true, to: &output)
 
-            #expect(output == """
-                {
-                  "version" : 1,
-                  "windows" : [
-                    {
-                      "commit" : "\(hashA)",
-                      "file" : {
-                        "oldPath" : null,
-                        "path" : "src/a.txt"
-                      },
-                      "lines" : [
-                        {
-                          "kind" : "+",
-                          "new" : 4,
-                          "old" : null,
-                          "text" : "new"
-                        }
-                      ],
-                      "parent" : "\(hashB)",
-                      "repo" : "/tmp/one",
-                      "truncated" : false
-                    }
-                  ]
-                }
+            #expect(output == #"{"version":1,"windows":[{"commit":"\#(hashA)","file":{"oldPath":null,"path":"src/a.txt"},"#
+                + #""lines":[{"kind":"+","new":4,"old":null,"text":"new"}],"parent":"\#(hashB)","repo":"/tmp/one","truncated":false}]}"# + "\n")
+        }
+    }
 
-                """)
+    @Test func a400LineSelectionWithLongLinesPrintsWithin25000CharactersKeepingItsFirstLines() throws {
+        let lines = (1...400).map { number in
+            let text = "\(number) " + String(repeating: "x", count: 60)
+            return JSONValue.object(["kind": .string("+"), "old": .null, "new": .number(Double(number)), "text": .string(text)])
+        }
+        let report = try SelectionReport(params: ["commit": .string(hashA), "parent": .string(hashB), "lines": .array(lines), "truncated": .bool(false)])
+        let file = String(decoding: try JSONEncoder().encode(SelectionSnapshot(windows: [WindowSelection(repo: "/tmp/one", report: report)])), as: UTF8.self)
+        try withStateFile(file) { url in
+            var output = ""
+            try CLI.printSelection(fileURL: url, isAppRunning: true, to: &output)
+
+            #expect(output.dropLast().utf16.count <= 25_000)
+            #expect(output.firstIndex(of: "\n") == output.index(before: output.endIndex))
+            let printed = try JSONDecoder().decode(SelectionSnapshot.self, from: Data(output.utf8)).windows
+            let kept = printed.first?.report.lines.count ?? 0
+            #expect(kept > 0 && kept < 400)
+            #expect(printed == [WindowSelection(repo: "/tmp/one", report: report.prefix(lines: kept))])
         }
     }
 }

@@ -5,6 +5,10 @@ import Testing
 
 private let one = RepoKey(root: "/tmp/heres-tests/one")
 private let two = RepoKey(root: "/tmp/heres-tests/two")
+private let commonDir = "/tmp/heres-tests/one/.git"
+private let firstID = UUID(uuidString: "8F0C2D4E-1B2A-4C3D-9E8F-0A1B2C3D4E5F")!
+private let secondID = UUID(uuidString: "1C2D3E4F-5A6B-4C7D-8E9F-A0B1C2D3E4F5")!
+private let sentAt = Date(timeIntervalSince1970: 1_796_133_802)
 
 private func report(_ hash: String) throws -> SelectionReport {
     try SelectionReport(params: ["commit": .string(hash), "parent": .string("empty"), "lines": .array([]), "truncated": .bool(false)])
@@ -20,6 +24,17 @@ private func written(_ url: URL) throws -> [String] {
     try JSONDecoder().decode(SelectionSnapshot.self, from: Data(contentsOf: url)).windows.map(\.repo)
 }
 
+private func windows(_ url: URL) throws -> [WindowSelection] {
+    try JSONDecoder().decode(SelectionSnapshot.self, from: Data(contentsOf: url)).windows
+}
+
+private func deliveredFolder(besides file: URL) throws -> URL {
+    let folder = SelectionSnapshot.deliveredFolder(besides: file)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    try Data().write(to: folder.appendingPathComponent(firstID.uuidString))
+    return folder
+}
+
 @Suite @MainActor struct SelectionStoreTests {
     @Test func windowsAreWrittenMostRecentlyFocusedFirst() throws {
         let directory = try temporaryDirectory()
@@ -28,9 +43,9 @@ private func written(_ url: URL) throws -> [String] {
         let store = SelectionStore(fileURL: file)
 
         store.focus(one)
-        try store.update(report("aaaa"), for: one)
+        try store.update(report("aaaa"), for: one, commonDir: commonDir)
         store.focus(two)
-        try store.update(report("bbbb"), for: two)
+        try store.update(report("bbbb"), for: two, commonDir: commonDir)
         let beforeRefocus = try written(file)
         store.focus(one)
 
@@ -45,7 +60,7 @@ private func written(_ url: URL) throws -> [String] {
         let store = SelectionStore(fileURL: file)
 
         store.focus(one)
-        try store.update(report("aaaa"), for: one)
+        try store.update(report("aaaa"), for: one, commonDir: commonDir)
         store.focus(two)
 
         #expect(try written(file) == [one.path])
@@ -59,9 +74,9 @@ private func written(_ url: URL) throws -> [String] {
 
         store.focus(two)
         store.focus(one)
-        try store.update(report("aaaa"), for: one)
-        try store.update(report("bbbb"), for: two)
-        try store.update(report("cccc"), for: two)
+        try store.update(report("aaaa"), for: one, commonDir: commonDir)
+        try store.update(report("bbbb"), for: two, commonDir: commonDir)
+        try store.update(report("cccc"), for: two, commonDir: commonDir)
 
         #expect(try written(file) == [one.path, two.path])
     }
@@ -72,9 +87,9 @@ private func written(_ url: URL) throws -> [String] {
         let file = directory.appendingPathComponent("selection.json")
         let store = SelectionStore(fileURL: file)
         store.focus(one)
-        try store.update(report("aaaa"), for: one)
+        try store.update(report("aaaa"), for: one, commonDir: commonDir)
         store.focus(two)
-        try store.update(report("bbbb"), for: two)
+        try store.update(report("bbbb"), for: two, commonDir: commonDir)
 
         store.remove(two)
 
@@ -87,7 +102,7 @@ private func written(_ url: URL) throws -> [String] {
         let file = directory.appendingPathComponent("selection.json")
         let store = SelectionStore(fileURL: file)
         store.focus(one)
-        try store.update(report("aaaa"), for: one)
+        try store.update(report("aaaa"), for: one, commonDir: commonDir)
 
         store.reset()
 
@@ -99,7 +114,7 @@ private func written(_ url: URL) throws -> [String] {
         defer { try? FileManager.default.removeItem(at: directory) }
         let file = directory.appendingPathComponent("selection.json")
         let store = SelectionStore(fileURL: file)
-        try store.update(report("aaaa"), for: one)
+        try store.update(report("aaaa"), for: one, commonDir: commonDir)
 
         store.deleteFile()
 
@@ -112,14 +127,75 @@ private func written(_ url: URL) throws -> [String] {
         let file = directory.appendingPathComponent("selection.json")
         let store = SelectionStore(fileURL: file)
         store.focus(one)
-        try store.update(report("aaaa"), for: one)
+        try store.update(report("aaaa"), for: one, commonDir: commonDir)
 
         store.deleteFile()
         store.remove(one)
         store.focus(two)
-        try store.update(report("bbbb"), for: two)
+        try store.update(report("bbbb"), for: two, commonDir: commonDir)
 
         #expect(!FileManager.default.fileExists(atPath: file.path))
+    }
+
+    @Test func aSendIsWrittenAsTheWindowsSelectionWithItsSendAndCommonDir() throws {
+        let directory = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = directory.appendingPathComponent("selection.json")
+        let store = SelectionStore(fileURL: file)
+
+        try store.send(report("aaaa"), for: one, commonDir: commonDir, id: firstID, at: sentAt)
+
+        let sent = SentSelection(id: firstID, at: sentAt, report: try report("aaaa"))
+        #expect(try windows(file) == [WindowSelection(repo: one.path, commonDir: commonDir, report: try report("aaaa"), sent: sent)])
+    }
+
+    @Test func aSecondSendReplacesTheFirst() throws {
+        let directory = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = directory.appendingPathComponent("selection.json")
+        let store = SelectionStore(fileURL: file)
+
+        try store.send(report("aaaa"), for: one, commonDir: commonDir, id: firstID, at: sentAt)
+        try store.send(report("bbbb"), for: one, commonDir: commonDir, id: secondID, at: sentAt.addingTimeInterval(5))
+
+        #expect(try windows(file).map(\.sent) == [SentSelection(id: secondID, at: sentAt.addingTimeInterval(5), report: try report("bbbb"))])
+    }
+
+    @Test func anUpdateKeepsTheSend() throws {
+        let directory = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = directory.appendingPathComponent("selection.json")
+        let store = SelectionStore(fileURL: file)
+
+        try store.send(report("aaaa"), for: one, commonDir: commonDir, id: firstID, at: sentAt)
+        try store.update(report("bbbb"), for: one, commonDir: commonDir)
+
+        let sent = SentSelection(id: firstID, at: sentAt, report: try report("aaaa"))
+        #expect(try windows(file) == [WindowSelection(repo: one.path, commonDir: commonDir, report: try report("bbbb"), sent: sent)])
+    }
+
+    @Test func resetRemovesTheDeliveredFolder() throws {
+        let directory = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = directory.appendingPathComponent("selection.json")
+        let folder = try deliveredFolder(besides: file)
+
+        SelectionStore(fileURL: file).reset()
+
+        #expect(!FileManager.default.fileExists(atPath: folder.path))
+    }
+
+    @Test func deleteFileRemovesTheDeliveredFolder() throws {
+        let directory = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = directory.appendingPathComponent("selection.json")
+        let store = SelectionStore(fileURL: file)
+        try store.send(report("aaaa"), for: one, commonDir: commonDir, id: firstID, at: sentAt)
+        let folder = try deliveredFolder(besides: file)
+
+        store.deleteFile()
+
+        #expect(!FileManager.default.fileExists(atPath: folder.path))
     }
 
     @Test func anUnwritableFolderFailsTheUpdate() throws {
@@ -130,6 +206,6 @@ private func written(_ url: URL) throws -> [String] {
         defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked.path) }
         let store = SelectionStore(fileURL: locked.appendingPathComponent("selection.json"))
 
-        #expect(throws: (any Error).self) { try store.update(report("aaaa"), for: one) }
+        #expect(throws: (any Error).self) { try store.update(report("aaaa"), for: one, commonDir: commonDir) }
     }
 }

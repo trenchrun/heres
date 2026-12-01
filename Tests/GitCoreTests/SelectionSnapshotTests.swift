@@ -18,6 +18,9 @@ private let fullParams: [String: JSONValue] = [
 
 private let emptyParams: [String: JSONValue] = ["commit": .null, "parent": .null, "file": .null, "lines": .array([]), "truncated": .bool(false)]
 
+private let sentID = UUID(uuidString: "8F0C2D4E-1B2A-4C3D-9E8F-0A1B2C3D4E5F")!
+private let sentAt = Date(timeIntervalSince1970: 1_796_133_802)
+
 private func json(_ value: some Encodable) throws -> JSONValue {
     try JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(value))
 }
@@ -70,5 +73,161 @@ private func snapshot(_ text: String) throws -> SelectionSnapshot {
 
     @Test func aFileWithoutARepoIsRejected() {
         #expect(throws: DecodingError.self) { try snapshot(#"{"version":1,"windows":[{"commit":null,"lines":[],"truncated":false}]}"#) }
+    }
+
+    @Test func aWindowWithACommonDirAndASendRoundTrips() throws {
+        let report = try SelectionReport(params: fullParams)
+        let written = SelectionSnapshot(windows: [
+            WindowSelection(repo: "/tmp/one", commonDir: "/tmp/one/.git", report: report, sent: SentSelection(id: sentID, at: sentAt, report: report)),
+        ])
+
+        #expect(try JSONDecoder().decode(SelectionSnapshot.self, from: JSONEncoder().encode(written)) == written)
+    }
+
+    @Test func aSendCodesAsOneObjectWithItsIDTimeAndTheReportsFields() throws {
+        let sent = SentSelection(id: sentID, at: sentAt, report: try SelectionReport(params: fullParams))
+
+        var object = fullParams
+        object["id"] = .string("8F0C2D4E-1B2A-4C3D-9E8F-0A1B2C3D4E5F")
+        object["at"] = .string("2026-12-01T14:03:22Z")
+        #expect(try json(sent) == .object(object))
+    }
+
+    @Test func aWindowWritesItsCommonDirAndSendBesideTheReportsFields() throws {
+        let report = try SelectionReport(params: emptyParams)
+        let window = WindowSelection(repo: "/tmp/one", commonDir: "/tmp/one/.git", report: report, sent: SentSelection(id: sentID, at: sentAt, report: report))
+
+        var object = emptyParams
+        object["repo"] = .string("/tmp/one")
+        object["commonDir"] = .string("/tmp/one/.git")
+        object["sent"] = try json(window.sent)
+        #expect(try json(window) == .object(object))
+    }
+
+    @Test func aFileWithoutACommonDirOrSendDecodesThemAsNil() throws {
+        let read = try snapshot(#"{"version":1,"windows":[{"repo":"/tmp/one","commit":null,"lines":[],"truncated":false}]}"#)
+
+        #expect(read.windows.map(\.commonDir) == [nil])
+        #expect(read.windows.map(\.sent) == [nil])
+    }
+
+    @Test(arguments: [
+        #""id":"8F0C2D4E-1B2A-4C3D-9E8F-0A1B2C3D4E5F","at":"2026-12-01 14:03:22""#,
+        #""id":"8F0C2D4E-1B2A-4C3D-9E8F-0A1B2C3D4E5F","at":1796133802"#,
+        #""id":"not-a-uuid","at":"2026-12-01T14:03:22Z""#,
+        #""at":"2026-12-01T14:03:22Z""#,
+    ])
+    func aSendWithAnInvalidIDOrTimeIsRejected(fields: String) {
+        let window = #"{"repo":"/tmp/one","commit":null,"lines":[],"truncated":false,"sent":{\#(fields),"commit":null,"lines":[],"truncated":false}}"#
+
+        #expect(throws: DecodingError.self) { try snapshot(#"{"version":1,"windows":[\#(window)]}"#) }
+    }
+
+    @Test func aSendWithAnInvalidReportIsRejected() {
+        let sent = #"{"id":"8F0C2D4E-1B2A-4C3D-9E8F-0A1B2C3D4E5F","at":"2026-12-01T14:03:22Z","commit":"HEAD","lines":[],"truncated":false}"#
+        let window = #"{"repo":"/tmp/one","commit":null,"lines":[],"truncated":false,"sent":\#(sent)}"#
+
+        #expect(throws: DecodingError.self) { try snapshot(#"{"version":1,"windows":[\#(window)]}"#) }
+    }
+
+    @Test func thePrintedFormDropsTheCommonDirAndSendAndKeepsTheRest() throws {
+        let one = try SelectionReport(params: fullParams), two = try SelectionReport(params: emptyParams)
+        let stored = SelectionSnapshot(windows: [
+            WindowSelection(repo: "/tmp/one", commonDir: "/tmp/one/.git", report: one, sent: SentSelection(id: sentID, at: sentAt, report: two)),
+            WindowSelection(repo: "/tmp/two", commonDir: "/tmp/common.git", report: two),
+        ])
+
+        #expect(stored.printed == SelectionSnapshot(windows: [WindowSelection(repo: "/tmp/one", report: one), WindowSelection(repo: "/tmp/two", report: two)]))
+    }
+
+    @Test func theDeliveredFolderIsBesideTheStateFile() {
+        let folder = SelectionSnapshot.deliveredFolder(besides: URL(fileURLWithPath: "/tmp/heres/selection.json"))
+
+        #expect(folder == URL(fileURLWithPath: "/tmp/heres/delivered", isDirectory: true))
+    }
+}
+
+private func report(_ texts: [String], truncated: Bool = false) throws -> SelectionReport {
+    let lines = texts.enumerated().map { index, text in
+        JSONValue.object(["kind": .string("+"), "old": .null, "new": .number(Double(index + 1)), "text": .string(text)])
+    }
+    return try SelectionReport(params: ["commit": .string(hashA), "parent": .string("empty"), "lines": .array(lines), "truncated": .bool(truncated)])
+}
+
+private func texts(_ prefix: String, count: Int) -> [String] {
+    (1...count).map { "\(prefix) line \($0) – café 👍🏽" }
+}
+
+@Suite struct BudgetedSelectionTests {
+    @Test func aPrefixWithFewerLinesKeepsTheFirstOnesAndIsTruncated() throws {
+        #expect(try report(["a", "b", "c"]).prefix(lines: 2) == report(["a", "b"], truncated: true))
+        #expect(try report(["a", "b", "c"]).prefix(lines: 0) == report([], truncated: true))
+    }
+
+    @Test(arguments: [3, 10])
+    func aPrefixWithAtLeastAsManyLinesLeavesTheReportUnchanged(count: Int) throws {
+        #expect(try report(["a", "b", "c"]).prefix(lines: count) == report(["a", "b", "c"]))
+    }
+
+    @Test func underItsLimitTheJSONIsTheWholeCompactEncoding() throws {
+        let stored = SelectionSnapshot(windows: [WindowSelection(repo: "/tmp/one", report: try SelectionReport(params: fullParams))])
+
+        #expect(try stored.json(within: 10_000) == #"{"version":1,"windows":[{"commit":"\#(hashA)","file":{"oldPath":"src/a.txt","path":"src/b.txt"},"#
+            + #""lines":[{"kind":" ","new":3,"old":3,"text":"keep"},{"kind":"-","new":null,"old":4,"text":"old"},"#
+            + #"{"kind":"+","new":4,"old":null,"text":"new"}],"parent":"empty","repo":"/tmp/one","truncated":true}]}"#)
+    }
+
+    @Test func overItsLimitTheLastWindowLosesLinesFirstAndKeepsTheRestInOrder() throws {
+        let first = try report(texts("first", count: 20)), last = try report(texts("last", count: 20))
+        let stored = SelectionSnapshot(windows: [WindowSelection(repo: "/tmp/one", report: first), WindowSelection(repo: "/tmp/two", report: last)])
+        let limit = try stored.json(within: .max).utf16.count - 100
+
+        let result = try stored.json(within: limit)
+
+        #expect(result.utf16.count <= limit)
+        let kept = try snapshot(result).windows[1].report.lines.count
+        #expect(kept < 20)
+        #expect(try snapshot(result) == SelectionSnapshot(windows: [
+            WindowSelection(repo: "/tmp/one", report: first), WindowSelection(repo: "/tmp/two", report: last.prefix(lines: kept)),
+        ]))
+        let oneMore = SelectionSnapshot(windows: [
+            WindowSelection(repo: "/tmp/one", report: first), WindowSelection(repo: "/tmp/two", report: last.prefix(lines: kept + 1)),
+        ])
+        #expect(try oneMore.json(within: .max).utf16.count > limit)
+    }
+
+    @Test func overItsLimitByMoreThanTheLastWindowsLinesTheFirstWindowLosesLinesToo() throws {
+        let first = try report(texts("first", count: 20)), last = try report(texts("last", count: 20))
+        let stored = SelectionSnapshot(windows: [WindowSelection(repo: "/tmp/one", report: first), WindowSelection(repo: "/tmp/two", report: last)])
+        let limit = try stored.json(within: .max).utf16.count - 2_000
+
+        let result = try stored.json(within: limit)
+
+        #expect(result.utf16.count <= limit)
+        let kept = try snapshot(result).windows[0].report.lines.count
+        #expect(kept < 20)
+        #expect(try snapshot(result) == SelectionSnapshot(windows: [
+            WindowSelection(repo: "/tmp/one", report: first.prefix(lines: kept)), WindowSelection(repo: "/tmp/two", report: last.prefix(lines: 0)),
+        ]))
+        let oneMore = SelectionSnapshot(windows: [
+            WindowSelection(repo: "/tmp/one", report: first.prefix(lines: kept + 1)), WindowSelection(repo: "/tmp/two", report: last.prefix(lines: 0)),
+        ])
+        #expect(try oneMore.json(within: .max).utf16.count > limit)
+    }
+
+    @Test func aSnapshotOverItsLimitWithNoLinesLeftIsReturnedWithEveryLineDropped() throws {
+        let stored = SelectionSnapshot(windows: [
+            WindowSelection(repo: "/tmp/one", report: try report(texts("first", count: 3))),
+            WindowSelection(repo: "/tmp/two", report: try report([])),
+            WindowSelection(repo: "/tmp/three", report: try report(texts("last", count: 3), truncated: true)),
+        ])
+
+        let result = try snapshot(stored.json(within: 10))
+
+        #expect(result == SelectionSnapshot(windows: [
+            WindowSelection(repo: "/tmp/one", report: try report([], truncated: true)),
+            WindowSelection(repo: "/tmp/two", report: try report([])),
+            WindowSelection(repo: "/tmp/three", report: try report([], truncated: true)),
+        ]))
     }
 }

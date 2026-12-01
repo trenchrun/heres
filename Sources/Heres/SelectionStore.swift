@@ -1,13 +1,13 @@
 import Foundation
 import GitCore
 
-/// Keeps every window's selection and writes them to the state file, most recently focused first.
+/// Keeps every window's selection and latest Send and writes them to the state file, most recently focused first.
 @MainActor
 final class SelectionStore {
     private let fileURL: URL
     // most recently focused first; a window that reports before its first focus goes last
     private var order: [RepoKey] = []
-    private var reports: [RepoKey: SelectionReport] = [:]
+    private var windows: [RepoKey: WindowSelection] = [:]
     private var isDeleted = false
 
     init(fileURL: URL = SelectionSnapshot.fileURL) {
@@ -15,10 +15,14 @@ final class SelectionStore {
     }
 
     /// Keeps a window's report and rewrites the file, throwing when it can't be written.
-    func update(_ report: SelectionReport, for key: RepoKey) throws {
-        reports[key] = report
-        if !order.contains(key) { order.append(key) }
-        try write()
+    func update(_ report: SelectionReport, for key: RepoKey, commonDir: String) throws {
+        try keep(WindowSelection(repo: key.path, commonDir: commonDir, report: report, sent: windows[key]?.sent), for: key)
+    }
+
+    /// Keeps a window's report as its selection and as its latest Send, replacing an earlier Send, and rewrites the file.
+    func send(_ report: SelectionReport, for key: RepoKey, commonDir: String, id: UUID, at: Date) throws {
+        let sent = SentSelection(id: id, at: at, report: report)
+        try keep(WindowSelection(repo: key.path, commonDir: commonDir, report: report, sent: sent), for: key)
     }
 
     /// Moves a window to the front.
@@ -31,36 +35,37 @@ final class SelectionStore {
     /// Drops a window's selection.
     func remove(_ key: RepoKey) {
         order.removeAll { $0 == key }
-        reports[key] = nil
+        windows[key] = nil
         writeLoggingFailure()
     }
 
-    /// Forgets every window and rewrites the file without any.
+    /// Forgets every window, rewrites the file without any, and removes the delivered-Send markers.
     func reset() {
         order = []
-        reports = [:]
+        windows = [:]
         writeLoggingFailure()
+        removeLoggingFailure(SelectionSnapshot.deliveredFolder(besides: fileURL))
     }
 
-    /// Deletes the file, when there is one, and stops writing it.
+    /// Deletes the file and the delivered-Send markers, when there are any, and stops writing the file.
     func deleteFile() {
         isDeleted = true
-        do {
-            try FileManager.default.removeItem(at: fileURL)
-        } catch let error as CocoaError where error.code == .fileNoSuchFile {
-            return
-        } catch {
-            NSLog("Heres couldn't delete %@: %@", fileURL.path, error.localizedDescription)
-        }
+        removeLoggingFailure(fileURL)
+        removeLoggingFailure(SelectionSnapshot.deliveredFolder(besides: fileURL))
+    }
+
+    private func keep(_ window: WindowSelection, for key: RepoKey) throws {
+        windows[key] = window
+        if !order.contains(key) { order.append(key) }
+        try write()
     }
 
     private func write() throws {
         // AppKit closes the windows left open after the quit handler deletes the file
         guard !isDeleted else { return }
-        let windows = order.compactMap { key in reports[key].map { WindowSelection(repo: key.path, report: $0) } }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-        let data = try encoder.encode(SelectionSnapshot(windows: windows))
+        let data = try encoder.encode(SelectionSnapshot(windows: order.compactMap { windows[$0] }))
         try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         try data.write(to: fileURL, options: .atomic)
     }
@@ -70,6 +75,16 @@ final class SelectionStore {
             try write()
         } catch {
             NSLog("Heres couldn't write %@: %@", fileURL.path, error.localizedDescription)
+        }
+    }
+
+    private func removeLoggingFailure(_ url: URL) {
+        do {
+            try FileManager.default.removeItem(at: url)
+        } catch let error as CocoaError where error.code == .fileNoSuchFile {
+            return
+        } catch {
+            NSLog("Heres couldn't delete %@: %@", url.path, error.localizedDescription)
         }
     }
 }

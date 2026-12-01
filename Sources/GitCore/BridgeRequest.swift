@@ -3,11 +3,11 @@ import Foundation
 /// A request from the web UI: a git request or a user action for the window's repo, or an app request, decoded and validated from its payload.
 public enum BridgeRequest: Sendable, Equatable {
     case repoInfo, git(GitRequest), prefs, setPrefs(global: [String: JSONValue]?, repo: [String: JSONValue]?), copyText(String), takeNavigation
-    case setSelection(SelectionReport), action(RepoAction)
+    case setSelection(SelectionReport), sendSelection(SelectionReport), action(RepoAction)
 
     /// The largest `setPrefs` params, in bytes once encoded as JSON.
     public static let prefsLimit = 64 << 10
-    /// The largest `setSelection` params, in bytes once encoded as JSON.
+    /// The largest `setSelection` and `sendSelection` params, in bytes once encoded as JSON.
     public static let selectionLimit = 256 << 10
 
     /// Decodes a payload's kind and params, as WebKit delivers them; throws `invalidRequest` naming the field at fault.
@@ -48,11 +48,12 @@ public enum BridgeRequest: Sendable, Equatable {
             return .setPrefs(global: try params.optionalObject("global"), repo: try params.optionalObject("repo"))
         case "copyText": return .copyText(try params.string("text"))
         case "takeNavigation": return .takeNavigation
-        case "setSelection":
+        case "setSelection", "sendSelection":
             guard let encoded = try? JSONEncoder().encode(params.values), encoded.count <= selectionLimit else {
                 throw .invalidRequest(field: "params", reason: "is over 256 KB once encoded")
             }
-            return .setSelection(try SelectionReport(params: params.values))
+            let report = try SelectionReport(params: params.values)
+            return kind == "setSelection" ? .setSelection(report) : .sendSelection(report)
         default: throw .invalidRequest(field: "kind", reason: "unknown kind \"\(kind)\"")
         }
     }

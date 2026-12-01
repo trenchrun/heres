@@ -64,6 +64,19 @@ import RepoBuilder
         }
     }
 
+    @Test func aLinkedWorktreeOpensAtItsOwnTopLevelWithTheMainCheckoutsCommonDir() async throws {
+        let builder = try RepoBuilder()
+        defer { try? builder.remove() }
+        try builder.write("README.md", "# Demo\n")
+        try builder.commit("Initial commit")
+        let linked = try builder.addWorktree(branch: "side")
+
+        let repo = try await GitClient.open(linked, runner: makeRunner(home: builder.directory)).repo
+
+        #expect(canonical(repo.root) == canonical(linked.path))
+        #expect(canonical(repo.commonDir) == canonical(builder.root.appendingPathComponent(".git").path))
+    }
+
     @Test func refsListBranchesAndTagsWithHEAD() async throws {
         let shared = try SharedRepo.require()
 

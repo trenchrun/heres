@@ -32,31 +32,91 @@ public struct SelectionSnapshot: Sendable, Codable, Equatable {
         }
         windows = try container.decode([WindowSelection].self, forKey: .windows)
     }
+
+    /// The folder of delivered-Send markers beside a state file.
+    public static func deliveredFolder(besides fileURL: URL) -> URL {
+        fileURL.deletingLastPathComponent().appendingPathComponent("delivered", isDirectory: true)
+    }
+
+    /// The snapshot as the CLI prints it: each window's repo and report, without `commonDir` and `sent`.
+    public var printed: SelectionSnapshot {
+        SelectionSnapshot(windows: windows.map { WindowSelection(repo: $0.repo, report: $0.report) })
+    }
 }
 
-/// One window's selection: its repo's top level, plus the page's report.
+/// One window's selection: its repo's top level, the page's report, and the repo's common dir and latest Send.
 /// It is coded as one object, the report's fields beside `repo`.
 public struct WindowSelection: Sendable, Codable, Equatable {
     public let repo: String
+    /// The repo's git common dir, shared by its worktrees; nil in older files and in printed output.
+    public let commonDir: String?
     public let report: SelectionReport
+    /// The window's latest Send; nil without one and in printed output.
+    public let sent: SentSelection?
 
-    public init(repo: String, report: SelectionReport) {
+    public init(repo: String, commonDir: String? = nil, report: SelectionReport, sent: SentSelection? = nil) {
         self.repo = repo
+        self.commonDir = commonDir
         self.report = report
+        self.sent = sent
     }
 
     private enum CodingKeys: String, CodingKey {
-        case repo
+        case repo, commonDir, sent
     }
 
     public init(from decoder: any Decoder) throws {
-        repo = try decoder.container(keyedBy: CodingKeys.self).decode(String.self, forKey: .repo)
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        repo = try container.decode(String.self, forKey: .repo)
+        commonDir = try container.decodeIfPresent(String.self, forKey: .commonDir)
         report = try SelectionReport(from: decoder)
+        sent = try container.decodeIfPresent(SentSelection.self, forKey: .sent)
     }
 
     public func encode(to encoder: any Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(repo, forKey: .repo)
+        try container.encodeIfPresent(commonDir, forKey: .commonDir)
+        try report.encode(to: encoder)
+        try container.encodeIfPresent(sent, forKey: .sent)
+    }
+}
+
+/// A selection the user sent to agents: its id, when it was sent, and the report as sent.
+/// It is coded as one object, the report's fields beside `id` and `at`, an ISO 8601 UTC time with whole seconds.
+public struct SentSelection: Sendable, Codable, Equatable {
+    public let id: UUID
+    public let at: Date
+    public let report: SelectionReport
+
+    public init(id: UUID, at: Date, report: SelectionReport) {
+        self.id = id
+        self.at = at
+        self.report = report
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, at
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        let time = try container.decode(String.self, forKey: .at)
+        guard let at = try? Date(time, strategy: .iso8601) else {
+            throw DecodingError.dataCorruptedError(
+                forKey: .at, in: container, debugDescription: "expected an ISO 8601 UTC time such as 2026-12-01T14:03:22Z, got \(time)"
+            )
+        }
+        self.at = at
+        report = try SelectionReport(from: decoder)
+    }
+
+    // `at` is formatted here, so the encoder's date strategy doesn't change it
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(at.formatted(.iso8601), forKey: .at)
         try report.encode(to: encoder)
     }
 }
@@ -113,7 +173,7 @@ public struct SelectionReport: Sendable, Codable, Equatable {
         case context = " ", removed = "-", added = "+"
     }
 
-    /// Validates the page's `setSelection` params; throws `invalidRequest` naming the field at fault.
+    /// Validates the page's `setSelection` or `sendSelection` params; throws `invalidRequest` naming the field at fault.
     public init(params values: [String: JSONValue]) throws(GitError) {
         let params = Params(values: values)
         commit = params.isPresent("commit") ? try params.hash("commit") : nil
@@ -126,6 +186,14 @@ public struct SelectionReport: Sendable, Codable, Equatable {
         }
         lines = try params.lines("lines")
         truncated = try params.bool("truncated")
+    }
+
+    private init(commit: CommitHash?, parent: Parent?, file: File?, lines: [Line], truncated: Bool) {
+        self.commit = commit
+        self.parent = parent
+        self.file = file
+        self.lines = lines
+        self.truncated = truncated
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -154,6 +222,40 @@ public struct SelectionReport: Sendable, Codable, Equatable {
         try container.encode(file, forKey: .file)
         try container.encode(lines, forKey: .lines)
         try container.encode(truncated, forKey: .truncated)
+    }
+}
+
+extension SelectionReport {
+    /// The report with only its first `count` lines, marked truncated when any were dropped.
+    public func prefix(lines count: Int) -> SelectionReport {
+        guard count < lines.count else { return self }
+        return SelectionReport(commit: commit, parent: parent, file: file, lines: Array(lines.prefix(max(count, 0))), truncated: true)
+    }
+}
+
+extension SelectionSnapshot {
+    /// Compact JSON with sorted keys and plain slashes, within `limit` UTF-16 code units, dropping lines from the end of the last window first.
+    public func json(within limit: Int) throws -> String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        let whole = String(decoding: try encoder.encode(self), as: UTF8.self)
+        var length = whole.utf16.count
+        guard length > limit else { return whole }
+
+        var windows = self.windows
+        for index in windows.indices.reversed() where length > limit {
+            let window = windows[index], lines = window.report.lines
+            var kept = lines.count, truncated = window.report.truncated
+            while kept > 0, length > limit {
+                kept -= 1
+                let line = String(decoding: try encoder.encode(lines[kept]), as: UTF8.self)
+                // the comma before the line goes with it, the first line has none, and a first drop turns `false` into the shorter `true`
+                length -= line.utf16.count + (kept > 0 ? 1 : 0) + (truncated ? 0 : 1)
+                truncated = true
+            }
+            windows[index] = WindowSelection(repo: window.repo, commonDir: window.commonDir, report: window.report.prefix(lines: kept), sent: window.sent)
+        }
+        return String(decoding: try encoder.encode(SelectionSnapshot(windows: windows)), as: UTF8.self)
     }
 }
 

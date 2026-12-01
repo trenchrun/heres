@@ -17,6 +17,7 @@ import { createSyncView } from './sync-view.js';
 
 const SHARE_DELAY = 300;
 const NO_SELECTION = { commit: null, parent: null, file: null, lines: [], truncated: false };
+const SENT_NOTICE = 'Selection sent to your agent.';
 const bridge = createBridge(window.location);
 const scopeSelect = document.querySelector('#scope');
 const followHead = document.querySelector('#follow-head');
@@ -448,11 +449,30 @@ async function shareSelection() {
   try {
     await sendSelection(report);
     state.shared = key;
+    if (notice.textContent === SENT_NOTICE) notice.textContent = '';
     if (state.shareFailure !== null && notice.textContent === state.shareFailure) notice.textContent = '';
     state.shareFailure = null;
   } catch (error) {
     state.shareFailure = `Your selection couldn't be shared with agents: ${error.message}`;
     notice.textContent = state.shareFailure;
+  }
+}
+
+// sends the report as shown, lines selected within the selection and share delays included, so the debounced share has nothing left to send
+async function sendToAgent() {
+  diff.flushSelection();
+  if (state.report.commit === null) {
+    notice.textContent = 'Select a commit to send it to your agent.';
+    return;
+  }
+  clearTimeout(shareTimer);
+  const report = { ...state.report };
+  try {
+    await bridge.request('sendSelection', report);
+    Object.assign(state, { shared: JSON.stringify(report), shareFailure: null });
+    notice.textContent = SENT_NOTICE;
+  } catch (error) {
+    notice.textContent = `Your selection couldn't be sent: ${error.message}`;
   }
 }
 
@@ -519,12 +539,20 @@ document.addEventListener('keydown', (event) => {
   focusSearch();
 });
 
+// a focused text field keeps ⌘↩ from reaching the menu; a key the page handles doesn't reach it either, so each press sends once
+document.addEventListener('keydown', (event) => {
+  if (!event.metaKey || event.altKey || event.ctrlKey || event.shiftKey || event.key !== 'Enter') return;
+  event.preventDefault();
+  sendToAgent();
+});
+
 bridge.onEvent((event) => {
   if (event.type === 'refresh' && state.ready) load();
   if (event.type === 'navigate' && state.ready) navigateToPending();
   if (event.type === 'command' && event.name === 'focusSearch') focusSearch();
   if (event.type === 'command' && event.name === 'toggleDiffLayout') diff.toggleLayout();
   if (event.type === 'command' && (event.name === 'fetch' || event.name === 'pull')) runAction(event.name);
+  if (event.type === 'command' && event.name === 'sendSelection') sendToAgent();
 });
 
 diff.clear();

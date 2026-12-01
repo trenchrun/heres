@@ -87,6 +87,11 @@ final class RepoWindowController: NSWindowController, NSWindowDelegate {
         bridge.send(.pull)
     }
 
+    /// Asks the page to send its selection to agents.
+    @objc func sendSelection(_ sender: Any?) {
+        bridge.send(.sendSelection)
+    }
+
     func windowDidBecomeKey(_ notification: Notification) {
         selections.focus(key)
         bridge.send(.refresh)

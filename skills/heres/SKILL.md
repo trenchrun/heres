@@ -1,6 +1,6 @@
 ---
 name: heres
-description: Cite commits, files and diff lines as links that open in the Heres app whenever pointing the user at specific history in a Git repo; show a commit, file or lines in Heres when the user asks; or read what the user has selected in Heres when they refer to "this commit", "these lines" or what they're looking at in Heres.
+description: Cite commits, files and diff lines as links that open in the Heres app whenever pointing the user at specific history in a Git repo; show a commit, file or lines in Heres when the user asks; read what the user has selected in Heres when they refer to "this commit", "these lines" or what they're looking at in Heres; or wait for a selection the user will send from Heres.
 ---
 
 # Heres
@@ -37,14 +37,26 @@ Run `heres selection`. It prints `{"version": 1, "windows": [...]}`, the most re
 - `commit`: the selected commit's full hash, or null.
 - `parent`: the commit it is compared with, `"empty"` for a root commit, or null.
 - `file`: the shown diff's `path`, and its `oldPath` before a rename or copy; or null.
-- `lines`: the diff lines the user selected, each with `kind` (`" "`, `"-"` or `"+"`), its `old` (parent) and `new` (commit) line numbers, null on the side that lacks it, and `text`. `truncated` is true when more were selected than listed. Lines selected with `--lines` appear here like the user's own.
+- `lines`: the diff lines the user selected, each with `kind` (`" "`, `"-"` or `"+"`), its `old` (parent) and `new` (commit) line numbers, null on the side that lacks it, and `text`. `truncated` is true when more were selected than listed, or when lines were left out to keep the output under 25,000 characters or to fit the prompt's context. Lines selected with `--lines` appear here like the user's own.
 
-When more context is needed, read it with git in `repo`: `git show <commit>`, `git diff <parent> <commit> -- <path>`.
+When more context is needed, or `truncated` is true, read it with git in `repo`: `git show <commit>`, `git diff <parent> <commit> -- <path>`.
+
+When the user has set up Heres' prompt hook, a selection they sent with ⌘↩ arrives with their next prompt, introduced as sent from Heres, in `heres selection`'s format. Use it as the selection they mean. Run `heres selection` only for what is selected now.
+
+### Waiting for a Send
+
+When the user will pick something in Heres for you, as in "wait while I select the lines", run `heres selection --wait`.
+
+- Before running it, tell the user to press ⌘↩ (Edit ▸ Send Selection to Agent) when ready.
+- It prints `{"version": 1, "windows": [...]}` with the one window that sent, with the same fields as `heres selection`, as they were when the user pressed Send.
+- It can take minutes. Run it in the background when the shell tool reports back when the command ends, as Claude Code's `run_in_background` does.
+- `--timeout <seconds>` sets when it gives up, from 1 to 3600 seconds; the default is 600.
 
 ## Errors
 
-- Exit 1: give the message back to the user as it is. "Heres isn't running." means asking the user to open Heres.
+- Exit 1: give the message back to the user as it is. "Heres isn't running." and "Heres quit." mean asking the user to open Heres.
 - Exit 2: a mistake in the call; fix it.
+- Exit 3: nothing was sent before the `--wait` timeout. Ask the user instead of waiting again unprompted.
 
 ## Limits
 

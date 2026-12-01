@@ -132,6 +132,11 @@ export function createDiffView(root, { onLayoutChange = () => {}, onSelectLines 
     setLayout,
     /** Switches to the other layout and reports it to `onLayoutChange`. */
     toggleLayout,
+    /** Reports a selection change to `onSelectLines` now instead of after the selection delay. */
+    flushSelection() {
+      clearTimeout(selectionTimer);
+      reportLines(selectedPositions(body));
+    },
   };
 }
 

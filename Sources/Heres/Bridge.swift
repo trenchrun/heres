@@ -10,7 +10,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
 
     /// An event for the page's `window.heres.onEvent`.
     enum Event {
-        case refresh, focusSearch, toggleDiffLayout, fetch, pull, navigate
+        case refresh, focusSearch, toggleDiffLayout, fetch, pull, navigate, sendSelection
     }
 
     private static let globalPrefsKey = "prefs.global"
@@ -53,6 +53,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         case .fetch: ["type": "command", "name": "fetch"]
         case .pull: ["type": "command", "name": "pull"]
         case .navigate: ["type": "navigate"]
+        case .sendSelection: ["type": "command", "name": "sendSelection"]
         }
         webView?.callAsyncJavaScript("window.heres?.onEvent(event)", arguments: ["event": payload], in: nil, in: .page, completionHandler: nil)
     }
@@ -113,11 +114,16 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             defer { pendingNavigation = nil }
             guard let navigation = pendingNavigation else { return .success([:]) }
             return .navigation(commit: navigation.commit, file: navigation.file, lines: navigation.lines)
-        case .setSelection(let report):
+        case .setSelection(let report), .sendSelection(let report):
             // a report the page sent as its window closed would bring the window's entry back
             guard !isClosed else { return .success([:]) }
+            let key = RepoKey(root: client.repo.root)
             do {
-                try selections.update(report, for: RepoKey(root: client.repo.root))
+                if case .sendSelection = request {
+                    try selections.send(report, for: key, commonDir: client.repo.commonDir, id: UUID(), at: Date())
+                } else {
+                    try selections.update(report, for: key, commonDir: client.repo.commonDir)
+                }
                 return .success([:])
             } catch {
                 return .failure(code: "selectionFailed", message: error.localizedDescription)

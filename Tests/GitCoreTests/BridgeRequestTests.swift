@@ -194,6 +194,17 @@ private let selectionParams: [String: JSONValue] = [
         #expect(throws: Never.self) { try BridgeRequest.decode(kind: "setSelection", params: params) }
     }
 
+    @Test func sendSelectionDecodesTheReport() throws {
+        #expect(try BridgeRequest.decode(kind: "sendSelection", params: selectionParams) == .sendSelection(try SelectionReport(params: selectionParams)))
+    }
+
+    @Test func sendSelectionOver256KBIsRejected() {
+        var params = selectionParams
+        params["lines"] = .array([line(text: .string(String(repeating: "x", count: 256 << 10)))])
+
+        #expect { try BridgeRequest.decode(kind: "sendSelection", params: params) } throws: { invalidField($0) == "params" }
+    }
+
     @Test func anUnknownKindNamesTheKind() {
         #expect { try BridgeRequest.decode(kind: "push", params: [:]) } throws: { invalidField($0) == "kind" }
     }

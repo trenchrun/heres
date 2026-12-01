@@ -101,6 +101,13 @@ public final class RepoBuilder {
         try run(["checkout", "-q", revision])
     }
 
+    /// Adds a linked worktree on a new branch, in a folder beside the repo, and returns its top level.
+    public func addWorktree(branch: String) throws -> URL {
+        let folder = directory.appendingPathComponent(branch, isDirectory: true)
+        try run(["worktree", "add", "-q", "-b", branch, folder.path])
+        return folder
+    }
+
     /// Merges branches into the current branch with a merge commit, an octopus merge for several, and returns its hash.
     @discardableResult
     public func merge(_ branches: [String], message: String) throws -> String {
