@@ -71,6 +71,14 @@ final class RepoWindowController: NSWindowController, NSWindowDelegate {
         bridge.send(.toggleDiffLayout)
     }
 
+    @objc func fetchRemotes(_ sender: Any?) {
+        bridge.send(.fetch)
+    }
+
+    @objc func pullBranch(_ sender: Any?) {
+        bridge.send(.pull)
+    }
+
     func windowDidBecomeKey(_ notification: Notification) {
         selections.focus(key)
         bridge.send(.refresh)

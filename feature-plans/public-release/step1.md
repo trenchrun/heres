@@ -58,7 +58,7 @@ The list reflects `main` after `cli-integration`. The leftover search in Verific
 | Launcher link | `~/.local/bin/gitview` | `~/.local/bin/kleio` |
 | RepoBuilder temp dirs | `gitview-<uuid>` | `kleio-<uuid>` |
 
-User-facing text that describes the product says "Kleio, a read-only history viewer for Git". "Git" never appears inside the product name.
+User-facing text that describes the product says "Kleio, a history viewer for Git". "Git" never appears inside the product name.
 
 **`AppIdentity`** holds the values the app, the CLI and the tests must agree on:
 

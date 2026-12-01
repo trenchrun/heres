@@ -91,6 +91,8 @@ final class Recorder {
             reply = await BridgeReply.run(request, on: client)
         case .prefs, .setPrefs, .copyText, .takeNavigation, .setSelection:
             throw ToolError(description: "\(kind) is answered by the bridge itself and isn't recorded.")
+        case .action:
+            throw ToolError(description: "\(kind) is an action that writes to the repo and isn't recorded.")
         }
         if case .failure(_, let message) = reply { failures.append("\(key): \(message)") }
         entries[key] = Entry(kind: kind, params: params, reply: reply.json)
@@ -144,14 +146,27 @@ struct Change {
     }
 }
 
-/// Reads the ref names from `refs` data.
-func refNames(_ data: [String: JSONValue]?) throws -> [String] {
+/// Reads each ref's name, and whether HEAD is that branch, from `refs` data.
+func refEntries(_ data: [String: JSONValue]?) throws -> [(name: String, isHead: Bool)] {
     guard case .string(let output) = data?["forEachRef"] else { throw ToolError(description: "The refs reply has no forEachRef output.") }
     return try output.split(separator: "\n").map { line in
         let fields = line.split(separator: "\0", omittingEmptySubsequences: false)
         guard fields.count == 5 else { throw ToolError(description: "Unexpected for-each-ref line: \(line)") }
-        return String(fields[2])
+        return (name: String(fields[2]), isHead: fields[4] == "*")
     }
+}
+
+/// Reads the upstream of HEAD's branch from `refs` data, or nil when HEAD is detached, its branch has none or the upstream ref is gone.
+func headUpstream(_ data: [String: JSONValue]) throws -> String? {
+    let refs = try refEntries(data)
+    guard let head = refs.first(where: \.isHead)?.name else { return nil }
+    guard case .string(let output) = data["upstreams"] else { throw ToolError(description: "The refs reply has no upstreams output.") }
+    for line in output.split(separator: "\n") {
+        let fields = line.split(separator: "\0", omittingEmptySubsequences: false)
+        guard fields.count == 2 else { throw ToolError(description: "Unexpected upstreams line: \(line)") }
+        if fields[0] == head { return refs.contains { $0.name == fields[1] } ? String(fields[1]) : nil }
+    }
+    return nil
 }
 
 /// Reads each commit's hash and parents from `log` data, in the log's order.
@@ -193,10 +208,11 @@ func recordScripted() async throws {
     let recorder = Recorder(client: client, name: "scripted")
 
     try await recorder.record("repoInfo")
-    let refs = try refNames(try await recorder.record("refs"))
+    let refs = try refEntries(try await recorder.record("refs"))
+    try await recorder.record("aheadBehind", ["upstream": .string("refs/remotes/origin/main")])
     let log = try await recorder.record("log", ["scope": .string("all")])
     try await recorder.record("log", ["scope": .string("head")])
-    for ref in refs { try await recorder.record("log", ["scope": .string(ref)]) }
+    for ref in refs { try await recorder.record("log", ["scope": .string(ref.name)]) }
     for commit in try commits(log) { try await recordCommit(commit, with: recorder) }
 
     guard recorder.failures.isEmpty else {
@@ -215,7 +231,9 @@ func recordRepo(_ source: URL, commits count: Int, name: String?) async throws {
     let recorder = Recorder(client: client, name: name)
 
     try await recorder.record("repoInfo")
-    try await recorder.record("refs")
+    if let refs = try await recorder.record("refs"), let upstream = try headUpstream(refs) {
+        try await recorder.record("aheadBehind", ["upstream": .string(upstream)])
+    }
     let log = try await recorder.record("log", ["scope": .string("all")])
     for commit in try commits(log).prefix(count) { try await recordCommit(commit, with: recorder) }
 

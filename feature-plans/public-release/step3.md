@@ -24,7 +24,7 @@ The repo is ready to publish: an MIT license, an About panel with the repo and S
 ## Change surface
 
 **About panel.** "About Kleio" calls `orderFrontStandardAboutPanel(options:)`. The name, icon, version and copyright come from the bundle. The credits are an attributed string:
-- the line "A read-only history viewer for Git";
+- the line "A history viewer for Git";
 - a link to `https://github.com/<handle>/kleio`;
 - a link "Sponsor on GitHub" to `https://github.com/sponsors/<handle>`.
 
@@ -40,14 +40,14 @@ NSApp.orderFrontStandardAboutPanel(options: [.credits: AboutPanel.credits()])
 ```
 
 **README.** The sections, in order:
-1. **Header:** a `<picture>` element showing `branding/wordmark-dark.svg` under `(prefers-color-scheme: dark)` and `branding/wordmark-light.svg` otherwise, with alt text "Kleio". Under it, the tagline "A read-only history viewer for Git on macOS."
+1. **Header:** a `<picture>` element showing `branding/wordmark-dark.svg` under `(prefers-color-scheme: dark)` and `branding/wordmark-light.svg` otherwise, with alt text "Kleio". Under it, the tagline "A history viewer for Git on macOS."
 2. **Screenshot:** a `<picture>` element pairing `light.png` and `dark.png` the same way.
 3. **What it does,** in four or five bullets:
    - the commit graph with branch lanes and merges;
    - the changed files;
    - side-by-side and word-level diffs;
    - live refresh;
-   - read-only: never writes, locks or fetches;
+   - writes only on a click or a menu command: Fetch (remote-tracking refs, tags and objects) and a fast-forward-only Pull of the checked-out branch;
    - the CLI and agent skill: open a commit from the terminal, and let an agent read what you've selected.
 4. **Build from source:**
    - Requirements: macOS 14 or later, and Command Line Tools 16 or later or Xcode 16 or later.

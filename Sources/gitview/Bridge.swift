@@ -10,7 +10,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
 
     /// An event for the page's `window.gitview.onEvent`.
     enum Event {
-        case refresh, focusSearch, toggleDiffLayout, navigate
+        case refresh, focusSearch, toggleDiffLayout, fetch, pull, navigate
     }
 
     private static let globalPrefsKey = "prefs.global"
@@ -50,6 +50,8 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         case .refresh: ["type": "refresh"]
         case .focusSearch: ["type": "command", "name": "focusSearch"]
         case .toggleDiffLayout: ["type": "command", "name": "toggleDiffLayout"]
+        case .fetch: ["type": "command", "name": "fetch"]
+        case .pull: ["type": "command", "name": "pull"]
         case .navigate: ["type": "navigate"]
         }
         webView?.callAsyncJavaScript("window.gitview?.onEvent(event)", arguments: ["event": payload], in: nil, in: .page, completionHandler: nil)
@@ -80,6 +82,13 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             return .repoInfo(client.repo)
         case .git(let gitRequest):
             return await BridgeReply.run(gitRequest, on: client)
+        case .action(let action):
+            do throws(GitError) {
+                try await client.perform(action)
+                return .success([:])
+            } catch {
+                return BridgeReply(error)
+            }
         case .prefs:
             var data: [String: JSONValue] = [:]
             for (name, key) in ["global": Self.globalPrefsKey, "repo": Self.repoPrefsKey(client.repo.root)] {

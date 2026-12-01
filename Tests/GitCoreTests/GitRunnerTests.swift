@@ -12,6 +12,15 @@ import GitCore
         }
     }
 
+    @Test func anActionCommandRunsPastTheRunnersTimeout() async throws {
+        try await withTemporaryDirectory { dir in
+            let sleeper = try makeScript(in: dir, body: "exec /bin/sleep 0.4")
+            let runner = GitRunner(git: sleeper, environment: [:], timeout: .milliseconds(200))
+
+            #expect(try await runner.run(.fetchAll, in: dir) == "")
+        }
+    }
+
     @Test func killsACommandPastTheOutputLimit() async throws {
         try await withTemporaryDirectory { dir in
             let runner = GitRunner(git: URL(fileURLWithPath: "/usr/bin/yes"), environment: [:], outputLimit: 64 << 10)
@@ -76,6 +85,28 @@ import GitCore
 
             #expect(!variables.contains { $0.hasPrefix("GIT_DIR=") || $0.hasPrefix("GIT_INDEX_FILE=") })
             #expect(variables.contains("KEPT=1"))
+        }
+    }
+
+    @Test func pathStartsWithGitsDirectoryAndHomebrewBeforeTheInheritedEntries() async throws {
+        try await withTemporaryDirectory { dir in
+            let env = try makeScript(in: dir, body: "exec /usr/bin/env")
+            let runner = GitRunner(git: env, environment: ["PATH": "/usr/local/bin:/custom/bin:/usr/bin:/custom/bin"])
+
+            let variables = try await runner.run(.refs, in: dir).split(separator: "\n")
+
+            #expect(variables.filter { $0.hasPrefix("PATH=") } == ["PATH=\(dir.path):/opt/homebrew/bin:/usr/local/bin:/custom/bin:/usr/bin"])
+        }
+    }
+
+    @Test func pathFallsBackToLaunchdsDefaultWithoutAnInheritedPath() async throws {
+        try await withTemporaryDirectory { dir in
+            let env = try makeScript(in: dir, body: "exec /usr/bin/env")
+            let runner = GitRunner(git: env, environment: [:])
+
+            let variables = try await runner.run(.refs, in: dir).split(separator: "\n")
+
+            #expect(variables.filter { $0.hasPrefix("PATH=") } == ["PATH=\(dir.path):/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"])
         }
     }
 

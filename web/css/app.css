@@ -10,6 +10,9 @@
   --banner-bg: #fff4d6;
   --banner-fg: #6b4e00;
   --error: #c42b1c;
+  --error-bg: #fdecec;
+  --accent: #1a6fd8;
+  --accent-fg: #ffffff;
   --ref-local: #2b8a3e;
   --ref-remote: #7b49c9;
   --ref-tag-bg: #f3d68a;
@@ -55,6 +58,9 @@
     --banner-bg: #4a3b10;
     --banner-fg: #f3dc9b;
     --error: #ff6b5e;
+    --error-bg: #3a2022;
+    --accent: #2f80ed;
+    --accent-fg: #ffffff;
     --ref-local: #4cc36a;
     --ref-remote: #b08cf2;
     --ref-tag-bg: #8a6d1f;
@@ -145,6 +151,76 @@ select {
   color: var(--error);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* tracking state, Fetch and Pull */
+
+.sync {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.sync[hidden],
+.sync-error[hidden] {
+  display: none;
+}
+
+.sync-tracking {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.sync-tracking.muted {
+  color: var(--fg-dim);
+}
+
+.sync-action,
+.sync-error-dismiss {
+  padding: 1px 10px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--fg);
+  white-space: nowrap;
+}
+
+.sync-action:disabled {
+  color: var(--fg-dim);
+}
+
+.sync-action.emphasised {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-fg);
+  font-weight: 600;
+}
+
+.sync-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+  background: var(--error-bg);
+  color: var(--error);
+}
+
+.sync-error-message {
+  flex: 1;
+  max-height: 30vh;
+  margin: 0;
+  overflow: auto;
+  font: var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  tab-size: 4;
+}
+
+.sync-error-dismiss {
+  flex: none;
 }
 
 .panes {

@@ -1,10 +1,15 @@
-/// One read-only git invocation: its full argument list, its stdin and the exit codes it allows.
-/// Only the builders below create commands, so every command is one of the fixed read-only set.
+/// One git invocation: its full argument list, its stdin, the exit codes it allows and its own timeout.
+/// Only the builders below create commands: the read builders run read-only commands, and only the action builders run writing ones.
 public struct GitCommand: Sendable, Hashable {
-    /// The git subcommands the app may run, all read-only.
+    /// The git subcommands the app may run; only `fetch` and `merge` write.
     public enum Subcommand: String, Sendable {
         case revParse = "rev-parse", revList = "rev-list", forEachRef = "for-each-ref", log, show, diffTree = "diff-tree", diff
-        case catFile = "cat-file"
+        case catFile = "cat-file", remote, fetch, merge
+
+        /// True for `fetch` and `merge`, which only `RepoAction`s run.
+        public var writes: Bool {
+            self == .fetch || self == .merge
+        }
     }
 
     /// Options before every subcommand, overriding the user config that changes output.
@@ -17,15 +22,33 @@ public struct GitCommand: Sendable, Hashable {
     /// The most commits a log returns; the log command asks for one more so a longer history shows as truncated.
     public static let logLimit = 50_000
 
-    /// The arguments after the git executable: the global options, the subcommand and its arguments.
+    /// How long an action command may run before it is killed.
+    public static let actionTimeout = Duration.seconds(300)
+
+    private static let fetchOptions = ["--prune", "--no-auto-maintenance", "--no-write-fetch-head", "--recurse-submodules=no", "--no-progress"]
+
+    public let subcommand: Subcommand
+    /// The arguments after the git executable: the global options, any extra config, the subcommand and its arguments.
     public let arguments: [String]
     public let input: String?
     public let allowedExitCodes: Set<Int32>
+    /// Overrides the runner's timeout; set on the action commands only.
+    public let timeout: Duration?
 
-    private init(_ subcommand: Subcommand, _ arguments: [String], input: String? = nil, allowedExitCodes: Set<Int32> = [0]) {
-        self.arguments = Self.globalOptions + [subcommand.rawValue] + arguments
+    /// True when the command writes to the repo; only the action builders return such commands.
+    public var writes: Bool {
+        subcommand.writes
+    }
+
+    private init(
+        _ subcommand: Subcommand, _ arguments: [String], config: [String] = [], input: String? = nil, allowedExitCodes: Set<Int32> = [0],
+        timeout: Duration? = nil
+    ) {
+        self.subcommand = subcommand
+        self.arguments = Self.globalOptions + config + [subcommand.rawValue] + arguments
         self.input = input
         self.allowedExitCodes = allowedExitCodes
+        self.timeout = timeout
     }
 
     /// Prints whether the current directory is in a bare repository.
@@ -94,6 +117,29 @@ public struct GitCommand: Sendable, Hashable {
     public static func blobContents(_ ids: [CommitHash]) -> GitCommand {
         GitCommand(.catFile, ["--batch"], input: lines(ids))
     }
+
+    /// Lists each local branch's ref and its upstream ref, or nothing for none, NUL-separated, one branch per line.
+    public static let upstreams = GitCommand(.forEachRef, ["--format=%(refname)%00%(upstream)", "refs/heads"])
+
+    /// Lists the remotes' names, one per line.
+    public static let remotes = GitCommand(.remote, [])
+
+    /// Prints the number of commits only HEAD has and only the upstream has, tab-separated.
+    public static func aheadBehind(_ upstream: RefName) -> GitCommand {
+        GitCommand(.revList, ["--left-right", "--count", "--end-of-options", "HEAD..." + upstream.value, "--"])
+    }
+
+    /// Writes: fetches every remote, pruning remote branches deleted on their remote and following tags.
+    public static let fetchAll = GitCommand(.fetch, ["--all"] + fetchOptions, timeout: actionTimeout)
+
+    /// Writes: fetches the checked-out branch's remote, or `origin`, as `fetchAll` fetches each remote.
+    public static let fetchBranchRemote = GitCommand(.fetch, fetchOptions, timeout: actionTimeout)
+
+    /// Writes: fast-forwards the checked-out branch to its upstream, refusing to merge, autostash or overwrite local changes.
+    public static let fastForward = GitCommand(
+        .merge, ["--ff-only", "--no-autostash", "--no-stat", "--end-of-options", "@{upstream}"], config: ["-c", "submodule.recurse=false"],
+        timeout: actionTimeout
+    )
 
     /// Returns the empty tree's id for an object format, or nil for an unknown format.
     public static func emptyTree(objectFormat: String) -> String? {

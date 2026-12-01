@@ -11,7 +11,9 @@ import { layoutGraph } from './graph.js';
 import { createLogView } from './log-view.js';
 import { followTarget, navigationStep } from './navigate.js';
 import { createPanes } from './panes.js';
-import { parseBlobs, parseChanges, parseCommit, parseLog, parseRefs } from './parse.js';
+import { parseAheadBehind, parseBlobs, parseChanges, parseCommit, parseLog, parseRefs, parseRemotes, parseUpstreams } from './parse.js';
+import { actionStates, fetchNotice, pullNotice, trackingState } from './sync.js';
+import { createSyncView } from './sync-view.js';
 
 const SHARE_DELAY = 300;
 const NO_SELECTION = { commit: null, parent: null, file: null, lines: [], truncated: false };
@@ -31,6 +33,14 @@ const files = createFilesView(document.querySelector('#files'), {
   onSelectParent: (index) => loadChanges(state.selected, index),
 });
 const log = createLogView(document.querySelector('#log'), { onSelect: selectCommit });
+const sync = createSyncView(document.querySelector('#sync'), document.querySelector('#sync-error'), {
+  onFetch: () => runAction('fetch'),
+  onPull: () => runAction('pull'),
+  onDismissError: () => {
+    state.actionError = null;
+    showSync();
+  },
+});
 
 const state = {
   ready: false,
@@ -39,6 +49,15 @@ const state = {
   commits: [],
   byHash: new Map(),
   head: null,
+  refs: null,
+  upstreams: null,
+  remotes: [],
+  counts: null,
+  countsKey: null,
+  countsFailure: null,
+  running: null,
+  finished: null,
+  actionError: null,
   options: [],
   selected: null,
   details: null,
@@ -58,6 +77,7 @@ const fetchHistory = latest(async (scope) => {
 });
 const fetchDetails = latest(async (hash) => (hash === null ? null : parseCommit(await bridge.request('commit', { hash }))));
 const fetchChanges = latest(async (hash, parent) => (hash === null ? null : parseChanges(await bridge.request('changes', { hash, parent }))));
+const fetchCounts = latest(async (upstream) => parseAheadBehind(await bridge.request('aheadBehind', { upstream })));
 const sendSelection = latest((report) => bridge.request('setSelection', report));
 const fetchDiff = latest(async (hash, change, parent) => {
   if (change === null) return null;
@@ -98,14 +118,19 @@ async function load() {
     if (!raw || raw.refs.forEachRef !== history.refs.forEachRef || raw.refs.head !== history.refs.head || raw.log !== history.log.log) {
       showHistory(history);
     }
+    updateTracking(history.refs);
   } catch (error) {
-    state.raw = null;
+    Object.assign(state, { raw: null, upstreams: null });
     log.showError(error.message, () => {
       log.showLoading();
       load();
     });
+    finishAction(false);
+    showSync();
     return;
   }
+  finishAction(true);
+  showSync();
   if (state.target !== null) navigate();
 }
 
@@ -114,7 +139,7 @@ function showHistory(history) {
   const { commits, truncated } = parseLog(history.log);
   const graph = layoutGraph(commits);
   const byHash = new Map(commits.map((commit) => [commit.hash, commit]));
-  Object.assign(state, { raw: { refs: history.refs, log: history.log.log }, commits, byHash, scope: history.scope });
+  Object.assign(state, { raw: { refs: history.refs, log: history.log.log }, refs: { refs, head }, commits, byHash, scope: history.scope });
   showScopes(history.options);
   log.setData({ commits, graph, refs, head, truncated, limit: history.log.limit });
   applyFilter();
@@ -123,6 +148,78 @@ function showHistory(history) {
   const followed = followTarget({ enabled: followHead.checked, previousHead: state.head, head: head.hash, isLoaded: (hash) => state.byHash.has(hash) });
   state.head = head.hash;
   if (followed !== null) showCommit(followed);
+}
+
+function updateTracking(reply) {
+  state.upstreams = parseUpstreams(reply);
+  state.remotes = parseRemotes(reply);
+  // the counts depend only on HEAD and its upstream, so they hold until the refs or upstreams change
+  const key = [reply.forEachRef, reply.head, reply.upstreams].join('\n');
+  if (key !== state.countsKey) Object.assign(state, { counts: null, countsKey: key });
+  if (syncStates().tracking.kind === 'tracking') loadCounts(state.upstreams.get(state.refs.head.ref));
+}
+
+async function loadCounts(upstream) {
+  try {
+    state.counts = await fetchCounts(upstream);
+    if (state.countsFailure !== null && notice.textContent === state.countsFailure) notice.textContent = '';
+    state.countsFailure = null;
+  } catch (error) {
+    state.counts = null;
+    state.countsFailure = `The ahead/behind counts couldn't be read: ${error.message}`;
+    notice.textContent = state.countsFailure;
+  }
+  showSync();
+}
+
+function syncStates() {
+  if (state.upstreams === null) return { tracking: null, actions: null };
+  const tracking = trackingState({ ...state.refs, upstreams: state.upstreams, counts: state.counts });
+  return { tracking, actions: actionStates({ tracking, remotes: state.remotes, running: state.running }) };
+}
+
+function showSync() {
+  sync.show({ ...syncStates(), error: state.actionError });
+}
+
+// load() finishes the action: the reload started here, or a refresh that supersedes it
+async function runAction(name) {
+  const { tracking, actions } = syncStates();
+  if (actions === null) {
+    notice.textContent = "The history hasn't loaded yet.";
+    return;
+  }
+  if (!actions[name].enabled) {
+    notice.textContent = actions[name].reason;
+    return;
+  }
+  const before = { refs: state.refs.refs, head: state.refs.head.hash, tracking };
+  Object.assign(state, { running: name, actionError: null });
+  notice.textContent = '';
+  showSync();
+  let error = null;
+  try {
+    await bridge.request(name);
+  } catch (failure) {
+    error = failure.message;
+  }
+  state.finished = { name, before, error };
+  load();
+}
+
+function finishAction(loaded) {
+  const { finished } = state;
+  if (finished === null) return;
+  Object.assign(state, { finished: null, running: null });
+  const { name, before, error } = finished;
+  if (error !== null) {
+    state.actionError = error;
+  } else if (loaded && name === 'fetch') {
+    notice.textContent = fetchNotice(before.refs, state.refs.refs);
+  } else if (loaded) {
+    const { branch, upstream } = before.tracking;
+    notice.textContent = pullNotice({ branch, upstream, before: before.head, after: state.refs.head.hash });
+  }
 }
 
 async function takeNavigation() {
@@ -348,6 +445,7 @@ bridge.onEvent((event) => {
   if (event.type === 'navigate' && state.ready) navigateToPending();
   if (event.type === 'command' && event.name === 'focusSearch') focusSearch();
   if (event.type === 'command' && event.name === 'toggleDiffLayout') diff.toggleLayout();
+  if (event.type === 'command' && (event.name === 'fetch' || event.name === 'pull')) runAction(event.name);
 });
 
 diff.clear();

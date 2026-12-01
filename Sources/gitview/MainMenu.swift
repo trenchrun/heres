@@ -11,6 +11,7 @@ enum MainMenu {
         mainMenu.addItem(submenu(fileMenu()))
         mainMenu.addItem(submenu(editMenu()))
         mainMenu.addItem(submenu(viewMenu()))
+        mainMenu.addItem(submenu(repositoryMenu()))
         let windowMenu = windowMenu()
         mainMenu.addItem(submenu(windowMenu))
         NSApp.windowsMenu = windowMenu
@@ -59,6 +60,13 @@ enum MainMenu {
         menu.addItem(.separator())
         menu.addItem(withTitle: "Enter Full Screen", action: #selector(NSWindow.toggleFullScreen(_:)), keyEquivalent: "f")
             .keyEquivalentModifierMask = [.command, .control]
+        return menu
+    }
+
+    private static func repositoryMenu() -> NSMenu {
+        let menu = NSMenu(title: "Repository")
+        menu.addItem(withTitle: "Fetch", action: #selector(RepoWindowController.fetchRemotes(_:)), keyEquivalent: "F")
+        menu.addItem(withTitle: "Pull", action: #selector(RepoWindowController.pullBranch(_:)), keyEquivalent: "P")
         return menu
     }
 

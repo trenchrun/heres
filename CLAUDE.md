@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-gitview is a lightweight, read-only macOS viewer for Git history, modelled on JetBrains' Log tab: a commit tree with branch lanes and merges, the selected commit's changed files, and their diffs. A Swift (AppKit) shell runs git and hosts a web UI (HTML, CSS, ES modules) in a WKWebView. It is a personal tool: macOS 14+, built locally, signed ad hoc.
+gitview is a lightweight macOS viewer for Git history, modelled on JetBrains' Log tab: a commit tree with branch lanes and merges, the selected commit's changed files, and their diffs. A Swift (AppKit) shell runs git and hosts a web UI (HTML, CSS, ES modules) in a WKWebView. It is a personal tool: macOS 14+, built locally, signed ad hoc.
 
 Implementation plans live in `feature-plans/<feature-id>/`: a `summary.md` and one `step<n>.md` per step.
 
@@ -22,7 +22,7 @@ Implementation plans live in `feature-plans/<feature-id>/`: a `summary.md` and o
 
 ## Architecture
 
-- `Sources/GitCore`: finds git, resolves repos, validates typed requests, builds and runs the read-only git commands; shared by the app and the CLI. Foundation and Dispatch only (no AppKit, WebKit or Darwin-only APIs), so it stays portable.
+- `Sources/GitCore`: finds git, resolves repos, validates typed requests, builds and runs the git commands: read-only requests, and the user's Fetch and Pull actions; shared by the app and the CLI. Foundation and Dispatch only (no AppKit, WebKit or Darwin-only APIs), so it stays portable.
 - `Sources/gitview`: the AppKit app: windows, menus, recents, FSEvents refresh, the `gitview://` scheme handler serving `web/`, and the JS bridge.
 - `Sources/gitview-cli`: the `gitview` command, shipped as `Contents/Helpers/gitview` in the app. It checks the repo, revision and file through GitCore and hands its own app a `gitview://open` URL; `gitview selection` prints the app's selection state file.
 - `Sources/make-fixtures`: builds a scripted repo and records GitCore's command outputs into `web/test/fixtures/`.
@@ -30,7 +30,10 @@ Implementation plans live in `feature-plans/<feature-id>/`: a `summary.md` and o
 - `web/js/`: pure modules (parsers, graph layout, diff, word diff, filtering, formatting) that import no DOM and run under node, and view modules that render their results.
 
 Rules:
-- **Read-only.** The app never runs a git command that writes, takes a lock or contacts a remote. Only GitCore builds git arguments, from typed requests, for the subcommands it allows; never through a shell. JS never passes arguments.
+- **Never changes your work unasked.** Only GitCore builds git arguments, from typed requests and actions, for the subcommands it allows; never through a shell. JS never passes arguments.
+  - Requests only read: no git command that writes, takes a lock or contacts a remote.
+  - The exceptions are the two user actions. Fetch fetches all remotes and writes remote-tracking refs, tags and objects. Pull fetches the branch's remote, then fast-forwards the checked-out branch with a merge that never autostashes.
+  - The actions run only from a button or a menu command, never from refresh, focus, FSEvents, the CLI or `make-fixtures`.
 - **Deterministic output.** Every git call overrides the user config that changes output and uses NUL-separated formats.
 - **Parsing lives in JS.** Swift returns raw stdout, except the repo info it needs itself; the pure modules parse it.
 - Logic a view needs goes into a pure module, not the view.

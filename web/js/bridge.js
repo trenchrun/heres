@@ -1,10 +1,19 @@
 /** The page's typed requests to Swift, or to recorded fixtures in mock mode, and the events Swift sends the page. */
 
+const ACTION_DELAY = 600;
+// git's refusal of a pull that would overwrite local changes, which mock mode's ?actionError=<kind> replies with
+const ACTION_ERROR = [
+  'error: Your local changes to the following files would be overwritten by merge:',
+  '\tsrc/app/main.txt',
+  'Please commit your changes or stash them before you merge.',
+  'Aborting',
+].join('\n');
+
 /** Returns a bridge to Swift inside the app, else one replaying fixtures when the URL has `?mock` or `?mock=<set>`. */
-export function createBridge(location, { fetch = globalThis.fetch } = {}) {
+export function createBridge(location, { fetch = globalThis.fetch, actionDelay = ACTION_DELAY } = {}) {
   const listeners = new Set();
   globalThis.gitview = { onEvent: (event) => listeners.forEach((listener) => listener(event)) };
-  const send = transport(location, fetch);
+  const send = transport(location, fetch, actionDelay);
   return {
     async request(kind, params = {}) {
       const reply = await send(kind, params);
@@ -38,7 +47,7 @@ export function latest(fn) {
   };
 }
 
-function transport(location, fetch) {
+function transport(location, fetch, actionDelay) {
   const handler = globalThis.webkit?.messageHandlers?.gitview;
   // a JSON round trip leaves only the JSON values Swift decodes, dropping undefined ones
   if (handler) return (kind, params) => handler.postMessage({ kind, params: JSON.parse(JSON.stringify(params)) });
@@ -46,14 +55,23 @@ function transport(location, fetch) {
   if (set === null) {
     return async () => failure('noBridge', 'No bridge: open this page in gitview, or add ?mock to its URL.');
   }
-  return mockTransport(location, set || 'scripted', fetch);
+  return mockTransport(location, set || 'scripted', fetch, actionDelay);
 }
 
-function mockTransport(location, set, fetch) {
+function mockTransport(location, set, fetch, actionDelay) {
   const prefs = mockPrefs(set);
+  const query = new URLSearchParams(location.search);
+  const actionError = query.get('actionError');
+  const aheadBehind = query.get('aheadBehind');
   let navigation = mockNavigation(location);
   let replies;
   return async (kind, params) => {
+    if (kind === 'fetch' || kind === 'pull') {
+      await new Promise((done) => setTimeout(done, actionDelay));
+      return kind === actionError ? failure('gitFailed', ACTION_ERROR) : { ok: true, data: {} };
+    }
+    // ?aheadBehind=<ahead>,<behind> replaces the recorded counts
+    if (kind === 'aheadBehind' && aheadBehind !== null) return { ok: true, data: { counts: `${aheadBehind.replace(',', '\t')}\n` } };
     if (kind === 'prefs') return { ok: true, data: prefs.read() };
     if (kind === 'takeNavigation') {
       const data = navigation;

@@ -5,7 +5,7 @@ description: Show a commit or file in the gitview app when the user asks, or rea
 
 # gitview
 
-gitview is a read-only macOS viewer for a repo's committed history: the commit graph, a commit's changed files and their diffs. The `gitview` command opens it and reports what the user has selected in it.
+gitview is a macOS viewer for a repo's committed history: the commit graph, a commit's changed files and their diffs. The `gitview` command opens it and reports what the user has selected in it.
 
 ## Opening
 
@@ -36,5 +36,6 @@ When more context is needed, read it with git in `repo`: `git show <commit>`, `g
 
 ## Limits
 
-- gitview is read-only and shows committed history only, not uncommitted changes.
+- gitview shows committed history only, not uncommitted changes.
+- Its only writes are the user's own Fetch and Pull, from its toolbar or menu. The `gitview` command neither fetches nor pulls.
 - Don't open it unprompted or repeatedly: each run takes focus.

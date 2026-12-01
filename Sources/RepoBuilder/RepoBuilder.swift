@@ -14,7 +14,16 @@ public final class RepoBuilder {
     private var commits = 0
 
     /// Creates an empty repo on branch `main`, or a bare one.
-    public init(bare: Bool = false) throws {
+    public convenience init(bare: Bool = false) throws {
+        try self.init(creatingWith: ["init", "-q", "-b", "main"] + (bare ? ["--bare"] : []))
+    }
+
+    /// Clones a repo: its `origin` is the source, and its `main` tracks `origin/main`.
+    public convenience init(cloning source: RepoBuilder) throws {
+        try self.init(creatingWith: ["clone", "-q", "--", source.root.path, "."])
+    }
+
+    private init(creatingWith arguments: [String]) throws {
         git = try GitLocator.find()
         directory = FileManager.default.temporaryDirectory.appendingPathComponent("gitview-\(UUID().uuidString)", isDirectory: true)
         root = directory.appendingPathComponent("repo", isDirectory: true)
@@ -24,7 +33,7 @@ public final class RepoBuilder {
             "GIT_COMMITTER_NAME": "Test Committer", "GIT_COMMITTER_EMAIL": "committer@example.com",
         ]) { $1 }
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        try run(["init", "-q", "-b", "main"] + (bare ? ["--bare"] : []))
+        try run(arguments)
     }
 
     /// Writes a UTF-8 text file at a path relative to the root, creating its folders.
@@ -56,6 +65,11 @@ public final class RepoBuilder {
         try FileManager.default.setAttributes([.posixPermissions: permissions], ofItemAtPath: root.appendingPathComponent(path).path)
     }
 
+    /// Stages a file's changes without committing them.
+    public func stage(_ path: String) throws {
+        try run(["add", "--", path])
+    }
+
     /// Stages every change in the work tree, commits it and returns the commit's hash; `allowEmpty` permits a commit without changes.
     @discardableResult
     public func commit(_ message: String, allowEmpty: Bool = false) throws -> String {
@@ -68,6 +82,11 @@ public final class RepoBuilder {
     /// Creates a branch at HEAD or at a revision, without checking it out.
     public func branch(_ name: String, at revision: String = "HEAD") throws {
         try run(["branch", name, revision])
+    }
+
+    /// Deletes a branch, merged or not.
+    public func deleteBranch(_ name: String) throws {
+        try run(["branch", "-D", name])
     }
 
     /// Checks out a branch or a revision.
@@ -96,6 +115,11 @@ public final class RepoBuilder {
     /// Points a symbolic ref at another ref, such as `refs/remotes/origin/HEAD` at `refs/remotes/origin/main`.
     public func symbolicRef(_ ref: String, to target: String) throws {
         try run(["symbolic-ref", ref, target])
+    }
+
+    /// Sets a key in the repo's own config.
+    public func config(_ key: String, _ value: String) throws {
+        try run(["config", key, value])
     }
 
     /// Returns the object id a revision names, such as `HEAD~1` or `HEAD:README.md`.

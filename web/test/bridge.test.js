@@ -25,7 +25,7 @@ function servedFiles(files) {
 }
 
 function mockBridge(search = '?mock', fetch = readWebFile) {
-  return createBridge(new URL(search, page), { fetch });
+  return createBridge(new URL(search, page), { fetch, actionDelay: 0 });
 }
 
 function deferred() {
@@ -119,6 +119,29 @@ test('mock setSelection replies with nothing and keeps the last report as gitvie
   await bridge.request('setSelection', report);
 
   assert.deepEqual({ reply, last: globalThis.gitview.lastSelection }, { reply: {}, last: report });
+});
+
+test('mock fetch and pull succeed with nothing', async () => {
+  const bridge = mockBridge();
+
+  assert.deepEqual([await bridge.request('fetch'), await bridge.request('pull')], [{}, {}]);
+});
+
+test('mock actionError=pull fails pull with git\'s multi-line message and leaves fetch succeeding', async () => {
+  const bridge = mockBridge('?mock&actionError=pull');
+
+  await assert.rejects(bridge.request('pull'), (error) => {
+    assert.equal(error.code, 'gitFailed');
+    assert.match(error.message, /^error: Your local changes to the following files would be overwritten by merge:\n\t\S+\n/);
+    return true;
+  });
+  assert.deepEqual(await bridge.request('fetch'), {});
+});
+
+test('mock aheadBehind=0,3 replaces the recorded counts', async () => {
+  const data = await mockBridge('?mock&aheadBehind=0,3').request('aheadBehind', { upstream: 'refs/remotes/origin/main' });
+
+  assert.deepEqual(data, { counts: '0\t3\n' });
 });
 
 test('the WebKit bridge posts the kind and params and resolves with the reply data', async () => {

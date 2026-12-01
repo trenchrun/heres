@@ -6,16 +6,19 @@ public struct GitRunner: Sendable {
     /// The most stdin a command may send: it is written before git starts, so it must fit in a pipe's buffer.
     public static let inputLimit = 8 << 10
     private static let stderrLimit = 4 << 10
+    private static let launchdPath = "/usr/bin:/bin:/usr/sbin:/sbin"
 
     private let git: URL
     private let environment: [String: String]
     private let timeout: Duration
     private let outputLimit: Int
 
-    /// Creates a runner whose commands see the given environment without its `GIT_*` variables, and never take optional locks or prompt.
+    /// Creates a runner whose commands see the given environment without its `GIT_*` variables, with an extended PATH, and never take optional locks or prompt.
     public init(git: URL, environment: [String: String], timeout: Duration = .seconds(20), outputLimit: Int = 20 << 20) {
         self.git = git
-        self.environment = environment.filter { !$0.key.hasPrefix("GIT_") }.merging(["GIT_OPTIONAL_LOCKS": "0", "GIT_TERMINAL_PROMPT": "0"]) { $1 }
+        self.environment = environment.filter { !$0.key.hasPrefix("GIT_") }.merging([
+            "GIT_OPTIONAL_LOCKS": "0", "GIT_TERMINAL_PROMPT": "0", "PATH": Self.path(git: git, inherited: environment["PATH"]),
+        ]) { $1 }
         self.timeout = timeout
         self.outputLimit = outputLimit
     }
@@ -40,7 +43,7 @@ public struct GitRunner: Sendable {
         }
 
         let output = Self.chunks(of: outputPipe.fileHandleForReading), errors = Self.chunks(of: errorPipe.fileHandleForReading)
-        let (timeout, outputLimit) = (self.timeout, self.outputLimit)
+        let (timeout, outputLimit) = (command.timeout ?? self.timeout, self.outputLimit)
         let outcome = await withTaskGroup(of: Event.self) { group in
             group.addTask { await Self.collectOutput(output, limit: outputLimit) }
             group.addTask { await Self.collectErrors(errors) }
@@ -88,6 +91,14 @@ public struct GitRunner: Sendable {
     private enum Outcome: Sendable {
         case finished(status: Int32, stdout: Data, stderr: Data)
         case failed(GitError)
+    }
+
+    // apps opened from the Finder inherit launchd's PATH, which lacks the Homebrew tools hooks, filters and credential helpers may run
+    private static func path(git: URL, inherited: String?) -> String {
+        let entries = [git.deletingLastPathComponent().path, "/opt/homebrew/bin", "/usr/local/bin"]
+            + (inherited ?? launchdPath).split(separator: ":").map(String.init)
+        var seen: Set<String> = []
+        return entries.filter { seen.insert($0).inserted }.joined(separator: ":")
     }
 
     private static func standardInput(_ input: String?) throws(GitError) -> Any {

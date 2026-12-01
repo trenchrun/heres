@@ -2,6 +2,18 @@
   "name" : "scripted",
   "requests" : [
     {
+      "kind" : "aheadBehind",
+      "params" : {
+        "upstream" : "refs/remotes/origin/main"
+      },
+      "reply" : {
+        "data" : {
+          "counts" : "4\t0\n"
+        },
+        "ok" : true
+      }
+    },
+    {
       "kind" : "blobs",
       "params" : {
         "ids" : [
@@ -1693,7 +1705,9 @@
       "reply" : {
         "data" : {
           "forEachRef" : "be2ccb48ac280993c067884507eef8c9ecad03eb\u0000\u0000refs/heads/b\u0000\u0000 \nead50871946ac2802dade6f21e0f3c69116f3406\u0000\u0000refs/heads/c\u0000\u0000 \n375c5ec4c811984652cda77414e0c9572aa1ff79\u0000\u0000refs/heads/d\u0000\u0000 \nc193501e8c1e1be533b6aa995ef39fe84cfbe13a\u0000\u0000refs/heads/feature/a\u0000\u0000 \nd8957846a6951f8d1d480bcbaf4efcd22ee05701\u0000\u0000refs/heads/main\u0000\u0000*\n182a5b02159a1815e6a5750adff59ba5a6cd2e78\u0000\u0000refs/heads/x\u0000\u0000 \n1b4fde8f5300c2bfe66cb16a1f2ea32418b8bdd9\u0000\u0000refs/heads/y\u0000\u0000 \n382e891ca3f4cce711b8f33c97007f0f9aa1b256\u0000\u0000refs/remotes/origin/HEAD\u0000refs/remotes/origin/main\u0000 \n382e891ca3f4cce711b8f33c97007f0f9aa1b256\u0000\u0000refs/remotes/origin/main\u0000\u0000 \nab478e0dbc949ea98285b5102daa4c107dc22dd6\u0000\u0000refs/tags/v0.1\u0000\u0000 \n89787f77915b020ccd28aa2eb2d5a60f3f98e596\u0000382e891ca3f4cce711b8f33c97007f0f9aa1b256\u0000refs/tags/v1.0\u0000\u0000 \n",
-          "head" : "d8957846a6951f8d1d480bcbaf4efcd22ee05701\n"
+          "head" : "d8957846a6951f8d1d480bcbaf4efcd22ee05701\n",
+          "remotes" : "origin\n",
+          "upstreams" : "refs/heads/b\u0000\nrefs/heads/c\u0000\nrefs/heads/d\u0000\nrefs/heads/feature/a\u0000\nrefs/heads/main\u0000refs/remotes/origin/main\nrefs/heads/x\u0000\nrefs/heads/y\u0000\n"
         },
         "ok" : true
       }

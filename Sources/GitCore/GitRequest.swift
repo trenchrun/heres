@@ -2,7 +2,12 @@
 public enum GitRequest: Sendable, Hashable {
     case refs, log(LogScope), commit(CommitHash), changes(CommitHash, Parent)
     case fileDiff(commit: CommitHash, parent: Parent, path: RepoPath, oldPath: RepoPath?)
-    case blobs([CommitHash])
+    case blobs([CommitHash]), aheadBehind(RefName)
+}
+
+/// A user-started action that writes to the repo a `GitClient` is bound to.
+public enum RepoAction: Sendable, Hashable {
+    case fetch, pull
 }
 
 /// The raw stdout of a request's git commands by output key, with the commit cap for a log.

@@ -50,7 +50,7 @@ In the new public repo `<handle>/homebrew-tap`:
 
 **`Formula/kleio.rb`:**
 - **Metadata:**
-  - `desc "Read-only history viewer for Git"`
+  - `desc "History viewer for Git"`
   - `homepage "https://github.com/<handle>/kleio"`
   - `url`: the release archive.
   - `sha256`

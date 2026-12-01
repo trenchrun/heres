@@ -10,7 +10,7 @@ Runs after `cli-integration` has merged: that plan introduces most of the names 
 
 ## Scope
 
-- **Rename** every identifier, using the names below. The product is described as "Kleio, a read-only history viewer for Git": the Git trademark policy allows "for Git" but not "Git" inside a product name.
+- **Rename** every identifier, using the names below. The product is described as "Kleio, a history viewer for Git": the Git trademark policy allows "for Git" but not "Git" inside a product name.
 
   | What | From | To |
   |---|---|---|
@@ -105,7 +105,7 @@ Runs after `cli-integration` has merged: that plan introduces most of the names 
 
 ## Risk and rollback
 
-- **Read-only guarantee:** unchanged. No git command the app runs changes. The history rewrite runs on a scratch clone, never on the working repo.
+- **What the app writes:** unchanged. No git command the app runs changes. The history rewrite runs on a scratch clone, never on the working repo.
 - **Stored state:**
   - The new bundle ID means a new defaults domain. `prefs.global`, `prefs.repo.*` and Open Recent start empty.
   - The selection state file moves to the new Application Support folder. It's transient, so nothing is lost.

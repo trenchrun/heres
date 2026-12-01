@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseBlobs, parseChanges, parseCommit, parseLog, parseRefs } from '../js/parse.js';
+import { parseAheadBehind, parseBlobs, parseChanges, parseCommit, parseLog, parseRefs, parseRemotes, parseUpstreams } from '../js/parse.js';
 import { loadFixtures, recorded } from './helpers.js';
 
 const scripted = loadFixtures();
@@ -121,6 +121,70 @@ test('parseRefs rejects a ref line without 5 fields', () => {
     () => parseRefs({ forEachRef: 'a1b2c3d4\0refs/heads/main\0 \n', head: '' }),
     /^Error: parseRefs: expected 5 NUL-separated fields per ref, got 3/,
   );
+});
+
+test('parseUpstreams maps main to origin/main and the other branches to null', () => {
+  const upstreams = parseUpstreams(recorded(scripted, 'refs'));
+
+  assert.deepEqual(Object.fromEntries(upstreams), {
+    'refs/heads/b': null,
+    'refs/heads/c': null,
+    'refs/heads/d': null,
+    'refs/heads/feature/a': null,
+    'refs/heads/main': 'refs/remotes/origin/main',
+    'refs/heads/x': null,
+    'refs/heads/y': null,
+  });
+});
+
+test('parseUpstreams reads a repo without branches as an empty map', () => {
+  assert.equal(parseUpstreams({ upstreams: '' }).size, 0);
+});
+
+test('parseUpstreams rejects a branch line without 2 fields', () => {
+  assert.throws(
+    () => parseUpstreams({ upstreams: 'refs/heads/main\n' }),
+    /^Error: parseUpstreams: expected 2 NUL-separated fields per branch, got 1/,
+  );
+});
+
+test('parseUpstreams rejects a ref outside refs/heads/', () => {
+  assert.throws(
+    () => parseUpstreams({ upstreams: 'refs/tags/v1\0\n' }),
+    /^Error: parseUpstreams: expected a branch under refs\/heads\/, got "refs\/tags\/v1"/,
+  );
+});
+
+test('parseUpstreams rejects output that does not end in a newline', () => {
+  assert.throws(() => parseUpstreams({ upstreams: 'refs/heads/main\0' }), /^Error: parseUpstreams: expected output ending in a newline/);
+});
+
+test('parseRemotes reads the scripted repo\'s origin', () => {
+  assert.deepEqual(parseRemotes(recorded(scripted, 'refs')), ['origin']);
+});
+
+test('parseRemotes reads a repo without remotes as none', () => {
+  assert.deepEqual(parseRemotes({ remotes: '' }), []);
+});
+
+test('parseRemotes rejects an empty remote name', () => {
+  assert.throws(() => parseRemotes({ remotes: 'origin\n\n' }), /^Error: parseRemotes: expected a remote name on each line, got ""/);
+});
+
+test('parseAheadBehind reads main as 4 ahead of and 0 behind origin/main', () => {
+  const counts = recorded(scripted, 'aheadBehind', { upstream: 'refs/remotes/origin/main' });
+
+  assert.deepEqual(parseAheadBehind(counts), { ahead: 4, behind: 0 });
+});
+
+test('parseAheadBehind rejects anything but 2 tab-separated counts on one line', () => {
+  for (const counts of ['4 0\n', '4\t0', '4\t0\n1\t1\n', '4\t-1\n']) {
+    assert.throws(
+      () => parseAheadBehind({ counts }),
+      /^Error: parseAheadBehind: expected 2 tab-separated counts on one line, got /,
+      JSON.stringify(counts),
+    );
+  }
 });
 
 const details = (subject) => parseCommit(recorded(scripted, 'commit', { hash: bySubject(subject).hash }));

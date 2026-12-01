@@ -38,6 +38,33 @@ export function parseRefs({ forEachRef, head }) {
   return { refs, head: { hash: head.trim() || null, ref: refs.find((ref) => ref.current)?.name ?? null } };
 }
 
+/** Reads each local branch's upstream ref, or null when it has none. */
+export function parseUpstreams({ upstreams }) {
+  const map = new Map();
+  for (const line of lineRecords(upstreams, 'parseUpstreams')) {
+    const fields = line.split('\0');
+    if (fields.length !== 2) throw malformed('parseUpstreams', `2 NUL-separated fields per branch, got ${fields.length}`);
+    const [branch, upstream] = fields;
+    if (!branch.startsWith('refs/heads/')) throw malformed('parseUpstreams', `a branch under refs/heads/, got ${JSON.stringify(branch)}`);
+    map.set(branch, upstream || null);
+  }
+  return map;
+}
+
+/** Reads the configured remotes' names. */
+export function parseRemotes({ remotes }) {
+  const names = lineRecords(remotes, 'parseRemotes');
+  if (names.includes('')) throw malformed('parseRemotes', 'a remote name on each line, got ""');
+  return names;
+}
+
+/** Reads how many commits HEAD has that its upstream lacks, and the reverse. */
+export function parseAheadBehind({ counts }) {
+  const match = /^(\d+)\t(\d+)\n$/.exec(counts);
+  if (!match) throw malformed('parseAheadBehind', `2 tab-separated counts on one line, got ${JSON.stringify(counts)}`);
+  return { ahead: Number(match[1]), behind: Number(match[2]) };
+}
+
 /** Reads a log's commits, keeping the first `limit` and flagging a longer log as truncated. */
 export function parseLog({ log, limit }) {
   if (!Number.isInteger(limit)) throw malformed('parseLog', `an integer limit, got ${JSON.stringify(limit)}`);

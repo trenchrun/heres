@@ -5,7 +5,7 @@ public struct RepoInfo: Sendable, Codable, Equatable {
     public let root: String, name: String, gitDir: String, commonDir: String, objectFormat: String, isShallow: Bool, hasCommits: Bool
 }
 
-/// Runs typed read-only requests in one repo, opened at its top level.
+/// Runs typed read-only requests, and the user's actions, in one repo opened at its top level.
 public struct GitClient: Sendable {
     private static let smallBlobLimit = 1024
     // the longest id and its newline take 65 bytes of cat-file's stdin
@@ -52,8 +52,8 @@ public struct GitClient: Sendable {
     public func run(_ request: GitRequest) async throws(GitError) -> GitResponse {
         switch request {
         case .refs:
-            let refs = try await git(.refs)
-            return GitResponse(outputs: ["forEachRef": refs, "head": try await git(.head)])
+            let refs = try await git(.refs), head = try await git(.head), upstreams = try await git(.upstreams)
+            return GitResponse(outputs: ["forEachRef": refs, "head": head, "upstreams": upstreams, "remotes": try await git(.remotes)])
         case .log(let scope):
             let headResolves = try await !git(.head).isEmpty
             let log = scope == .head && !headResolves ? "" : try await git(.log(scope, headResolves: headResolves))
@@ -70,6 +70,19 @@ public struct GitClient: Sendable {
             for batch in Self.batches(ids) { check += try await git(.blobCheck(batch)) }
             for batch in Self.batches(try Self.smallBlobs(in: check)) { small += try await git(.blobContents(batch)) }
             return GitResponse(outputs: ["check": check, "small": small])
+        case .aheadBehind(let upstream):
+            return GitResponse(outputs: ["counts": try await git(.aheadBehind(upstream))])
+        }
+    }
+
+    /// Runs a user-started action: fetch updates every remote's tracking refs; pull fetches the branch's remote, then fast-forwards the branch.
+    public func perform(_ action: RepoAction) async throws(GitError) {
+        switch action {
+        case .fetch:
+            _ = try await git(.fetchAll)
+        case .pull:
+            _ = try await git(.fetchBranchRemote)
+            _ = try await git(.fastForward)
         }
     }
 

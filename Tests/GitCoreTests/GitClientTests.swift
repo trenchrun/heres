@@ -81,7 +81,7 @@ import RepoBuilder
 
         let outputs = try await client.run(.refs).outputs
 
-        #expect(outputs == ["forEachRef": "", "head": ""])
+        #expect(outputs == ["forEachRef": "", "head": "", "upstreams": "", "remotes": ""])
     }
 
     @Test func logOfAllHoldsTheMergeAndTheCommitCap() async throws {

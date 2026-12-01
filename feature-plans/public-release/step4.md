@@ -40,7 +40,7 @@ None in the repository. This step fills the public repo `<handle>/kleio` and cre
 **Publish.** The user confirms each item:
 - `<handle>/kleio` already exists, public and empty, created by the user. Check it's still empty (`gh repo view --json isEmpty`). If it has gained a README or license, ask before overwriting.
 - Push the rewritten `main` to it.
-- `gh repo edit` sets the description "A read-only history viewer for Git on macOS" and the topics `git`, `macos`, `swift`, `developer-tools` and `claude-code`.
+- `gh repo edit` sets the description "A history viewer for Git on macOS" and the topics `git`, `macos`, `swift`, `developer-tools` and `claude-code`.
 
 **Local working copy:**
 - Clone `<handle>/kleio` to `~/Projects/kleio`.

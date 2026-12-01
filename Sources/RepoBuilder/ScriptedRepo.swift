@@ -91,6 +91,11 @@ public enum ScriptedRepo {
         try repo.commit("Delete docs")
         try repo.updateRef("refs/remotes/origin/main", to: "HEAD")
         try repo.symbolicRef("refs/remotes/origin/HEAD", to: "refs/remotes/origin/main")
+        // config only, never fetched: main tracks origin/main and ends 4 commits ahead of it
+        try repo.config("remote.origin.url", "/fixtures/origin.git")
+        try repo.config("remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*")
+        try repo.config("branch.main.remote", "origin")
+        try repo.config("branch.main.merge", "refs/heads/main")
         try repo.tag("v1.0", message: "Release 1.0")
 
         // empty, so the fixtures hold an added file without content

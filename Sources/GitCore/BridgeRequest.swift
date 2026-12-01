@@ -1,9 +1,9 @@
 import Foundation
 
-/// A request from the web UI: a git request for the window's repo, or an app request, decoded and validated from its payload.
+/// A request from the web UI: a git request or a user action for the window's repo, or an app request, decoded and validated from its payload.
 public enum BridgeRequest: Sendable, Equatable {
     case repoInfo, git(GitRequest), prefs, setPrefs(global: [String: JSONValue]?, repo: [String: JSONValue]?), copyText(String), takeNavigation
-    case setSelection(SelectionReport)
+    case setSelection(SelectionReport), action(RepoAction)
 
     /// The largest `setPrefs` params, in bytes once encoded as JSON.
     public static let prefsLimit = 64 << 10
@@ -36,6 +36,9 @@ public enum BridgeRequest: Sendable, Equatable {
                 oldPath: try params.isPresent("oldPath") ? params.path("oldPath") : nil
             ))
         case "blobs": return .git(.blobs(try params.hashes("ids")))
+        case "aheadBehind": return .git(.aheadBehind(try params.ref("upstream")))
+        case "fetch": return .action(.fetch)
+        case "pull": return .action(.pull)
         case "prefs": return .prefs
         case "setPrefs":
             guard let encoded = try? JSONEncoder().encode(params.values), encoded.count <= prefsLimit else {
@@ -90,6 +93,11 @@ struct Params {
         case "head": return .head
         default: return .ref(try Self.naming(field(name)) { () throws(GitError) in try RefName(raw) })
         }
+    }
+
+    func ref(_ name: String) throws(GitError) -> RefName {
+        let raw = try string(name)
+        return try Self.naming(field(name)) { () throws(GitError) in try RefName(raw) }
     }
 
     func path(_ name: String) throws(GitError) -> RepoPath {

@@ -58,6 +58,16 @@ private let selectionParams: [String: JSONValue] = [
         #expect(try BridgeRequest.decode(kind: "blobs", params: ["ids": [hashA, hashB]]) == .git(.blobs([CommitHash(hashA), CommitHash(hashB)])))
     }
 
+    @Test func aheadBehindDecodesAFullRef() throws {
+        #expect(try BridgeRequest.decode(kind: "aheadBehind", params: ["upstream": "refs/remotes/origin/main"])
+            == .git(.aheadBehind(RefName("refs/remotes/origin/main"))))
+    }
+
+    @Test func fetchAndPullDecodeToTheirActions() throws {
+        #expect(try BridgeRequest.decode(kind: "fetch", params: [:]) == .action(.fetch))
+        #expect(try BridgeRequest.decode(kind: "pull", params: [:]) == .action(.pull))
+    }
+
     @Test func prefsDecodes() throws {
         #expect(try BridgeRequest.decode(kind: "prefs", params: [:]) == .prefs)
     }
@@ -181,9 +191,14 @@ private let selectionParams: [String: JSONValue] = [
         #expect { try BridgeRequest.decode(kind: "push", params: [:]) } throws: { invalidField($0) == "kind" }
     }
 
-    @Test(arguments: [("commit", "hash"), ("log", "scope"), ("changes", "parent"), ("fileDiff", "path"), ("blobs", "ids"), ("copyText", "text")])
+    @Test(arguments: [
+        ("commit", "hash"), ("log", "scope"), ("changes", "parent"), ("fileDiff", "path"), ("blobs", "ids"), ("copyText", "text"),
+        ("aheadBehind", "upstream"),
+    ])
     func aMissingParamNamesTheField(kind: String, field: String) {
-        var params: [String: Any] = ["hash": hashA, "scope": "all", "parent": hashB, "path": "README.md", "ids": [hashA], "text": "x"]
+        var params: [String: Any] = [
+            "hash": hashA, "scope": "all", "parent": hashB, "path": "README.md", "ids": [hashA], "text": "x", "upstream": "refs/remotes/origin/main",
+        ]
         params[field] = nil
 
         #expect { try BridgeRequest.decode(kind: kind, params: params) } throws: { invalidField($0) == field }
@@ -212,6 +227,11 @@ private let selectionParams: [String: JSONValue] = [
     @Test(arguments: ["main", "refs/notes/commits", "--all"])
     func aScopeOutsideTheAllowedRefsNamesTheScope(scope: String) {
         #expect { try BridgeRequest.decode(kind: "log", params: ["scope": scope]) } throws: { invalidField($0) == "scope" }
+    }
+
+    @Test(arguments: ["main", "refs/notes/commits", "--all"])
+    func anUpstreamOutsideTheAllowedRefsNamesTheUpstream(upstream: String) {
+        #expect { try BridgeRequest.decode(kind: "aheadBehind", params: ["upstream": upstream]) } throws: { invalidField($0) == "upstream" }
     }
 
     @Test func anAbsoluteOldPathNamesTheOldPath() {

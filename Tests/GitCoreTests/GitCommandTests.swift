@@ -10,6 +10,19 @@ private let logFormat = ["log", "--topo-order", "--max-count=50001", "-z", "--fo
 private let sha1EmptyTree = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 private let commitA = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 private let commitB = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+private let fetchOptions = ["--prune", "--no-auto-maintenance", "--no-write-fetch-head", "--recurse-submodules=no", "--no-progress"]
+
+private func readCommands() throws -> [GitCommand] {
+    let hash = try CommitHash(commitA)
+    return [
+        .isBareRepository, .repoInfo, .anyCommit, .refs, .head, .resolveCommit(try Revision("HEAD")), .log(.all, headResolves: true), .commit(hash),
+        .changes(hash, parent: .emptyTree, emptyTree: sha1EmptyTree),
+        .fileDiff(commit: hash, parent: .emptyTree, path: try RepoPath("a.txt"), oldPath: nil, emptyTree: sha1EmptyTree),
+        .blobCheck([hash]), .blobContents([hash]), .upstreams, .remotes, .aheadBehind(try RefName("refs/remotes/origin/main")),
+    ]
+}
+
+private let actionCommands: [GitCommand] = [.fetchAll, .fetchBranchRemote, .fastForward]
 
 @Suite struct GitCommandTests {
     @Test func openingChecksForABareRepository() {
@@ -50,8 +63,47 @@ private let commitB = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
         let commands: [GitCommand] = [
             .isBareRepository, .repoInfo, .anyCommit, .refs, .log(.all, headResolves: true), .commit(hash),
             .changes(hash, parent: .emptyTree, emptyTree: sha1EmptyTree), .blobCheck([hash]), .blobContents([hash]),
+            .upstreams, .remotes, .aheadBehind(try RefName("refs/remotes/origin/main")), .fetchAll, .fetchBranchRemote, .fastForward,
         ]
         #expect(commands.allSatisfy { $0.allowedExitCodes == [0] })
+    }
+
+    @Test func upstreamsListEachLocalBranchWithItsUpstream() {
+        #expect(GitCommand.upstreams.arguments == global + ["for-each-ref", "--format=%(refname)%00%(upstream)", "refs/heads"])
+    }
+
+    @Test func remotesListTheRemoteNames() {
+        #expect(GitCommand.remotes.arguments == global + ["remote"])
+    }
+
+    @Test func aheadBehindCountsBothSidesOfHEADAndTheUpstreamAfterEndOfOptions() throws {
+        let command = GitCommand.aheadBehind(try RefName("refs/remotes/origin/main"))
+        #expect(command.arguments == global + ["rev-list", "--left-right", "--count", "--end-of-options", "HEAD...refs/remotes/origin/main", "--"])
+    }
+
+    @Test func fetchAllFetchesEveryRemoteWithPruningAndWithoutSideEffects() {
+        #expect(GitCommand.fetchAll.arguments == global + ["fetch", "--all"] + fetchOptions)
+    }
+
+    @Test func fetchBranchRemoteFetchesWithoutNamingARemote() {
+        #expect(GitCommand.fetchBranchRemote.arguments == global + ["fetch"] + fetchOptions)
+    }
+
+    @Test func fastForwardMergesOnlyTheUpstreamWithoutAutostashOrSubmodules() {
+        #expect(GitCommand.fastForward.arguments == global + [
+            "-c", "submodule.recurse=false", "merge", "--ff-only", "--no-autostash", "--no-stat", "--end-of-options", "@{upstream}",
+        ])
+    }
+
+    @Test func onlyTheActionCommandsWrite() throws {
+        #expect(actionCommands.allSatisfy { $0.writes })
+        #expect(try readCommands().allSatisfy { !$0.writes })
+    }
+
+    @Test func onlyTheActionCommandsCarryTheActionTimeout() throws {
+        #expect(GitCommand.actionTimeout == .seconds(300))
+        #expect(actionCommands.allSatisfy { $0.timeout == GitCommand.actionTimeout })
+        #expect(try readCommands().allSatisfy { $0.timeout == nil })
     }
 
     @Test func logOfAllListsBranchesRemotesTagsAndAResolvingHEAD() {
