@@ -1,117 +1,72 @@
-# Step 1: Rename to Heres
+# Step 1: Publish the public repo
 
 ## Goal
 
-Every gitview identifier takes the Heres name. The package, targets, bundle, bundle ID, URL scheme, bridge, CLI, skill, scripts, fixtures and docs all change. The app builds, tests pass and the CLI opens the app under the new names.
+The screenshots and README describe what `main` does now. Then `main`'s history goes to a new public repo `trenchrun/heres`, with the personal email in commit metadata replaced by the GitHub no-reply address. A fresh clone becomes the local working copy. The private `gitview` repo stays private and unchanged, as the archive.
+
+**Run attended, on `main`, not through `scripts/run_plan.sh`.** The user confirms each outward action just before it runs: creating the repo, pushing, editing repo settings.
 
 **Before starting:**
-- `cli-integration` has merged into `main` and its worktree is gone.
+- `rebrand` has merged into `main`.
+- No worktree or branch holds unmerged work, and the working tree is clean.
+- The identity is the one `rebrand` step 3 used for the LICENSE: credited or pseudonymous.
+- The user has checked USPTO and EUIPO directly for a live mark on "Heres" in classes 9 and 42.
+- The user has turned on GitHub's "Keep my email addresses private". Optionally, "Block command line pushes that expose my email" too.
 
 ## Files affected
 
-The list reflects `main` after `cli-integration`. The leftover search in Verification finds anything else. Nearly every change is a one-line rename found by search: no logic changes beyond `AppIdentity`.
+- `README.md`, `branding/screenshots/light.png`, `branding/screenshots/dark.png`: refreshed, when `main` has gained features since `rebrand` merged.
 
-- `Package.swift`: the package and the app product and target `Heres`, the CLI target `heres-cli`, and test-target dependencies to match.
-- `Sources/gitview/` → `Sources/Heres/` (moved with `git mv`):
-  - `Bridge.swift`: the message handler name.
-  - `SchemeHandler.swift`: the scheme.
-  - `MainMenu.swift`: the app menu titles.
-  - `AppDelegate.swift`: the alert text and the launch-argument comment.
-  - `WebView.swift`: its doc comment.
-- `Sources/gitview-cli/` → `Sources/heres-cli/` (moved): `CLI.swift` changes the command name in usage and errors, the helper name and the app lookup.
-- `Tests/CLITests/CLITests.swift`: `@testable import heres_cli` and the expected strings.
-- `Sources/GitCore/AppIdentity.swift` (new): the bundle ID and URL scheme, defined once.
-- `Sources/GitCore/OpenTarget.swift` and `SelectionSnapshot.swift`: use `AppIdentity`. `Tests/GitCoreTests/OpenTargetTests.swift` and `SelectionSnapshotTests.swift` change their expected strings.
-- `Tests/GitCoreTests/AppIdentityTests.swift` (new): `resources/Info.plist` agrees with `AppIdentity`.
-- `Sources/GitCore/BridgeReply.swift`: the bare-repository message.
-- `Sources/RepoBuilder/RepoBuilder.swift`: the temp-dir prefix. `ScriptedRepo.swift`: the README text.
-- `web/test/fixtures/*`: regenerated.
-- `resources/Info.plist`: name, executable, bundle ID, URL type name and scheme.
-- `web/js/bridge.js`: the handler, the page global, the mock prefs key prefix and the no-bridge message. `web/test/bridge.test.js`: the same names.
-- `web/index.html`: the page title.
-- `scripts/build.sh`: product names, bundle path, helper path. `scripts/install.sh`: installed app path, launcher link, skill link names.
-- `skills/gitview/` → `skills/heres/` (moved): `SKILL.md` changes its name, commands and app name.
-- `README.md`: names and commands.
-- `CLAUDE.md`, as approved with the plan:
-  - The project paragraph's name.
-  - Commands.
-  - Architecture paths: `Sources/Heres`, `Sources/heres-cli`, `skills/heres/`, the `heres://` scheme.
-  - The launch rule's examples: `open build/Heres.app`, `heres`.
-- `feature-plans/backlog.md`: CLI flags and commands. Any plan not yet executed changes the same way. Completed plans keep their text.
+This step also fills the public repo `trenchrun/heres` and creates the local clone `~/Projects/heres`.
 
 ## Change surface
 
-**Names:**
+**Refresh,** committed to `main` before the rewrite. It applies when `main` has gained features since `rebrand` merged:
+- Capture both screenshots again as `feature-plans/rebrand/step3.md` describes, launching the app (asked first).
+- In the README, "What it does" covers every feature `main` has, and Usage covers every CLI subcommand and option and the skill.
+- The user reviews the screenshots and the README diff before the commit.
 
-| What | From | To |
-|---|---|---|
-| App name (`CFBundleName`, menus "About/Hide/Quit Heres", alerts, page title) | gitview | Heres |
-| Package, app product and target, `CFBundleExecutable` | `gitview` | `Heres` |
-| App bundle | `gitview.app` | `Heres.app` |
-| CLI target, module, command, helper | `gitview-cli`, `gitview_cli`, `gitview`, `Contents/Helpers/gitview` | `heres-cli`, `heres_cli`, `heres`, `Contents/Helpers/heres` |
-| Bundle ID: `CFBundleIdentifier`, `CFBundleURLName`, the CLI's LaunchServices fallback, the Application Support folder | `local.gitview` | `io.github.trenchrun.heres` |
-| URL scheme: `CFBundleURLSchemes`, `OpenTarget`, the in-WebView asset scheme | `gitview` | `heres` |
-| Bridge: `webkit.messageHandlers.<name>`, `window.<name>.onEvent` | `gitview` | `heres` |
-| Mock prefs key (browser `localStorage`) | `gitview.mock.<set>.prefs` | `heres.mock.<set>.prefs` |
-| Skill folder and links | `skills/gitview/`, `~/.claude/skills/gitview` (and under `$CLAUDE_CONFIG_DIR`) | `skills/heres/`, `~/.claude/skills/heres` |
-| Launcher link | `~/.local/bin/gitview` | `~/.local/bin/heres` |
-| RepoBuilder temp dirs | `gitview-<uuid>` | `heres-<uuid>` |
+**Values:**
+- `<id>` from `gh api user -q .id`.
+- The no-reply address `<id>+trenchrun@users.noreply.github.com`. The ID-based form stays linked to the account through handle changes.
+- The personal addresses to replace: every author and committer email in `git log --format='%ae%n%ce' main` except GitHub's `noreply@github.com`.
 
-User-facing text that describes the product says "Heres, a history viewer for Git". "Git" never appears inside the product name. The name is always written "Heres", never "Here's".
+**Rewrite,** on a scratch clone only, never in the working repo:
+1. Clone only `main`, with no tags, into the scratchpad: `git clone --no-local --single-branch --branch main`. If the repo has tags, the user decides whether any are published.
+2. Rewrite with `git filter-branch --env-filter`. It ships with git, so no new tool is needed. Set `FILTER_BRANCH_SQUELCH_WARNING=1`.
+   - When `GIT_AUTHOR_EMAIL` or `GIT_COMMITTER_EMAIL` is a personal address, it becomes the no-reply address.
+   - With a pseudonymous identity, `GIT_AUTHOR_NAME` and `GIT_COMMITTER_NAME` also become `trenchrun`.
+   - Nothing else changes: not messages, trees or trailers.
 
-**`AppIdentity`** holds the values the app, the CLI and the tests must agree on:
+**Audit.** Every check passes before anything is pushed:
+- The rewritten `main` has as many commits as the source `main`. `git log --format=%T` lists the same trees in the same order.
+- The `%ae`, `%ce`, `%an` and `%cn` values hold only the no-reply address, `noreply@github.com` and the chosen name.
+- No personal address appears in any commit message (`git log --format=%B`). None appears in any file in any commit (`git grep -i -F <address> $(git rev-list main)`).
+- No secrets appear in history: search for `ghp_`, `github_pat_`, `sk-`, `AKIA` and `PRIVATE KEY`.
+- The list of every path ever committed holds nothing unexpected: `git log --format= --name-only main | sort -u`. In particular, ignored local files such as `.claude/settings.local.json`, `web/dev-fixtures/` and `build/` never appear.
 
-```swift
-/// Identifiers shared by the app bundle, the CLI and the handoff URL.
-public enum AppIdentity {
-    public static let bundleID: String   // "io.github.trenchrun.heres"
-    public static let urlScheme: String  // "heres"
-}
+**Publish.** The user confirms each item:
+- `trenchrun/heres` already exists, public and empty, created by the user. Check it's still empty (`gh repo view --json isEmpty`). If it has gained a README or license, ask before overwriting.
+- Push the rewritten `main` to it.
+- `gh repo edit` sets the description "A history viewer for Git on macOS" and the topics `git`, `macos`, `swift`, `developer-tools` and `claude-code`.
 
-let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: AppIdentity.bundleID)  // the CLI's fallback lookup
-```
-
-`OpenTarget`, `SelectionSnapshot`'s location, the CLI's LaunchServices fallback and `SchemeHandler.scheme` read these constants. They don't repeat the literals. `AppIdentityTests` reads `resources/Info.plist` through a `#filePath`-relative path. It checks that `CFBundleIdentifier` and `CFBundleURLName` equal `bundleID`, and that `CFBundleURLSchemes` holds `urlScheme`.
-
-**Stored state:**
-- Pref keys are unchanged: `prefs.global`, `prefs.repo.<root>`. They move to the new bundle ID's defaults domain, so they start empty.
-- Open Recent starts empty too.
-- Old mock keys in the browser are ignored.
-- No migration code. The developer copies prefs once, with both apps quit:
-
-  ```
-  defaults export local.gitview - | defaults import io.github.trenchrun.heres -
-  ```
-
-**Fixtures:** `ScriptedRepo`'s README reads "The history the Heres fixtures are recorded from."
-- `swift run make-fixtures` re-records them, which changes the scripted commits' hashes.
-- Tests find commits by subject. Update any test or doc that quotes a scripted hash.
-
-**Cleanup on the developer's machine.** The user runs these, or approves them first. They remove what the old install left behind:
-- `~/Applications/gitview.app`
-- the `~/.local/bin/gitview` link
-- the `gitview` skill links in `~/.claude/skills/` and `$CLAUDE_CONFIG_DIR/skills/`
-- optionally the `local.gitview` defaults domain, after the copy above
-
-Then run `scripts/install.sh`.
+**Local working copy:**
+- Clone `trenchrun/heres` to `~/Projects/heres`.
+- Copy over the untracked local files the developer uses: `.claude/settings.local.json`, and `web/dev-fixtures/` if present.
+- Set the clone's own `user.email` to the no-reply address: `git config` without `--global`, approved with this step. Suggest the user change the global setting themselves.
+- `~/Projects/gitview` keeps the private repo as `origin` and stays as it is.
+- Claude Code treats the new folder as a new project, so its per-project settings start fresh.
 
 ## Verification
 
-- `swift test`, including `AppIdentityTests` and the renamed CLI and OpenTarget tests.
-- `swift run make-fixtures`, then `node --test 'web/test/**/*.test.js'`.
-- `scripts/build.sh release` produces `build/Heres.app` with `Contents/MacOS/Heres` and `Contents/Helpers/heres`. Then:
-  - `codesign --verify --deep --strict build/Heres.app` passes.
-  - `plutil -extract CFBundleIdentifier raw build/Heres.app/Contents/Info.plist` prints `io.github.trenchrun.heres`.
-- Mock mode (`scripts/dev.sh`): the page title is Heres and the mock bridge works on the recorded fixtures.
-- Leftover search. It prints nothing:
-
-  ```
-  git grep -n -i gitview -- . ':!feature-plans/log-viewer' ':!feature-plans/cli-integration' ':!feature-plans/public-release'
-  ```
-
-- Launch, asked first, after `scripts/install.sh`:
-  - `heres .` opens this repo.
-  - `heres --commit HEAD~1 .` selects that commit.
-  - `open 'heres://open?repo=<abs path>&commit=<full hash>'` selects it.
-  - `heres selection` prints the open window's selection.
-  - The app menu reads "About Heres", and About shows Heres.
+- When the refresh applied, the user approved the screenshots and the README diff.
+- Every audit check above passes. Paste their outputs into the step's report.
+- The public repo page shows:
+  - the README with the wordmark, switching between light and dark;
+  - the screenshots;
+  - the license detected as MIT;
+  - the Sponsor button.
+- In `~/Projects/heres`:
+  - `git log -1 --format=%T` equals the source `main`'s.
+  - `swift test`, `node --test 'web/test/**/*.test.js'` and `scripts/build.sh release` pass.
+- The private repo is unchanged: its `main` and its pull request still point at the original commits.

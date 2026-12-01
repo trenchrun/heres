@@ -1,39 +1,16 @@
-# Public release as Heres — plan summary
+# Public release — plan summary
 
 ## Goal
 
-Rename gitview to Heres, give it a brand, and publish it free and open source (MIT): a public GitHub repo and an install from a personal Homebrew tap that needs no Apple Developer account and no Xcode.
+Publish Heres free and open source (MIT): a public GitHub repo, and an install from a personal Homebrew tap that needs no Apple Developer account and no Xcode.
 
-Runs after `cli-integration` has merged: that plan introduces most of the names the rename covers.
+Runs after `rebrand` has merged: that plan renames the app, brands it and adds the license, README and About links. `feature-plans/backlog.md` places this plan in the run order.
 
-The GitHub handle is `trenchrun`. The bundle ID built from it never changes after the first release, even if the handle does later.
+The GitHub handle is `trenchrun`.
 
 ## Scope
 
-- **Rename** every identifier, using the names below. The product is described as "Heres, a history viewer for Git": the Git trademark policy allows "for Git" but not "Git" inside a product name. The name is always written "Heres", never "Here's".
-
-  | What | From | To |
-  |---|---|---|
-  | App name (`CFBundleName`, menus, alerts, page title) | gitview | Heres |
-  | Package, app target and product, `CFBundleExecutable`, bundle | `gitview`, `gitview.app` | `Heres`, `Heres.app` |
-  | CLI target, command, bundled helper | `gitview-cli`, `gitview`, `Contents/Helpers/gitview` | `heres-cli`, `heres`, `Contents/Helpers/heres` |
-  | Bundle ID, also the URL type name, the CLI's LaunchServices lookup and the Application Support folder | `local.gitview` | `io.github.trenchrun.heres` |
-  | URL scheme: CLI handoff and in-WebView assets | `gitview://` | `heres://` |
-  | JS bridge handler, page global, mock prefs key prefix | `gitview` | `heres` |
-  | Skill folder and its link | `skills/gitview/`, `~/.claude/skills/gitview` | `skills/heres/`, `~/.claude/skills/heres` |
-  | Launcher link, RepoBuilder temp-dir prefix, scripted fixture text | `gitview` | `heres` |
-
-  Completed plans (`log-viewer`, `cli-integration`) keep their text as records. `feature-plans/backlog.md` and any plan not yet executed are updated.
-- **Branding:**
-  - A logo mark and macOS app icon. Three concepts go on a local review page, and the user picks one.
-  - A wordmark (mark plus "Heres") in light and dark versions.
-  - A small palette in `branding/README.md`.
-  - Light and dark screenshots of the app.
-- **Open-source readiness:**
-  - An MIT `LICENSE`.
-  - A rewritten README with a wordmark header and screenshots.
-  - About panel links to the repo and GitHub Sponsors.
-  - `.github/FUNDING.yml`.
+- **Pre-publish refresh:** when `main` has gained features since `rebrand`, the screenshots and the README's feature list and usage are brought up to date.
 - **Publishing:** a fresh public repo `trenchrun/heres`, carrying `main`'s history with author and committer emails rewritten to the GitHub no-reply address. The private `gitview` repo stays private and unchanged, as the archive.
 - **Release and Homebrew:**
   - A packaging script.
@@ -48,33 +25,27 @@ The GitHub handle is `trenchrun`. The bundle ID built from it never changes afte
 - A Homebrew cask. Casks are quarantined and fail Gatekeeper without notarization.
 - Submission to homebrew-core, which requires source builds and notability.
 - A GitHub social preview image, a landing page, a demo GIF.
-- Applying the brand palette to the app's UI.
 - CI on pushes and pull requests, and automated tap bumps. The release workflow runs the tests itself.
 - In-app update checks. `brew upgrade` covers updates.
-- Migration code for stored prefs: the developer copies them once by hand (step 1).
 
 ## Approach
 
-1. **Rename by rule, verified by search.** Step 1 renames every case of the names above. A final `git grep -i gitview` may match only completed plans.
-2. **The icon is generated from SVG with what macOS ships.**
-   - AppKit's `NSImage` renders SVG to PNG; this was checked on this Mac. A new dev-only executable target `make-icon`, like `make-fixtures`, renders the iconset sizes, and `iconutil` turns them into `resources/AppIcon.icns`.
-   - The `.icns` is committed, so building the app needs no renderer.
-   - SVG sources use only paths, shapes and gradients, which AppKit's renderer draws. No filters, masks or text.
-3. **Install through a formula, not a cask.**
+1. **Install through a formula, not a cask.**
    - Homebrew doesn't quarantine what a formula installs, so the ad-hoc-signed app opens normally.
    - The formula downloads the release archive, so users need no build tools.
    - `--HEAD` builds from source with Command Line Tools 16 or later. CLT 16.4 was verified to build a clean `git archive` copy with `scripts/build.sh release`: arm64, minimum macOS 14.0, valid ad-hoc signature.
-4. **Publish rewritten history to a new repo rather than flipping the private one.** GitHub keeps pull request #1's original commits reachable, so a rewrite pushed to the existing repo would still expose the Gmail address.
-   - The rewrite runs with `git fast-export`/`fast-import` on a scratch clone and changes only email fields.
+2. **Publish rewritten history to a new repo rather than flipping the private one.** GitHub keeps pull request #1's original commits reachable, so a rewrite pushed to the existing repo would still expose the Gmail address.
+   - The rewrite runs on a scratch clone and changes only email fields (and names, if pseudonymous).
    - Every rewritten commit keeps its tree.
 
 ## Dependencies
+
+Before step 1, confirm these versions are still current; the open questions say what changes if not.
 
 - **Runtime:** none new.
 - **Build:**
   - Xcode 16.4 (Swift 6.1) locally and in CI.
   - CLT 16 or later for `--HEAD` builds.
-  - `iconutil` and `sips` ship with macOS.
 - **CI:**
   - GitHub-hosted `macos-15` runner with Xcode 16.4, which matches the local toolchain.
   - `actions/checkout@v4`.
@@ -82,7 +53,6 @@ The GitHub handle is `trenchrun`. The bundle ID built from it never changes afte
   - The preinstalled `gh` to create the release.
 - **Users:** Homebrew 7.x on Apple Silicon with macOS 14 or later.
 - **Accounts the user sets up:**
-  - GitHub Sponsors.
   - The public repos `heres` and `homebrew-tap`.
   - GitHub's "Keep my email addresses private" setting.
 - **Authorization:** approving this plan approves the `CLAUDE.md` edits its steps list.
@@ -91,36 +61,26 @@ The GitHub handle is `trenchrun`. The bundle ID built from it never changes afte
 
 | Question | Default | What would change it |
 |---|---|---|
-| Identity on the public project | Credited: the real author name stays in commits, and LICENSE names the user | Pseudonymous: step 4's rewrite also replaces the author name, and LICENSE names the handle |
-| Trademark on "Heres" | Proceed. No live mark in software classes was found: the US filings HERES (handbags) and HERESWARE (class 9) were abandoned in 2019, and an EU application covers wine. The name is free on npm, PyPI, crates.io and Homebrew. Checked through aggregator sites; the user checks USPTO and EUIPO directly before step 4 | A registered mark in software classes (9, 42): rename before step 4 |
-| Plans written before this lands (`range-review`, `working-tree`) | Step 1's rename covers them | — |
-| First public version | `CFBundleShortVersionString` when step 5 runs (0.1.0 today), tagged `v<version>` | — |
+| Identity on the public project | The one `rebrand` step 3 chose for the LICENSE. Credited: the real author name stays in commits | Pseudonymous: step 1's rewrite also replaces the author name |
+| Trademark on "Heres" | `rebrand`'s aggregator check found no live mark in software classes. The user checks USPTO and EUIPO directly before step 1 | A registered mark in software classes (9, 42): rename before publishing |
+| First public version | `CFBundleShortVersionString` when step 2 runs (0.1.0 today), tagged `v<version>` | — |
 | Tap updates | Manual: the release notes give the url and sha256 for the formula | Frequent releases: a workflow job with a fine-grained token pushes the bump |
 | CI runner | `macos-15` with Xcode 16.4 | The project moving to Xcode 26, or the image's retirement: `macos-26` |
-| Prefs and Open Recent after the bundle ID change | Reset; step 1 gives the developer a `defaults export`/`import` one-liner | — |
-| Dark screenshot | Launch with the `-AppleInterfaceStyle Dark` argument | If the window ignores it, the user switches the system appearance by hand |
-| Wordmark letterforms | Chosen at the concept review: custom paths, or outlines of an OFL font (font file not committed) | — |
 | Local working copy after publishing | A fresh clone at `~/Projects/heres`. The old folder keeps the private repo as its remote | Keeping the old folder: re-point its remotes and reset `main` to the rewritten history |
 
 ## Risk and rollback
 
-- **What the app writes:** unchanged. No git command the app runs changes. The history rewrite runs on a scratch clone, never on the working repo.
-- **Stored state:**
-  - The new bundle ID means a new defaults domain. `prefs.global`, `prefs.repo.*` and Open Recent start empty.
-  - The selection state file moves to the new Application Support folder. It's transient, so nothing is lost.
-- **Developer machine:**
-  - The installed `gitview.app`, `~/.local/bin/gitview` and the `gitview` skill links are left behind. Step 1 lists commands to remove them.
-  - `heres` can be on PATH twice: the `install.sh` link and Homebrew's. The first in PATH wins; the README says so.
-- **URL scheme:** `gitview://` links stop working. Nothing depends on them.
+- **What the app writes:** unchanged. The history rewrite runs on a scratch clone, never on the working repo.
 - **Publishing can't be undone:**
   - Public content can be forked or cached, so the audits run before the push: no Gmail address in commit metadata, messages or files, no secrets, and ignored local files staying out.
+  - The identity is fixed by the LICENSE in history: the rewrite changes metadata only, never files.
   - Rollback is limited to making the repo private or deleting it.
 - **Homebrew route:**
   - It relies on formula installs staying unquarantined, which holds in Homebrew 7.x. If that changes, users fall back to `--HEAD` or removing the quarantine flag by hand, or notarization ($99/year) becomes necessary.
   - Macs managed by MDM may block ad-hoc-signed apps whatever the install route.
-- **Icon on macOS 26:** Tahoe wraps legacy icons that don't fill the standard rounded square. The icon is drawn to Apple's macOS icon grid. It can't be checked on this Mac (macOS 15) and should be checked on a Tahoe machine when one is available.
+- **Developer machine:** `heres` can be on PATH twice: the `install.sh` link and Homebrew's. The first in PATH wins; the README says so.
 - **Rollback:**
-  - Steps 1, 2, 3 and 5's repo changes: revert their commits.
+  - The refresh and step 2's repo changes: revert their commits.
   - Release: delete the GitHub release and tag.
   - Tap: remove the formula commit.
 
@@ -128,8 +88,5 @@ The GitHub handle is `trenchrun`. The bundle ID built from it never changes afte
 
 | # | Step | Depends on | Verified by |
 |---|---|---|---|
-| 1 | Rename to Heres: package, targets, bundle, URL scheme, bridge, CLI, skill, scripts, fixtures, docs | `cli-integration` merged | `swift test`; `node --test`; fixtures regenerated; `build.sh` and `codesign --verify --deep --strict`; leftover `git grep`; launch (asked first) via `heres` and `heres://open` |
-| 2 | Logo and app icon: three concepts, the chosen mark, icon and wordmarks in `branding/`, the `make-icon` target, `AppIcon.icns` in the bundle | 1 | Concept review page (user picks one); `iconutil` round-trip and sizes; `build.sh` and `codesign`; launch (asked first): Dock, Finder, About |
-| 3 | Open-source readiness: MIT license, About panel links, `FUNDING.yml`, README with wordmark header and screenshots | 2 | `swift test` and `build.sh`; launch (asked first): About panel and screenshot capture; screenshot and README review |
-| 4 | Publish (run attended): rewritten history pushed to the fresh public repo, local working copy switched | 3 | Rewrite audit: same commit count and trees, no Gmail address in metadata, messages or files; push confirmed by the user; public repo page checked |
-| 5 | Release pipeline and Homebrew tap (run attended): `package.sh`, `build.sh` sandbox flag, release workflow, formula, install docs, first release | 4 | `package.sh` locally (archive contents, signature, no quarantine, arm64, minimum macOS 14); green release run; `brew install` from the tap: no quarantine, `codesign --verify`, `brew test`, `brew audit`; `--HEAD` build; launch (asked first) via `heres .` |
+| 1 | Publish (run attended): screenshots and README refreshed, rewritten history pushed to the fresh public repo, local working copy switched | `rebrand` merged | Screenshot and README review; rewrite audit: same commit count and trees, no Gmail address in metadata, messages or files; push confirmed by the user; public repo page checked |
+| 2 | Release pipeline and Homebrew tap (run attended): `package.sh`, `build.sh` sandbox flag, release workflow, formula, install docs, first release | 1 | `package.sh` locally (archive contents, signature, no quarantine, arm64, minimum macOS 14); green release run; `brew install` from the tap: no quarantine, `codesign --verify`, `brew test`, `brew audit`; `--HEAD` build; launch (asked first) via `heres .` |

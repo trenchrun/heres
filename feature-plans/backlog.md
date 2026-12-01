@@ -2,13 +2,13 @@
 
 Features agreed on but not planned yet, and the order to run them in alongside the plans already written. Each backlog entry gets its own `feature-plans/<feature-id>/` through the `plan-feature` skill. Plan each one after the plans it depends on have landed, and check its notes against the code at that point.
 
-Names below are today's. `public-release` renames them (`gitview` to `heres`, `gitview://` to `heres://`, and the rest of its table), and its step 1 updates this file.
+Names below are today's. `rebrand` renames them (`gitview` to `heres`, `gitview://` to `heres://`, and the rest of its table), and its step 1 updates this file.
 
 ## Order
 
 | # | Feature | State | Why here |
 |---|---|---|---|
-| 1 | `public-release` | Planned | Before the agent features, so their commands, link scheme, MCP server and plugin carry the final names from the start. `gitview://` links break at the rename, which is harmless only while nothing prints them. |
+| 1 | `rebrand` | Planned | Before the agent features, so their commands, link scheme, MCP server and plugin carry the final names from the start. `gitview://` links break at the rename, which is harmless only while nothing prints them. |
 | 2 | `agent-pointing` | Backlog | Small, on the CLI as it is. |
 | 3 | `selection-handoff` | Backlog | Small. Its Send command later carries reviews. |
 | 4 | `working-tree` | Backlog | Adds `gitview diff`. |
@@ -17,6 +17,7 @@ Names below are today's. `public-release` renames them (`gitview` to `heres`, `g
 | 7 | `review-comments` | Backlog | Joins 3 to 6. |
 | 8 | `mcp-server` | Backlog | Mirrors the CLI once its agent commands are complete, and adds push. |
 | 9 | `agent-plugin` | Backlog | Packages the skill, 3's hook and 8's server. |
+| — | `public-release` | Planned | Any time after `rebrand`: publishes the repo and ships the Homebrew release. Before `agent-plugin`'s marketplace listing. |
 | — | `agent-provenance` | Backlog | Independent: any time, its worktree part after 5. |
 | — | Other candidates | Unplanned | Listed at the end. |
 
@@ -76,7 +77,7 @@ An agent reaches gitview through the `gitview` command, which the `gitview` skil
 
 **Goal.** An agent points at exact diff lines, can update gitview without taking focus, and cites history as `gitview://` links the user clicks.
 
-**Depends on:** nothing new; ordered after `public-release` for the names.
+**Depends on:** nothing new; ordered after `rebrand` for the names.
 
 **Known starting points:**
 - **Lines.** `OpenTarget` (`Sources/GitCore/OpenTarget.swift`) carries `repo`, `commit` and `file`, and rejects parameters it doesn't know; lines are a new parameter that requires `file`. The CLI gains an option for them in `CLI.parse` (`Sources/gitview-cli/CLI.swift`). The page scrolls to the lines and selects them, so the selection report (`web/js/diff-selection.js`) then lists them.
@@ -94,7 +95,7 @@ An agent reaches gitview through the `gitview` command, which the `gitview` skil
 
 **Goal.** The user hands the selection to the agent instead of waiting to be asked: a Send command in gitview, a CLI call that waits for it, and the changed selection added to each prompt.
 
-**Depends on:** nothing new; ordered after `public-release` for the names.
+**Depends on:** nothing new; ordered after `rebrand` for the names.
 
 **Known starting points:**
 - **Send.** A menu command with a shortcut marks the window's current selection as sent. The page reports every selection change, and `SelectionStore` (`Sources/gitview/SelectionStore.swift`) rewrites `selection.json`. A send needs a marker the CLI can see, such as a per-window send count in `SelectionSnapshot`, which is version 1 and rejects other versions.

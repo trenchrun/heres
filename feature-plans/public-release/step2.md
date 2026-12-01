@@ -1,75 +1,104 @@
-# Step 2: Logo and app icon
+# Step 2: Release pipeline and Homebrew tap
 
 ## Goal
 
-Heres gets its mark: three concepts for the user to choose from, then the chosen mark as SVG sources, a macOS app icon generated from them and shipped in the bundle, and light and dark wordmarks for the README.
+`brew install trenchrun/tap/heres` installs Heres with no build tools and no Gatekeeper prompt. A version tag builds, tests and publishes the release archive, and `--HEAD` builds from source as the fallback. The first release ships.
+
+**Run attended:** pushing the tag and creating the tap repo are outward actions the user confirms.
 
 ## Files affected
 
-- `Sources/make-icon/main.swift` (new): renders an SVG into an iconset and builds an `.icns` from it.
-- `Package.swift`: executable target `make-icon`. It uses AppKit and isn't a product.
-- `branding/icon.svg` (new): the app icon source.
-- `branding/mark.svg` (new): the logo mark without the icon's tile.
-- `branding/wordmark-light.svg`, `branding/wordmark-dark.svg` (new): the mark beside "Heres", one for light backgrounds and one for dark.
-- `branding/README.md` (new): what each asset is for, the palette, minimum size, the font credit if one is used, and the command that regenerates the icon.
-- `resources/AppIcon.icns` (new, generated and committed).
-- `resources/Info.plist`: `CFBundleIconFile` = `AppIcon`.
-- `scripts/build.sh`: copies `resources/AppIcon.icns` into `Contents/Resources/` before signing.
+In this repo:
+- `scripts/package.sh` (new): builds the release app, checks it and packages the release archive with its checksum.
+- `scripts/build.sh`: an optional `--disable-sandbox` argument, passed through to `swift build`.
+- `.github/workflows/release.yml` (new): the tag-triggered release.
+- `.gitignore`: `dist/`.
+- `README.md`: the Install section.
 - `CLAUDE.md`, as approved with the plan:
-  - The icon command in Commands.
-  - `Sources/make-icon` and `branding/` in Architecture.
+  - `scripts/package.sh` and the release command in Commands.
+  - The project paragraph says it's distributed through the Homebrew tap, ad-hoc signed and not notarized.
+
+In the new public repo `trenchrun/homebrew-tap`:
+- `Formula/heres.rb` (new): the formula.
+- `README.md` (new): the one-line install.
 
 ## Change surface
 
-**`make-icon`**, run from the package root:
+**`scripts/build.sh [debug|release] [--disable-sandbox]`.** `--disable-sandbox` goes to every `swift build` call. Homebrew's source builds need it, because SwiftPM's sandbox can't run inside Homebrew's. Without it, nothing changes.
 
-```
-swift run make-icon <input.svg> <output.icns>
-swift run make-icon branding/icon.svg resources/AppIcon.icns
-```
+**`scripts/package.sh`** takes no arguments. It reads the version from `CFBundleShortVersionString` in `resources/Info.plist`.
+- It runs `scripts/build.sh release`. Then it fails with a message unless each of these holds:
+  - `codesign --verify --deep --strict` passes on the app;
+  - `Contents/Helpers/heres` exists and is signed;
+  - `lipo -archs` on both executables prints `arm64`;
+  - their minimum macOS (`LC_BUILD_VERSION` minos) is 14.0.
+- It writes `dist/heres-<version>-arm64.tar.gz`. The archive holds one top-level folder, `heres-<version>/`, containing `Heres.app`, `skills/heres/SKILL.md`, `LICENSE` and `README.md`. It has no AppleDouble or extended-attribute entries (`tar --no-mac-metadata`).
+- It writes `dist/heres-<version>-arm64.tar.gz.sha256` in `shasum -a 256` format.
+- It prints the archive path, its sha256, and the download URL the formula will use: `https://github.com/trenchrun/heres/releases/download/v<version>/heres-<version>-arm64.tar.gz`.
 
-- It loads the SVG with `NSImage` and renders it into a temporary `.iconset`: the ten standard images, `icon_16x16.png` through `icon_512x512@2x.png`, in sRGB with alpha.
-- It runs `/usr/bin/iconutil -c icns` and writes the output file.
-- It exits non-zero with a message naming the problem if the SVG doesn't load, isn't square, or `iconutil` fails.
-- It's dev-only: `build.sh` uses the committed `.icns` and never runs it.
+**`release.yml`:**
+- Trigger: pushing a tag matching `v*`. Permissions: `contents: write`.
+- Runs on `macos-15`, with `sudo xcode-select -s /Applications/Xcode_16.4.app`.
+- Steps, in order. Any failure stops the run, so no release is created:
+  1. `actions/checkout@v4`.
+  2. `actions/setup-node@v4` with Node 24.
+  3. The tag must equal `v` followed by `CFBundleShortVersionString`.
+  4. `swift test`.
+  5. `node --test 'web/test/**/*.test.js'`.
+  6. `scripts/package.sh`.
+  7. `gh release create <tag> dist/*`, titled "Heres <version>", authenticated with `GH_TOKEN` set to the workflow token. The notes give the archive's URL and sha256, ready to paste into the formula.
 
-**Concepts (the review gate).** This comes first, once `make-icon` exists.
-- Three concepts, one per motif:
-  1. Branch lanes and commit dots forming an "H": two lanes joined by a merge.
-  2. A signet seal, the token an heir inherits, engraved with lanes and a merge.
-  3. A Greek meander whose path reads as lanes.
-- Each concept has an icon tile, a bare mark and a wordmark sketch.
-- They go on a local review page in the scratchpad, opened with `open`. It shows each icon:
-  - at 1024, 512, 128, 32 and 16 px;
-  - on light and dark backgrounds;
-  - beside a Dock-sized row;
-  - twice, rendered by the browser from the SVG and by AppKit (`make-icon`, then `iconutil -c iconset` to unpack), so differences in AppKit's renderer show.
-- The page's path goes on the `review:` line. The user picks one concept and may ask for changes. Only the chosen concept is committed.
+**`Formula/heres.rb`:**
+- **Metadata:**
+  - `desc "History viewer for Git"`
+  - `homepage "https://github.com/trenchrun/heres"`
+  - `url`: the release archive.
+  - `sha256`
+  - `license "MIT"`
+  - `head "https://github.com/trenchrun/heres.git", branch: "main"`
+- **Requirements:** `depends_on arch: :arm64` and `depends_on macos: :sonoma`.
+- **Install:**
+  - Stable installs from the archive.
+  - `--HEAD` first checks for a Swift 6 toolchain: Command Line Tools 16 or later, or Xcode 16 or later. Otherwise it stops with a message pointing to `softwareupdate --list`. Then it runs `scripts/build.sh release --disable-sandbox`.
+  - Both install the same layout:
+    - `Heres.app` in `prefix`;
+    - `bin/heres` as a symlink to `prefix/"Heres.app/Contents/Helpers/heres"`. The CLI finds its app by resolving that link.
+    - `skills/` in `pkgshare`.
+- **Caveats** cover:
+  - Running `heres [path]` in a repo.
+  - Where the app is (`opt_prefix/Heres.app`).
+  - How to make it show in Spotlight and Launchpad. Check in this step which works: the app where Homebrew puts it, or a link in `~/Applications`.
+  - Linking the skill: `ln -s <opt_pkgshare>/skills/heres ~/.claude/skills/heres`.
+  - That the app isn't notarized and opens normally when installed this way.
+- **Test:** bad usage of `bin/heres` exits 2 and prints the usage text, without launching the app. `codesign --verify --deep --strict` passes on the installed app.
 
-**Design rules:**
-- **Icon:**
-  - A 1024×1024 canvas drawn to Apple's macOS icon grid: an 824×824 rounded-square body, centered, with a corner radius of about 185.
-  - No drop shadow.
-  - It must stay legible at 32 px: no detail thinner than about 48 units on the canvas.
-- **SVG features:** only what AppKit's SVG renderer draws: paths, basic shapes, solid fills and strokes, linear and radial gradients, opacity, transforms. No filters, masks, embedded images, CSS or `<text>`.
-- **Palette:** two or three colors that work on light and dark backgrounds, with hex values recorded in `branding/README.md`. Applying them to the app's UI is out of scope.
-- **Wordmark letterforms are outlined paths,** either drawn for Heres or outlined from an OFL-licensed font. The font file isn't committed; its name, license and source go in `branding/README.md`.
-- **Wordmark files:**
-  - A tight `viewBox` and a transparent background.
-  - The light version uses dark ink, the dark version light ink.
-  - The README picks between them with `prefers-color-scheme` (step 3).
+**README Install section,** placed above Build from source:
+- `brew install trenchrun/tap/heres`. Requirements: Apple Silicon, macOS 14 or later.
+- Don't download the release archive in a browser. macOS quarantines browser downloads and blocks the app.
+- If `heres` is on PATH twice (`scripts/install.sh`'s link and Homebrew's), the first in PATH wins. `which -a heres` shows which.
+- Updates: `brew upgrade heres`.
+- Source fallback: `brew install --HEAD trenchrun/tap/heres`, which needs Command Line Tools 16 or later.
+- Linking the skill.
+- Uninstall:
+  - `brew uninstall heres`
+  - remove the skill link
+  - optionally `defaults delete io.github.trenchrun.heres`
 
 ## Verification
 
-There's no automated test for `make-icon`: it's a dev tool, and its output is checked below. That follows the `tdd` skill's levels.
+1. `scripts/package.sh` locally. Then:
+   - `tar -tzf` lists only the expected entries, with no `._` files.
+   - In a copy extracted to the scratchpad, `codesign --verify --deep --strict` passes on the app, and `xattr -l` shows no `com.apple.quarantine`.
+2. The user confirms the version, then the tag push. The release run goes green, and the release has the archive and its `.sha256`.
+3. The user confirms creating `trenchrun/homebrew-tap` and pushing the formula with the release's URL and sha256.
+4. On this Mac:
+   - `brew install trenchrun/tap/heres` succeeds.
+   - `xattr -l "$(brew --prefix)/opt/heres/Heres.app"` shows no quarantine flag.
+   - `codesign --verify --deep --strict` passes on the installed app.
+   - `brew test heres` passes.
+   - `brew audit --strict --online trenchrun/tap/heres` is clean.
+   - `which -a heres` lists Homebrew's link.
 
-- The concept review page: the user picks a concept (gate).
-- `swift run make-icon branding/icon.svg resources/AppIcon.icns` succeeds. Then `iconutil -c iconset resources/AppIcon.icns -o <scratchpad>/check.iconset` unpacks ten PNGs, and `sips -g pixelWidth -g pixelHeight` shows each has its expected size.
-- `make-icon` fails with a message for a missing file and for a non-square SVG.
-- A final review page shows the chosen icon as AppKit renders it at every size, and both wordmarks on light and dark backgrounds.
-- `scripts/build.sh release`, then:
-  - `codesign --verify --deep --strict build/Heres.app` passes.
-  - `plutil -extract CFBundleIconFile raw build/Heres.app/Contents/Info.plist` prints `AppIcon`.
-  - `Contents/Resources/AppIcon.icns` exists.
-- Launch, asked first: the icon shows in the Dock, in Finder's Get Info and in the About panel, in light and dark appearance. If Finder shows a cached icon, `touch build/Heres.app`.
-- macOS 26 isn't available on this Mac. When a Tahoe Mac is available, check that the icon isn't wrapped in the gray fallback tile.
+   Don't use `spctl --assess`: it rejects every ad-hoc app, even though Gatekeeper only enforces that for quarantined ones.
+5. Launch, asked first: `heres .` opens the repo. Check the Spotlight and Launchpad caveat.
+6. `brew uninstall heres`, then `brew install --HEAD trenchrun/tap/heres` builds from source and passes the same checks.

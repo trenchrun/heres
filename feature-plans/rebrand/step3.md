@@ -5,8 +5,8 @@
 The repo is ready to publish: an MIT license, an About panel with the repo and Sponsors links, GitHub's Sponsor button, and a README rewritten for strangers, with the wordmark header and screenshots.
 
 **Before starting:**
-- The user starts the GitHub Sponsors application early, because approval can take days. If the profile isn't live when step 4 publishes, the links start working once it's approved.
-- Identity decides the copyright holder:
+- The user starts the GitHub Sponsors application early, because approval can take days. If the profile isn't live when `public-release` publishes, the links start working once it's approved.
+- Identity decides the copyright holder, and is final once committed: the LICENSE stays in the published history.
   - Credited (the default): "Max Toskhoparan".
   - Pseudonymous: `trenchrun`.
 
@@ -53,7 +53,7 @@ NSApp.orderFrontStandardAboutPanel(options: [.credits: AboutPanel.credits()])
    - Requirements: macOS 14 or later, and Command Line Tools 16 or later or Xcode 16 or later.
    - The commands `scripts/build.sh release` and `scripts/install.sh`.
 
-   Step 5 adds the Homebrew Install section above this one.
+   `public-release` adds the Homebrew Install section above this one.
 5. **Usage:** `heres [path]`, `--commit`, `--file` and `heres selection`, and linking the Claude Code skill.
 6. **Development:** the current content (tests, mock mode, fixtures).
 7. **Support:** the GitHub Sponsors link.
@@ -77,4 +77,4 @@ NSApp.orderFrontStandardAboutPanel(options: [.credits: AboutPanel.credits()])
   - Each link opens the right page.
   - The screenshots are captured during this launch.
 - The user reviews the screenshots.
-- Every image path in the README exists. The rendered README is checked on the public repo page in step 4.
+- Every image path in the README exists. The rendered README is checked on the public repo page in `public-release`.
