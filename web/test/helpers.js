@@ -27,11 +27,11 @@ export function recordedDiff(fixtures, subject, path) {
   return { change, diff: recorded(fixtures, 'fileDiff', params).diff, blobs: recorded(fixtures, 'blobs', { ids }) };
 }
 
-export function recordedUncommitted(fixtures, path) {
-  const { head, changes } = parseUncommitted(recorded(fixtures, 'uncommitted'));
+export function recordedUncommitted(fixtures, path, base) {
+  const { head, changes } = parseUncommitted(recorded(fixtures, 'uncommitted', base === undefined ? {} : { base }));
   const change = changes.find((entry) => entry.path === path);
   if (change.untracked) return { change, ...recorded(fixtures, 'untrackedDiff', { path }), blobs: { check: '', small: '' } };
-  const params = { parent: head ?? 'empty', path };
+  const params = { parent: base ?? head ?? 'empty', path };
   if (change.oldPath !== null) params.oldPath = change.oldPath;
   const ids = [change.oldBlob].filter((id) => !/^0+$/.test(id));
   const blobs = ids.length > 0 ? recorded(fixtures, 'blobs', { ids }) : { check: '', small: '' };

@@ -1,4 +1,4 @@
-/** The selected commit's details: its message, author and committer, hash, parents and refs; or the uncommitted changes' summary. */
+/** The selected commit's details: its message, author and committer, hash, parents and refs; or a summary of the uncommitted changes or a range's. */
 
 import { formatDate, shortHash } from './format.js';
 
@@ -17,6 +17,18 @@ export function createDetailsView(root, { onSelectParent = () => {}, onCopy = as
 
   function showMessage(text, error = false) {
     show(element('div', error ? 'pane-message error' : 'pane-message', text));
+  }
+
+  function showSummary(heading, first, second) {
+    const key = [heading, first, second].join('\n');
+    if (key === summary) return;
+    const content = element('div', 'details-content');
+    const message = element('div', 'details-message');
+    message.append(element('div', 'details-subject', heading));
+    const lines = element('div', 'details-summary');
+    lines.append(element('div', '', first), element('div', '', second));
+    content.append(message, lines);
+    show(content, key);
   }
 
   function person(name, email, time) {
@@ -104,15 +116,11 @@ export function createDetailsView(root, { onSelectParent = () => {}, onCopy = as
     },
     /** Shows the uncommitted changes' heading and the summary's two lines, leaving the pane as it is when it shows the same summary. */
     setUncommitted({ base, counts }) {
-      const key = `${base}\n${counts}`;
-      if (key === summary) return;
-      const content = element('div', 'details-content');
-      const message = element('div', 'details-message');
-      message.append(element('div', 'details-subject', 'Uncommitted changes'));
-      const lines = element('div', 'details-summary');
-      lines.append(element('div', '', base), element('div', '', counts));
-      content.append(message, lines);
-      show(content, key);
+      showSummary('Uncommitted changes', base, counts);
+    },
+    /** Shows the range heading and `rangeSummary`'s two lines, leaving the pane as it is when it shows the same summary. */
+    setRange({ ends, counts }) {
+      showSummary('Range', ends, counts);
     },
   };
 }

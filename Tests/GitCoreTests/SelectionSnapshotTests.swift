@@ -15,10 +15,11 @@ private let fullParams: [String: JSONValue] = [
     ]),
     "truncated": .bool(true),
     "uncommitted": .bool(false),
+    "range": .bool(false),
 ]
 
 private let emptyParams: [String: JSONValue] = [
-    "commit": .null, "parent": .null, "file": .null, "lines": .array([]), "truncated": .bool(false), "uncommitted": .bool(false),
+    "commit": .null, "parent": .null, "file": .null, "lines": .array([]), "truncated": .bool(false), "uncommitted": .bool(false), "range": .bool(false),
 ]
 
 private let uncommittedParams: [String: JSONValue] = [
@@ -28,6 +29,29 @@ private let uncommittedParams: [String: JSONValue] = [
     "lines": .array([.object(["kind": .string("+"), "old": .null, "new": .number(4), "text": .string("new")])]),
     "truncated": .bool(false),
     "uncommitted": .bool(true),
+    "range": .bool(false),
+]
+
+private let hashB = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+
+private let commitRangeParams: [String: JSONValue] = [
+    "commit": .string(hashA),
+    "parent": .string(hashB),
+    "file": .null,
+    "lines": .array([]),
+    "truncated": .bool(false),
+    "uncommitted": .bool(false),
+    "range": .bool(true),
+]
+
+private let workingTreeRangeParams: [String: JSONValue] = [
+    "commit": .null,
+    "parent": .string(hashB),
+    "file": .object(["path": .string("src/b.txt"), "oldPath": .null]),
+    "lines": .array([.object(["kind": .string("+"), "old": .null, "new": .number(4), "text": .string("new")])]),
+    "truncated": .bool(false),
+    "uncommitted": .bool(true),
+    "range": .bool(true),
 ]
 
 private let sentID = UUID(uuidString: "8F0C2D4E-1B2A-4C3D-9E8F-0A1B2C3D4E5F")!
@@ -95,6 +119,45 @@ private func snapshot(_ text: String) throws -> SelectionSnapshot {
         params["commit"] = .string(hashA)
 
         #expect(throws: GitError.invalidRequest(field: "uncommitted", reason: "can't be true with a commit")) { try SelectionReport(params: params) }
+    }
+
+    @Test(arguments: [commitRangeParams, workingTreeRangeParams])
+    func aReportOfARangeReadsAndWritesRangeTrue(params: [String: JSONValue]) throws {
+        let written = SelectionSnapshot(windows: [WindowSelection(repo: "/tmp/one", report: try SelectionReport(params: params))])
+
+        var window = params
+        window["repo"] = .string("/tmp/one")
+        #expect(written.windows.map(\.report.range) == [true])
+        #expect(try json(written) == .object(["version": .number(1), "windows": .array([.object(window)])]))
+    }
+
+    @Test func aWindowWithoutRangeDecodesAsNotARange() throws {
+        let read = try snapshot(#"{"version":1,"windows":[{"repo":"/tmp/one","commit":"\#(hashA)","parent":"empty","lines":[],"truncated":false}]}"#)
+
+        #expect(read.windows.map(\.report.range) == [false])
+    }
+
+    @Test(arguments: [
+        ["parent": JSONValue.string("empty")],
+        ["parent": JSONValue.null],
+        ["commit": JSONValue.null],
+    ])
+    func rangeTrueWithoutACommitParentOrWithoutACommitOrUncommittedIsRejectedNamingTheField(changes: [String: JSONValue]) {
+        let params = commitRangeParams.merging(changes) { _, new in new }
+
+        #expect {
+            try SelectionReport(params: params)
+        } throws: { error in
+            guard case GitError.invalidRequest(let field, _) = error else { return false }
+            return field == "range"
+        }
+    }
+
+    @Test func aNonBooleanRangeIsRejectedNamingTheField() {
+        var params = commitRangeParams
+        params["range"] = .string("true")
+
+        #expect(throws: GitError.invalidRequest(field: "range", reason: "expected a boolean")) { try SelectionReport(params: params) }
     }
 
     @Test func anEmptySnapshotIsVersion1WithoutWindows() throws {
@@ -216,12 +279,19 @@ private func texts(_ prefix: String, count: Int) -> [String] {
         #expect(try report(["a", "b", "c"]).prefix(lines: count) == report(["a", "b", "c"]))
     }
 
+    @Test func aPrefixKeepsRange() throws {
+        let lines = (1...3).map { JSONValue.object(["kind": .string("+"), "old": .null, "new": .number(Double($0)), "text": .string("new")]) }
+        let params = workingTreeRangeParams.merging(["lines": .array(lines)]) { _, new in new }
+
+        #expect(try SelectionReport(params: params).prefix(lines: 1).range)
+    }
+
     @Test func underItsLimitTheJSONIsTheWholeCompactEncoding() throws {
         let stored = SelectionSnapshot(windows: [WindowSelection(repo: "/tmp/one", report: try SelectionReport(params: fullParams))])
 
         #expect(try stored.json(within: 10_000) == #"{"version":1,"windows":[{"commit":"\#(hashA)","file":{"oldPath":"src/a.txt","path":"src/b.txt"},"#
             + #""lines":[{"kind":" ","new":3,"old":3,"text":"keep"},{"kind":"-","new":null,"old":4,"text":"old"},"#
-            + #"{"kind":"+","new":4,"old":null,"text":"new"}],"parent":"empty","repo":"/tmp/one","truncated":true,"uncommitted":false}]}"#)
+            + #"{"kind":"+","new":4,"old":null,"text":"new"}],"parent":"empty","range":false,"repo":"/tmp/one","truncated":true,"uncommitted":false}]}"#)
     }
 
     @Test func overItsLimitAReportOfTheUncommittedChangesKeepsUncommitted() throws {

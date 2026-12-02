@@ -47,7 +47,10 @@ import Testing
         #expect(try CLI.parse(["--commit", "HEAD", "--file", "-p"]) == open(commit: "HEAD", file: "-p"))
     }
 
-    @Test(arguments: [["-h"], ["--help"], ["repo", "--help"], ["link", "--help"], ["link", "--background", "-h"], ["diff", "-h"], ["diff", "--file", "a", "--help"]])
+    @Test(arguments: [
+        ["-h"], ["--help"], ["repo", "--help"], ["link", "--help"], ["link", "--background", "-h"], ["diff", "-h"], ["diff", "--file", "a", "--help"],
+        ["diff", "main...feature", "-h"], ["diff", "a", "b", "c", "--help"], ["link", "diff", "a..b", "--help"], ["link", "diff", "-h"],
+    ])
     func helpAsksForTheUsage(arguments: [String]) throws {
         #expect(try CLI.parse(arguments) == .help)
     }
@@ -203,11 +206,58 @@ import Testing
         #expect(throws: UsageError.self) { try CLI.parse(["diff", "--file", "a.txt"] + arguments) }
     }
 
-    @Test(arguments: ["x", ".", "../repo"])
-    func diffWithAnArgumentIsAUsageError(argument: String) {
-        #expect(throws: UsageError(message: "unexpected argument \(argument): heres diff opens the repository of the current folder")) {
-            try CLI.parse(["diff", argument])
-        }
+    @Test(arguments: [
+        (["main"], DiffRevisions.workingTree(base: "main", mergeBase: false)),
+        (["--merge-base", "main"], .workingTree(base: "main", mergeBase: true)),
+        (["main", "--merge-base"], .workingTree(base: "main", mergeBase: true)),
+        (["main", "feature"], .commits(base: "main", head: "feature", mergeBase: false)),
+        (["main..feature"], .commits(base: "main", head: "feature", mergeBase: false)),
+        (["main...feature"], .commits(base: "main", head: "feature", mergeBase: true)),
+        (["--merge-base", "main", "feature"], .commits(base: "main", head: "feature", mergeBase: true)),
+        (["main", "--merge-base", "feature"], .commits(base: "main", head: "feature", mergeBase: true)),
+    ])
+    func diffRevisionsMapToTheirForm(arguments: [String], revisions: DiffRevisions) throws {
+        #expect(try CLI.parse(["diff"] + arguments) == diff(revisions))
+    }
+
+    @Test(arguments: [
+        ("main..", DiffRevisions.commits(base: "main", head: "HEAD", mergeBase: false)),
+        ("..main", .commits(base: "HEAD", head: "main", mergeBase: false)),
+        ("main...", .commits(base: "main", head: "HEAD", mergeBase: true)),
+        ("...main", .commits(base: "HEAD", head: "main", mergeBase: true)),
+    ])
+    func anEmptySideOfARangeIsHEAD(argument: String, revisions: DiffRevisions) throws {
+        #expect(try CLI.parse(["diff", argument]) == diff(revisions))
+    }
+
+    @Test(arguments: [
+        ("v1.2..v1.3", DiffRevisions.commits(base: "v1.2", head: "v1.3", mergeBase: false)),
+        ("v1.2...v1.3", .commits(base: "v1.2", head: "v1.3", mergeBase: true)),
+        ("a....b", .commits(base: "a", head: ".b", mergeBase: true)),
+    ])
+    func aRangeSplitsAtItsFirstTwoDots(argument: String, revisions: DiffRevisions) throws {
+        #expect(try CLI.parse(["diff", argument]) == diff(revisions))
+    }
+
+    @Test func diffRevisionsTakeAFileLinesAndBackground() throws {
+        let expected = try diff(
+            .commits(base: "main", head: "feature", mergeBase: true), file: "a", lines: LineRange(side: .old, start: 3, end: 5), background: true)
+        #expect(try CLI.parse(["diff", "main...feature", "--file", "a", "--lines", "3-5", "--side", "old", "--background"]) == expected)
+    }
+
+    @Test(arguments: [
+        (["a", "b", "c"], "only two revisions may be given"),
+        (["a..b", "c"], "a..b can't be given with another revision"),
+        (["c", "a...b"], "a...b can't be given with another revision"),
+        (["--merge-base"], "--merge-base needs one or two revisions"),
+        (["--merge-base", "a..b"], "--merge-base takes one or two revisions, not the range a..b"),
+        (["a...b", "--merge-base"], "--merge-base takes one or two revisions, not the range a...b"),
+        (["--merge-base", "--merge-base", "a"], "--merge-base is given more than once"),
+        ([".."], ".. needs a revision on at least one side"),
+        (["..."], "... needs a revision on at least one side"),
+    ])
+    func aMisusedRevisionIsAUsageError(arguments: [String], message: String) {
+        #expect(throws: UsageError(message: message)) { try CLI.parse(["diff"] + arguments) }
     }
 
     @Test(arguments: ["--commit", "--verbose", "-"])
@@ -234,9 +284,45 @@ import Testing
     }
 
     @Test func theUsageAndHelpDescribeDiff() {
-        #expect(CLI.usage.contains("heres diff [--file <path>] [--lines <n>[-<m>]] [--side old|new] [--background]"))
+        #expect(CLI.usage.contains(
+            "heres diff [<rev> | <a> <b> | <a>..<b> | <a>...<b>] [--merge-base] [--file <path>] [--lines <n>[-<m>]] [--side old|new] [--background]"))
         #expect(CLI.help.contains("heres diff opens the current folder's repository on its uncommitted changes"))
         #expect(CLI.help.contains("A folder named diff opens as ./diff."))
+    }
+
+    @Test(arguments: [
+        (["a", "b"], DiffRevisions.commits(base: "a", head: "b", mergeBase: false)),
+        (["a..b"], .commits(base: "a", head: "b", mergeBase: false)),
+        (["a...b"], .commits(base: "a", head: "b", mergeBase: true)),
+        (["--merge-base", "a", "b"], .commits(base: "a", head: "b", mergeBase: true)),
+    ])
+    func linkDiffPrintsACommitRangesLink(arguments: [String], revisions: DiffRevisions) throws {
+        #expect(try CLI.parse(["link", "diff"] + arguments) == .linkDiff(DiffArguments(revisions: revisions, file: nil, lines: nil)))
+    }
+
+    @Test func linkDiffTakesAFileAndLines() throws {
+        let expected = try CLICommand.linkDiff(
+            DiffArguments(revisions: .commits(base: "main", head: "HEAD", mergeBase: true), file: "a", lines: LineRange(side: .new, start: 4, end: 9)))
+        #expect(try CLI.parse(["link", "diff", "main...", "--file", "a", "--lines", "4-9"]) == expected)
+    }
+
+    @Test(arguments: [[], ["HEAD~1"], ["--merge-base", "main"], ["--file", "a"]])
+    func linkDiffWithoutTwoCommitsIsAUsageError(arguments: [String]) {
+        let message = "heres link diff needs a range between two commits, such as main...feature: uncommitted changes get no links, since their lines move"
+        #expect(throws: UsageError(message: message)) { try CLI.parse(["link", "diff"] + arguments) }
+    }
+
+    @Test func linkDiffInTheBackgroundIsAUsageError() {
+        #expect(throws: UsageError(message: "--background can't be used with link")) { try CLI.parse(["link", "diff", "a..b", "--background"]) }
+    }
+
+    @Test func aFolderNamedDiffIsLinkedWithAPathPrefix() throws {
+        #expect(try CLI.parse(["link", "./diff"]) == .link(OpenArguments(path: "./diff", commit: nil, file: nil, lines: nil)))
+        #expect(try CLI.parse(["link", "--commit", "HEAD", "diff"]) == .link(OpenArguments(path: "diff", commit: "HEAD", file: nil, lines: nil)))
+    }
+
+    @Test func theUsageDescribesLinkDiff() {
+        #expect(CLI.usage.contains("heres link diff (<a> <b> | <a>..<b> | <a>...<b>) [--merge-base] [--file <path>] [--lines <n>[-<m>]] [--side old|new]"))
     }
 }
 
@@ -244,8 +330,87 @@ private func open(_ path: String = ".", commit: String? = nil, file: String? = n
     .open(OpenArguments(path: path, commit: commit, file: file, lines: lines), background: background)
 }
 
-private func diff(file: String? = nil, lines: LineRange? = nil, background: Bool = false) -> CLICommand {
-    .diff(DiffArguments(file: file, lines: lines), background: background)
+private func diff(_ revisions: DiffRevisions = .uncommitted, file: String? = nil, lines: LineRange? = nil, background: Bool = false) -> CLICommand {
+    .diff(DiffArguments(revisions: revisions, file: file, lines: lines), background: background)
+}
+
+@Suite struct ResolveEndsTests {
+    @Test(arguments: [
+        (DiffRevisions.workingTree(base: "main", mergeBase: false), hashMain, nil),
+        (.workingTree(base: "main", mergeBase: true), hashBase, nil),
+        (.commits(base: "main", head: "feature", mergeBase: false), hashMain, hashFeature),
+        (.commits(base: "main", head: "feature", mergeBase: true), hashBase, hashFeature),
+    ])
+    func eachFormGivesItsEnds(revisions: DiffRevisions, base: String, head: String?) async throws {
+        let resolution = try await resolveEnds(revisions)
+
+        #expect(resolution.ends == (try DiffEnds(base: CommitHash(base), head: head.map { try CommitHash($0) })))
+        #expect(resolution.warnings.isEmpty)
+    }
+
+    @Test(arguments: [
+        (DiffRevisions.workingTree(base: "main", mergeBase: false), [[String]]()),
+        (.workingTree(base: "main", mergeBase: true), [[hashMain, hashHead]]),
+        (.commits(base: "main", head: "feature", mergeBase: false), []),
+        (.commits(base: "main", head: "feature", mergeBase: true), [[hashMain, hashFeature]]),
+    ])
+    func onlyMergeBaseFormsAskForTheMergeBasesOfTheirPair(revisions: DiffRevisions, pairs: [[String]]) async throws {
+        #expect(try await resolveEnds(revisions).asked == pairs)
+    }
+
+    @Test(arguments: [
+        DiffRevisions.workingTree(base: "nope", mergeBase: false), .workingTree(base: "nope", mergeBase: true),
+        .commits(base: "nope", head: "main", mergeBase: false), .commits(base: "main", head: "nope", mergeBase: true),
+    ])
+    func aRevisionNamingNoCommitFails(revisions: DiffRevisions) async {
+        await #expect(throws: CLIError("nope doesn't name a commit in repo.")) { try await resolveEnds(revisions) }
+    }
+
+    @Test(arguments: [
+        (DiffRevisions.commits(base: "main", head: "feature", mergeBase: true), "main and feature have no merge base."),
+        (.workingTree(base: "main", mergeBase: true), "main and HEAD have no merge base."),
+    ])
+    func endsWithoutAMergeBaseFail(revisions: DiffRevisions, message: String) async {
+        await #expect(throws: CLIError(message)) { try await resolveEnds(revisions, mergeBases: []) }
+    }
+
+    @Test func severalMergeBasesUseTheFirstAndWarnOnce() async throws {
+        let resolution = try await resolveEnds(.commits(base: "main", head: "feature", mergeBase: true), mergeBases: [hashBase, hashOther])
+
+        #expect(resolution.ends == (try DiffEnds(base: CommitHash(hashBase), head: CommitHash(hashFeature))))
+        #expect(resolution.warnings == ["warning: main and feature have several merge bases; using \(hashBase)."])
+    }
+
+    @Test func theUncommittedChangesHaveNoEndsAndResolveNothing() async throws {
+        let resolution = try await resolveEnds(.uncommitted)
+
+        #expect(resolution.ends == nil)
+        #expect(resolution.resolved.isEmpty)
+        #expect(resolution.asked.isEmpty)
+    }
+}
+
+private let hashMain = String(repeating: "1", count: 40)
+private let hashFeature = String(repeating: "2", count: 40)
+private let hashHead = String(repeating: "3", count: 40)
+private let hashBase = String(repeating: "4", count: 40)
+private let hashOther = String(repeating: "5", count: 40)
+
+private struct Resolution {
+    let ends: DiffEnds?
+    let asked: [[String]]
+    let warnings: [String]
+    let resolved: [String]
+}
+
+private func resolveEnds(_ revisions: DiffRevisions, mergeBases: [String] = [hashBase]) async throws -> Resolution {
+    let commits = try ["main": hashMain, "feature": hashFeature, "HEAD": hashHead].mapValues { try CommitHash($0) }
+    let bases = try mergeBases.map { try CommitHash($0) }
+    var asked: [[String]] = [], warnings: [String] = [], resolved: [String] = []
+    let ends = try await CLI.resolveEnds(
+        revisions, repoName: "repo", resolve: { resolved.append($0); return commits[$0] }, mergeBases: { asked.append([$0.value, $1.value]); return bases },
+        warn: { warnings.append($0) })
+    return Resolution(ends: ends, asked: asked, warnings: warnings, resolved: resolved)
 }
 
 @Suite struct PrintSelectionTests {
@@ -298,8 +463,8 @@ private func diff(file: String? = nil, lines: LineRange? = nil, background: Bool
             try CLI.printSelection(fileURL: url, isAppRunning: true, to: &output)
 
             #expect(output == #"{"version":1,"windows":[{"commit":"\#(hashA)","file":{"oldPath":null,"path":"src/a.txt"},"#
-                + #""lines":[{"kind":"+","new":4,"old":null,"text":"new"}],"parent":"\#(hashB)","repo":"/tmp/one","truncated":false,"#
-                + #""uncommitted":false}]}"# + "\n")
+                + #""lines":[{"kind":"+","new":4,"old":null,"text":"new"}],"parent":"\#(hashB)","range":false,"repo":"/tmp/one","#
+                + #""truncated":false,"uncommitted":false}]}"# + "\n")
         }
     }
 

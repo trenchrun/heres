@@ -51,3 +51,7 @@ test('followTarget follows nothing when HEAD moved to a commit that is not loade
 test('followTarget follows nothing when HEAD became unborn', () => {
   assert.equal(followTarget({ enabled: true, previousHead: OLD_HEAD, head: null, isLoaded: loaded(OLD_HEAD) }), null);
 });
+
+test('followTarget follows nothing while a range\'s combined changes show, even when HEAD moved to a loaded commit', () => {
+  assert.equal(followTarget({ enabled: true, previousHead: OLD_HEAD, head: HEAD, isLoaded: loaded(HEAD, OLD_HEAD), rangeShown: true }), null);
+});

@@ -109,8 +109,10 @@ function mockTransport(location, set, fetch, actionDelay) {
     replies ??= loadReplies(location, set, fetch);
     const key = requestKey(kind, params);
     const reply = (await replies).get(key) ?? failure('notRecorded', `No recorded reply for ${key}.`);
-    // ?clean keeps the recorded HEAD and drops every change
-    if (kind === 'uncommitted' && clean && reply.ok) return { ok: true, data: { head: reply.data.head, status: '', diffIndex: '' } };
+    // ?clean keeps the recorded HEAD and drops every change against it; changes against a base replay as recorded
+    if (kind === 'uncommitted' && clean && params.base == null && reply.ok) {
+      return { ok: true, data: { head: reply.data.head, status: '', diffIndex: '' } };
+    }
     return reply;
   };
 }
@@ -128,12 +130,17 @@ async function loadReplies(location, set, fetch) {
   throw bridgeError('invalidFixtures', `No fixture set "${set}" in test/fixtures/ or dev-fixtures/.`);
 }
 
-// the reply with the target of ?navigate=<hash>|uncommitted[&file=<path>[&lines=<n>[-<m>]][&side=old]], which the page takes once
+// the reply with the target of ?navigate=<hash>|uncommitted[&base=<hash>][&file=<path>[&lines=<n>[-<m>]][&side=old]], which the page takes once
 function mockNavigation(location) {
   const query = new URLSearchParams(location.search);
   const navigate = query.get('navigate');
   if (navigate === null) return { ok: true, data: {} };
   const target = navigate === 'uncommitted' ? { uncommitted: true } : { commit: navigate };
+  const base = query.get('base');
+  if (base !== null && !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(base)) {
+    return failure('invalidRequest', 'Invalid base: expected a full hash of 40 or 64 lowercase hexadecimal characters.');
+  }
+  if (base !== null) target.base = base;
   const file = query.get('file');
   if (file === null) return { ok: true, data: target };
   const lines = query.get('lines');

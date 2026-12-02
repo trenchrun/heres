@@ -14,10 +14,11 @@ private let fetchOptions = ["--prune", "--no-auto-maintenance", "--no-write-fetc
 private let lfsOff = ["-c", "filter.lfs.process=", "-c", "filter.lfs.clean=", "-c", "filter.lfs.required=false"]
 
 private func readCommands() throws -> [GitCommand] {
-    let hash = try CommitHash(commitA)
+    let hash = try CommitHash(commitA), other = try CommitHash(commitB)
     return [
-        .isBareRepository, .repoInfo, .anyCommit, .refs, .head, .resolveCommit(try Revision("HEAD")), .log(.all, headResolves: true), .commit(hash),
-        .changes(hash, parent: .emptyTree, emptyTree: sha1EmptyTree),
+        .isBareRepository, .repoInfo, .anyCommit, .refs, .head, .resolveCommit(try Revision("HEAD")), .mergeBases(hash, other),
+        .log(.all, headResolves: true), .log(.range(base: hash, head: nil), headResolves: true), .commit(hash),
+        .changes(hash, parent: .emptyTree, emptyTree: sha1EmptyTree), .changedPaths(base: hash, head: .emptyTree, emptyTree: sha1EmptyTree),
         .fileDiff(commit: hash, parent: .emptyTree, path: try RepoPath("a.txt"), oldPath: nil, emptyTree: sha1EmptyTree),
         .blobCheck([hash]), .blobContents([hash]), .upstreams, .remotes, .aheadBehind(try RefName("refs/remotes/origin/main")), .uncommittedStatus,
     ] + (try uncommittedDiffCommands())
@@ -69,12 +70,18 @@ private func actionCommands() throws -> [GitCommand] {
         #expect(command.allowedExitCodes == [0, 1])
     }
 
+    @Test func mergeBasesListEveryMergeBaseAfterEndOfOptionsAndAllowExitOneForNone() throws {
+        let command = GitCommand.mergeBases(try CommitHash(commitA), try CommitHash(commitB))
+        #expect(command.arguments == global + ["merge-base", "--all", "--end-of-options", commitA, commitB])
+        #expect(command.allowedExitCodes == [0, 1])
+    }
+
     @Test func otherCommandsAllowOnlyExitZero() throws {
         let hash = try CommitHash(commitA)
         let commands: [GitCommand] = [
-            .isBareRepository, .repoInfo, .anyCommit, .refs, .log(.all, headResolves: true), .commit(hash),
-            .changes(hash, parent: .emptyTree, emptyTree: sha1EmptyTree), .blobCheck([hash]), .blobContents([hash]),
-            .upstreams, .remotes, .aheadBehind(try RefName("refs/remotes/origin/main")), .uncommittedStatus,
+            .isBareRepository, .repoInfo, .anyCommit, .refs, .log(.all, headResolves: true), .log(.range(base: hash, head: nil), headResolves: true),
+            .commit(hash), .changes(hash, parent: .emptyTree, emptyTree: sha1EmptyTree),
+            .changedPaths(base: hash, head: .emptyTree, emptyTree: sha1EmptyTree), .blobCheck([hash]), .blobContents([hash]), .upstreams, .remotes, .aheadBehind(try RefName("refs/remotes/origin/main")), .uncommittedStatus,
             .uncommittedChanges(base: .emptyTree, emptyTree: sha1EmptyTree),
             .uncommittedFileDiff(base: .emptyTree, path: try RepoPath("a.txt"), oldPath: nil, emptyTree: sha1EmptyTree),
         ] + (try actionCommands())
@@ -149,6 +156,16 @@ private func actionCommands() throws -> [GitCommand] {
         #expect(command.arguments == global + logFormat + ["--end-of-options", "refs/remotes/origin/main", "--"])
     }
 
+    @Test func logOfARangeListsTheHeadWithoutTheBaseAfterEndOfOptions() throws {
+        let command = GitCommand.log(.range(base: try CommitHash(commitA), head: try CommitHash(commitB)), headResolves: true)
+        #expect(command.arguments == global + logFormat + ["--end-of-options", commitB, "^" + commitA, "--"])
+    }
+
+    @Test func logOfARangeWithoutAHeadListsHEADWithoutTheBase() throws {
+        let command = GitCommand.log(.range(base: try CommitHash(commitA), head: nil), headResolves: true)
+        #expect(command.arguments == global + logFormat + ["--end-of-options", "HEAD", "^" + commitA, "--"])
+    }
+
     @Test func commitLogsOnlyThatCommitsHeaderAndFullMessage() throws {
         #expect(GitCommand.commit(try CommitHash(commitA)).arguments == global + [
             "log", "--no-walk", "--format=%H%x00%P%x00%aN%x00%aE%x00%at%x00%cN%x00%cE%x00%ct%x00%B", "--end-of-options", commitA, "--",
@@ -165,6 +182,16 @@ private func actionCommands() throws -> [GitCommand] {
     @Test func changesOfARootCommitCompareTheEmptyTree() throws {
         let command = GitCommand.changes(try CommitHash(commitA), parent: .emptyTree, emptyTree: sha1EmptyTree)
         #expect(command.arguments.suffix(3) == ["--end-of-options", sha1EmptyTree, commitA])
+    }
+
+    @Test func changedPathsListTheNamesThatDifferBetweenTheBaseAndTheHeadWithoutRenames() throws {
+        let command = GitCommand.changedPaths(base: try CommitHash(commitA), head: .commit(try CommitHash(commitB)), emptyTree: sha1EmptyTree)
+        #expect(command.arguments == global + ["diff-tree", "-r", "-z", "--name-only", "--no-renames", "--end-of-options", commitA, commitB])
+    }
+
+    @Test func changedPathsOfAnUnbornHEADCompareTheBaseWithTheEmptyTree() throws {
+        let command = GitCommand.changedPaths(base: try CommitHash(commitA), head: .emptyTree, emptyTree: sha1EmptyTree)
+        #expect(command.arguments.suffix(3) == ["--end-of-options", commitA, sha1EmptyTree])
     }
 
     @Test func fileDiffOfARenamePassesBothPathsAfterTheSeparator() throws {

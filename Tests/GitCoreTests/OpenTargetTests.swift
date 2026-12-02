@@ -68,6 +68,46 @@ private func link(_ string: String) -> URL {
         #expect(target.background)
     }
 
+    @Test func aCommitRangeHasTheDocumentedForm() throws {
+        let target = try OpenTarget(
+            folder: URL(fileURLWithPath: "/tmp/repo"), commit: CommitHash(sha1), base: CommitHash(sha256), file: RepoPath("src/a.txt"),
+            lines: LineRange(side: .old, start: 4, end: 6))
+
+        #expect(target.url.absoluteString == "heres://open?repo=/tmp/repo&commit=\(sha1)&base=\(sha256)&file=src/a.txt&lines=4-6&side=old")
+    }
+
+    @Test func theDocumentedCommitRangeFormReads() throws {
+        let target = try OpenTarget(url: link("heres://open?repo=/tmp/repo&commit=\(sha1)&base=\(sha256)&file=src/a.txt&lines=4-6&side=old"))
+
+        #expect(target.commit == (try CommitHash(sha1)))
+        #expect(target.base == (try CommitHash(sha256)))
+        #expect(!target.uncommitted)
+        #expect(target.file == (try RepoPath("src/a.txt")))
+        #expect(target.lines == (try LineRange(side: .old, start: 4, end: 6)))
+    }
+
+    @Test func aWorkingTreeRangeHasTheDocumentedForm() throws {
+        let target = try OpenTarget(
+            folder: URL(fileURLWithPath: "/tmp/repo"), commit: nil, uncommitted: true, base: CommitHash(sha1), file: RepoPath("a.txt"), background: true)
+
+        #expect(target.url.absoluteString == "heres://open?repo=/tmp/repo&uncommitted=1&base=\(sha1)&file=a.txt&background=1")
+    }
+
+    @Test func theDocumentedWorkingTreeRangeFormReads() throws {
+        let target = try OpenTarget(url: link("heres://open?repo=/tmp/repo&uncommitted=1&base=\(sha1)&file=a.txt&background=1"))
+
+        #expect(target.uncommitted)
+        #expect(target.commit == nil)
+        #expect(target.base == (try CommitHash(sha1)))
+        #expect(target.file == (try RepoPath("a.txt")))
+        #expect(target.background)
+    }
+
+    @Test(arguments: ["heres://open?repo=/tmp/repo&commit=\(sha1)", "heres://open?repo=/tmp/repo&uncommitted=1"])
+    func aTargetWithoutABaseIsntARange(string: String) throws {
+        #expect(try OpenTarget(url: link(string)).base == nil)
+    }
+
     @Test func aTargetWithACommitIsntUncommitted() throws {
         #expect(!(try OpenTarget(url: link("heres://open?repo=/tmp/repo&commit=\(sha1)"))).uncommitted)
     }
@@ -146,6 +186,15 @@ private func link(_ string: String) -> URL {
     func anUncommittedTargetRoundTrips(file: String?) throws {
         let target = try OpenTarget(
             folder: URL(fileURLWithPath: "/tmp/repo", isDirectory: true), commit: nil, uncommitted: true, file: file.map { try RepoPath($0) })
+
+        #expect(try OpenTarget(url: target.url) == target)
+    }
+
+    @Test(arguments: [false, true])
+    func aRangeRoundTrips(uncommitted: Bool) throws {
+        let target = try OpenTarget(
+            folder: URL(fileURLWithPath: "/tmp/repo", isDirectory: true), commit: uncommitted ? nil : CommitHash(sha1), uncommitted: uncommitted,
+            base: CommitHash(sha256), file: RepoPath("a.txt"), lines: LineRange(side: .new, start: 2, end: 3))
 
         #expect(try OpenTarget(url: target.url) == target)
     }
@@ -243,6 +292,16 @@ private func link(_ string: String) -> URL {
     }
 
     @Test(arguments: [
+        "heres://open?repo=/tmp/repo&base=\(sha1)", "heres://open?repo=/tmp/repo&base=\(sha1)&file=a.txt",
+        "heres://open?repo=/tmp/repo&commit=\(sha1)&base=0123456", "heres://open?repo=/tmp/repo&commit=\(sha1)&base=\(sha1.uppercased())",
+        "heres://open?repo=/tmp/repo&uncommitted=1&base=HEAD", "heres://open?repo=/tmp/repo&uncommitted=1&base=",
+        "heres://open?repo=/tmp/repo&commit=\(sha1)&base=\(sha1)&base=\(sha1)",
+    ])
+    func aBaseWithoutACommitOrUncommittedOrOtherThanOneFullHashNamesTheBase(string: String) {
+        #expect { try OpenTarget(url: link(string)) } throws: { invalidField($0) == "base" }
+    }
+
+    @Test(arguments: [
         ("heres://open?repo=/tmp/repo&range=a..b", "range"),
         ("heres://open?range=a..b", "range"),
         ("heres://open?Repo=/tmp/repo", "Repo"),
@@ -266,6 +325,18 @@ private func link(_ string: String) -> URL {
         #expect {
             try OpenTarget(folder: URL(fileURLWithPath: "/tmp/repo"), commit: CommitHash(sha1), uncommitted: true, file: nil)
         } throws: { invalidField($0) == "uncommitted" }
+    }
+
+    @Test func theMemberwiseInitRejectsABaseWithoutACommitOrUncommitted() {
+        #expect {
+            try OpenTarget(folder: URL(fileURLWithPath: "/tmp/repo"), commit: nil, base: CommitHash(sha1), file: nil)
+        } throws: { invalidField($0) == "base" }
+    }
+
+    @Test func theMemberwiseInitRejectsAnAbbreviatedBase() {
+        #expect {
+            try OpenTarget(folder: URL(fileURLWithPath: "/tmp/repo"), commit: CommitHash(sha1), base: CommitHash("0123456"), file: nil)
+        } throws: { invalidField($0) == "base" }
     }
 
     @Test func theMemberwiseInitRejectsAFileWithoutACommitOrUncommitted() {

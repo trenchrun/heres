@@ -37,7 +37,7 @@ public enum BridgeRequest: Sendable, Equatable {
             ))
         case "blobs": return .git(.blobs(try params.hashes("ids")))
         case "aheadBehind": return .git(.aheadBehind(try params.ref("upstream")))
-        case "uncommitted": return .git(.uncommitted)
+        case "uncommitted": return .git(.uncommitted(base: try params.isPresent("base") ? params.hash("base") : nil))
         case "uncommittedDiff":
             return .git(.uncommittedDiff(
                 parent: try params.parent("parent"), path: try params.path("path"),
@@ -100,6 +100,7 @@ struct Params {
         switch raw {
         case "all": return .all
         case "head": return .head
+        case "range": return .range(base: try hash("base"), head: isPresent("head") ? try hash("head") : nil)
         default: return .ref(try Self.naming(field(name)) { () throws(GitError) in try RefName(raw) })
         }
     }

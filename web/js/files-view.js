@@ -1,4 +1,4 @@
-/** The changed-files pane: a commit's changes against one of its parents, or the uncommitted changes, as a tree, with the file selection. */
+/** The changed-files pane: a commit's changes against one of its parents, or changes against a fixed base, as a tree, with the file selection. */
 
 import { buildTree, findChange } from './file-tree.js';
 import { shortHash } from './format.js';
@@ -150,16 +150,16 @@ export function createFilesView(root, { onSelectFile = () => {}, onSelectParent 
       else choose(entries.find((entry) => entry.change.path === selectedPath) ?? entries[0]);
       return preferred === null || wanted !== undefined;
     },
-    /** Shows the uncommitted changes as `setChanges` does, compared with `base`; a later call keeps the scroll position and collapsed folders. */
-    setUncommitted(changes, nextBase, preferred = null) {
-      const staying = base !== null;
+    /** Shows changes against `base` as `setChanges` does, without a parent selector; a later call with the same base keeps the scroll and folders. */
+    setCompared(changes, nextBase, { emptyText, preferred = null }) {
+      const staying = base === nextBase;
       if (!staying) collapsed = new Set();
       commit = null;
       base = nextBase;
       parentSelect.hidden = true;
       parentSelect.replaceChildren();
       if (changes.length === 0) {
-        showMessage('No uncommitted changes');
+        showMessage(emptyText);
         return preferred === null;
       }
       const { scrollTop } = list;

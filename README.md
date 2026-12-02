@@ -35,8 +35,9 @@ scripts/install.sh
 ```
 heres [--background] [path]
 heres --commit <rev> [--file <path>] [--lines <n>[-<m>]] [--side old|new] [--background] [path]
-heres diff [--file <path>] [--lines <n>[-<m>]] [--side old|new] [--background]
+heres diff [<rev> | <a> <b> | <a>..<b> | <a>...<b>] [--merge-base] [--file <path>] [--lines <n>[-<m>]] [--side old|new] [--background]
 heres link [--commit <rev>] [--file <path>] [--lines <n>[-<m>]] [--side old|new] [path]
+heres link diff (<a> <b> | <a>..<b> | <a>...<b>) [--merge-base] [--file <path>] [--lines <n>[-<m>]] [--side old|new]
 heres selection [--wait [--timeout <seconds>]]
 ```
 
@@ -44,10 +45,11 @@ heres selection [--wait [--timeout <seconds>]]
 - `--commit` selects a commit, any revision git understands, and `--file` shows that file's diff in it.
 - `--lines` selects one line or a range, such as `40-58`, in that diff, numbered in the commit; `--side old` numbers them in the parent it's compared with. The window says when some of them aren't in the diff, which shows only changed lines and their context.
 - `--background` updates Heres without bringing it to the front. A repo without a window opens one behind the app you're in.
-- `heres link` prints the `heres://` URL that opens the same target, for a link to click, without opening Heres.
+- `heres link` prints the `heres://` URL that opens the same target, for a link to click, without opening Heres. `heres link diff` prints the URL of a range between two commits, fixed to their hashes; uncommitted changes get no links, since their lines move.
 - `heres diff` opens the current directory's repo on its uncommitted changes, with `--file`, `--lines` and `--background` as above. Its lines are numbered in the working tree; `--side old` numbers them in HEAD. The window says when there are no uncommitted changes, or none in the file.
+- `heres diff` with revisions opens a range, as `git diff` reads them: `<rev>` compares the working tree with a revision, `<a> <b>` or `<a>..<b>` compares two commits, and `<a>...<b>` compares `<b>` with the merge base of the two. `--merge-base` does the same for two revisions, or compares the working tree with the merge base of `<rev>` and HEAD, which reviews a branch's work, uncommitted changes included. An omitted side of `..` or `...` is HEAD. The toolbar shows the range in place of the branch selector: the log lists its commits, its toggle shows their combined changes, and choosing a commit or ⌘U keeps the range open until you close it. `--side old` numbers lines in the base.
 - The Uncommitted toggle in the toolbar, or View ▸ Toggle Uncommitted Changes (⌘U), shows the uncommitted changes in place of a commit: each changed file once, compared between HEAD and the working tree, with its count on the toggle. The toggle, ⌘U, or choosing a commit in the log turns it off. With Follow HEAD on, a commit that moves HEAD turns it off and selects that commit, and changes appearing while HEAD is selected turn it on.
-- `heres selection` prints what is selected in each open window as JSON, diff lines included, the most recently focused window first. `uncommitted` is true for a window showing the uncommitted changes.
+- `heres selection` prints what is selected in each open window as JSON, diff lines included, the most recently focused window first. `uncommitted` is true for a window showing the uncommitted changes, and `range` for one showing a range's combined changes.
 - Edit ▸ Send Selection to Agent (⌘↩) sends the window's selection to an agent waiting with `heres selection --wait`, or with the [prompt hook](#prompt-hook) to your next Claude Code prompt. The wait prints it once, takes no Send made before it started, and gives up after `--timeout` seconds, 600 by default, with exit status 3.
 - `heres selection` and the wait print compact JSON. A long selection leaves out its last lines to stay under 25,000 characters, and sets `truncated`.
 - `heres --help` lists the options.

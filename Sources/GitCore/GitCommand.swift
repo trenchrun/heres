@@ -4,7 +4,7 @@ public struct GitCommand: Sendable, Hashable {
     /// The git subcommands the app may run.
     public enum Subcommand: String, Sendable {
         case revParse = "rev-parse", revList = "rev-list", forEachRef = "for-each-ref", log, diffTree = "diff-tree", diffIndex = "diff-index", diff
-        case catFile = "cat-file", remote, fetch, merge, status
+        case catFile = "cat-file", remote, fetch, merge, status, mergeBase = "merge-base"
     }
 
     /// Options before every subcommand, overriding the user config that changes output.
@@ -70,6 +70,11 @@ public struct GitCommand: Sendable, Hashable {
         GitCommand(.revParse, ["-q", "--verify", "--end-of-options", revision.value + "^{commit}"], allowedExitCodes: [0, 1])
     }
 
+    /// Prints every merge base of two commits, best first, one full hash per line; exits 1 without output when they have none.
+    public static func mergeBases(_ a: CommitHash, _ b: CommitHash) -> GitCommand {
+        GitCommand(.mergeBase, ["--all", "--end-of-options", a.value, b.value], allowedExitCodes: [0, 1])
+    }
+
     /// Lists a scope's commits in topological order as NUL-separated fields; the all scope adds HEAD when it resolves.
     public static func log(_ scope: LogScope, headResolves: Bool) -> GitCommand {
         let revisions: [String]
@@ -77,6 +82,7 @@ public struct GitCommand: Sendable, Hashable {
         case .all: revisions = ["--branches", "--remotes", "--tags"] + (headResolves ? ["HEAD"] : [])
         case .head: revisions = ["HEAD"]
         case .ref(let ref): revisions = ["--end-of-options", ref.value]
+        case .range(let base, let head): revisions = ["--end-of-options", head?.value ?? "HEAD", "^" + base.value]
         }
         let format = "--format=%H%x00%P%x00%aN%x00%aE%x00%at%x00%s"
         return GitCommand(.log, ["--topo-order", "--max-count=\(logLimit + 1)", "-z", format] + revisions + ["--"])
@@ -90,6 +96,11 @@ public struct GitCommand: Sendable, Hashable {
     /// Lists the files a commit changes against a parent, with their status, blobs and line counts.
     public static func changes(_ hash: CommitHash, parent: Parent, emptyTree: String) -> GitCommand {
         GitCommand(.diffTree, changesArguments(hash, parent: parent, emptyTree: emptyTree))
+    }
+
+    /// Lists the paths whose entries differ between a base commit and a head tree, each followed by NUL; a move lists both its paths.
+    public static func changedPaths(base: CommitHash, head: Parent, emptyTree: String) -> GitCommand {
+        GitCommand(.diffTree, ["-r", "-z", "--name-only", "--no-renames", "--end-of-options", base.value, revision(of: head, emptyTree: emptyTree)])
     }
 
     /// Prints the patch of one file a commit changes against a parent; a rename passes its old path too.

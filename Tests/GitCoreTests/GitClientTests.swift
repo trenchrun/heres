@@ -136,6 +136,27 @@ import RepoBuilder
         #expect(response.outputs == ["log": ""])
     }
 
+    @Test func logOfARangeHoldsTheCommitsTheHeadHasAndTheBaseHasnt() async throws {
+        let shared = try SharedRepo.require()
+
+        let log = try await shared.client.run(.log(.range(base: shared.initial, head: shared.merge))).outputs["log"] ?? ""
+
+        #expect(logHashes(log).sorted() == [shared.feature, shared.edit, shared.merge].map(\.value).sorted())
+    }
+
+    @Test func logOfARangeToAnUnbornHEADIsEmpty() async throws {
+        let builder = try RepoBuilder()
+        defer { try? builder.remove() }
+        try builder.write("a.txt", "one\n")
+        let base = try CommitHash(builder.commit("Initial commit"))
+        try builder.checkoutOrphan("other")
+        let client = try await GitClient.open(builder.root, runner: makeRunner(home: builder.directory))
+
+        let response = try await client.run(.log(.range(base: base, head: nil)))
+
+        #expect(response.outputs == ["log": ""])
+    }
+
     @Test func commitShowsTheFullMessage() async throws {
         let shared = try SharedRepo.require()
 
@@ -193,6 +214,48 @@ import RepoBuilder
         #expect(try await shared.client.resolveCommit(Revision(raw)) == nil)
     }
 
+    @Test func mergeBasesOfABranchAndTheBranchItForkedFromAreTheForkPoint() async throws {
+        let shared = try SharedRepo.require()
+
+        #expect(try await shared.client.mergeBases(shared.feature, shared.edit) == [shared.initial])
+    }
+
+    @Test func mergeBasesOfACrissCrossMergeAreBothForksNewestFirst() async throws {
+        let builder = try RepoBuilder()
+        defer { try? builder.remove() }
+        try builder.write("README.md", "# Demo\n")
+        try builder.commit("Initial commit")
+        try builder.branch("x")
+        try builder.branch("y")
+        try builder.checkout("x")
+        try builder.write("x.txt", "x\n")
+        let x = try builder.commit("Work on x")
+        try builder.checkout("y")
+        try builder.write("y.txt", "y\n")
+        let y = try builder.commit("Work on y")
+        try builder.checkout("x")
+        let xMerge = try builder.merge(["y"], message: "Merge y into x")
+        try builder.checkout("y")
+        let yMerge = try builder.merge([x], message: "Merge x into y")
+        let client = try await GitClient.open(builder.root, runner: makeRunner(home: builder.directory))
+
+        // `git merge-base x y`, without --all, prints "Work on y"
+        #expect(try await client.mergeBases(CommitHash(xMerge), CommitHash(yMerge)) == [CommitHash(y), CommitHash(x)])
+    }
+
+    @Test func mergeBasesOfUnrelatedHistoriesAreNone() async throws {
+        let builder = try RepoBuilder()
+        defer { try? builder.remove() }
+        try builder.write("a.txt", "one\n")
+        let main = try CommitHash(builder.commit("Initial commit"))
+        try builder.checkoutOrphan("other")
+        try builder.write("b.txt", "two\n")
+        let other = try CommitHash(builder.commit("Unrelated root"))
+        let client = try await GitClient.open(builder.root, runner: makeRunner(home: builder.directory))
+
+        #expect(try await client.mergeBases(main, other) == [])
+    }
+
     @Test func blobsReportEachBlobAndTheContentOfSmallOnes() async throws {
         let shared = try SharedRepo.require()
 
@@ -235,7 +298,7 @@ import RepoBuilder
         try builder.initRepository(in: "nested")
         let client = try await GitClient.open(builder.root, runner: makeRunner(home: builder.directory))
 
-        let outputs = try await client.run(.uncommitted).outputs
+        let outputs = try await client.run(.uncommitted(base: nil)).outputs
         let status = outputs["status"] ?? ""
 
         #expect(rawEntries(outputs["diffIndex"] ?? "").sorted() == [
@@ -243,6 +306,36 @@ import RepoBuilder
         ])
         #expect(status.contains("? notes/todo.txt\u{0}") && status.contains("? nested/\u{0}"))
         #expect(!status.contains("debug.log") && !status.contains("touched.txt"))
+    }
+
+    @Test func uncommittedAgainstABaseComparesTheWorkTreeWithItAndListsThePathsHEADChangedSinceIt() async throws {
+        let builder = try RepoBuilder()
+        defer { try? builder.remove() }
+        for (path, text) in [
+            ("edited.txt", "one\n"), ("deleted.txt", "two\n"), ("reverted.txt", "three\n"), ("touched.txt", "four\n"), ("local.txt", "five\n"),
+        ] {
+            try builder.write(path, text)
+        }
+        let base = try CommitHash(builder.commit("Base"))
+        try builder.write("edited.txt", "one\nmore\n")
+        try builder.write("added.txt", "six\n")
+        try builder.delete("deleted.txt")
+        try builder.write("reverted.txt", "three\nchanged\n")
+        try builder.commit("Edit, add and delete")
+        try builder.write("reverted.txt", "three\n")
+        try builder.touch("touched.txt")
+        try builder.write("local.txt", "five\nlocal\n")
+        try builder.write("notes/todo.txt", "seven\n")
+        let client = try await GitClient.open(builder.root, runner: makeRunner(home: builder.directory))
+
+        let outputs = try await client.run(.uncommitted(base: base)).outputs
+        let withoutBase = try await client.run(.uncommitted(base: nil)).outputs
+
+        #expect(rawEntries(outputs["diffIndex"] ?? "").sorted() == [
+            "A added.txt", "D deleted.txt", "M edited.txt", "M local.txt", "M reverted.txt", "M touched.txt",
+        ])
+        #expect(outputs["treeDiff"] == "added.txt\u{0}deleted.txt\u{0}edited.txt\u{0}reverted.txt\u{0}")
+        #expect(outputs["head"] == withoutBase["head"] && outputs["status"] == withoutBase["status"])
     }
 
     @Test func theUncommittedRequestsLeaveTheIndexUntouched() async throws {
@@ -258,7 +351,8 @@ import RepoBuilder
         let before = try fileState(index)
         let client = try await GitClient.open(builder.root, runner: makeRunner(home: builder.directory))
 
-        _ = try await client.run(.uncommitted)
+        _ = try await client.run(.uncommitted(base: nil))
+        _ = try await client.run(.uncommitted(base: head))
         for path in ["edited.txt", "touched.txt"] {
             _ = try await client.run(.uncommittedDiff(parent: .commit(head), path: RepoPath(path), oldPath: nil))
         }
@@ -276,7 +370,7 @@ import RepoBuilder
         try builder.write("untracked.txt", "two\n")
         let client = try await GitClient.open(builder.root, runner: makeRunner(home: builder.directory))
 
-        let outputs = try await client.run(.uncommitted).outputs
+        let outputs = try await client.run(.uncommitted(base: nil)).outputs
 
         #expect(outputs["head"] == "")
         #expect(rawEntries(outputs["diffIndex"] ?? "") == ["A staged.txt"])
@@ -291,7 +385,7 @@ import RepoBuilder
         try builder.conflict("story.txt", ours: "ours\n", theirs: "theirs\n")
         let client = try await GitClient.open(builder.root, runner: makeRunner(home: builder.directory))
 
-        let status = try await client.run(.uncommitted).outputs["status"] ?? ""
+        let status = try await client.run(.uncommitted(base: nil)).outputs["status"] ?? ""
         let diff = try await client.run(.uncommittedDiff(parent: .commit(head), path: RepoPath("story.txt"), oldPath: nil)).outputs["diff"] ?? ""
 
         #expect(status.hasPrefix("u UU ") && status.hasSuffix(" story.txt\u{0}"))
@@ -394,7 +488,7 @@ import RepoBuilder
         defer { try? builder.remove() }
         try builder.write("notes/todo.txt", "hello\n")
         let client = try await GitClient.open(builder.root, runner: makeRunner(home: builder.directory))
-        let status = try await client.run(.uncommitted).outputs["status"] ?? ""
+        let status = try await client.run(.uncommitted(base: nil)).outputs["status"] ?? ""
         try builder.delete("notes/todo.txt")
 
         await #expect(throws: GitError.failed(
@@ -418,11 +512,16 @@ import RepoBuilder
     @Test func theUncommittedDiffsNeverRunGitLFSsFilter() async throws {
         let (builder, marker) = try lfsRepo()
         defer { try? builder.remove() }
+        let before = try CommitHash(builder.revParse("HEAD"))
+        try builder.write("a.bin", "hello\nagain\n")
+        try builder.commit("Edit an LFS file")
+        try FileManager.default.removeItem(at: marker)
         try builder.write("b.bin", "world\nagain\n")
         try builder.write("c.bin", "new\n")
         let runner = try makeRunner(home: builder.directory), head = try CommitHash(builder.revParse("HEAD"))
         let commands: [GitCommand] = [
-            .uncommittedChanges(base: .commit(head), emptyTree: sha1EmptyTree),
+            .uncommittedChanges(base: .commit(head), emptyTree: sha1EmptyTree), .uncommittedChanges(base: .commit(before), emptyTree: sha1EmptyTree),
+            .changedPaths(base: before, head: .commit(head), emptyTree: sha1EmptyTree),
             .uncommittedFileDiff(base: .commit(head), path: try RepoPath("b.bin"), oldPath: nil, emptyTree: sha1EmptyTree),
             .untrackedFileDiff(path: try RepoPath("c.bin")),
         ]
@@ -438,7 +537,7 @@ private struct SharedRepo: Sendable {
 
     let home: URL, root: URL
     let client: GitClient
-    let initial: CommitHash, feature: CommitHash, merge: CommitHash, rename: CommitHash, binary: CommitHash
+    let initial: CommitHash, feature: CommitHash, edit: CommitHash, merge: CommitHash, rename: CommitHash, binary: CommitHash
     let logoBlob: CommitHash, readmeBlob: CommitHash
 
     static func require() throws -> SharedRepo {
@@ -465,7 +564,7 @@ private struct SharedRepo: Sendable {
         let feature = try repo.commit("Add feature")
         try repo.checkout("main")
         try repo.write("README.md", "# Demo\n\nMore.\n")
-        try repo.commit("Edit readme")
+        let edit = try repo.commit("Edit readme")
         let merge = try repo.merge(["feature"], message: "Merge feature\n\nBrings in the feature.")
         try repo.tag("v1.0", message: "Release 1.0")
         try repo.move("src/util.txt", to: "src/helpers.txt")
@@ -476,7 +575,7 @@ private struct SharedRepo: Sendable {
         return SharedRepo(
             home: repo.directory, root: repo.root,
             client: try await GitClient.open(repo.root, runner: makeRunner(home: repo.directory)),
-            initial: try CommitHash(initial), feature: try CommitHash(feature), merge: try CommitHash(merge),
+            initial: try CommitHash(initial), feature: try CommitHash(feature), edit: try CommitHash(edit), merge: try CommitHash(merge),
             rename: try CommitHash(rename), binary: try CommitHash(binary),
             logoBlob: try CommitHash(repo.revParse("HEAD:assets/logo.png")), readmeBlob: try CommitHash(repo.revParse("HEAD:README.md"))
         )
@@ -496,6 +595,11 @@ private func lfsRepo() throws -> (RepoBuilder, marker: URL) {
     try builder.commit("Add LFS files")
     try FileManager.default.removeItem(at: marker)
     return (builder, marker)
+}
+
+private func logHashes(_ log: String) -> [String] {
+    let fields = log.split(separator: "\u{0}", omittingEmptySubsequences: false).dropLast()
+    return stride(from: fields.startIndex, to: fields.endIndex, by: 6).map { String(fields[$0]) }
 }
 
 private func rawEntries(_ diffIndex: String) -> [String] {

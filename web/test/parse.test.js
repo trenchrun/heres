@@ -12,7 +12,7 @@ import {
   parseUpstreams,
   parseWorking,
 } from '../js/parse.js';
-import { loadFixtures, recorded } from './helpers.js';
+import { loadFixtures, recorded, recordedUncommitted } from './helpers.js';
 
 const scripted = loadFixtures();
 const { commits } = parseLog(recorded(scripted, 'log', { scope: 'all' }));
@@ -577,6 +577,66 @@ test('parseUncommitted rejects a numstat entry without a raw entry', () => {
   const diffIndex = `:100644 100644 ${'a'.repeat(40)} ${zeros} M\0f.txt\0` + `1\t0\tf.txt\0` + `2\t0\tother.txt\0`;
 
   assert.throws(() => parseUncommitted({ head: '', status, diffIndex }), /^Error: parseUncommitted: expected a raw entry for "other.txt"/);
+});
+
+const rangeBase = bySubject('Rename util').hash;
+const againstBase = parseUncommitted(recorded(scripted, 'uncommitted', { base: rangeBase }));
+const againstBaseAt = (path) => againstBase.changes.find((change) => change.path === path);
+const diffIndexEntry = (status, path) => `:100644 100644 ${'a'.repeat(40)} ${zeros} ${status}\0${path}\0`;
+
+test('parseUncommitted against a base leaves out a file whose mode the working tree reverted to the base\'s, though HEAD changed it', () => {
+  assert.deepEqual({ againstBase: againstBaseAt('README.md'), againstHead: uncommittedAt('README.md')?.path }, {
+    againstBase: undefined,
+    againstHead: 'README.md',
+  });
+});
+
+test('parseUncommitted against a base lists a file HEAD added since the base with its counts, though status does not list it', () => {
+  const { status, added, deleted } = recordedUncommitted(scripted, 'big.txt', rangeBase).change;
+
+  assert.deepEqual({ status, added, deleted, againstHead: uncommittedAt('big.txt') }, { status: 'A', added: 4000, deleted: 0, againstHead: undefined });
+});
+
+test('parseUncommitted against a base leaves out files the base lacks and the working tree deletes', () => {
+  assert.deepEqual([againstBaseAt('c.txt'), againstBaseAt('d.txt')], [undefined, undefined]);
+});
+
+test('parseUncommitted against a base flags a conflicted file', () => {
+  const { status, conflicted } = againstBaseAt('b.txt');
+
+  assert.deepEqual({ status, conflicted }, { status: 'A', conflicted: true });
+});
+
+test('parseUncommitted against a base lists the untracked files it lists against HEAD', () => {
+  const untracked = (changes) => changes.filter((change) => change.untracked).map((change) => change.path);
+
+  assert.deepEqual(untracked(againstBase.changes), untracked(parsedUncommitted.changes));
+});
+
+test('parseUncommitted against a base leaves out a touched entry without line counts that neither status nor treeDiff lists', () => {
+  const diffIndex = diffIndexEntry('M', 'touched.txt');
+
+  assert.deepEqual(parseUncommitted({ head: '', status: '', diffIndex, treeDiff: 'other.txt\0' }).changes, []);
+});
+
+test('parseUncommitted against a base leaves out an entry with line counts that neither status nor treeDiff lists, as a touched LFS file has', () => {
+  const diffIndex = diffIndexEntry('M', 'model.lfs.bin') + '3\t3\tmodel.lfs.bin\0';
+
+  assert.deepEqual(parseUncommitted({ head: '', status: '', diffIndex, treeDiff: 'other.txt\0' }).changes, []);
+});
+
+test('parseUncommitted against a base keeps a mode-only entry whose path only treeDiff lists', () => {
+  const diffIndex = `:100644 100755 ${'a'.repeat(40)} ${zeros} M\0run.sh\0` + '0\t0\trun.sh\0';
+  const [change] = parseUncommitted({ head: '', status: '', diffIndex, treeDiff: 'run.sh\0' }).changes;
+
+  assert.deepEqual({ path: change.path, newMode: change.newMode, added: change.added }, { path: 'run.sh', newMode: '100755', added: 0 });
+});
+
+test('parseUncommitted rejects a treeDiff that does not end in a NUL', () => {
+  assert.throws(
+    () => parseUncommitted({ head: '', status: '', diffIndex: '', treeDiff: 'a.txt\0b.txt' }),
+    /^Error: parseUncommitted: expected treeDiff's paths, each followed by a NUL/,
+  );
 });
 
 const working = (kind, path, oldPath) => {

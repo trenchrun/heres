@@ -3,6 +3,7 @@ import Testing
 import GitCore
 
 private let hashA = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+private let hashB = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 private let repo = URL(fileURLWithPath: "/tmp/repo")
 
 @Suite struct BridgeReplyTests {
@@ -78,5 +79,17 @@ private let repo = URL(fileURLWithPath: "/tmp/repo")
             "uncommitted": .bool(true), "file": .string("src/a.txt"),
             "lines": .object(["side": .string("new"), "start": .number(2), "end": .number(3)]),
         ]))
+    }
+
+    @Test func aNavigationToACommitRangeHasTheCommitAndBase() throws {
+        let reply = BridgeReply.navigation(try OpenTarget(folder: repo, commit: CommitHash(hashA), base: CommitHash(hashB), file: RepoPath("a.txt")))
+
+        #expect(reply == .success(["commit": .string(hashA), "base": .string(hashB), "file": .string("a.txt")]))
+    }
+
+    @Test func aNavigationToAWorkingTreeRangeHasUncommittedAndTheBase() throws {
+        let reply = BridgeReply.navigation(try OpenTarget(folder: repo, commit: nil, uncommitted: true, base: CommitHash(hashB), file: nil))
+
+        #expect(reply == .success(["uncommitted": .bool(true), "base": .string(hashB)]))
     }
 }

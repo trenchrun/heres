@@ -119,9 +119,13 @@ export function parseChanges({ diffTree }) {
   return changes;
 }
 
-/** Merges `status` and `diffIndex` into the changes against `head`: diff-index's entries for the paths status lists, then status's untracked paths. */
-export function parseUncommitted({ head, status, diffIndex }) {
+/** Merges `status` and `diffIndex` into the changes against `head`, or, given `treeDiff`, against the request's base. */
+export function parseUncommitted({ head, status, diffIndex, treeDiff }) {
   if (head !== '' && !FULL_HASH_LINE.test(head)) throw malformed('parseUncommitted', `HEAD's full hash on a line, got ${JSON.stringify(head)}`);
+  if (treeDiff !== undefined && treeDiff !== '' && !treeDiff.endsWith('\0')) {
+    throw malformed('parseUncommitted', "treeDiff's paths, each followed by a NUL");
+  }
+  const sinceBase = new Set(treeDiff?.split('\0').slice(0, -1));
   const tracked = new Set();
   const conflicted = new Set();
   const untracked = [];
@@ -135,10 +139,11 @@ export function parseUncommitted({ head, status, diffIndex }) {
     else throw malformed('parseUncommitted', `a status record "1 …", "u …" or "? <path>", got ${JSON.stringify(record)}`);
   }
 
-  // a raw entry without line counts is a file whose content and mode match HEAD's, such as a stat-dirty one
+  // a raw entry without line counts is a file whose content and mode match HEAD's or the base's, such as a stat-dirty one
   const { changes } = readChanges(diffIndex, 'parseUncommitted');
+  // diffs run without Git LFS's filter, so a touched LFS file gets line counts: keep only the paths status lists or HEAD changed since the base
   const listed = changes
-    .filter((change) => tracked.has(change.path))
+    .filter((change) => tracked.has(change.path) || sinceBase.has(change.path))
     .map((change) => ({ ...change, untracked: false, conflicted: conflicted.has(change.path), repository: false }));
   const added = untracked.map((entry) => {
     const repository = entry.endsWith('/');

@@ -65,7 +65,11 @@ public struct GitClient: Sendable {
             return GitResponse(outputs: ["forEachRef": refs, "head": head, "upstreams": upstreams, "remotes": try await git(.remotes)])
         case .log(let scope):
             let headResolves = try await !git(.head).isEmpty
-            let log = scope == .head && !headResolves ? "" : try await git(.log(scope, headResolves: headResolves))
+            let toUnbornHEAD = switch scope {
+            case .head, .range(base: _, head: nil): !headResolves
+            case .all, .ref, .range: false
+            }
+            let log = toUnbornHEAD ? "" : try await git(.log(scope, headResolves: headResolves))
             return GitResponse(outputs: ["log": log], limit: GitCommand.logLimit)
         case .commit(let hash):
             return GitResponse(outputs: ["show": try await git(.commit(hash))])
@@ -81,11 +85,13 @@ public struct GitClient: Sendable {
             return GitResponse(outputs: ["check": check, "small": small])
         case .aheadBehind(let upstream):
             return GitResponse(outputs: ["counts": try await git(.aheadBehind(upstream))])
-        case .uncommitted:
+        case .uncommitted(let base):
             let head = try await git(.head)
-            let base: Parent = head.isEmpty ? .emptyTree : .commit(try Self.fullHash(head))
-            let diffIndex = try await git(.uncommittedChanges(base: base, emptyTree: emptyTree))
-            return GitResponse(outputs: ["head": head, "status": try await git(.uncommittedStatus), "diffIndex": diffIndex])
+            let headParent: Parent = head.isEmpty ? .emptyTree : .commit(try Self.fullHash(head))
+            let diffIndex = try await git(.uncommittedChanges(base: base.map(Parent.commit) ?? headParent, emptyTree: emptyTree))
+            var outputs = ["head": head, "status": try await git(.uncommittedStatus), "diffIndex": diffIndex]
+            if let base { outputs["treeDiff"] = try await git(.changedPaths(base: base, head: headParent, emptyTree: emptyTree)) }
+            return GitResponse(outputs: outputs)
         case .uncommittedDiff(let parent, let path, let oldPath):
             let diff = try await git(.uncommittedFileDiff(base: parent, path: path, oldPath: oldPath, emptyTree: emptyTree))
             return GitResponse(outputs: ["diff": diff, "working": try working(path)])
@@ -116,6 +122,19 @@ public struct GitClient: Sendable {
     public func resolveCommit(_ revision: Revision) async throws(GitError) -> CommitHash? {
         let output = try await git(.resolveCommit(revision))
         return output.isEmpty ? nil : try Self.fullHash(output)
+    }
+
+    /// Returns the merge bases of two commits, best first, or none for unrelated histories.
+    public func mergeBases(_ a: CommitHash, _ b: CommitHash) async throws(GitError) -> [CommitHash] {
+        let malformed = GitError.failed(exitCode: 0, stderr: "Unexpected output from git merge-base: expected full commit hashes, one per line")
+        let lines = try await git(.mergeBases(a, b)).split(separator: "\n", omittingEmptySubsequences: false)
+        guard lines.last == "" else { throw malformed }
+        var bases: [CommitHash] = []
+        for line in lines.dropLast() {
+            guard let hash = try? CommitHash(String(line)), [40, 64].contains(hash.value.utf8.count) else { throw malformed }
+            bases.append(hash)
+        }
+        return bases
     }
 
     private func git(_ command: GitCommand) async throws(GitError) -> String {

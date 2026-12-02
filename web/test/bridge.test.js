@@ -175,6 +175,42 @@ test('mock takeNavigation to the uncommitted changes fails naming side when it i
   await assert.rejects(bridge.request('takeNavigation'), { code: 'invalidRequest', message: /^Invalid side: / });
 });
 
+test('mock takeNavigation returns a commit range with its base, file and lines', async () => {
+  const bridge = mockBridge(
+    '?mock&navigate=35ed2a33fc79326a025f16bac3cb12d1437b2042&base=16c33b17543517e10cdb58d18be3b1380048dcf5&file=src/helpers.txt&lines=4&side=old',
+  );
+
+  assert.deepEqual(await bridge.request('takeNavigation'), {
+    commit: '35ed2a33fc79326a025f16bac3cb12d1437b2042',
+    base: '16c33b17543517e10cdb58d18be3b1380048dcf5',
+    file: 'src/helpers.txt',
+    lines: { side: 'old', start: 4, end: 4 },
+  });
+});
+
+test('mock takeNavigation returns a working-tree range with its base, file and lines', async () => {
+  const bridge = mockBridge('?mock&navigate=uncommitted&base=16c33b17543517e10cdb58d18be3b1380048dcf5&file=big.txt&lines=2-3');
+
+  assert.deepEqual(await bridge.request('takeNavigation'), {
+    uncommitted: true,
+    base: '16c33b17543517e10cdb58d18be3b1380048dcf5',
+    file: 'big.txt',
+    lines: { side: 'new', start: 2, end: 3 },
+  });
+});
+
+test('mock takeNavigation fails naming base when it is not a full hash', async () => {
+  for (const base of ['16c33b17', 'v0.1', '16C33B17543517E10CDB58D18BE3B1380048DCF5']) {
+    const bridge = mockBridge(`?mock&navigate=uncommitted&base=${base}`);
+
+    await assert.rejects(
+      bridge.request('takeNavigation'),
+      { code: 'invalidRequest', message: 'Invalid base: expected a full hash of 40 or 64 lowercase hexadecimal characters.' },
+      `base=${base}`,
+    );
+  }
+});
+
 test('mock takeNavigation returns nothing without a navigate parameter', async () => {
   assert.deepEqual(await mockBridge().request('takeNavigation'), {});
 });
@@ -287,6 +323,12 @@ test('mock clean answers uncommitted with the recorded HEAD and no changes', asy
   const data = await mockBridge('?mock&clean').request('uncommitted');
 
   assert.deepEqual(data, { head: recorded(scripted, 'uncommitted').head, status: '', diffIndex: '' });
+});
+
+test('mock clean replays the recorded uncommitted changes against a base', async () => {
+  const params = { base: '16c33b17543517e10cdb58d18be3b1380048dcf5' };
+
+  assert.deepEqual(await mockBridge('?mock&clean').request('uncommitted', params), recorded(scripted, 'uncommitted', params));
 });
 
 test('mock uncommittedError fails uncommitted with the timeout code and message', async () => {

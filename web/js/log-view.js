@@ -64,7 +64,7 @@ export function createLogView(root, { onSelect = () => {}, onChoose = () => {} }
   }
 
   function updateMessage() {
-    const text = data.commits.length === 0 ? 'No commits yet' : filter?.length === 0 ? 'No matching commits' : null;
+    const text = data.commits.length === 0 ? data.emptyText : filter?.length === 0 ? 'No matching commits' : null;
     message.className = 'log-message';
     message.replaceChildren(text ?? '');
     message.hidden = text === null;
@@ -250,12 +250,12 @@ export function createLogView(root, { onSelect = () => {}, onChoose = () => {} }
     showError(text, retry) {
       showMessage(text, retry);
     },
-    /** Shows a laid-out log; keeps the selected commit at its place when it is still loaded, else selects HEAD or the first commit. */
-    setData({ commits, graph, refs, head, truncated, limit }) {
+    /** Shows a laid-out log, or `emptyText` without commits; keeps the selected commit at its place when still loaded, else selects HEAD or the first. */
+    setData({ commits, graph, refs, head, truncated, limit, emptyText = 'No commits yet' }) {
       const offset = selectedOffset();
       const previous = selectedHash;
       const byHash = new Map(commits.map((commit, index) => [commit.hash, index]));
-      data = { commits, graph, rows: byHash, labels: refLabels(refs, head), lanes: lanesReached(graph) };
+      data = { commits, graph, rows: byHash, labels: refLabels(refs, head), lanes: lanesReached(graph), emptyText };
       filter = null;
       now = Date.now();
       banner.hidden = !truncated;

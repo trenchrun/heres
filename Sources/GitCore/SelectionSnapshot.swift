@@ -133,6 +133,8 @@ public struct SelectionReport: Sendable, Codable, Equatable {
     public let truncated: Bool
     /// Whether the report is of the uncommitted changes, compared with `parent`; false for a commit.
     public let uncommitted: Bool
+    /// Whether the report is of a range's combined changes: from `parent` to `commit`, or to the working tree when `uncommitted`.
+    public let range: Bool
 
     /// The shown file's path, and its path before a rename or copy.
     public struct File: Sendable, Encodable, Equatable {
@@ -188,22 +190,28 @@ public struct SelectionReport: Sendable, Codable, Equatable {
         }
         lines = try params.lines("lines")
         truncated = try params.bool("truncated")
-        // files an older app wrote lack it
+        // files an older app wrote lack them
         uncommitted = params.isPresent("uncommitted") ? try params.bool("uncommitted") : false
+        range = params.isPresent("range") ? try params.bool("range") : false
         if uncommitted, commit != nil { throw .invalidRequest(field: "uncommitted", reason: "can't be true with a commit") }
+        if range {
+            guard case .commit = parent else { throw .invalidRequest(field: "range", reason: "needs a commit as parent") }
+            guard commit != nil || uncommitted else { throw .invalidRequest(field: "range", reason: "needs a commit, or uncommitted true") }
+        }
     }
 
-    private init(commit: CommitHash?, parent: Parent?, file: File?, lines: [Line], truncated: Bool, uncommitted: Bool) {
+    private init(commit: CommitHash?, parent: Parent?, file: File?, lines: [Line], truncated: Bool, uncommitted: Bool, range: Bool) {
         self.commit = commit
         self.parent = parent
         self.file = file
         self.lines = lines
         self.truncated = truncated
         self.uncommitted = uncommitted
+        self.range = range
     }
 
     private enum CodingKeys: String, CodingKey {
-        case commit, parent, file, lines, truncated, uncommitted
+        case commit, parent, file, lines, truncated, uncommitted, range
     }
 
     public init(from decoder: any Decoder) throws {
@@ -229,6 +237,7 @@ public struct SelectionReport: Sendable, Codable, Equatable {
         try container.encode(lines, forKey: .lines)
         try container.encode(truncated, forKey: .truncated)
         try container.encode(uncommitted, forKey: .uncommitted)
+        try container.encode(range, forKey: .range)
     }
 }
 
@@ -237,7 +246,8 @@ extension SelectionReport {
     public func prefix(lines count: Int) -> SelectionReport {
         guard count < lines.count else { return self }
         return SelectionReport(
-            commit: commit, parent: parent, file: file, lines: Array(lines.prefix(max(count, 0))), truncated: true, uncommitted: uncommitted
+            commit: commit, parent: parent, file: file, lines: Array(lines.prefix(max(count, 0))), truncated: true, uncommitted: uncommitted,
+            range: range
         )
     }
 }

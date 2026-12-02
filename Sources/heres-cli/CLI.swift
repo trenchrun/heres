@@ -6,6 +6,7 @@ enum CLICommand: Equatable {
     case open(OpenArguments, background: Bool)
     case link(OpenArguments)
     case diff(DiffArguments, background: Bool)
+    case linkDiff(DiffArguments)
     case selection
     case waitForSend(timeout: Int)
     case hook
@@ -20,10 +21,24 @@ struct OpenArguments: Equatable {
     let lines: LineRange?
 }
 
-/// The arguments of `heres diff`, as typed.
+/// What `heres diff` compares, as typed; an omitted side of `..` or `...` is "HEAD".
+enum DiffRevisions: Equatable {
+    case uncommitted
+    case workingTree(base: String, mergeBase: Bool)
+    case commits(base: String, head: String, mergeBase: Bool)
+}
+
+/// The arguments of `heres diff` and `heres link diff`, as typed.
 struct DiffArguments: Equatable {
+    let revisions: DiffRevisions
     let file: String?
     let lines: LineRange?
+}
+
+/// What a comparison's resolved ends are: `base` with `head`, or with the working tree when `head` is nil.
+struct DiffEnds: Equatable {
+    let base: CommitHash
+    let head: CommitHash?
 }
 
 /// A mistake in the arguments, reported with the usage and exit code 2.
@@ -53,8 +68,9 @@ enum CLI {
 
     static let usage = """
         Usage: heres [--commit <rev>] [--file <path>] [--lines <n>[-<m>]] [--side old|new] [--background] [path]
-               heres diff [--file <path>] [--lines <n>[-<m>]] [--side old|new] [--background]
+               heres diff [<rev> | <a> <b> | <a>..<b> | <a>...<b>] [--merge-base] [--file <path>] [--lines <n>[-<m>]] [--side old|new] [--background]
                heres link [--commit <rev>] [--file <path>] [--lines <n>[-<m>]] [--side old|new] [path]
+               heres link diff (<a> <b> | <a>..<b> | <a>...<b>) [--merge-base] [--file <path>] [--lines <n>[-<m>]] [--side old|new]
                heres selection [--wait [--timeout <seconds>]]
                heres hook
         """
@@ -71,11 +87,16 @@ enum CLI {
           -h, --help          Shows this help.
 
         heres diff opens the current folder's repository on its uncommitted changes, compared with HEAD.
-        --file, --lines and --background work as above, without --commit. The lines are numbered in the working tree,
-        or with --side old in HEAD. A folder named diff opens as ./diff.
+        With a revision, it compares the working tree with that revision; with two, as <a> <b> or <a>..<b>, it compares
+        commit <b> with commit <a>. <a>...<b> compares <b> with the merge base of <a> and <b>, and --merge-base does
+        the same for two revisions, or compares the working tree with the merge base of the revision and HEAD.
+        An omitted side of .. or ... is HEAD. The window lists the range's commits beside their combined changes.
+        --file, --lines and --background work as above, without --commit. The lines are numbered in the working tree
+        or the second commit, or with --side old in HEAD or the base. A folder named diff opens as ./diff.
 
         heres link prints the heres:// URL that opens the same target, for a link to click, without opening Heres.
-        A folder named link opens as ./link.
+        heres link diff prints the URL of a range between two commits; uncommitted changes get no links, since their
+        lines move. A folder named link opens as ./link.
 
         heres selection prints the commit, file and diff lines selected in each open window as JSON,
         the most recently focused window first. A folder named selection opens as ./selection.
@@ -104,18 +125,13 @@ enum CLI {
             print(help, terminator: "")
             return 0
         case .open(let arguments, let background):
-            return await open(arguments, uncommitted: false, background: background)
+            return await open(background: background) { () async throws(CLIError) in try await target(arguments, background: background) }
         case .diff(let arguments, let background):
-            return await open(OpenArguments(path: ".", commit: nil, file: arguments.file, lines: arguments.lines), uncommitted: true, background: background)
+            return await open(background: background) { () async throws(CLIError) in try await target(arguments, background: background) }
         case .link(let arguments):
-            do throws(CLIError) {
-                let target = try await target(arguments, uncommitted: false, background: false)
-                print(target.url.absoluteString)
-                return 0
-            } catch {
-                printError("heres: \(error.message)")
-                return 1
-            }
+            return await printLink { () async throws(CLIError) in try await target(arguments, background: false) }
+        case .linkDiff(let arguments):
+            return await printLink { () async throws(CLIError) in try await target(arguments, background: false) }
         case .selection:
             do throws(CLIError) {
                 var output = ""
@@ -168,7 +184,8 @@ enum CLI {
             guard arguments.count == 1 else { throw UsageError(message: "hook takes no arguments") }
             return .hook
         }
-        if arguments.first == "diff" { return try parseDiff(arguments.dropFirst()) }
+        if arguments.first == "diff" { return try parseDiff(arguments.dropFirst(), isLink: false) }
+        if arguments.first == "link", arguments.dropFirst().first == "diff" { return try parseDiff(arguments.dropFirst(2), isLink: true) }
         let isLink = arguments.first == "link"
         var path: String?, values: [String: String] = [:], background = false
         var remaining = arguments.dropFirst(isLink ? 1 : 0)
@@ -195,8 +212,8 @@ enum CLI {
         return isLink ? .link(target) : .open(target, background: background)
     }
 
-    private static func parseDiff(_ arguments: ArraySlice<String>) throws(UsageError) -> CLICommand {
-        var values: [String: String] = [:], background = false
+    private static func parseDiff(_ arguments: ArraySlice<String>, isLink: Bool) throws(UsageError) -> CLICommand {
+        var values: [String: String] = [:], background = false, mergeBase = false, revisions: [String] = []
         var remaining = arguments
         while let argument = remaining.popFirst() {
             switch argument {
@@ -208,12 +225,47 @@ enum CLI {
             case "--background":
                 if background { throw UsageError(message: "--background is given more than once") }
                 background = true
+            case "--merge-base":
+                if mergeBase { throw UsageError(message: "--merge-base is given more than once") }
+                mergeBase = true
             default:
                 if argument.hasPrefix("-") { throw UsageError(message: "unknown option \(argument)") }
-                throw UsageError(message: "unexpected argument \(argument): heres diff opens the repository of the current folder")
+                revisions.append(argument)
             }
         }
-        return .diff(DiffArguments(file: values["--file"], lines: try lines(values)), background: background)
+        if isLink, background { throw UsageError(message: "--background can't be used with link") }
+        let diff = DiffArguments(revisions: try diffRevisions(revisions, mergeBase: mergeBase), file: values["--file"], lines: try lines(values))
+        guard isLink else { return .diff(diff, background: background) }
+        guard case .commits = diff.revisions else {
+            throw UsageError(
+                message: "heres link diff needs a range between two commits, such as main...feature: uncommitted changes get no links, since their lines move")
+        }
+        return .linkDiff(diff)
+    }
+
+    private static func diffRevisions(_ revisions: [String], mergeBase: Bool) throws(UsageError) -> DiffRevisions {
+        if revisions.count > 2 { throw UsageError(message: "only two revisions may be given") }
+        for revision in revisions {
+            guard let range = try dottedRange(revision) else { continue }
+            if revisions.count > 1 { throw UsageError(message: "\(revision) can't be given with another revision") }
+            if mergeBase { throw UsageError(message: "--merge-base takes one or two revisions, not the range \(revision)") }
+            return range
+        }
+        switch revisions.count {
+        case 0:
+            if mergeBase { throw UsageError(message: "--merge-base needs one or two revisions") }
+            return .uncommitted
+        case 1: return .workingTree(base: revisions[0], mergeBase: mergeBase)
+        default: return .commits(base: revisions[0], head: revisions[1], mergeBase: mergeBase)
+        }
+    }
+
+    private static func dottedRange(_ revision: String) throws(UsageError) -> DiffRevisions? {
+        guard let dots = revision.range(of: "..") else { return nil }
+        let mergeBase = revision[dots.upperBound...].hasPrefix(".")
+        let base = revision[..<dots.lowerBound], head = revision[(mergeBase ? revision.index(after: dots.upperBound) : dots.upperBound)...]
+        if base.isEmpty, head.isEmpty { throw UsageError(message: "\(revision) needs a revision on at least one side") }
+        return .commits(base: base.isEmpty ? "HEAD" : String(base), head: head.isEmpty ? "HEAD" : String(head), mergeBase: mergeBase)
     }
 
     private static func lines(_ values: [String: String]) throws(UsageError) -> LineRange? {
@@ -255,6 +307,38 @@ enum CLI {
             throw UsageError(message: "--timeout expects whole seconds from 1 to 3600")
         }
         return .waitForSend(timeout: seconds)
+    }
+
+    /// Resolves a comparison's ends, or returns nil for the uncommitted changes against HEAD; reports a choice among merge bases through `warn`.
+    static func resolveEnds(
+        _ revisions: DiffRevisions, repoName: String,
+        resolve: (String) async throws(CLIError) -> CommitHash?,
+        mergeBases: (CommitHash, CommitHash) async throws(CLIError) -> [CommitHash],
+        warn: (String) -> Void
+    ) async throws(CLIError) -> DiffEnds? {
+        func commit(_ revision: String) async throws(CLIError) -> CommitHash {
+            guard let hash = try await resolve(revision) else { throw CLIError("\(revision) doesn't name a commit in \(repoName).") }
+            return hash
+        }
+        func mergeBase(_ a: String, _ aHash: CommitHash, _ b: String, _ bHash: CommitHash) async throws(CLIError) -> CommitHash {
+            let bases = try await mergeBases(aHash, bHash)
+            guard let first = bases.first else { throw CLIError("\(a) and \(b) have no merge base.") }
+            if bases.count > 1 { warn("warning: \(a) and \(b) have several merge bases; using \(first.value).") }
+            return first
+        }
+
+        switch revisions {
+        case .uncommitted:
+            return nil
+        case .workingTree(let base, let usesMergeBase):
+            let baseHash = try await commit(base)
+            guard usesMergeBase else { return DiffEnds(base: baseHash, head: nil) }
+            return DiffEnds(base: try await mergeBase(base, baseHash, "HEAD", try await commit("HEAD")), head: nil)
+        case .commits(let base, let head, let usesMergeBase):
+            let baseHash = try await commit(base), headHash = try await commit(head)
+            guard usesMergeBase else { return DiffEnds(base: baseHash, head: headHash) }
+            return DiffEnds(base: try await mergeBase(base, baseHash, head, headHash), head: headHash)
+        }
     }
 
     /// Turns a `--file` argument into a path relative to the repo's top level; throws when it is outside the repo or is the top level itself.
@@ -310,10 +394,9 @@ enum CLI {
         }
     }
 
-    private static func open(_ arguments: OpenArguments, uncommitted: Bool, background: Bool) async -> Int32 {
+    private static func open(background: Bool, _ target: () async throws(CLIError) -> OpenTarget) async -> Int32 {
         do throws(CLIError) {
-            let target = try await target(arguments, uncommitted: uncommitted, background: background)
-            try await openInApp(target.url, activates: !background)
+            try await openInApp(try await target().url, activates: !background)
             return 0
         } catch {
             printError("heres: \(error.message)")
@@ -321,25 +404,66 @@ enum CLI {
         }
     }
 
-    private static func target(_ arguments: OpenArguments, uncommitted: Bool, background: Bool) async throws(CLIError) -> OpenTarget {
-        let currentDirectory = URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true)
-        let folder = URL(fileURLWithPath: arguments.path, isDirectory: true, relativeTo: currentDirectory).absoluteURL
-        let runner = try reportingGitErrors { () throws(GitError) in
-            GitRunner(git: try GitLocator.find(), environment: ProcessInfo.processInfo.environment)
+    private static func printLink(_ target: () async throws(CLIError) -> OpenTarget) async -> Int32 {
+        do throws(CLIError) {
+            print(try await target().url.absoluteString)
+            return 0
+        } catch {
+            printError("heres: \(error.message)")
+            return 1
         }
-        let client: GitClient
-        do throws(GitError) { client = try await GitClient.open(folder, runner: runner) } catch { throw CLIError(error) }
+    }
 
+    private static func target(_ arguments: OpenArguments, background: Bool) async throws(CLIError) -> OpenTarget {
+        let repo = try await Repo(arguments.path)
         var hash: CommitHash?
         if let commit = arguments.commit {
-            let revision = try reportingGitErrors { () throws(GitError) in try Revision(commit) }
-            do throws(GitError) { hash = try await client.resolveCommit(revision) } catch { throw CLIError(error) }
-            if hash == nil { throw CLIError("\(commit) doesn't name a commit in \(client.repo.name).") }
+            hash = try await repo.resolve(commit)
+            if hash == nil { throw CLIError("\(commit) doesn't name a commit in \(repo.client.repo.name).") }
         }
-        let root = URL(fileURLWithPath: realPath(client.repo.root) ?? client.repo.root, isDirectory: true)
-        let repoFile = try arguments.file.map { (file) throws(CLIError) in try repoPath(file, currentDirectory: currentDirectory, root: root) }
+        let file = try repo.file(arguments.file)
         return try reportingGitErrors { () throws(GitError) in
-            try OpenTarget(folder: root, commit: hash, uncommitted: uncommitted, file: repoFile, lines: arguments.lines, background: background)
+            try OpenTarget(folder: repo.root, commit: hash, file: file, lines: arguments.lines, background: background)
+        }
+    }
+
+    private static func target(_ arguments: DiffArguments, background: Bool) async throws(CLIError) -> OpenTarget {
+        let repo = try await Repo(".")
+        let ends = try await resolveEnds(
+            arguments.revisions, repoName: repo.client.repo.name, resolve: { (revision) async throws(CLIError) in try await repo.resolve(revision) },
+            mergeBases: { (a, b) async throws(CLIError) in try await repo.mergeBases(a, b) }, warn: { printError("heres: \($0)") })
+        let file = try repo.file(arguments.file)
+        return try reportingGitErrors { () throws(GitError) in
+            try OpenTarget(
+                folder: repo.root, commit: ends?.head, uncommitted: ends?.head == nil, base: ends?.base, file: file, lines: arguments.lines,
+                background: background)
+        }
+    }
+
+    private struct Repo {
+        let client: GitClient, root: URL, currentDirectory: URL
+
+        init(_ path: String) async throws(CLIError) {
+            currentDirectory = URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true)
+            let folder = URL(fileURLWithPath: path, isDirectory: true, relativeTo: currentDirectory).absoluteURL
+            let runner = try reportingGitErrors { () throws(GitError) in
+                GitRunner(git: try GitLocator.find(), environment: ProcessInfo.processInfo.environment)
+            }
+            do throws(GitError) { client = try await GitClient.open(folder, runner: runner) } catch { throw CLIError(error) }
+            root = URL(fileURLWithPath: realPath(client.repo.root) ?? client.repo.root, isDirectory: true)
+        }
+
+        func resolve(_ typed: String) async throws(CLIError) -> CommitHash? {
+            let revision = try reportingGitErrors { () throws(GitError) in try Revision(typed) }
+            do throws(GitError) { return try await client.resolveCommit(revision) } catch { throw CLIError(error) }
+        }
+
+        func mergeBases(_ a: CommitHash, _ b: CommitHash) async throws(CLIError) -> [CommitHash] {
+            do throws(GitError) { return try await client.mergeBases(a, b) } catch { throw CLIError(error) }
+        }
+
+        func file(_ argument: String?) throws(CLIError) -> RepoPath? {
+            try argument.map { (file) throws(CLIError) in try repoPath(file, currentDirectory: currentDirectory, root: root) }
         }
     }
 

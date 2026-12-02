@@ -7,8 +7,8 @@ export function navigationStep(hash, { isLoaded, scope, isFilteredOut }) {
 }
 
 /** Returns the commit Follow HEAD selects after a load, or null. */
-export function followTarget({ enabled, previousHead, head, isLoaded }) {
+export function followTarget({ enabled, previousHead, head, isLoaded, rangeShown = false }) {
   // no previous HEAD means the window's first load, which keeps the log's own selection
-  if (!enabled || previousHead === null || head === null || head === previousHead) return null;
+  if (!enabled || rangeShown || previousHead === null || head === null || head === previousHead) return null;
   return isLoaded(head) ? head : null;
 }

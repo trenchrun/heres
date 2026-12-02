@@ -10,6 +10,12 @@
 <body>
   <header class="toolbar">
     <select id="scope" aria-label="Branches"></select>
+    <div id="range" class="range" hidden>
+      <button id="range-toggle" class="range-toggle" type="button" aria-pressed="false">
+        <span class="range-label"></span><span class="range-badge" hidden></span>
+      </button>
+      <button id="range-close" class="range-close" type="button" title="Close the range" aria-label="Close the range">×</button>
+    </div>
     <label class="toggle"><input id="follow-head" type="checkbox">Follow HEAD</label>
     <button id="uncommitted" class="uncommitted-toggle" type="button" aria-pressed="false">
       Uncommitted<span class="uncommitted-badge" hidden></span><span class="uncommitted-warning" hidden>⚠</span>

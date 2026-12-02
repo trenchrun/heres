@@ -23,19 +23,26 @@ import {
   parseUpstreams,
   parseWorking,
 } from './parse.js';
+import { rangeSummary, rangeToggle } from './range.js';
 import { actionStates, fetchNotice, pullNotice, trackingState } from './sync.js';
 import { createSyncView } from './sync-view.js';
 import { followUncommitted, toggleState, uncommittedSummary } from './uncommitted.js';
 
 const SHARE_DELAY = 300;
-const NO_SELECTION = { commit: null, parent: null, file: null, lines: [], truncated: false, uncommitted: false };
+const NO_SELECTION = { commit: null, parent: null, file: null, lines: [], truncated: false, uncommitted: false, range: false };
 const SENT_NOTICE = 'Selection sent to your agent.';
+const NO_RANGE_CHANGES = 'No changes in this range';
 const bridge = createBridge(window.location);
 const scopeSelect = document.querySelector('#scope');
 const followHead = document.querySelector('#follow-head');
 const uncommittedToggle = document.querySelector('#uncommitted');
 const uncommittedBadge = uncommittedToggle.querySelector('.uncommitted-badge');
 const uncommittedWarning = uncommittedToggle.querySelector('.uncommitted-warning');
+const rangeControl = document.querySelector('#range');
+const rangeButton = document.querySelector('#range-toggle');
+const rangeLabel = rangeButton.querySelector('.range-label');
+const rangeBadge = rangeButton.querySelector('.range-badge');
+const rangeClose = document.querySelector('#range-close');
 const search = document.querySelector('#search');
 const notice = document.querySelector('#notice');
 const panes = createPanes(document.querySelector('.panes'), { onChange: saveSplits });
@@ -63,6 +70,7 @@ const state = {
   scope: 'all',
   raw: null,
   commits: [],
+  truncated: false,
   byHash: new Map(),
   head: null,
   refs: null,
@@ -82,12 +90,18 @@ const state = {
   uncommittedTarget: null,
   lineTarget: null,
   patch: null,
-  mode: false,
+  // what the panes show: the log's selected commit, the uncommitted changes, or the open range's combined changes
+  view: 'commit',
   uncommitted: null,
   uncommittedError: null,
   listed: null,
   file: null,
   shown: null,
+  range: null,
+  loggedRange: null,
+  rangeTarget: null,
+  rangeLoad: null,
+  rangeError: null,
   report: { ...NO_SELECTION },
   shared: null,
   shareFailure: null,
@@ -95,11 +109,13 @@ const state = {
 let shareTimer;
 let fileLoads = 0;
 
-const fetchHistory = latest(async (scope) => {
+// an open range's log lists its commits in place of the branch scope's
+const fetchHistory = latest(async (scope, range) => {
   const refs = await bridge.request('refs');
   const options = scopeOptions(parseRefs(refs).refs);
   const available = options.some((option) => option.value === scope) ? scope : 'all';
-  return { refs, log: await bridge.request('log', { scope: available }), options, scope: available };
+  const params = range === null ? { scope: available } : { scope: 'range', base: range.base, head: range.head ?? undefined };
+  return { refs, log: await bridge.request('log', params), options, scope: available, range };
 });
 const fetchDetails = latest(async (hash) => (hash === null ? null : parseCommit(await bridge.request('commit', { hash }))));
 const fetchChanges = latest(async (hash, parent) => (hash === null ? null : parseChanges(await bridge.request('changes', { hash, parent }))));
@@ -109,7 +125,13 @@ const fetchUncommitted = latest(async () => {
   const reply = await bridge.request('uncommitted');
   return { ...parseUncommitted(reply), key: [reply.head, reply.status, reply.diffIndex].join('\0') };
 });
-// the uncommitted changes' diffs compare `parent`, HEAD or "empty", with the working tree
+// a range's combined changes: between its ends, or from its base to the working tree
+const fetchRange = latest(async ({ base, head }) => {
+  if (head !== null) return { changes: parseChanges(await bridge.request('changes', { hash: head, parent: base })), key: `${base} ${head}` };
+  const reply = await bridge.request('uncommitted', { base });
+  return { ...parseUncommitted(reply), key: [reply.head, reply.status, reply.diffIndex, reply.treeDiff].join('\0') };
+});
+// the diffs of changes in the working tree compare it with `parent`: HEAD, "empty" or a range's base
 const fetchDiff = latest(async (change, { uncommitted, hash, parent }) => {
   if (change === null) return null;
   if (uncommitted) return uncommittedDiff(change, parent);
@@ -165,11 +187,10 @@ async function start() {
 
 async function load() {
   try {
-    const history = await fetchHistory(state.scope);
+    const history = await fetchHistory(state.scope, state.range);
     const { raw } = state;
-    if (!raw || raw.refs.forEachRef !== history.refs.forEachRef || raw.refs.head !== history.refs.head || raw.log !== history.log.log) {
-      showHistory(history);
-    }
+    const same = raw && raw.range === history.range && raw.log === history.log.log;
+    if (!same || raw.refs.forEachRef !== history.refs.forEachRef || raw.refs.head !== history.refs.head) showHistory(history);
     updateTracking(history.refs);
   } catch (error) {
     Object.assign(state, { raw: null, upstreams: null });
@@ -191,18 +212,28 @@ function showHistory(history) {
   const { commits, truncated } = parseLog(history.log);
   const graph = layoutGraph(commits);
   const byHash = new Map(commits.map((commit) => [commit.hash, commit]));
-  Object.assign(state, { raw: { refs: history.refs, log: history.log.log }, refs: { refs, head }, commits, byHash, scope: history.scope });
+  const raw = { refs: history.refs, log: history.log.log, range: history.range };
+  Object.assign(state, { raw, refs: { refs, head }, commits, byHash, truncated, scope: history.scope, loggedRange: history.range });
   showScopes(history.options);
-  log.setData({ commits, graph, refs, head, truncated, limit: history.log.limit });
+  const emptyText = history.range === null ? undefined : 'No commits in this range';
+  log.setData({ commits, graph, refs, head, truncated, limit: history.log.limit, emptyText });
   applyFilter();
   // the selection survived the reload, but its refs and which parents are loaded may have changed
-  if (!state.mode && state.details !== null && state.details.hash === log.selected()) showDetails();
-  // the branch in the mode's summary may have changed
-  if (state.mode) showSummary();
-  const followed = followTarget({ enabled: followHead.checked, previousHead: state.head, head: head.hash, isLoaded: (hash) => state.byHash.has(hash) });
+  if (state.view === 'commit' && state.details !== null && state.details.hash === log.selected()) showDetails();
+  // the branch in the mode's summary, the refs naming the range's ends and its commit count may have changed
+  if (state.view === 'uncommitted') showSummary();
+  if (state.view === 'range') showRangeSummary();
+  showToggles();
+  const followed = followTarget({
+    enabled: followHead.checked,
+    previousHead: state.head,
+    head: head.hash,
+    isLoaded: (hash) => state.byHash.has(hash),
+    rangeShown: state.view === 'range',
+  });
   state.head = head.hash;
   if (followed === null) return;
-  if (state.mode) leaveMode(followed);
+  if (state.view === 'uncommitted') leaveView(followed);
   else showCommit(followed);
 }
 
@@ -279,14 +310,20 @@ function finishAction(loaded) {
 }
 
 // a commit target waits for the history to load, and an uncommitted one turns the mode on and waits for the next load of the changes
+// a target with a base opens its range, and one without closes an open range first
 async function takeNavigation() {
   try {
     const target = await bridge.request('takeNavigation');
     if (target.commit === undefined && target.uncommitted !== true) return false;
+    notice.textContent = '';
+    if (target.base !== undefined) {
+      openRange(target);
+      return true;
+    }
+    if (state.range !== null) closeRange();
     const uncommitted = target.uncommitted === true;
     Object.assign(state, { target: uncommitted ? null : target, uncommittedTarget: uncommitted ? target : null });
-    notice.textContent = '';
-    if (uncommitted && !state.mode) enterMode();
+    if (uncommitted && state.view !== 'uncommitted') enterMode();
     return true;
   } catch (error) {
     notice.textContent = `What to show couldn't be read: ${error.message}`;
@@ -295,9 +332,11 @@ async function takeNavigation() {
 }
 
 async function navigateToPending() {
+  const hadRange = state.range !== null;
   if (!(await takeNavigation())) return;
   if (state.uncommittedTarget !== null) loadUncommitted();
-  else load();
+  // the log reloads for a commit target, and for a range opened, replaced or closed
+  if (state.uncommittedTarget === null || hadRange) load();
 }
 
 // runs on the loaded history; widening the scope reloads, and the reload runs it again
@@ -313,13 +352,13 @@ function navigate() {
   }
   state.target = null;
   // kept until the target file's diff shows
-  state.lineTarget = step.kind === 'missing' || target.lines === undefined ? null : { commit: target.commit, file: target.file, lines: target.lines };
+  state.lineTarget = step.kind === 'missing' || target.lines === undefined ? null : { commit: target.commit, base: null, file: target.file, lines: target.lines };
   if (step.kind === 'missing') {
     notice.textContent = `Commit ${shortHash(target.commit)} isn't in the loaded history: no branch or tag reaches it, or it's past the commit limit.`;
     return;
   }
   if (step.clearFilter) clearSearch();
-  if (state.mode) leaveMode(target.commit);
+  if (state.view !== 'commit') leaveView(target.commit);
   else log.select(target.commit);
   log.focus();
   // supersedes the changes request log.select just made, so the changes shown are the ones preferring the file
@@ -360,9 +399,9 @@ function showCommit(hash) {
   log.select(hash);
 }
 
-// the log's own reloads change nothing in the panes while the mode is on
+// the log's own reloads change nothing in the panes while they show the uncommitted changes or a range's
 function selectCommit(hash) {
-  if (state.mode) return;
+  if (state.view !== 'commit') return;
   state.selected = state.byHash.get(hash) ?? null;
   state.details = null;
   files.setCommit(state.selected && { hash: state.selected.hash, parents: state.selected.parents });
@@ -375,11 +414,11 @@ async function loadDetails(hash) {
   else details.showLoading();
   try {
     const loaded = await fetchDetails(hash);
-    if (state.mode) return;
+    if (state.view !== 'commit') return;
     state.details = loaded;
     if (state.details !== null) showDetails();
   } catch (error) {
-    if (!state.mode) details.showError(error.message);
+    if (state.view === 'commit') details.showError(error.message);
   }
 }
 
@@ -388,24 +427,24 @@ function showDetails() {
 }
 
 async function loadChanges(commit, index, preferred = null) {
-  updateReport({ commit: commit?.hash ?? null, parent: commit === null ? null : (commit.parents[index] ?? 'empty'), uncommitted: false });
+  updateReport({ commit: commit?.hash ?? null, parent: commit === null ? null : (commit.parents[index] ?? 'empty'), uncommitted: false, range: false });
   try {
     // a root commit has no parents and compares with the empty tree
     const changes = await fetchChanges(commit?.hash ?? null, commit?.parents[index] ?? 'empty');
-    if (state.mode) return;
+    if (state.view !== 'commit') return;
     if (changes !== null && !files.setChanges(changes, index, preferred)) {
       state.lineTarget = null;
       notice.textContent = `${preferred} isn't changed in ${shortHash(commit.hash)}.`;
     }
   } catch (error) {
-    if (state.mode) return;
+    if (state.view !== 'commit') return;
     state.lineTarget = null;
     if (error.code === 'contentsNotDownloaded') showNotDownloaded({ commit, index, preferred }, error.message);
     else files.showError(error.message);
   }
 }
 
-// a commit and parent selected again while they download show Downloading…
+// a commit and parent selected again while they download show Downloading…; a range's target holds the range and compares its head with its base
 function showNotDownloaded(target, text, failed = false) {
   const busy = samePair(state.downloading, pairOf(target));
   files.showDownload({ text: busy ? 'Downloading…' : text, error: failed, busy, onDownload: () => downloadContents(target) });
@@ -437,9 +476,13 @@ async function downloadContents(target) {
   showSync();
   // an action clicked during the download left the busy reason, and no result notice replaces it
   if (notice.textContent === busy) notice.textContent = '';
-  if (!samePair({ hash: state.report.commit, parent: state.report.parent }, pair)) return;
-  if (error === null) loadChanges(target.commit, target.index, target.preferred);
-  else showNotDownloaded(target, error, true);
+  const shows = target.range === undefined
+    ? state.view === 'commit' && samePair({ hash: state.report.commit, parent: state.report.parent }, pair)
+    : state.view === 'range' && state.range === target.range;
+  if (!shows) return;
+  if (error !== null) showNotDownloaded(target, error, true);
+  else if (target.range === undefined) loadChanges(target.commit, target.index, target.preferred);
+  else loadRange();
 }
 
 function pairOf({ commit, index }) {
@@ -456,30 +499,33 @@ function selectParent(hash) {
   log.focus();
 }
 
-// in the mode, the file whose diff is shown loads again in place, redrawn only when what it shows changed
+// with changes in the working tree, the file whose diff is shown loads again in place, redrawn only when what it shows changed
 async function selectFile(change, parent) {
-  const { mode } = state;
+  const { view, range } = state;
+  const live = view === 'uncommitted' || (view === 'range' && range.head === null);
   const load = ++fileLoads;
-  const reload = mode && change !== null && state.shown !== null && sameFile(state.shown.change, change);
+  const reload = live && change !== null && state.shown !== null && sameFile(state.shown.change, change);
   updateReport({ file: change && { path: change.path, oldPath: change.oldPath } });
-  state.file = mode ? change : null;
+  state.file = live ? change : null;
   if (!reload) {
     state.shown = null;
     if (change === null) diff.clear();
     else diff.showLoading(change);
   }
-  const hash = mode ? null : (state.selected?.hash ?? null);
+  let at = { hash: state.selected?.hash ?? null, base: null };
+  if (view === 'uncommitted') at = { hash: null, base: null };
+  if (view === 'range') at = { hash: range.head, base: range.base };
   try {
-    const shown = await fetchDiff(change, { uncommitted: mode, hash, parent });
+    const shown = await fetchDiff(change, { uncommitted: live, hash: at.hash, parent });
     // a reply that settled before a later file's request started still resumes here after it
-    if (shown === null || state.mode !== mode || load !== fileLoads) return;
+    if (shown === null || state.view !== view || load !== fileLoads) return;
     if (reload && shown.key === state.shown.key) return;
     state.patch = shown.file;
     if (reload) diff.update(shown.change, shown.file, shown.result);
-    else diff.show(shown.change, shown.file, shown.result, takeLineTarget(hash, shown));
-    state.shown = mode ? shown : null;
+    else diff.show(shown.change, shown.file, shown.result, takeLineTarget(at, shown));
+    state.shown = live ? shown : null;
   } catch (error) {
-    if (state.mode !== mode || load !== fileLoads) return;
+    if (state.view !== view || load !== fileLoads) return;
     Object.assign(state, { lineTarget: null, shown: null });
     diff.showError(change, error.message);
   }
@@ -498,17 +544,18 @@ async function loadUncommitted() {
   } catch (error) {
     state.uncommittedError = error;
   }
-  showToggle();
+  showToggles();
   const count = state.uncommitted?.changes.length ?? 0;
+  const mode = state.view !== 'commit';
   if (state.uncommittedTarget !== null) showUncommittedTarget();
-  else if (followUncommitted({ enabled: followHead.checked, mode: state.mode, previousCount, count, selected: log.selected(), head: state.head })) enterMode();
-  else if (state.mode) showUncommitted();
+  else if (followUncommitted({ enabled: followHead.checked, mode, previousCount, count, selected: log.selected(), head: state.head })) enterMode();
+  else if (state.view === 'uncommitted') showUncommitted();
 }
 
 // clears `listed` and `shown`, so the files pane selects the target's file and its diff shows afresh, taking the line target
 function showUncommittedTarget() {
   const { file = null, lines } = state.uncommittedTarget;
-  Object.assign(state, { uncommittedTarget: null, listed: null, shown: null, lineTarget: lines === undefined ? null : { commit: null, file, lines } });
+  Object.assign(state, { uncommittedTarget: null, listed: null, shown: null, lineTarget: lines === undefined ? null : { commit: null, base: null, file, lines } });
   const listed = showUncommitted(file);
   const changes = state.uncommittedError === null ? state.uncommitted.changes : null;
   if (changes !== null && changes.length === 0) notice.textContent = 'There are no uncommitted changes.';
@@ -516,59 +563,159 @@ function showUncommittedTarget() {
   if (changes === null || changes.length === 0 || !listed) state.lineTarget = null;
 }
 
-function showToggle() {
+function showToggles() {
   const { badge, title, warning } = toggleState({ changes: state.uncommitted?.changes ?? null, error: state.uncommittedError });
-  uncommittedToggle.setAttribute('aria-pressed', String(state.mode));
+  uncommittedToggle.setAttribute('aria-pressed', String(state.view === 'uncommitted'));
   uncommittedToggle.title = title;
   uncommittedBadge.textContent = badge;
   uncommittedBadge.hidden = badge === '';
   uncommittedWarning.hidden = !warning;
+  if (state.range === null) return;
+  const toggle = rangeToggle(rangeFacts());
+  rangeButton.setAttribute('aria-pressed', String(state.view === 'range'));
+  rangeButton.title = toggle.title;
+  rangeLabel.textContent = toggle.label;
+  rangeBadge.textContent = toggle.badge;
+  rangeBadge.hidden = toggle.badge === '';
 }
 
 function enterMode() {
-  Object.assign(state, { mode: true, listed: null, shown: null, file: null });
+  Object.assign(state, { view: 'uncommitted', rangeTarget: null, listed: null, shown: null, file: null });
   log.setInactive(true);
-  showToggle();
+  showToggles();
   showUncommitted();
 }
 
-// turns the mode off on a commit: the log's selected one, or another it selects
-function leaveMode(hash) {
-  Object.assign(state, { mode: false, uncommittedTarget: null, listed: null, shown: null, file: null });
+// shows a commit, leaving the uncommitted changes or the range's: the log's selected one, or another it selects
+function leaveView(hash) {
+  Object.assign(state, { view: 'commit', uncommittedTarget: null, rangeTarget: null, listed: null, shown: null, file: null });
   log.setInactive(false);
-  showToggle();
+  showToggles();
   if (hash === log.selected()) selectCommit(hash);
   else showCommit(hash);
 }
 
 function toggleMode() {
-  if (state.mode) leaveMode(log.selected());
+  if (state.view === 'uncommitted') leaveView(log.selected());
   else enterMode();
 }
 
 function chooseCommit(hash) {
-  if (state.mode) leaveMode(hash);
+  if (state.view !== 'commit') leaveView(hash);
 }
 
-// shows the latest load in the mode's panes: the files pane redraws when the outputs changed, else the shown diff loads again
-// selects `preferred` when the files pane redraws; false when the changes don't list it
+// shows the latest load in the mode's panes; selects `preferred` when the files pane redraws, and is false when the changes don't list it
 function showUncommitted(preferred = null) {
   const loaded = state.uncommitted;
   const base = loaded === null ? null : (loaded.head ?? 'empty');
-  updateReport({ commit: null, parent: base, uncommitted: true });
+  updateReport({ commit: null, parent: base, uncommitted: true, range: false });
   showSummary();
-  if (state.uncommittedError !== null) {
+  return listChanges(loaded, state.uncommittedError, base, 'No uncommitted changes', preferred);
+}
+
+// lists loaded changes against `base`: the files pane redraws when the load's key changed, else the shown diff of live changes loads again
+function listChanges(loaded, error, base, emptyText, preferred) {
+  if (error !== null) {
     state.listed = null;
-    files.showError(state.uncommittedError.message);
+    files.showError(error.message);
   } else if (loaded === null) {
     files.setCommit(null);
   } else if (loaded.key !== state.listed) {
     state.listed = loaded.key;
-    return files.setUncommitted(loaded.changes, base, preferred);
+    return files.setCompared(loaded.changes, base, { emptyText, preferred });
   } else if (state.file !== null) {
     selectFile(state.file, base);
   }
   return preferred === null;
+}
+
+// replaces an open range; its combined changes show, selecting the target's file and lines once they load
+function openRange(target) {
+  const range = { base: target.base, head: target.uncommitted === true ? null : target.commit };
+  Object.assign(state, { range, rangeTarget: target, rangeLoad: null, rangeError: null, target: null, uncommittedTarget: null });
+  scopeSelect.hidden = true;
+  rangeControl.hidden = false;
+  showRange();
+}
+
+// the log reloads with the branch selector's scope on the next load, keeping the Uncommitted mode, else showing the log's selected commit
+function closeRange() {
+  const shown = state.view === 'range';
+  Object.assign(state, { range: null, rangeTarget: null, rangeLoad: null, rangeError: null });
+  rangeControl.hidden = true;
+  scopeSelect.hidden = false;
+  if (shown) leaveView(log.selected());
+}
+
+function toggleRange() {
+  if (state.view === 'range') leaveView(log.selected());
+  else showRange();
+}
+
+// a commit range's ends are fixed, so its loaded changes show again without loading; a working-tree range's show, then load again
+function showRange() {
+  Object.assign(state, { view: 'range', uncommittedTarget: null, listed: null, shown: null, file: null });
+  const fixed = state.range.head !== null;
+  if (fixed && state.rangeLoad === null) state.rangeError = null;
+  log.setInactive(true);
+  showToggles();
+  showRangeChanges();
+  if (!fixed || state.rangeLoad === null) loadRange();
+}
+
+async function loadRange() {
+  const { range } = state;
+  try {
+    const loaded = await fetchRange(range);
+    if (state.range !== range) return;
+    Object.assign(state, { rangeLoad: loaded, rangeError: null });
+  } catch (error) {
+    if (state.range !== range) return;
+    state.rangeError = error;
+  }
+  if (state.view === 'range') showRangeChanges();
+}
+
+function refreshRange() {
+  if (state.view === 'range' && state.range.head === null) loadRange();
+}
+
+// shows the range's latest load; a pending target, kept through a download, selects its file as the files pane redraws, and its diff
+// shows afresh, taking the line target
+function showRangeChanges() {
+  const { range, rangeLoad: loaded, rangeError: error, rangeTarget: target } = state;
+  updateReport({ commit: range.head, parent: range.base, uncommitted: range.head === null, range: true });
+  showRangeSummary();
+  if (loaded === null && error === null) {
+    files.setCommit(range.head === null ? null : { hash: range.head, parents: [range.base] });
+    return;
+  }
+  if (error?.code === 'contentsNotDownloaded') {
+    state.listed = null;
+    showNotDownloaded({ commit: { hash: range.head, parents: [range.base] }, index: 0, range }, error.message);
+    return;
+  }
+  const { file = null, lines } = target ?? {};
+  if (target !== null) {
+    const lineTarget = lines === undefined ? null : { commit: range.head, base: range.base, file, lines };
+    Object.assign(state, { rangeTarget: null, listed: null, shown: null, lineTarget });
+  }
+  const listed = listChanges(loaded, error, range.base, NO_RANGE_CHANGES, file);
+  if (target === null) return;
+  const changes = error === null ? loaded.changes : null;
+  if (changes !== null && changes.length === 0) notice.textContent = 'The range has no changes.';
+  else if (changes !== null && !listed) notice.textContent = `${file} isn't changed in this range.`;
+  if (changes === null || changes.length === 0 || !listed) state.lineTarget = null;
+}
+
+function showRangeSummary() {
+  details.setRange(rangeSummary({ ...rangeFacts(), changes: state.rangeLoad?.changes ?? null }));
+}
+
+// the open range's ends, the refs, and its commit count once the log lists it, as range.js takes them
+function rangeFacts() {
+  const logged = state.loggedRange === state.range;
+  return { ...state.range, refs: state.refs?.refs ?? [], count: logged ? state.commits.length : null, truncated: logged && state.truncated };
 }
 
 // a failed load keeps the summary of the last changes read
@@ -582,11 +729,12 @@ function showSummary() {
 }
 
 // consumes the pending line target with the first diff shown after it, and returns the diff view's target when that diff is the target's file
-// in the target's commit, or in the mode for a target whose commit is null
-function takeLineTarget(hash, { change, file, result }) {
+// where the target points: its commit and base, both null in the mode and the base set in a range
+function takeLineTarget(at, { change, file, result }) {
   const pending = state.lineTarget;
   state.lineTarget = null;
-  if (pending === null || hash !== pending.commit || (change.path !== pending.file && change.oldPath !== pending.file)) return null;
+  if (pending === null || at.hash !== pending.commit || at.base !== pending.base) return null;
+  if (change.path !== pending.file && change.oldPath !== pending.file) return null;
   const { side, start, end } = pending.lines;
   const single = start === end;
   const name = `${side === 'old' ? 'old ' : ''}${single ? `line ${start}` : `lines ${start}–${end}`}`;
@@ -700,9 +848,14 @@ followHead.addEventListener('change', async () => {
   }
 });
 
-// the toggle takes no focus, so the log keeps it
-uncommittedToggle.addEventListener('mousedown', (event) => event.preventDefault());
+// the toggles and the range's close button take no focus, so the log keeps it
+for (const button of [uncommittedToggle, rangeButton, rangeClose]) button.addEventListener('mousedown', (event) => event.preventDefault());
 uncommittedToggle.addEventListener('click', toggleMode);
+rangeButton.addEventListener('click', toggleRange);
+rangeClose.addEventListener('click', () => {
+  closeRange();
+  load();
+});
 
 search.addEventListener('input', applyFilter);
 search.addEventListener('keydown', (event) => {
@@ -729,8 +882,12 @@ bridge.onEvent((event) => {
   if (event.type === 'refresh' && state.ready) {
     load();
     loadUncommitted();
+    refreshRange();
   }
-  if (event.type === 'worktree' && state.ready) loadUncommitted();
+  if (event.type === 'worktree' && state.ready) {
+    loadUncommitted();
+    refreshRange();
+  }
   if (event.type === 'command' && event.name === 'toggleUncommitted') toggleMode();
   if (event.type === 'navigate' && state.ready) navigateToPending();
   if (event.type === 'command' && event.name === 'focusSearch') focusSearch();

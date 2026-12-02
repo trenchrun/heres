@@ -169,43 +169,49 @@ func headUpstream(_ data: [String: JSONValue]) throws -> String? {
     return nil
 }
 
-/// Reads each commit's hash and parents from `log` data, in the log's order.
-func commits(_ data: [String: JSONValue]?) throws -> [(hash: String, parents: [String])] {
+/// Reads each commit's hash, parents and subject from `log` data, in the log's order.
+func commits(_ data: [String: JSONValue]?) throws -> [(hash: String, parents: [String], subject: String)] {
     guard case .string(let output) = data?["log"] else { throw ToolError(description: "The log reply has no log output.") }
     var fields = output.split(separator: "\0", omittingEmptySubsequences: false)
     if fields.count % 6 == 1, fields.last == "" { fields.removeLast() }
     guard fields.count % 6 == 0 else { throw ToolError(description: "Unexpected log output: expected groups of 6 fields.") }
-    return stride(from: 0, to: fields.count, by: 6).map { (hash: String(fields[$0]), parents: fields[$0 + 1].split(separator: " ").map(String.init)) }
+    return stride(from: 0, to: fields.count, by: 6).map { (at: Int) -> (hash: String, parents: [String], subject: String) in
+        (hash: String(fields[at]), parents: fields[at + 1].split(separator: " ").map(String.init), subject: String(fields[at + 5]))
+    }
 }
 
 /// Records a commit's details, its changes against each parent, and the diff and blobs of each change.
 @MainActor
-func recordCommit(_ commit: (hash: String, parents: [String]), with recorder: Recorder) async throws {
-    let hash = JSONValue.string(commit.hash)
-    try await recorder.record("commit", ["hash": hash])
+func recordCommit(_ commit: (hash: String, parents: [String], subject: String), with recorder: Recorder) async throws {
+    try await recorder.record("commit", ["hash": .string(commit.hash)])
     for parent in commit.parents.isEmpty ? ["empty"] : commit.parents {
-        guard case .string(let diffTree) = try await recorder.record("changes", ["hash": hash, "parent": .string(parent)])?["diffTree"] else {
-            continue
-        }
-        for change in try Change.parse(diffTree) {
-            var params: [String: JSONValue] = ["hash": hash, "parent": .string(parent), "path": .string(change.path)]
-            if let oldPath = change.oldPath { params["oldPath"] = .string(oldPath) }
-            try await recorder.record("fileDiff", params)
-            let ids = [change.oldBlob, change.newBlob].filter { !$0.allSatisfy { $0 == "0" } }
-            // every change, not only binary ones: an LFS pointer under `diff=lfs` without a driver diffs as text
-            if !ids.isEmpty { try await recorder.record("blobs", ["ids": .array(ids.map(JSONValue.string))]) }
-        }
+        try await recordChanges(of: commit.hash, against: parent, with: recorder)
     }
 }
 
-/// Records the uncommitted changes, the diff of each one and the blob of each tracked change's old side.
+/// Records a commit's changes against a parent, or any base commit, and the diff and blobs of each change.
 @MainActor
-func recordUncommitted(with recorder: Recorder) async throws {
-    guard let data = try await recorder.record("uncommitted") else { return }
+func recordChanges(of commit: String, against parent: String, with recorder: Recorder) async throws {
+    let hash = JSONValue.string(commit)
+    guard case .string(let diffTree) = try await recorder.record("changes", ["hash": hash, "parent": .string(parent)])?["diffTree"] else { return }
+    for change in try Change.parse(diffTree) {
+        var params: [String: JSONValue] = ["hash": hash, "parent": .string(parent), "path": .string(change.path)]
+        if let oldPath = change.oldPath { params["oldPath"] = .string(oldPath) }
+        try await recorder.record("fileDiff", params)
+        let ids = [change.oldBlob, change.newBlob].filter { !$0.allSatisfy { $0 == "0" } }
+        // every change, not only binary ones: an LFS pointer under `diff=lfs` without a driver diffs as text
+        if !ids.isEmpty { try await recorder.record("blobs", ["ids": .array(ids.map(JSONValue.string))]) }
+    }
+}
+
+/// Records the uncommitted changes against HEAD or a base commit, the diff of each one and the blob of each tracked change's old side.
+@MainActor
+func recordUncommitted(against base: String? = nil, with recorder: Recorder) async throws {
+    guard let data = try await recorder.record("uncommitted", base.map { ["base": .string($0)] } ?? [:]) else { return }
     guard case .string(let head) = data["head"], case .string(let status) = data["status"], case .string(let diffIndex) = data["diffIndex"] else {
         throw ToolError(description: "The uncommitted reply lacks its head, status or diffIndex output.")
     }
-    let parent = JSONValue.string(head.isEmpty ? "empty" : head.trimmingCharacters(in: .newlines))
+    let parent = JSONValue.string(base ?? (head.isEmpty ? "empty" : head.trimmingCharacters(in: .newlines)))
     // diff-index prints diff-tree's raw format
     for change in try Change.parse(diffIndex) {
         var params: [String: JSONValue] = ["parent": parent, "path": .string(change.path)]
@@ -235,8 +241,23 @@ func recordScripted() async throws {
     let log = try await recorder.record("log", ["scope": .string("all")])
     try await recorder.record("log", ["scope": .string("head")])
     for ref in refs { try await recorder.record("log", ["scope": .string(ref.name)]) }
-    for commit in try commits(log) { try await recordCommit(commit, with: recorder) }
+    let all = try commits(log)
+    for commit in all { try await recordCommit(commit, with: recorder) }
     try await recordUncommitted(with: recorder)
+
+    func hash(of subject: String) throws -> String {
+        guard let commit = all.first(where: { $0.subject == subject }) else {
+            throw ToolError(description: "The scripted log has no commit \"\(subject)\".")
+        }
+        return commit.hash
+    }
+    let base = try hash(of: "Rename util"), tip = try hash(of: "Empty commit")
+    try await recorder.record("log", ["scope": .string("range"), "base": .string(base), "head": .string(tip)])
+    try await recordChanges(of: tip, against: base, with: recorder)
+    try await recorder.record("log", ["scope": .string("range"), "base": .string(base)])
+    try await recordUncommitted(against: base, with: recorder)
+    try await recorder.record("log", ["scope": .string("range"), "base": .string(tip), "head": .string(tip)])
+    try await recordChanges(of: tip, against: tip, with: recorder)
 
     guard recorder.failures.isEmpty else {
         throw ToolError(description: "Requests failed on the scripted repo:\n" + recorder.failures.joined(separator: "\n"))

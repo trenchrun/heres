@@ -140,6 +140,11 @@ public final class RepoBuilder {
         try run(["checkout", "-q", revision])
     }
 
+    /// Checks out a new branch with no commits, keeping the index and work tree; HEAD is unborn until the next commit.
+    public func checkoutOrphan(_ branch: String) throws {
+        try run(["checkout", "-q", "--orphan", branch])
+    }
+
     /// Adds a linked worktree on a new branch, in a folder beside the repo, and returns its top level.
     public func addWorktree(branch: String) throws -> URL {
         let folder = directory.appendingPathComponent(branch, isDirectory: true)

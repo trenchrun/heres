@@ -36,6 +36,21 @@ private let selectionParams: [String: JSONValue] = [
             == .git(.log(.ref(RefName("refs/remotes/origin/main")))))
     }
 
+    @Test func logDecodesARangeWithAndWithoutAHead() throws {
+        #expect(try BridgeRequest.decode(kind: "log", params: ["scope": "range", "base": hashA, "head": hashB])
+            == .git(.log(.range(base: CommitHash(hashA), head: CommitHash(hashB)))))
+        #expect(try BridgeRequest.decode(kind: "log", params: ["scope": "range", "base": hashA]) == .git(.log(.range(base: CommitHash(hashA), head: nil))))
+    }
+
+    @Test func logReadsANullRangeHeadAsHEAD() throws {
+        #expect(try BridgeRequest.decode(kind: "log", params: ["scope": "range", "base": hashA, "head": NSNull()])
+            == .git(.log(.range(base: CommitHash(hashA), head: nil))))
+    }
+
+    @Test func logReadsBaseAndHeadOnlyForARange() throws {
+        #expect(try BridgeRequest.decode(kind: "log", params: ["scope": "all", "base": "HEAD", "head": 42]) == .git(.log(.all)))
+    }
+
     @Test func commitDecodes() throws {
         #expect(try BridgeRequest.decode(kind: "commit", params: ["hash": hashA]) == .git(.commit(CommitHash(hashA))))
     }
@@ -55,7 +70,15 @@ private let selectionParams: [String: JSONValue] = [
     }
 
     @Test func uncommittedDecodes() throws {
-        #expect(try BridgeRequest.decode(kind: "uncommitted", params: [:]) == .git(.uncommitted))
+        #expect(try BridgeRequest.decode(kind: "uncommitted", params: [:]) == .git(.uncommitted(base: nil)))
+    }
+
+    @Test func uncommittedDecodesABase() throws {
+        #expect(try BridgeRequest.decode(kind: "uncommitted", params: ["base": hashA]) == .git(.uncommitted(base: CommitHash(hashA))))
+    }
+
+    @Test func uncommittedReadsANullBaseAsNone() throws {
+        #expect(try BridgeRequest.decode(kind: "uncommitted", params: ["base": NSNull()]) == .git(.uncommitted(base: nil)))
     }
 
     @Test func uncommittedDiffDecodesAParentHashOrTheEmptyTreeWithAndWithoutAnOldPath() throws {
@@ -263,12 +286,25 @@ private let selectionParams: [String: JSONValue] = [
 
     @Test(arguments: [
         ("commit", "hash"), ("changes", "parent"), ("blobs", "ids"), ("download", "hash"), ("download", "parent"), ("uncommittedDiff", "parent"),
+        ("uncommitted", "base"),
     ])
     func anInvalidHashNamesTheField(kind: String, field: String) {
         var params: [String: Any] = ["hash": hashA, "parent": hashB, "ids": [hashA], "path": "a.txt"]
         params[field] = field == "ids" ? ["HEAD"] : "HEAD"
 
         #expect { try BridgeRequest.decode(kind: kind, params: params) } throws: { invalidField($0) == field }
+    }
+
+    @Test func aRangeWithoutABaseNamesTheBase() {
+        #expect { try BridgeRequest.decode(kind: "log", params: ["scope": "range", "head": hashB]) } throws: { invalidField($0) == "base" }
+    }
+
+    @Test(arguments: ["base", "head"])
+    func aRangeWithAnInvalidEndNamesIt(field: String) {
+        var params: [String: Any] = ["scope": "range", "base": hashA, "head": hashB]
+        params[field] = "HEAD"
+
+        #expect { try BridgeRequest.decode(kind: "log", params: params) } throws: { invalidField($0) == field }
     }
 
     @Test(arguments: ["main", "refs/notes/commits", "--all"])

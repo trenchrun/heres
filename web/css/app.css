@@ -143,7 +143,8 @@ select {
   margin: 0;
 }
 
-.uncommitted-toggle {
+.uncommitted-toggle,
+.range-toggle {
   display: flex;
   flex: none;
   align-items: center;
@@ -156,12 +157,14 @@ select {
   white-space: nowrap;
 }
 
-.uncommitted-toggle[aria-pressed='true'] {
+.uncommitted-toggle[aria-pressed='true'],
+.range-toggle[aria-pressed='true'] {
   border-color: var(--accent);
   background: var(--selection);
 }
 
-.uncommitted-badge {
+.uncommitted-badge,
+.range-badge {
   min-width: 8px;
   padding: 0 5px;
   border-radius: 8px;
@@ -178,8 +181,47 @@ select {
 }
 
 .uncommitted-badge[hidden],
-.uncommitted-warning[hidden] {
+.uncommitted-warning[hidden],
+.range-badge[hidden] {
   display: none;
+}
+
+.range {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.range[hidden] {
+  display: none;
+}
+
+.range-toggle {
+  min-width: 0;
+}
+
+.range-label {
+  overflow: hidden;
+  max-width: 24rem;
+  text-overflow: ellipsis;
+}
+
+.range-close {
+  flex: none;
+  padding: 0 5px;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: var(--fg-dim);
+  font-size: 15px;
+  line-height: 18px;
+}
+
+.range-close:hover {
+  background: var(--selection-inactive);
+  color: var(--fg);
 }
 
 .toolbar input[type='search'] {

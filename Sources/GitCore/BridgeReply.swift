@@ -30,11 +30,12 @@ public enum BridgeReply: Sendable, Equatable {
         ])
     }
 
-    /// The `takeNavigation` target: `{ commit, file?, lines?: { side, start, end } }` or `{ uncommitted: true, file?, lines? }`.
+    /// The `takeNavigation` target: `{ commit, base?, file?, lines?: { side, start, end } }` or `{ uncommitted: true, base?, file?, lines? }`.
     public static func navigation(_ target: OpenTarget) -> BridgeReply {
         var data: [String: JSONValue] = [:]
         if target.uncommitted { data["uncommitted"] = .bool(true) }
         if let commit = target.commit { data["commit"] = .string(commit.value) }
+        if let base = target.base { data["base"] = .string(base.value) }
         if let file = target.file { data["file"] = .string(file.value) }
         if let lines = target.lines {
             data["lines"] = .object(["side": .string(lines.side.rawValue), "start": .number(Double(lines.start)), "end": .number(Double(lines.end))])
