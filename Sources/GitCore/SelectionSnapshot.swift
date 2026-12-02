@@ -121,7 +121,7 @@ public struct SentSelection: Sendable, Codable, Equatable {
     }
 }
 
-/// What the page reports: commit, compared parent, file and selected lines, validated.
+/// What the page reports: commit or uncommitted changes, compared parent, file and selected lines, validated.
 public struct SelectionReport: Sendable, Codable, Equatable {
     /// The most lines a report carries.
     public static let maxLines = 400
@@ -131,6 +131,8 @@ public struct SelectionReport: Sendable, Codable, Equatable {
     public let file: File?
     public let lines: [Line]
     public let truncated: Bool
+    /// Whether the report is of the uncommitted changes, compared with `parent`; false for a commit.
+    public let uncommitted: Bool
 
     /// The shown file's path, and its path before a rename or copy.
     public struct File: Sendable, Encodable, Equatable {
@@ -186,18 +188,22 @@ public struct SelectionReport: Sendable, Codable, Equatable {
         }
         lines = try params.lines("lines")
         truncated = try params.bool("truncated")
+        // files an older app wrote lack it
+        uncommitted = params.isPresent("uncommitted") ? try params.bool("uncommitted") : false
+        if uncommitted, commit != nil { throw .invalidRequest(field: "uncommitted", reason: "can't be true with a commit") }
     }
 
-    private init(commit: CommitHash?, parent: Parent?, file: File?, lines: [Line], truncated: Bool) {
+    private init(commit: CommitHash?, parent: Parent?, file: File?, lines: [Line], truncated: Bool, uncommitted: Bool) {
         self.commit = commit
         self.parent = parent
         self.file = file
         self.lines = lines
         self.truncated = truncated
+        self.uncommitted = uncommitted
     }
 
     private enum CodingKeys: String, CodingKey {
-        case commit, parent, file, lines, truncated
+        case commit, parent, file, lines, truncated, uncommitted
     }
 
     public init(from decoder: any Decoder) throws {
@@ -222,6 +228,7 @@ public struct SelectionReport: Sendable, Codable, Equatable {
         try container.encode(file, forKey: .file)
         try container.encode(lines, forKey: .lines)
         try container.encode(truncated, forKey: .truncated)
+        try container.encode(uncommitted, forKey: .uncommitted)
     }
 }
 
@@ -229,7 +236,9 @@ extension SelectionReport {
     /// The report with only its first `count` lines, marked truncated when any were dropped.
     public func prefix(lines count: Int) -> SelectionReport {
         guard count < lines.count else { return self }
-        return SelectionReport(commit: commit, parent: parent, file: file, lines: Array(lines.prefix(max(count, 0))), truncated: true)
+        return SelectionReport(
+            commit: commit, parent: parent, file: file, lines: Array(lines.prefix(max(count, 0))), truncated: true, uncommitted: uncommitted
+        )
     }
 }
 

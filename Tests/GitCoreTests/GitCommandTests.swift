@@ -11,6 +11,7 @@ private let sha1EmptyTree = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 private let commitA = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 private let commitB = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 private let fetchOptions = ["--prune", "--no-auto-maintenance", "--no-write-fetch-head", "--recurse-submodules=no", "--no-progress"]
+private let lfsOff = ["-c", "filter.lfs.process=", "-c", "filter.lfs.clean=", "-c", "filter.lfs.required=false"]
 
 private func readCommands() throws -> [GitCommand] {
     let hash = try CommitHash(commitA)
@@ -18,7 +19,15 @@ private func readCommands() throws -> [GitCommand] {
         .isBareRepository, .repoInfo, .anyCommit, .refs, .head, .resolveCommit(try Revision("HEAD")), .log(.all, headResolves: true), .commit(hash),
         .changes(hash, parent: .emptyTree, emptyTree: sha1EmptyTree),
         .fileDiff(commit: hash, parent: .emptyTree, path: try RepoPath("a.txt"), oldPath: nil, emptyTree: sha1EmptyTree),
-        .blobCheck([hash]), .blobContents([hash]), .upstreams, .remotes, .aheadBehind(try RefName("refs/remotes/origin/main")),
+        .blobCheck([hash]), .blobContents([hash]), .upstreams, .remotes, .aheadBehind(try RefName("refs/remotes/origin/main")), .uncommittedStatus,
+    ] + (try uncommittedDiffCommands())
+}
+
+private func uncommittedDiffCommands() throws -> [GitCommand] {
+    [
+        .uncommittedChanges(base: .emptyTree, emptyTree: sha1EmptyTree),
+        .uncommittedFileDiff(base: .emptyTree, path: try RepoPath("a.txt"), oldPath: nil, emptyTree: sha1EmptyTree),
+        .untrackedFileDiff(path: try RepoPath("a.txt")),
     ]
 }
 
@@ -65,9 +74,15 @@ private func actionCommands() throws -> [GitCommand] {
         let commands: [GitCommand] = [
             .isBareRepository, .repoInfo, .anyCommit, .refs, .log(.all, headResolves: true), .commit(hash),
             .changes(hash, parent: .emptyTree, emptyTree: sha1EmptyTree), .blobCheck([hash]), .blobContents([hash]),
-            .upstreams, .remotes, .aheadBehind(try RefName("refs/remotes/origin/main")),
+            .upstreams, .remotes, .aheadBehind(try RefName("refs/remotes/origin/main")), .uncommittedStatus,
+            .uncommittedChanges(base: .emptyTree, emptyTree: sha1EmptyTree),
+            .uncommittedFileDiff(base: .emptyTree, path: try RepoPath("a.txt"), oldPath: nil, emptyTree: sha1EmptyTree),
         ] + (try actionCommands())
         #expect(commands.allSatisfy { $0.allowedExitCodes == [0] })
+    }
+
+    @Test func untrackedFileDiffAllowsExitOneForTheDifference() throws {
+        #expect(GitCommand.untrackedFileDiff(path: try RepoPath("a.txt")).allowedExitCodes == [0, 1])
     }
 
     @Test func upstreamsListEachLocalBranchWithItsUpstream() {
@@ -188,6 +203,53 @@ private func actionCommands() throws -> [GitCommand] {
         let command = GitCommand.blobContents([try CommitHash(commitA)])
         #expect(command.arguments == global + ["cat-file", "--batch"])
         #expect(command.input == "\(commitA)\n")
+    }
+
+    @Test func uncommittedStatusListsTrackedChangesAndEachUntrackedFileWithoutRenamesOrSubmoduleContents() {
+        #expect(GitCommand.uncommittedStatus.arguments == global + [
+            "status", "--porcelain=v2", "-z", "--untracked-files=all", "--ignore-submodules=dirty", "--no-renames",
+        ])
+    }
+
+    @Test func uncommittedChangesCompareTheBaseWithTheWorkTreeWithGitLFSsFilterOff() throws {
+        let command = GitCommand.uncommittedChanges(base: .commit(try CommitHash(commitA)), emptyTree: sha1EmptyTree)
+        #expect(command.arguments == global + lfsOff + [
+            "diff-index", "-r", "-z", "-M", "-C", "--raw", "--numstat", "--no-ext-diff", "--no-textconv", "--ignore-submodules=dirty",
+            "--end-of-options", commitA, "--",
+        ])
+    }
+
+    @Test func uncommittedChangesOfAnUnbornHEADCompareTheEmptyTree() {
+        let command = GitCommand.uncommittedChanges(base: .emptyTree, emptyTree: sha1EmptyTree)
+        #expect(command.arguments.suffix(3) == ["--end-of-options", sha1EmptyTree, "--"])
+    }
+
+    @Test func uncommittedFileDiffOfAMovePassesBothPathsAfterTheSeparatorWithGitLFSsFilterOff() throws {
+        let command = GitCommand.uncommittedFileDiff(
+            base: .commit(try CommitHash(commitA)), path: try RepoPath("src/helpers.txt"), oldPath: try RepoPath("src/util.txt"),
+            emptyTree: sha1EmptyTree
+        )
+        #expect(command.arguments == global + lfsOff + [
+            "diff-index", "-p", "--no-color", "--no-ext-diff", "--no-textconv", "-M", "-C", "--histogram", "-U3", "--src-prefix=a/", "--dst-prefix=b/",
+            "--ignore-submodules=dirty", "--end-of-options", commitA, "--", "src/util.txt", "src/helpers.txt",
+        ])
+    }
+
+    @Test func uncommittedFileDiffWithoutAnOldPathPassesOnePathAgainstTheEmptyTree() throws {
+        let command = GitCommand.uncommittedFileDiff(base: .emptyTree, path: try RepoPath("-p"), oldPath: nil, emptyTree: sha1EmptyTree)
+        #expect(command.arguments.suffix(4) == ["--end-of-options", sha1EmptyTree, "--", "-p"])
+    }
+
+    @Test func untrackedFileDiffComparesTheFileWithDevNullWithoutAnIndexWithGitLFSsFilterOff() throws {
+        #expect(GitCommand.untrackedFileDiff(path: try RepoPath("-p")).arguments == global + lfsOff + [
+            "diff", "--no-index", "--no-color", "--no-ext-diff", "--no-textconv", "--histogram", "-U3", "--src-prefix=a/", "--dst-prefix=b/",
+            "--", "/dev/null", "-p",
+        ])
+    }
+
+    @Test func onlyTheUncommittedDiffsTurnGitLFSsFilterOff() throws {
+        #expect(try uncommittedDiffCommands().allSatisfy { Array($0.arguments[global.count..<global.count + lfsOff.count]) == lfsOff })
+        #expect(!GitCommand.uncommittedStatus.arguments.contains("filter.lfs.clean="))
     }
 
     @Test func emptyTreeDependsOnTheObjectFormat() {

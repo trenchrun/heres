@@ -11,6 +11,9 @@
   <header class="toolbar">
     <select id="scope" aria-label="Branches"></select>
     <label class="toggle"><input id="follow-head" type="checkbox">Follow HEAD</label>
+    <button id="uncommitted" class="uncommitted-toggle" type="button" aria-pressed="false">
+      Uncommitted<span class="uncommitted-badge" hidden></span><span class="uncommitted-warning" hidden>⚠</span>
+    </button>
     <input id="search" type="search" placeholder="Filter by subject, author or hash" aria-label="Filter commits"
            autocomplete="off" spellcheck="false">
     <span id="notice" class="notice" role="status"></span>

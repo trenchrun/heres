@@ -25,6 +25,7 @@
   --status-renamed: #8e5bd8;
   --status-copied: #0f8f94;
   --status-type: #b86e00;
+  --status-conflicted: #c4318a;
   --diff-gutter-bg: #f7f7f9;
   --diff-add-bg: #e6f6ea;
   --diff-add-gutter: #d3efda;
@@ -73,6 +74,7 @@
     --status-renamed: #b18cf2;
     --status-copied: #3fc6cc;
     --status-type: #e0a22e;
+    --status-conflicted: #f06bb0;
     --diff-gutter-bg: #232325;
     --diff-add-bg: #1f3326;
     --diff-add-gutter: #243d2d;
@@ -139,6 +141,45 @@ select {
 
 .toggle input {
   margin: 0;
+}
+
+.uncommitted-toggle {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 8px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--fg);
+  white-space: nowrap;
+}
+
+.uncommitted-toggle[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--selection);
+}
+
+.uncommitted-badge {
+  min-width: 8px;
+  padding: 0 5px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: var(--accent-fg);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  line-height: 15px;
+  text-align: center;
+}
+
+.uncommitted-warning {
+  color: var(--error);
+}
+
+.uncommitted-badge[hidden],
+.uncommitted-warning[hidden] {
+  display: none;
 }
 
 .toolbar input[type='search'] {
@@ -389,6 +430,10 @@ select {
   background: var(--selection);
 }
 
+.log.inactive .log-scroll:focus .log-row.selected {
+  background: var(--selection-inactive);
+}
+
 .log-subject {
   display: flex;
   align-items: center;
@@ -523,6 +568,13 @@ select {
 
 .details-body {
   margin-top: 8px;
+}
+
+.details-summary {
+  display: grid;
+  gap: 5px;
+  margin-top: 14px;
+  overflow-wrap: anywhere;
 }
 
 .details-meta {
@@ -682,10 +734,19 @@ select {
   color: var(--status-type);
 }
 
+.status-U {
+  color: var(--status-conflicted);
+}
+
 .file-old,
 .file-zero,
-.file-binary {
+.file-binary,
+.file-untracked {
   color: var(--fg-dim);
+}
+
+.file-untracked {
+  font-style: italic;
 }
 
 .file-counts {

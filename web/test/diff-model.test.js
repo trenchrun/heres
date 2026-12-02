@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { blobIds, classify, splitRows, unifiedRows } from '../js/diff-model.js';
+import { blobIds, classify, splitRows, uncommittedBlobIds, unifiedRows } from '../js/diff-model.js';
 import { findPatch, parsePatch } from '../js/diff-parse.js';
-import { parseBlobs } from '../js/parse.js';
-import { loadFixtures, recordedDiff } from './helpers.js';
+import { parseBlobs, parseWorking } from '../js/parse.js';
+import { loadFixtures, recordedDiff, recordedUncommitted } from './helpers.js';
 
 const scripted = loadFixtures();
 
@@ -152,6 +152,85 @@ test('classify reads a raw diff of exactly 1 MB as text', () => {
 
 test('classify reads a raw diff over 1 MB as large', () => {
   assert.equal(classify(change(), filePatch({ hunks: [hunkOf(1)] }), new Map(), 1024 * 1024 + 1).state, 'large');
+});
+
+function classifiedUncommitted(path) {
+  const { change, diff, working, blobs } = recordedUncommitted(scripted, path);
+  return classify(change, findPatch(parsePatch(diff), path), parseBlobs(blobs), diff.length, parseWorking({ working }));
+}
+
+test('classify reads an uncommitted LFS pointer change as lfs, from HEAD\'s pointer to the working pointer', () => {
+  assert.deepEqual(classifiedUncommitted('models/hull.lfs.bin'), {
+    state: 'lfs',
+    old: { size: 23456, oid: '3c4d3c4d' },
+    new: { size: 34567, oid: '5e6f5e6f' },
+  });
+});
+
+test('classify reads an LFS file smudged in the working tree as lfs, from HEAD\'s pointer to the file\'s size on disk', () => {
+  const blobs = new Map([lfsBlob('a1b2c3d4', 5000, 'ab')]);
+  const file = filePatch({ binary: true });
+
+  assert.deepEqual(classify(change({ newBlob: zeros }), file, blobs, 100, { size: 5012, lfs: null }), {
+    state: 'lfs',
+    old: { size: 5000, oid: 'abababab' },
+    new: { size: 5012, oid: null },
+  });
+});
+
+test('classify reads an uncommitted binary change with HEAD\'s size and the working file\'s size', () => {
+  assert.deepEqual(classifiedUncommitted('assets/logo.png'), { state: 'binary', oldSize: 20, newSize: 24 });
+});
+
+test('classify reads an untracked binary file with no old size and the working file\'s size', () => {
+  assert.deepEqual(classifiedUncommitted('notes/data.bin'), { state: 'binary', oldSize: null, newSize: 4 });
+});
+
+test('classify gives a deleted LFS file no new side', () => {
+  const blobs = new Map([lfsBlob('a1b2c3d4', 5000, 'ab')]);
+  const deleted = change({ status: 'D', newMode: '000000', newBlob: zeros });
+
+  assert.deepEqual(classify(deleted, filePatch({ newPath: null, newMode: null, binary: true }), blobs, 100, null), {
+    state: 'lfs',
+    old: { size: 5000, oid: 'abababab' },
+    new: null,
+  });
+});
+
+test('classify reads an uncommitted deletion as text, and an untracked empty file as empty', () => {
+  assert.deepEqual([classifiedUncommitted('c.txt'), classifiedUncommitted('notes/empty.txt')], [{ state: 'text' }, { state: 'empty' }]);
+});
+
+test('classify reads an untracked file over 3,000 lines as large', () => {
+  assert.equal(classifiedUncommitted('logs/run.log').state, 'large');
+});
+
+test('classify takes the working side over the new blob of a staged change', () => {
+  const blobs = new Map([
+    ['a1b2c3d4', { id: 'a1b2c3d4', type: 'blob', size: 10, lfs: null }],
+    ['e5f6a7b8', { id: 'e5f6a7b8', type: 'blob', size: 20, lfs: null }],
+  ]);
+
+  assert.deepEqual(classify(change(), filePatch({ binary: true }), blobs, 100, { size: 30, lfs: null }), {
+    state: 'binary',
+    oldSize: 10,
+    newSize: 30,
+  });
+});
+
+test('uncommittedBlobIds lists only the old blob of a tracked change', () => {
+  assert.deepEqual(uncommittedBlobIds(change({ newBlob: zeros })), ['a1b2c3d4']);
+});
+
+test('uncommittedBlobIds lists nothing for an untracked file or a staged added file', () => {
+  const untracked = { ...change({ status: 'A', oldMode: '000000', newMode: null, oldBlob: null, newBlob: null }), untracked: true };
+  const added = change({ status: 'A', oldMode: '000000', oldBlob: zeros, newBlob: zeros });
+
+  assert.deepEqual([uncommittedBlobIds(untracked), uncommittedBlobIds(added)], [[], []]);
+});
+
+test('uncommittedBlobIds lists nothing for a submodule', () => {
+  assert.deepEqual(uncommittedBlobIds(change({ oldMode: '160000', newMode: '160000', newBlob: zeros })), []);
 });
 
 const lineText = (side) => side && side.line.kind + side.line.text;

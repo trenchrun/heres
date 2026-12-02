@@ -47,7 +47,7 @@ import Testing
         #expect(try CLI.parse(["--commit", "HEAD", "--file", "-p"]) == open(commit: "HEAD", file: "-p"))
     }
 
-    @Test(arguments: [["-h"], ["--help"], ["repo", "--help"], ["link", "--help"], ["link", "--background", "-h"]])
+    @Test(arguments: [["-h"], ["--help"], ["repo", "--help"], ["link", "--help"], ["link", "--background", "-h"], ["diff", "-h"], ["diff", "--file", "a", "--help"]])
     func helpAsksForTheUsage(arguments: [String]) throws {
         #expect(try CLI.parse(arguments) == .help)
     }
@@ -170,10 +170,82 @@ import Testing
     @Test func aHookUsageErrorExits1SoThePromptGoesAhead() async {
         #expect(await CLI.run(["hook", "x"]) == 1)
     }
+
+    @Test func diffAloneOpensTheUncommittedChanges() throws {
+        #expect(try CLI.parse(["diff"]) == diff())
+    }
+
+    @Test func diffTakesAFileLinesAndSideWithoutACommit() throws {
+        let expected = try diff(file: "a", lines: LineRange(side: .old, start: 3, end: 5))
+        #expect(try CLI.parse(["diff", "--file", "a", "--lines", "3-5", "--side", "old"]) == expected)
+        #expect(try CLI.parse(["diff", "--side", "old", "--lines", "3-5", "--file", "a"]) == expected)
+    }
+
+    @Test func diffLinesAreNewLinesByDefault() throws {
+        #expect(try CLI.parse(["diff", "--file", "a", "--lines", "7"]) == diff(file: "a", lines: LineRange(side: .new, start: 7, end: 7)))
+    }
+
+    @Test func diffInTheBackgroundOpensInTheBackground() throws {
+        #expect(try CLI.parse(["diff", "--background"]) == diff(background: true))
+        #expect(try CLI.parse(["diff", "--file", "a", "--background"]) == diff(file: "a", background: true))
+    }
+
+    @Test func diffLinesWithoutAFileIsAUsageError() {
+        #expect(throws: UsageError(message: "--lines requires --file")) { try CLI.parse(["diff", "--lines", "3"]) }
+    }
+
+    @Test func diffSideWithoutLinesIsAUsageError() {
+        #expect(throws: UsageError(message: "--side requires --lines")) { try CLI.parse(["diff", "--file", "a", "--side", "old"]) }
+    }
+
+    @Test(arguments: [["--lines", "0"], ["--lines", "9-3"], ["--lines", "x"], ["--lines", "3", "--side", "both"]])
+    func diffWithAnInvalidLinesOrSideIsAUsageError(arguments: [String]) {
+        #expect(throws: UsageError.self) { try CLI.parse(["diff", "--file", "a.txt"] + arguments) }
+    }
+
+    @Test(arguments: ["x", ".", "../repo"])
+    func diffWithAnArgumentIsAUsageError(argument: String) {
+        #expect(throws: UsageError(message: "unexpected argument \(argument): heres diff opens the repository of the current folder")) {
+            try CLI.parse(["diff", argument])
+        }
+    }
+
+    @Test(arguments: ["--commit", "--verbose", "-"])
+    func diffWithAnUnknownOptionIsAUsageError(option: String) {
+        #expect(throws: UsageError(message: "unknown option \(option)")) { try CLI.parse(["diff", option, "HEAD"]) }
+    }
+
+    @Test(arguments: [
+        ["diff", "--file", "a", "--file", "b"], ["diff", "--file", "a", "--lines", "1", "--lines", "2"],
+        ["diff", "--file", "a", "--lines", "1", "--side", "old", "--side", "new"], ["diff", "--background", "--background"],
+    ])
+    func diffWithARepeatedOptionIsAUsageError(arguments: [String]) {
+        #expect(throws: UsageError.self) { try CLI.parse(arguments) }
+    }
+
+    @Test(arguments: [["diff", "--file"], ["diff", "--file", "a", "--lines"]])
+    func diffWithAMissingOptionValueIsAUsageError(arguments: [String]) {
+        #expect(throws: UsageError.self) { try CLI.parse(arguments) }
+    }
+
+    @Test func aFolderNamedDiffOpensWithAPathPrefix() throws {
+        #expect(try CLI.parse(["./diff"]) == open("./diff"))
+        #expect(try CLI.parse(["--commit", "HEAD", "diff"]) == open("diff", commit: "HEAD"))
+    }
+
+    @Test func theUsageAndHelpDescribeDiff() {
+        #expect(CLI.usage.contains("heres diff [--file <path>] [--lines <n>[-<m>]] [--side old|new] [--background]"))
+        #expect(CLI.help.contains("heres diff opens the current folder's repository on its uncommitted changes"))
+        #expect(CLI.help.contains("A folder named diff opens as ./diff."))
+    }
 }
 
 private func open(_ path: String = ".", commit: String? = nil, file: String? = nil, lines: LineRange? = nil, background: Bool = false) -> CLICommand {
     .open(OpenArguments(path: path, commit: commit, file: file, lines: lines), background: background)
+}
+
+private func diff(file: String? = nil, lines: LineRange? = nil, background: Bool = false) -> CLICommand {
+    .diff(DiffArguments(file: file, lines: lines), background: background)
 }
 
 @Suite struct PrintSelectionTests {
@@ -226,7 +298,8 @@ private func open(_ path: String = ".", commit: String? = nil, file: String? = n
             try CLI.printSelection(fileURL: url, isAppRunning: true, to: &output)
 
             #expect(output == #"{"version":1,"windows":[{"commit":"\#(hashA)","file":{"oldPath":null,"path":"src/a.txt"},"#
-                + #""lines":[{"kind":"+","new":4,"old":null,"text":"new"}],"parent":"\#(hashB)","repo":"/tmp/one","truncated":false}]}"# + "\n")
+                + #""lines":[{"kind":"+","new":4,"old":null,"text":"new"}],"parent":"\#(hashB)","repo":"/tmp/one","truncated":false,"#
+                + #""uncommitted":false}]}"# + "\n")
         }
     }
 

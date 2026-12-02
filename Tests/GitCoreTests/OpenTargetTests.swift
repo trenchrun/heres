@@ -50,6 +50,28 @@ private func link(_ string: String) -> URL {
         #expect(target.lines == (try LineRange(side: .new, start: 7, end: 7)))
     }
 
+    @Test func anUncommittedTargetHasTheDocumentedForm() throws {
+        let target = try OpenTarget(
+            folder: URL(fileURLWithPath: "/tmp/repo"), commit: nil, uncommitted: true, file: RepoPath("src/a.txt"),
+            lines: LineRange(side: .new, start: 2, end: 3), background: true)
+
+        #expect(target.url.absoluteString == "heres://open?repo=/tmp/repo&uncommitted=1&file=src/a.txt&lines=2-3&side=new&background=1")
+    }
+
+    @Test func theDocumentedUncommittedFormReads() throws {
+        let target = try OpenTarget(url: link("heres://open?repo=/tmp/repo&uncommitted=1&file=src/a.txt&lines=2-3&side=old&background=1"))
+
+        #expect(target.uncommitted)
+        #expect(target.commit == nil)
+        #expect(target.file == (try RepoPath("src/a.txt")))
+        #expect(target.lines == (try LineRange(side: .old, start: 2, end: 3)))
+        #expect(target.background)
+    }
+
+    @Test func aTargetWithACommitIsntUncommitted() throws {
+        #expect(!(try OpenTarget(url: link("heres://open?repo=/tmp/repo&commit=\(sha1)"))).uncommitted)
+    }
+
     @Test func aTargetWithoutLinesOrBackgroundReadsAsSuch() throws {
         let target = try OpenTarget(url: link("heres://open?repo=/tmp/repo&commit=\(sha1)&file=a.txt"))
 
@@ -120,6 +142,14 @@ private func link(_ string: String) -> URL {
         #expect(try OpenTarget(url: target.url) == target)
     }
 
+    @Test(arguments: [nil, "a.txt"])
+    func anUncommittedTargetRoundTrips(file: String?) throws {
+        let target = try OpenTarget(
+            folder: URL(fileURLWithPath: "/tmp/repo", isDirectory: true), commit: nil, uncommitted: true, file: file.map { try RepoPath($0) })
+
+        #expect(try OpenTarget(url: target.url) == target)
+    }
+
     @Test func parenthesesAreEncodedSoTheURLIsOneMarkdownLinkDestination() throws {
         let target = try OpenTarget(
             folder: URL(fileURLWithPath: "/tmp/a (1)", isDirectory: true), commit: CommitHash(sha1), file: RepoPath("b (2).txt"),
@@ -165,7 +195,7 @@ private func link(_ string: String) -> URL {
         #expect { try OpenTarget(url: link("heres://open?repo=/tmp/repo&commit=\(commit)")) } throws: { invalidField($0) == "commit" }
     }
 
-    @Test func aFileWithoutACommitNamesTheFile() {
+    @Test func aFileWithoutACommitOrUncommittedNamesTheFile() {
         #expect { try OpenTarget(url: link("heres://open?repo=/tmp/repo&file=a.txt")) } throws: { invalidField($0) == "file" }
     }
 
@@ -181,6 +211,7 @@ private func link(_ string: String) -> URL {
         ("heres://open?repo=/tmp/repo&commit=\(sha1)&file=a.txt&lines=1&lines=2", "lines"),
         ("heres://open?repo=/tmp/repo&commit=\(sha1)&file=a.txt&lines=1&side=old&side=old", "side"),
         ("heres://open?repo=/tmp/repo&background=1&background=1", "background"),
+        ("heres://open?repo=/tmp/repo&uncommitted=1&uncommitted=1", "uncommitted"),
     ])
     func aDuplicatedParameterNamesIt(string: String, field: String) {
         #expect { try OpenTarget(url: link(string)) } throws: { invalidField($0) == field }
@@ -196,9 +227,19 @@ private func link(_ string: String) -> URL {
         ("heres://open?repo=/tmp/repo&background=0", "background"),
         ("heres://open?repo=/tmp/repo&background=true", "background"),
         ("heres://open?repo=/tmp/repo&background=", "background"),
+        ("heres://open?repo=/tmp/repo&uncommitted=0", "uncommitted"),
+        ("heres://open?repo=/tmp/repo&uncommitted=true", "uncommitted"),
+        ("heres://open?repo=/tmp/repo&uncommitted=", "uncommitted"),
+        ("heres://open?repo=/tmp/repo&uncommitted", "uncommitted"),
+        ("heres://open?repo=/tmp/repo&uncommitted=1&lines=3", "lines"),
     ])
     func anInvalidLinesSideOrBackgroundNamesIt(string: String, field: String) {
         #expect { try OpenTarget(url: link(string)) } throws: { invalidField($0) == field }
+    }
+
+    @Test(arguments: ["heres://open?repo=/tmp/repo&commit=\(sha1)&uncommitted=1", "heres://open?repo=/tmp/repo&uncommitted=1&commit=\(sha1)&file=a.txt"])
+    func uncommittedWithACommitNamesUncommitted(string: String) {
+        #expect { try OpenTarget(url: link(string)) } throws: { invalidField($0) == "uncommitted" }
     }
 
     @Test(arguments: [
@@ -221,7 +262,13 @@ private func link(_ string: String) -> URL {
         } throws: { invalidField($0) == "commit" }
     }
 
-    @Test func theMemberwiseInitRejectsAFileWithoutACommit() {
+    @Test func theMemberwiseInitRejectsUncommittedWithACommit() {
+        #expect {
+            try OpenTarget(folder: URL(fileURLWithPath: "/tmp/repo"), commit: CommitHash(sha1), uncommitted: true, file: nil)
+        } throws: { invalidField($0) == "uncommitted" }
+    }
+
+    @Test func theMemberwiseInitRejectsAFileWithoutACommitOrUncommitted() {
         #expect {
             try OpenTarget(folder: URL(fileURLWithPath: "/tmp/repo"), commit: nil, file: RepoPath("a.txt"))
         } throws: { invalidField($0) == "file" }

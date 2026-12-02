@@ -145,6 +145,36 @@ test('mock takeNavigation fails naming side when it is neither old nor new', asy
   await assert.rejects(bridge.request('takeNavigation'), { code: 'invalidRequest', message: /^Invalid side: / });
 });
 
+test('mock takeNavigation returns the uncommitted changes once for navigate=uncommitted', async () => {
+  const bridge = mockBridge('?mock&navigate=uncommitted');
+
+  const replies = [await bridge.request('takeNavigation'), await bridge.request('takeNavigation')];
+
+  assert.deepEqual(replies, [{ uncommitted: true }, {}]);
+});
+
+test('mock takeNavigation returns the uncommitted changes with the URL\'s file and lines', async () => {
+  const bridge = mockBridge('?mock&navigate=uncommitted&file=src/app/main.txt&lines=2-3');
+
+  assert.deepEqual(await bridge.request('takeNavigation'), {
+    uncommitted: true,
+    file: 'src/app/main.txt',
+    lines: { side: 'new', start: 2, end: 3 },
+  });
+});
+
+test('mock takeNavigation returns old uncommitted lines for side=old', async () => {
+  const bridge = mockBridge('?mock&navigate=uncommitted&file=src/app/main.txt&lines=2&side=old');
+
+  assert.deepEqual((await bridge.request('takeNavigation')).lines, { side: 'old', start: 2, end: 2 });
+});
+
+test('mock takeNavigation to the uncommitted changes fails naming side when it is neither old nor new', async () => {
+  const bridge = mockBridge('?mock&navigate=uncommitted&file=src/app/main.txt&lines=2&side=left');
+
+  await assert.rejects(bridge.request('takeNavigation'), { code: 'invalidRequest', message: /^Invalid side: / });
+});
+
 test('mock takeNavigation returns nothing without a navigate parameter', async () => {
   assert.deepEqual(await mockBridge().request('takeNavigation'), {});
 });
@@ -247,6 +277,23 @@ test('mock aheadBehind=0,3 replaces the recorded counts', async () => {
   const data = await mockBridge('?mock&aheadBehind=0,3').request('aheadBehind', { upstream: 'refs/remotes/origin/main' });
 
   assert.deepEqual(data, { counts: '0\t3\n' });
+});
+
+test('the mock bridge replays the recorded uncommitted changes', async () => {
+  assert.deepEqual(await mockBridge().request('uncommitted'), recorded(scripted, 'uncommitted'));
+});
+
+test('mock clean answers uncommitted with the recorded HEAD and no changes', async () => {
+  const data = await mockBridge('?mock&clean').request('uncommitted');
+
+  assert.deepEqual(data, { head: recorded(scripted, 'uncommitted').head, status: '', diffIndex: '' });
+});
+
+test('mock uncommittedError fails uncommitted with the timeout code and message', async () => {
+  await assert.rejects(mockBridge('?mock&uncommittedError').request('uncommitted'), {
+    code: 'timeout',
+    message: 'Git took too long and was stopped.',
+  });
 });
 
 test('the WebKit bridge posts the kind and params and resolves with the reply data', async () => {

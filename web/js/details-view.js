@@ -1,4 +1,4 @@
-/** The selected commit's details: its message, author and committer, hash, parents and refs. */
+/** The selected commit's details: its message, author and committer, hash, parents and refs; or the uncommitted changes' summary. */
 
 import { formatDate, shortHash } from './format.js';
 
@@ -8,9 +8,15 @@ const COPIED_MS = 1500;
 export function createDetailsView(root, { onSelectParent = () => {}, onCopy = async () => {} } = {}) {
   root.replaceChildren();
   root.classList.add('details');
+  let summary = null;
+
+  function show(content, shownSummary = null) {
+    summary = shownSummary;
+    root.replaceChildren(content);
+  }
 
   function showMessage(text, error = false) {
-    root.replaceChildren(element('div', error ? 'pane-message error' : 'pane-message', text));
+    show(element('div', error ? 'pane-message error' : 'pane-message', text));
   }
 
   function person(name, email, time) {
@@ -94,7 +100,19 @@ export function createDetailsView(root, { onSelectParent = () => {}, onCopy = as
         meta.append(element('dt', '', labels.length > 1 ? 'Refs' : 'Ref'), refs);
       }
       content.append(message, meta);
-      root.replaceChildren(content);
+      show(content);
+    },
+    /** Shows the uncommitted changes' heading and the summary's two lines, leaving the pane as it is when it shows the same summary. */
+    setUncommitted({ base, counts }) {
+      const key = `${base}\n${counts}`;
+      if (key === summary) return;
+      const content = element('div', 'details-content');
+      const message = element('div', 'details-message');
+      message.append(element('div', 'details-subject', 'Uncommitted changes'));
+      const lines = element('div', 'details-summary');
+      lines.append(element('div', '', base), element('div', '', counts));
+      content.append(message, lines);
+      show(content, key);
     },
   };
 }

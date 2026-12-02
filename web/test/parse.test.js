@@ -1,6 +1,17 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseAheadBehind, parseBlobs, parseChanges, parseCommit, parseLog, parseRefs, parseRemotes, parseUpstreams } from '../js/parse.js';
+import {
+  parseAheadBehind,
+  parseBlobs,
+  parseChanges,
+  parseCommit,
+  parseLog,
+  parseRefs,
+  parseRemotes,
+  parseUncommitted,
+  parseUpstreams,
+  parseWorking,
+} from '../js/parse.js';
 import { loadFixtures, recorded } from './helpers.js';
 
 const scripted = loadFixtures();
@@ -385,4 +396,223 @@ test('parseBlobs rejects contents that do not follow the checked objects', () =>
     () => parseBlobs({ check: 'a1b2c3d4 blob 2\n', small: 'e5f6a7b8 blob 2\nx\n\n' }),
     /^Error: parseBlobs: expected the contents of a1b2c3d4/,
   );
+});
+
+const uncommitted = recorded(scripted, 'uncommitted');
+const parsedUncommitted = parseUncommitted(uncommitted);
+const uncommittedAt = (path) => parsedUncommitted.changes.find((change) => change.path === path);
+const summarized = ({ status, path, oldPath, added, deleted, untracked, conflicted, repository }) => ({
+  status,
+  path,
+  oldPath,
+  added,
+  deleted,
+  untracked,
+  conflicted,
+  repository,
+});
+
+test('parseUncommitted reads the recorded HEAD', () => {
+  assert.equal(parsedUncommitted.head, bySubject('Empty commit').hash);
+});
+
+test('parseUncommitted lists each changed path once, tracked changes first, then the untracked ones', () => {
+  assert.deepEqual(parsedUncommitted.changes.map((change) => change.path), [
+    'README.md',
+    'assets/logo.png',
+    'b.txt',
+    'c.txt',
+    'd.txt',
+    'models/hull.lfs.bin',
+    'src/app/copied.txt',
+    'src/app/main.txt',
+    'src/helpers.txt',
+    'latest.log',
+    'logs/run.log',
+    'notes/data.bin',
+    'notes/empty.txt',
+    'notes/todo.md',
+    'vendor/lib',
+  ]);
+});
+
+test('parseUncommitted reads an unstaged word edit with its counts', () => {
+  assert.deepEqual(summarized(uncommittedAt('src/app/main.txt')), {
+    status: 'M',
+    path: 'src/app/main.txt',
+    oldPath: null,
+    added: 1,
+    deleted: 1,
+    untracked: false,
+    conflicted: false,
+    repository: false,
+  });
+});
+
+test('parseUncommitted reads a file edited both staged and unstaged as one change against HEAD', () => {
+  const { status, added, deleted } = uncommittedAt('src/helpers.txt');
+
+  assert.deepEqual({ status, added, deleted }, { status: 'M', added: 2, deleted: 2 });
+});
+
+test('parseUncommitted reads a staged move once, as a rename', () => {
+  const { status, oldPath, similarity } = uncommittedAt('src/app/copied.txt');
+
+  assert.deepEqual(
+    { status, oldPath, similarity, oldListed: uncommittedAt('src/app/copy.txt') },
+    { status: 'R', oldPath: 'src/app/copy.txt', similarity: 100, oldListed: undefined },
+  );
+});
+
+test('parseUncommitted reads an unstaged and a staged deletion', () => {
+  const deletion = (path) => {
+    const { status, newMode, added, deleted } = uncommittedAt(path);
+    return { status, newMode, added, deleted };
+  };
+
+  assert.deepEqual([deletion('c.txt'), deletion('d.txt')], [
+    { status: 'D', newMode: '000000', added: 0, deleted: 1 },
+    { status: 'D', newMode: '000000', added: 0, deleted: 1 },
+  ]);
+});
+
+test('parseUncommitted reads a mode change with no changed lines', () => {
+  const { status, oldMode, newMode, added, deleted } = uncommittedAt('README.md');
+
+  assert.deepEqual({ status, oldMode, newMode, added, deleted }, { status: 'M', oldMode: '100755', newMode: '100644', added: 0, deleted: 0 });
+});
+
+test('parseUncommitted gives a binary change null counts', () => {
+  const { added, deleted } = uncommittedAt('assets/logo.png');
+
+  assert.deepEqual({ added, deleted }, { added: null, deleted: null });
+});
+
+test('parseUncommitted flags a conflicted file and reads it as a modification against HEAD', () => {
+  assert.deepEqual(summarized(uncommittedAt('b.txt')), {
+    status: 'M',
+    path: 'b.txt',
+    oldPath: null,
+    added: 5,
+    deleted: 1,
+    untracked: false,
+    conflicted: true,
+    repository: false,
+  });
+});
+
+test('parseUncommitted reads an untracked file as added, with no old side, blobs or counts', () => {
+  assert.deepEqual(uncommittedAt('notes/todo.md'), {
+    status: 'A',
+    path: 'notes/todo.md',
+    oldPath: null,
+    similarity: null,
+    oldMode: '000000',
+    newMode: null,
+    oldBlob: null,
+    newBlob: null,
+    added: null,
+    deleted: null,
+    untracked: true,
+    conflicted: false,
+    repository: false,
+  });
+});
+
+test('parseUncommitted reads a repository inside the work tree as untracked, without its trailing slash', () => {
+  const { path, untracked, repository } = uncommittedAt('vendor/lib');
+
+  assert.deepEqual({ path, untracked, repository }, { path: 'vendor/lib', untracked: true, repository: true });
+});
+
+test('parseUncommitted leaves out a stat-dirty unchanged file and an ignored one', () => {
+  assert.deepEqual([uncommittedAt('big.txt'), uncommittedAt('build/out.tmp')], [undefined, undefined]);
+});
+
+test('parseUncommitted leaves out a listed path whose raw entry has no line counts, as its content matches HEAD', () => {
+  const status = `1 MM N... 100644 100644 100644 ${'a'.repeat(40)} ${'b'.repeat(40)} f.txt\0`;
+  const diffIndex = `:100644 100644 ${'a'.repeat(40)} ${zeros} M\0f.txt\0`;
+
+  assert.deepEqual(parseUncommitted({ head: '', status, diffIndex }), { head: null, changes: [] });
+});
+
+test('parseUncommitted reads a repo without commits and without changes', () => {
+  assert.deepEqual(parseUncommitted({ head: '', status: '', diffIndex: '' }), { head: null, changes: [] });
+});
+
+test('parseUncommitted keeps a path with spaces whole', () => {
+  const status = `1 .M N... 100644 100644 100644 ${'a'.repeat(40)} ${'a'.repeat(40)} my notes.txt\0? new file.txt\0`;
+  const diffIndex = `:100644 100644 ${'a'.repeat(40)} ${zeros} M\0my notes.txt\0` + `1\t0\tmy notes.txt\0`;
+
+  assert.deepEqual(parseUncommitted({ head: '', status, diffIndex }).changes.map((change) => change.path), ['my notes.txt', 'new file.txt']);
+});
+
+test('parseUncommitted rejects a head that is not one full hash on a line', () => {
+  for (const head of ['a1b2c3d4\n', `${'a'.repeat(40)}`, `${'a'.repeat(40)}\n${'b'.repeat(40)}\n`]) {
+    assert.throws(
+      () => parseUncommitted({ head, status: '', diffIndex: '' }),
+      /^Error: parseUncommitted: expected HEAD's full hash on a line, got /,
+      JSON.stringify(head),
+    );
+  }
+});
+
+test('parseUncommitted rejects a rename, ignored or header record from status', () => {
+  const records = [
+    `2 R. N... 100644 100644 100644 ${'a'.repeat(40)} ${'a'.repeat(40)} R100 new.txt\0old.txt\0`,
+    '! build/out.tmp\0',
+    '# branch.oid (initial)\0',
+  ];
+  for (const status of records) {
+    assert.throws(
+      () => parseUncommitted({ head: '', status, diffIndex: '' }),
+      /^Error: parseUncommitted: expected a status record "1 …", "u …" or "\? <path>", got /,
+      JSON.stringify(status),
+    );
+  }
+});
+
+test('parseUncommitted rejects a numstat entry without a raw entry', () => {
+  const status = `1 .M N... 100644 100644 100644 ${'a'.repeat(40)} ${'a'.repeat(40)} f.txt\0`;
+  const diffIndex = `:100644 100644 ${'a'.repeat(40)} ${zeros} M\0f.txt\0` + `1\t0\tf.txt\0` + `2\t0\tother.txt\0`;
+
+  assert.throws(() => parseUncommitted({ head: '', status, diffIndex }), /^Error: parseUncommitted: expected a raw entry for "other.txt"/);
+});
+
+const working = (kind, path, oldPath) => {
+  const params = kind === 'untrackedDiff' ? { path } : { parent: parsedUncommitted.head, path, ...(oldPath ? { oldPath } : {}) };
+  return parseWorking(recorded(scripted, kind, params));
+};
+
+test('parseWorking reads a working LFS pointer with its oid and size', () => {
+  assert.deepEqual(working('uncommittedDiff', 'models/hull.lfs.bin'), { size: 130, lfs: { oid: '5e6f'.repeat(16), size: 34567 } });
+});
+
+test('parseWorking reads a file past 1 KB from its size alone', () => {
+  assert.deepEqual(working('untrackedDiff', 'logs/run.log'), { size: 33893, lfs: null });
+});
+
+test('parseWorking reads a small file that is not a pointer, and an empty one', () => {
+  assert.deepEqual([working('untrackedDiff', 'notes/data.bin'), working('untrackedDiff', 'notes/empty.txt')], [
+    { size: 4, lfs: null },
+    { size: 0, lfs: null },
+  ]);
+});
+
+test('parseWorking reads a deleted file and a symlink as absent', () => {
+  assert.deepEqual([working('uncommittedDiff', 'c.txt'), working('untrackedDiff', 'latest.log')], [null, null]);
+});
+
+test('parseWorking rejects output without a size on its first line', () => {
+  for (const output of ['12', 'twelve\n', '-1\n', '\nx']) {
+    assert.throws(
+      () => parseWorking({ working: output }),
+      /^Error: parseWorking: expected the file's size in bytes on the first line, got /,
+      JSON.stringify(output),
+    );
+  }
+});
+
+test('parseWorking rejects content after the size of a file past 1 KB', () => {
+  assert.throws(() => parseWorking({ working: '2048\nversion' }), /^Error: parseWorking: expected no content after a size over 1024 bytes/);
 });

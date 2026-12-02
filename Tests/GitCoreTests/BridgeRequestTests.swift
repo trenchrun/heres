@@ -54,6 +54,26 @@ private let selectionParams: [String: JSONValue] = [
             == .git(.fileDiff(commit: CommitHash(hashA), parent: .emptyTree, path: RepoPath("README.md"), oldPath: nil)))
     }
 
+    @Test func uncommittedDecodes() throws {
+        #expect(try BridgeRequest.decode(kind: "uncommitted", params: [:]) == .git(.uncommitted))
+    }
+
+    @Test func uncommittedDiffDecodesAParentHashOrTheEmptyTreeWithAndWithoutAnOldPath() throws {
+        #expect(try BridgeRequest.decode(kind: "uncommittedDiff", params: ["parent": hashA, "path": "src/b.txt", "oldPath": "src/a.txt"])
+            == .git(.uncommittedDiff(parent: .commit(CommitHash(hashA)), path: RepoPath("src/b.txt"), oldPath: RepoPath("src/a.txt"))))
+        #expect(try BridgeRequest.decode(kind: "uncommittedDiff", params: ["parent": "empty", "path": "README.md"])
+            == .git(.uncommittedDiff(parent: .emptyTree, path: RepoPath("README.md"), oldPath: nil)))
+    }
+
+    @Test func uncommittedDiffReadsANullOldPathAsAbsent() throws {
+        #expect(try BridgeRequest.decode(kind: "uncommittedDiff", params: ["parent": hashA, "path": "a.txt", "oldPath": NSNull()])
+            == .git(.uncommittedDiff(parent: .commit(CommitHash(hashA)), path: RepoPath("a.txt"), oldPath: nil)))
+    }
+
+    @Test func untrackedDiffDecodes() throws {
+        #expect(try BridgeRequest.decode(kind: "untrackedDiff", params: ["path": "notes/todo.txt"]) == .git(.untrackedDiff(RepoPath("notes/todo.txt"))))
+    }
+
     @Test func blobsDecode() throws {
         #expect(try BridgeRequest.decode(kind: "blobs", params: ["ids": [hashA, hashB]]) == .git(.blobs([CommitHash(hashA), CommitHash(hashB)])))
     }
@@ -154,6 +174,7 @@ private let selectionParams: [String: JSONValue] = [
         ("lines", .array([line(text: nil)]), "lines[0].text"),
         ("truncated", .null, "truncated"),
         ("truncated", .string("no"), "truncated"),
+        ("uncommitted", .string("yes"), "uncommitted"),
     ])
     func anInvalidSelectionNamesTheField(key: String, value: JSONValue, field: String) {
         var params = selectionParams
@@ -211,7 +232,8 @@ private let selectionParams: [String: JSONValue] = [
 
     @Test(arguments: [
         ("commit", "hash"), ("log", "scope"), ("changes", "parent"), ("fileDiff", "path"), ("blobs", "ids"), ("copyText", "text"),
-        ("aheadBehind", "upstream"), ("download", "hash"), ("download", "parent"),
+        ("aheadBehind", "upstream"), ("download", "hash"), ("download", "parent"), ("uncommittedDiff", "parent"), ("uncommittedDiff", "path"),
+        ("untrackedDiff", "path"),
     ])
     func aMissingParamNamesTheField(kind: String, field: String) {
         var params: [String: Any] = [
@@ -226,6 +248,11 @@ private let selectionParams: [String: JSONValue] = [
         #expect { try BridgeRequest.decode(kind: "commit", params: ["hash": 42]) } throws: { invalidField($0) == "hash" }
     }
 
+    @Test(arguments: ["uncommittedDiff", "untrackedDiff"])
+    func aNonStringPathNamesThePath(kind: String) {
+        #expect { try BridgeRequest.decode(kind: kind, params: ["parent": hashA, "path": 42]) } throws: { invalidField($0) == "path" }
+    }
+
     @Test func aWrongTypedIdNamesTheIds() {
         #expect { try BridgeRequest.decode(kind: "blobs", params: ["ids": [hashA, 7]]) } throws: { invalidField($0) == "ids" }
     }
@@ -234,9 +261,11 @@ private let selectionParams: [String: JSONValue] = [
         #expect { try BridgeRequest.decode(kind: "setPrefs", params: ["global": "split"]) } throws: { invalidField($0) == "global" }
     }
 
-    @Test(arguments: [("commit", "hash"), ("changes", "parent"), ("blobs", "ids"), ("download", "hash"), ("download", "parent")])
+    @Test(arguments: [
+        ("commit", "hash"), ("changes", "parent"), ("blobs", "ids"), ("download", "hash"), ("download", "parent"), ("uncommittedDiff", "parent"),
+    ])
     func anInvalidHashNamesTheField(kind: String, field: String) {
-        var params: [String: Any] = ["hash": hashA, "parent": hashB, "ids": [hashA]]
+        var params: [String: Any] = ["hash": hashA, "parent": hashB, "ids": [hashA], "path": "a.txt"]
         params[field] = field == "ids" ? ["HEAD"] : "HEAD"
 
         #expect { try BridgeRequest.decode(kind: kind, params: params) } throws: { invalidField($0) == field }
@@ -256,6 +285,16 @@ private let selectionParams: [String: JSONValue] = [
         #expect {
             try BridgeRequest.decode(kind: "fileDiff", params: ["hash": hashA, "parent": hashB, "path": "a.txt", "oldPath": "/etc/passwd"])
         } throws: { invalidField($0) == "oldPath" }
+    }
+
+    @Test(arguments: [
+        ("uncommittedDiff", "path", "a/../b.txt"), ("uncommittedDiff", "oldPath", "../a.txt"), ("untrackedDiff", "path", "notes/../../x"),
+    ])
+    func aPathWithADotDotComponentNamesTheField(kind: String, field: String, raw: String) {
+        var params: [String: Any] = ["parent": hashA, "path": "b.txt"]
+        params[field] = raw
+
+        #expect { try BridgeRequest.decode(kind: kind, params: params) } throws: { invalidField($0) == field }
     }
 
     @Test func setPrefsOver64KBIsRejected() {

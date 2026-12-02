@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
-import { parseChanges, parseLog } from '../js/parse.js';
+import { parseChanges, parseLog, parseUncommitted } from '../js/parse.js';
 
 const fixturesFolder = new URL('./fixtures/', import.meta.url);
 
@@ -25,6 +25,17 @@ export function recordedDiff(fixtures, subject, path) {
   if (change.oldPath !== null) params.oldPath = change.oldPath;
   const ids = [change.oldBlob, change.newBlob].filter((id) => !/^0+$/.test(id));
   return { change, diff: recorded(fixtures, 'fileDiff', params).diff, blobs: recorded(fixtures, 'blobs', { ids }) };
+}
+
+export function recordedUncommitted(fixtures, path) {
+  const { head, changes } = parseUncommitted(recorded(fixtures, 'uncommitted'));
+  const change = changes.find((entry) => entry.path === path);
+  if (change.untracked) return { change, ...recorded(fixtures, 'untrackedDiff', { path }), blobs: { check: '', small: '' } };
+  const params = { parent: head ?? 'empty', path };
+  if (change.oldPath !== null) params.oldPath = change.oldPath;
+  const ids = [change.oldBlob].filter((id) => !/^0+$/.test(id));
+  const blobs = ids.length > 0 ? recorded(fixtures, 'blobs', { ids }) : { check: '', small: '' };
+  return { change, ...recorded(fixtures, 'uncommittedDiff', params), blobs };
 }
 
 export function assertConnected(commits, { nodes, edges, tails }) {

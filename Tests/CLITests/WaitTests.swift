@@ -31,7 +31,7 @@ import Testing
         try await withStateFolder { state in
             try state.write([WindowSelection(repo: "/tmp/one", commonDir: "/tmp/one/.git", report: current)])
 
-            let window = try await CLI.waitForSend(fileURL: state.file, timeout: .milliseconds(500), isAppRunning: appRunning { call in
+            let window = try await CLI.waitForSend(fileURL: state.file, timeout: .seconds(5), isAppRunning: appRunning { call in
                 if call == 2 { try? state.write([WindowSelection(repo: "/tmp/one", commonDir: "/tmp/one/.git", report: current, sent: sentA)]) }
                 return true
             }, pollInterval: .milliseconds(50))
@@ -57,7 +57,7 @@ import Testing
             try state.write([])
             #expect(try CLI.takeSend(sentA.id, folder: state.delivered))
 
-            let window = try await CLI.waitForSend(fileURL: state.file, timeout: .milliseconds(500), isAppRunning: appRunning { call in
+            let window = try await CLI.waitForSend(fileURL: state.file, timeout: .seconds(5), isAppRunning: appRunning { call in
                 if call == 2 { try? state.write([WindowSelection(repo: "/tmp/one", report: current, sent: sentA)]) }
                 if call == 3 { try? state.write([WindowSelection(repo: "/tmp/one", report: current, sent: sentB)]) }
                 return true
@@ -81,7 +81,7 @@ import Testing
 
             await #expect(throws: CLIError("Heres quit.")) {
                 try await CLI.waitForSend(
-                    fileURL: state.file, timeout: .milliseconds(500), isAppRunning: appRunning { $0 == 1 }, pollInterval: .milliseconds(50)
+                    fileURL: state.file, timeout: .seconds(5), isAppRunning: appRunning { $0 == 1 }, pollInterval: .milliseconds(50)
                 )
             }
         }

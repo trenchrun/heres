@@ -107,6 +107,10 @@ func add(_ a: Int, _ b: Int) -> Int { a + b }
     - Swift: `swift test --filter <suite>` for the suites covering the code you changed.
     - App shell or bundle changes: `scripts/build.sh debug` succeeds. Fix the warnings in code you wrote or changed; list pre-existing ones in your report.
     - Never launch the app without asking (`CLAUDE.md`). Mock-mode pages may be opened with `open`.
+    - Run a launch's checks as one script, written before launching: the launch, each action with fixed waits, the captures after it (`screencapture -l <window>`,
+      `heres selection`, the accessibility tree) and the quit. Run it once, then analyze the captures with the app closed; a rerun after a fix is another launch.
+    - Send the app input in the background (pid-targeted events, `open -g`, `--background`), never moving the pointer. Bring its window to the front only for
+      the checks that need it key, and only for that part of the script.
     - Before finishing the step, run both whole suites once (`swift test`, `node --test 'web/test/**/*.test.js'`); there is no pre-push hook or CI.
 11. **Testing**: follow a test → implementation approach. See the `tdd` skill.
 
@@ -116,7 +120,7 @@ func add(_ a: Int, _ b: Int) -> Int { a + b }
 - **Questions** (rule 6, *Asking Questions*): take your recommended option and list it under Decisions.
 - **Plan conflicts and reverts** (rule 7, `CLAUDE.md`'s Mindful Limits): apply the smallest fix that keeps the step's scope and the contracts later steps rely on, and list it under Deviations. A fix that changes either is a gate.
 - **Dependencies** (rule 5): add only those the plan summary lists; any other is a gate.
-- **App launches** (rule 10, `CLAUDE.md`): the launches the step specifies are approved when the prompt says so; quit the app once its check is done. Any other launch, or any launch without that approval, is a gate.
+- **App launches** (rule 10, `CLAUDE.md`): the launches the step specifies are approved when the prompt says so; quit the app once its check is done. Any other launch, or any launch without that approval, is a gate, which says how long the launch's script holds the screen.
 - **Mock-mode reviews** the step specifies: finish the step, then gate with the mock-mode page as the review page. When the prompt says review gates are off, check what the review covers headlessly instead, take your recommendation on any pick the page would offer (listed under Decisions), and report DONE with the page on a `review: <path>` line; the script keeps the page for the end of the run.
 - **Always gates:** picks and approvals on a review page (unless review gates are off), actions auto mode denies (never work around a denial), and anything else an instruction requires asking the user for.
 - **Review pages, when the prompt says gates are answered from a phone or review gates are off:** don't open the page. Build it in a folder of its own that holds every file it references, by relative paths inside the folder; the script copies it from there.

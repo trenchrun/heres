@@ -20,4 +20,21 @@ import GitCore
     func ignoresPathsOutsideBothDirs(path: String) {
         #expect(!RefreshFilter.shouldRefresh(eventPath: path, gitDirs: Self.gitDirs))
     }
+
+    @Test(arguments: ["/work/repo/a.txt", "/work/repo/src/app/main.txt", "/work/repo/.github/ci.yml", "/work/repo/Cargo.lock", "/work/repo/.git/index"])
+    func aWorkTreeFileOrTheIndexIsAWorktreeChange(path: String) {
+        #expect(RefreshFilter.isWorktreeChange(eventPath: path, root: "/work/repo", gitDirs: [Self.commonDir]))
+    }
+
+    @Test func aLinkedWorktreesIndexOutsideItsRootIsAWorktreeChange() {
+        #expect(RefreshFilter.isWorktreeChange(eventPath: "\(Self.gitDir)/index", root: "/work/wt", gitDirs: Self.gitDirs))
+    }
+
+    @Test(arguments: [
+        "/work/repo/.git/objects/ab/cdef", "/work/repo/.git/refs/heads/main", "/work/repo/.git/HEAD", "/work/repo/.git/index.lock",
+        "/work/repo/.git", "/work/repo-old/a.txt", "/work/repo",
+    ])
+    func otherGitDirFilesAndPathsOutsideTheRootAreNotWorktreeChanges(path: String) {
+        #expect(!RefreshFilter.isWorktreeChange(eventPath: path, root: "/work/repo", gitDirs: [Self.commonDir]))
+    }
 }

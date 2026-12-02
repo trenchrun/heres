@@ -17,6 +17,8 @@ const DOWNLOAD_ERROR = [
 const NOT_DOWNLOADED = "This partial clone doesn't have these files' contents yet; they need downloading from its remote.";
 // a failed write of the state file, which ?sendError replies to sendSelection with
 const SEND_ERROR = 'You don’t have permission to save the file “selection.json” in the folder “io.github.trenchrun.heres”.';
+// BridgeReply's message for a git command past the runner's timeout, which ?uncommittedError replies to uncommitted with
+const TIMEOUT = 'Git took too long and was stopped.';
 
 /** Returns a bridge to Swift inside the app, else one replaying fixtures when the URL has `?mock` or `?mock=<set>`. */
 export function createBridge(location, { fetch = globalThis.fetch, actionDelay = ACTION_DELAY } = {}) {
@@ -73,6 +75,8 @@ function mockTransport(location, set, fetch, actionDelay) {
   const actionError = query.get('actionError');
   const aheadBehind = query.get('aheadBehind');
   const sendError = query.has('sendError');
+  const clean = query.has('clean');
+  const uncommittedError = query.has('uncommittedError');
   // ?notDownloaded fails every changes request until a download of its hash and parent succeeds
   const downloaded = query.has('notDownloaded') ? new Set() : null;
   let navigation = mockNavigation(location);
@@ -96,6 +100,7 @@ function mockTransport(location, set, fetch, actionDelay) {
       return reply;
     }
     if (kind === 'sendSelection' && sendError) return failure('selectionFailed', SEND_ERROR);
+    if (kind === 'uncommitted' && uncommittedError) return failure('timeout', TIMEOUT);
     if (kind === 'setPrefs') prefs.merge(params);
     // kept for review in the console
     if (kind === 'setSelection') globalThis.heres.lastSelection = structuredClone(params);
@@ -103,7 +108,10 @@ function mockTransport(location, set, fetch, actionDelay) {
     if (['setPrefs', 'copyText', 'setSelection', 'sendSelection'].includes(kind)) return { ok: true, data: {} };
     replies ??= loadReplies(location, set, fetch);
     const key = requestKey(kind, params);
-    return (await replies).get(key) ?? failure('notRecorded', `No recorded reply for ${key}.`);
+    const reply = (await replies).get(key) ?? failure('notRecorded', `No recorded reply for ${key}.`);
+    // ?clean keeps the recorded HEAD and drops every change
+    if (kind === 'uncommitted' && clean && reply.ok) return { ok: true, data: { head: reply.data.head, status: '', diffIndex: '' } };
+    return reply;
   };
 }
 
@@ -120,22 +128,23 @@ async function loadReplies(location, set, fetch) {
   throw bridgeError('invalidFixtures', `No fixture set "${set}" in test/fixtures/ or dev-fixtures/.`);
 }
 
-// the reply with the target of ?navigate=<hash>[&file=<path>[&lines=<n>[-<m>]][&side=old]], which the page takes once
+// the reply with the target of ?navigate=<hash>|uncommitted[&file=<path>[&lines=<n>[-<m>]][&side=old]], which the page takes once
 function mockNavigation(location) {
   const query = new URLSearchParams(location.search);
-  const commit = query.get('navigate');
-  if (commit === null) return { ok: true, data: {} };
+  const navigate = query.get('navigate');
+  if (navigate === null) return { ok: true, data: {} };
+  const target = navigate === 'uncommitted' ? { uncommitted: true } : { commit: navigate };
   const file = query.get('file');
-  if (file === null) return { ok: true, data: { commit } };
+  if (file === null) return { ok: true, data: target };
   const lines = query.get('lines');
-  if (lines === null) return { ok: true, data: { commit, file } };
+  if (lines === null) return { ok: true, data: { ...target, file } };
   const side = query.get('side') ?? 'new';
   if (side !== 'old' && side !== 'new') return failure('invalidRequest', 'Invalid side: expected old or new.');
   const [, start, end = start] = lines.match(/^(\d{1,9})(?:-(\d{1,9}))?$/) ?? [];
   if (start === undefined || Number(start) < 1 || Number(start) > Number(end)) {
     return failure('invalidRequest', 'Invalid lines: expected <start>[-<end>] with line numbers from 1 and the start no later than the end, such as 40 or 40-58.');
   }
-  return { ok: true, data: { commit, file, lines: { side, start: Number(start), end: Number(end) } } };
+  return { ok: true, data: { ...target, file, lines: { side, start: Number(start), end: Number(end) } } };
 }
 
 // mirrored to sessionStorage, when there is one, so prefs survive a reload of the page

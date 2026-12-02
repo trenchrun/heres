@@ -7,7 +7,7 @@ public enum ScriptedRepo {
     private static let utilLines = ["alpha\n", "beta\n", "gamma\n", "delta\n", "epsilon\n", "zeta\n"]
     private static let pngHeader: [UInt8] = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52]
 
-    /// Builds the history in a new temporary repo, on branch `main`.
+    /// Builds the history in a new temporary repo, on branch `main`, and leaves uncommitted changes in its work tree.
     public static func make() throws -> RepoBuilder {
         let repo = try RepoBuilder()
         do {
@@ -110,6 +110,41 @@ public enum ScriptedRepo {
         try repo.commit("Large file")
 
         try repo.commit("Empty commit", allowEmpty: true)
+
+        try dirty(repo, main: main, helpers: helpers)
+    }
+
+    // uncommitted changes of each kind after the last commit, which leave the commits and their fixtures as they are
+    private static func dirty(_ repo: RepoBuilder, main: [String], helpers: [String]) throws {
+        var main = main
+        main[2] = "let sum = a + c\n"
+        try repo.write("src/app/main.txt", main.joined())
+
+        var helpers = helpers
+        helpers[0] = "ALPHA\n"
+        try repo.write("src/helpers.txt", helpers.joined())
+        try repo.stage("src/helpers.txt")
+        helpers[5] = "ZETA\n"
+        try repo.write("src/helpers.txt", helpers.joined())
+
+        try repo.stageMove("src/app/copy.txt", to: "src/app/copied.txt")
+        try repo.delete("c.txt")
+        try repo.stageDeletion("d.txt")
+        try repo.chmod("README.md", 0o644)
+        try repo.write("assets/logo.png", bytes: Data(pngHeader + [0x00, 0x00, 0x00, 0x20, 0x49, 0x44, 0x41, 0x54]))
+        try repo.write("models/hull.lfs.bin", lfsPointer(oid: String(repeating: "5e6f", count: 16), size: 34567))
+        try repo.conflict("b.txt", ours: "b ours\n", theirs: "b theirs\n")
+
+        try repo.write("notes/todo.md", "# To do\n\n- Review the uncommitted changes\n")
+        try repo.write("notes/data.bin", bytes: Data([0x68, 0x00, 0x69, 0x0a]))
+        try repo.write("notes/empty.txt", "")
+        try repo.write("logs/run.log", (1...3500).map { "Step \($0)\n" }.joined())
+        try repo.symlink("latest.log", to: "logs/run.log")
+        try repo.initRepository(in: "vendor/lib")
+        try repo.write(".git/info/exclude", "*.tmp\n")
+        try repo.write("build/out.tmp", "ignored\n")
+        // last, after the commands that write the index: a refresh of the index would clear it
+        try repo.touch("big.txt")
     }
 
     private static func lfsPointer(oid: String, size: Int) -> String {

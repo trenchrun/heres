@@ -1,7 +1,9 @@
+import Foundation
 import Testing
 import GitCore
 
 private let hashA = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+private let repo = URL(fileURLWithPath: "/tmp/repo")
 
 @Suite struct BridgeReplyTests {
     @Test func aGitResponseRepliesWithItsOutputsAndLimit() {
@@ -47,17 +49,34 @@ private let hashA = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
     }
 
     @Test func aNavigationToACommitHasOnlyTheCommit() throws {
-        let reply = BridgeReply.navigation(commit: try CommitHash(hashA), file: nil, lines: nil)
+        let reply = BridgeReply.navigation(try OpenTarget(folder: repo, commit: CommitHash(hashA), file: nil))
 
         #expect(reply == .success(["commit": .string(hashA)]))
     }
 
     @Test func aNavigationToLinesHasTheirSideStartAndEnd() throws {
-        let reply = BridgeReply.navigation(commit: try CommitHash(hashA), file: try RepoPath("src/a.txt"), lines: try LineRange(side: .old, start: 40, end: 58))
+        let reply = BridgeReply.navigation(
+            try OpenTarget(folder: repo, commit: CommitHash(hashA), file: RepoPath("src/a.txt"), lines: LineRange(side: .old, start: 40, end: 58)))
 
         #expect(reply.json == .object(["ok": .bool(true), "data": .object([
             "commit": .string(hashA), "file": .string("src/a.txt"),
             "lines": .object(["side": .string("old"), "start": .number(40), "end": .number(58)]),
         ])]))
+    }
+
+    @Test func aNavigationToTheUncommittedChangesHasUncommittedInPlaceOfACommit() throws {
+        let reply = BridgeReply.navigation(try OpenTarget(folder: repo, commit: nil, uncommitted: true, file: nil))
+
+        #expect(reply == .success(["uncommitted": .bool(true)]))
+    }
+
+    @Test func aNavigationToUncommittedLinesHasTheFileAndLines() throws {
+        let reply = BridgeReply.navigation(
+            try OpenTarget(folder: repo, commit: nil, uncommitted: true, file: RepoPath("src/a.txt"), lines: LineRange(side: .new, start: 2, end: 3)))
+
+        #expect(reply == .success([
+            "uncommitted": .bool(true), "file": .string("src/a.txt"),
+            "lines": .object(["side": .string("new"), "start": .number(2), "end": .number(3)]),
+        ]))
     }
 }

@@ -21,11 +21,18 @@ export function blobIds(change) {
   return sides.filter(([id, mode]) => !NO_OBJECT.test(id) && mode !== SUBMODULE).map(([id]) => id);
 }
 
+/** Returns the ids of an uncommitted change's blobs for the `blobs` request: its old side, when that is an object and not a submodule commit. */
+export function uncommittedBlobIds(change) {
+  const { oldBlob, oldMode } = change;
+  return oldBlob === null || NO_OBJECT.test(oldBlob) || oldMode === SUBMODULE ? [] : [oldBlob];
+}
+
 /** Picks the state a change's diff shows from its patch, its blobs by id and the raw patch's length, with that state's details. */
-export function classify(change, file, blobs, rawSize) {
+export function classify(change, file, blobs, rawSize, working = undefined) {
   if (file.submodule) return { state: 'submodule', oldCommit: objectId(change.oldBlob), newCommit: objectId(change.newBlob) };
   const oldBlob = blobs.get(change.oldBlob) ?? null;
-  const newBlob = blobs.get(change.newBlob) ?? null;
+  // an uncommitted change's new side is the working file, a `parseWorking` result, rather than a blob
+  const newBlob = working === undefined ? (blobs.get(change.newBlob) ?? null) : working;
   if (oldBlob?.lfs || newBlob?.lfs) return { state: 'lfs', old: lfsSide(oldBlob), new: lfsSide(newBlob) };
   if (file.binary) return { state: 'binary', oldSize: oldBlob?.size ?? null, newSize: newBlob?.size ?? null };
   const noHunks = file.hunks.length === 0;

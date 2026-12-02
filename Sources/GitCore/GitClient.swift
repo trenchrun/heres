@@ -81,6 +81,21 @@ public struct GitClient: Sendable {
             return GitResponse(outputs: ["check": check, "small": small])
         case .aheadBehind(let upstream):
             return GitResponse(outputs: ["counts": try await git(.aheadBehind(upstream))])
+        case .uncommitted:
+            let head = try await git(.head)
+            let base: Parent = head.isEmpty ? .emptyTree : .commit(try Self.fullHash(head))
+            let diffIndex = try await git(.uncommittedChanges(base: base, emptyTree: emptyTree))
+            return GitResponse(outputs: ["head": head, "status": try await git(.uncommittedStatus), "diffIndex": diffIndex])
+        case .uncommittedDiff(let parent, let path, let oldPath):
+            let diff = try await git(.uncommittedFileDiff(base: parent, path: path, oldPath: oldPath, emptyTree: emptyTree))
+            return GitResponse(outputs: ["diff": diff, "working": try working(path)])
+        case .untrackedDiff(let path):
+            let diff = try await git(.untrackedFileDiff(path: path))
+            // diff --no-index exits 1 both for a difference and for a file it can't read; only the empty output tells them apart
+            guard !diff.isEmpty else {
+                throw .failed(exitCode: 1, stderr: "Git couldn't read “\(path.value)” in the working tree; it may have been moved or deleted.")
+            }
+            return GitResponse(outputs: ["diff": diff, "working": try working(path)])
         }
     }
 
@@ -100,15 +115,42 @@ public struct GitClient: Sendable {
     /// Returns the full hash of the commit a revision names, or nil when it names none.
     public func resolveCommit(_ revision: Revision) async throws(GitError) -> CommitHash? {
         let output = try await git(.resolveCommit(revision))
-        if output.isEmpty { return nil }
-        guard output.hasSuffix("\n"), let hash = try? CommitHash(String(output.dropLast())), [40, 64].contains(hash.value.utf8.count) else {
-            throw .failed(exitCode: 0, stderr: "Unexpected output from git rev-parse: expected a full commit hash on one line")
-        }
-        return hash
+        return output.isEmpty ? nil : try Self.fullHash(output)
     }
 
     private func git(_ command: GitCommand) async throws(GitError) -> String {
         try await runner.run(command, in: root)
+    }
+
+    private func working(_ path: RepoPath) throws(GitError) -> String {
+        let components = path.value.split(separator: "/")
+        var file = root.path, attributes: [FileAttributeKey: Any] = [:]
+        // each component is checked without following symlinks, so the read never leaves the work tree
+        for (index, component) in components.enumerated() {
+            file += "/" + component
+            let expected: FileAttributeType = index == components.count - 1 ? .typeRegular : .typeDirectory
+            guard let found = try? FileManager.default.attributesOfItem(atPath: file), found[.type] as? FileAttributeType == expected else { return "" }
+            attributes = found
+        }
+        guard let size = (attributes[.size] as? NSNumber)?.intValue else {
+            throw .failed(exitCode: -1, stderr: "Could not read the size of “\(path.value)” in the working tree.")
+        }
+        guard size <= Self.smallBlobLimit else { return "\(size)\n" }
+        do {
+            let handle = try FileHandle(forReadingFrom: URL(fileURLWithPath: file))
+            defer { try? handle.close() }
+            let content = try handle.read(upToCount: Self.smallBlobLimit) ?? Data()
+            return "\(size)\n" + String(decoding: content, as: UTF8.self)
+        } catch {
+            throw .failed(exitCode: -1, stderr: "Could not read “\(path.value)” in the working tree: \(error.localizedDescription)")
+        }
+    }
+
+    private static func fullHash(_ output: String) throws(GitError) -> CommitHash {
+        guard output.hasSuffix("\n"), let hash = try? CommitHash(String(output.dropLast())), [40, 64].contains(hash.value.utf8.count) else {
+            throw .failed(exitCode: 0, stderr: "Unexpected output from git rev-parse: expected a full commit hash on one line")
+        }
+        return hash
     }
 
     private static func batches(_ ids: [CommitHash]) -> [[CommitHash]] {

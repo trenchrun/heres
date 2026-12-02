@@ -10,7 +10,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
 
     /// An event for the page's `window.heres.onEvent`.
     enum Event {
-        case refresh, focusSearch, toggleDiffLayout, fetch, pull, navigate, sendSelection
+        case refresh, worktree, focusSearch, toggleDiffLayout, toggleUncommitted, fetch, pull, navigate, sendSelection
     }
 
     private static let globalPrefsKey = "prefs.global"
@@ -19,7 +19,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     private let client: GitClient
     private let selections: SelectionStore
     private let defaults: UserDefaults
-    private var pendingNavigation: (commit: CommitHash, file: RepoPath?, lines: LineRange?)?
+    private var pendingNavigation: OpenTarget?
     private var isClosed = false
 
     init(client: GitClient, selections: SelectionStore, defaults: UserDefaults = .standard) {
@@ -48,8 +48,10 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     func send(_ event: Event) {
         let payload: [String: Any] = switch event {
         case .refresh: ["type": "refresh"]
+        case .worktree: ["type": "worktree"]
         case .focusSearch: ["type": "command", "name": "focusSearch"]
         case .toggleDiffLayout: ["type": "command", "name": "toggleDiffLayout"]
+        case .toggleUncommitted: ["type": "command", "name": "toggleUncommitted"]
         case .fetch: ["type": "command", "name": "fetch"]
         case .pull: ["type": "command", "name": "pull"]
         case .navigate: ["type": "navigate"]
@@ -58,9 +60,9 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         webView?.callAsyncJavaScript("window.heres?.onEvent(event)", arguments: ["event": payload], in: nil, in: .page, completionHandler: nil)
     }
 
-    /// Keeps a commit, file and lines for the page to take with `takeNavigation`, replacing any it hasn't taken, and tells the page.
-    func queueNavigation(commit: CommitHash, file: RepoPath?, lines: LineRange?) {
-        pendingNavigation = (commit, file, lines)
+    /// Keeps a target for the page to take with `takeNavigation`, replacing any it hasn't taken, and tells the page.
+    func queueNavigation(_ target: OpenTarget) {
+        pendingNavigation = target
         send(.navigate)
     }
 
@@ -112,8 +114,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             return .success([:])
         case .takeNavigation:
             defer { pendingNavigation = nil }
-            guard let navigation = pendingNavigation else { return .success([:]) }
-            return .navigation(commit: navigation.commit, file: navigation.file, lines: navigation.lines)
+            return pendingNavigation.map(BridgeReply.navigation) ?? .success([:])
         case .setSelection(let report), .sendSelection(let report):
             // a report the page sent as its window closed would bring the window's entry back
             guard !isClosed else { return .success([:]) }

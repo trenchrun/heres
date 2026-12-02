@@ -7,6 +7,8 @@
                committer: string, committerEmail: string, committerTime: number, message: string }} CommitDetails */
 /** @typedef {{ status: 'A'|'M'|'D'|'R'|'C'|'T', path: string, oldPath: string|null, similarity: number|null,
                oldMode: string, newMode: string, oldBlob: string, newBlob: string, added: number|null, deleted: number|null }} Change */
+/** @typedef {Omit<Change, 'newMode'|'oldBlob'|'newBlob'> & { newMode: string|null, oldBlob: string|null, newBlob: string|null,
+               untracked: boolean, conflicted: boolean, repository: boolean }} UncommittedChange */
 /** @typedef {{ id: string, type: string, size: number, lfs: { oid: string, size: number }|null }} BlobInfo */
 
 const REF_KINDS = [
@@ -18,6 +20,10 @@ const LOG_FIELDS = 6;
 const RAW_ENTRY = /^:(\d{6}) (\d{6}) ([0-9a-f]{4,64}) ([0-9a-f]{4,64}) (\S)(\d*)$/;
 const NUMSTAT_ENTRY = /^(\d+|-)\t(\d+|-)\t(.*)$/s;
 const STATUSES = new Set(['A', 'M', 'D', 'R', 'C', 'T']);
+const FULL_HASH_LINE = /^(?:[0-9a-f]{40}|[0-9a-f]{64})\n$/;
+const TRACKED_RECORD = /^1 \S\S \S{4} \d{6} \d{6} \d{6} [0-9a-f]+ [0-9a-f]+ (.+)$/s;
+const CONFLICTED_RECORD = /^u \S\S \S{4} \d{6} \d{6} \d{6} \d{6} [0-9a-f]+ [0-9a-f]+ [0-9a-f]+ (.+)$/s;
+const UNTRACKED_RECORD = /^\? (.+)$/s;
 // the blobs request returns the contents of the blobs up to this size, as GitClient selects them
 const SMALL_BLOB_LIMIT = 1024;
 const LFS_VERSION = 'version https://git-lfs.github.com/spec/v1\n';
@@ -108,20 +114,84 @@ export function parseCommit({ show }) {
 
 /** Reads the files a commit changes from `--raw` entries, joined by path with their `--numstat` line counts. */
 export function parseChanges({ diffTree }) {
-  const tokens = nulRecords(diffTree, 'parseChanges');
+  const { changes, uncounted } = readChanges(diffTree, 'parseChanges');
+  if (uncounted.length > 0) throw malformed('parseChanges', `a numstat entry for ${JSON.stringify(uncounted[0].path)}`);
+  return changes;
+}
+
+/** Merges `status` and `diffIndex` into the changes against `head`: diff-index's entries for the paths status lists, then status's untracked paths. */
+export function parseUncommitted({ head, status, diffIndex }) {
+  if (head !== '' && !FULL_HASH_LINE.test(head)) throw malformed('parseUncommitted', `HEAD's full hash on a line, got ${JSON.stringify(head)}`);
+  const tracked = new Set();
+  const conflicted = new Set();
+  const untracked = [];
+  for (const record of nulRecords(status, 'parseUncommitted')) {
+    const [, conflictedPath] = CONFLICTED_RECORD.exec(record) ?? [];
+    const [, trackedPath = conflictedPath] = TRACKED_RECORD.exec(record) ?? [];
+    const [, untrackedPath] = UNTRACKED_RECORD.exec(record) ?? [];
+    if (conflictedPath !== undefined) conflicted.add(conflictedPath);
+    if (trackedPath !== undefined) tracked.add(trackedPath);
+    else if (untrackedPath !== undefined) untracked.push(untrackedPath);
+    else throw malformed('parseUncommitted', `a status record "1 …", "u …" or "? <path>", got ${JSON.stringify(record)}`);
+  }
+
+  // a raw entry without line counts is a file whose content and mode match HEAD's, such as a stat-dirty one
+  const { changes } = readChanges(diffIndex, 'parseUncommitted');
+  const listed = changes
+    .filter((change) => tracked.has(change.path))
+    .map((change) => ({ ...change, untracked: false, conflicted: conflicted.has(change.path), repository: false }));
+  const added = untracked.map((entry) => {
+    const repository = entry.endsWith('/');
+    return {
+      status: 'A',
+      path: repository ? entry.slice(0, -1) : entry,
+      oldPath: null,
+      similarity: null,
+      oldMode: '000000',
+      newMode: null,
+      oldBlob: null,
+      newBlob: null,
+      added: null,
+      deleted: null,
+      untracked: true,
+      conflicted: false,
+      repository,
+    };
+  });
+  return { head: head.trim() || null, changes: [...listed, ...added] };
+}
+
+/** Reads a diff request's `working` output: the working file's size and LFS pointer, or null when it is absent or not a regular file. */
+export function parseWorking({ working }) {
+  if (working === '') return null;
+  const newline = working.indexOf('\n');
+  const size = newline === -1 ? working : working.slice(0, newline);
+  if (newline === -1 || !/^\d+$/.test(size)) {
+    throw malformed('parseWorking', `the file's size in bytes on the first line, got ${JSON.stringify(size)}`);
+  }
+  const content = working.slice(newline + 1);
+  if (Number(size) > SMALL_BLOB_LIMIT && content !== '') {
+    throw malformed('parseWorking', `no content after a size over ${SMALL_BLOB_LIMIT} bytes`);
+  }
+  return { size: Number(size), lfs: lfsPointer(content) };
+}
+
+// the changes of `--raw` entries joined with `--numstat` counts, and the changes no numstat entry counts
+function readChanges(output, parser) {
+  const tokens = nulRecords(output, parser);
   const changes = [];
   let at = 0;
   while (at < tokens.length && tokens[at].startsWith(':')) {
     const entry = RAW_ENTRY.exec(tokens[at]);
     if (!entry) {
-      throw malformed('parseChanges', `a raw entry ":<mode> <mode> <blob> <blob> <status>", got ${JSON.stringify(tokens[at])}`);
+      throw malformed(parser, `a raw entry ":<mode> <mode> <blob> <blob> <status>", got ${JSON.stringify(tokens[at])}`);
     }
     const [, oldMode, newMode, oldBlob, newBlob, status, score] = entry;
-    if (!STATUSES.has(status)) throw malformed('parseChanges', `a status of A, M, D, R, C or T, got ${JSON.stringify(status)}`);
+    if (!STATUSES.has(status)) throw malformed(parser, `a status of A, M, D, R, C or T, got ${JSON.stringify(status)}`);
     const paired = status === 'R' || status === 'C';
-    if (paired && score === '') throw malformed('parseChanges', `a similarity score after ${status}`);
+    if (paired && score === '') throw malformed(parser, `a similarity score after ${status}`);
     const paths = tokens.slice(at + 1, at + (paired ? 3 : 2));
-    if (paths.length !== (paired ? 2 : 1)) throw malformed('parseChanges', `the paths of the raw entry ${JSON.stringify(tokens[at])}`);
+    if (paths.length !== (paired ? 2 : 1)) throw malformed(parser, `the paths of the raw entry ${JSON.stringify(tokens[at])}`);
     changes.push({
       status,
       path: paths.at(-1),
@@ -141,24 +211,26 @@ export function parseChanges({ diffTree }) {
   while (at < tokens.length) {
     const entry = NUMSTAT_ENTRY.exec(tokens[at]);
     if (!entry) {
-      throw malformed('parseChanges', `a numstat entry "<added>\\t<deleted>\\t<path>", got ${JSON.stringify(tokens[at])}`);
+      throw malformed(parser, `a numstat entry "<added>\\t<deleted>\\t<path>", got ${JSON.stringify(tokens[at])}`);
     }
     const [, added, deleted, path] = entry;
     // a rename or copy leaves the path empty and follows it with the old and new paths
     const key = path === '' ? tokens[at + 2] : path;
-    if (key === undefined) throw malformed('parseChanges', 'the old and new paths after a numstat entry with an empty path');
+    if (key === undefined) throw malformed(parser, 'the old and new paths after a numstat entry with an empty path');
     counts.set(key, { added: lineCount(added), deleted: lineCount(deleted) });
     at += path === '' ? 3 : 1;
   }
+  const counted = [];
+  const uncounted = [];
   for (const change of changes) {
     const count = counts.get(change.path);
-    if (!count) throw malformed('parseChanges', `a numstat entry for ${JSON.stringify(change.path)}`);
-    Object.assign(change, count);
+    if (count) counted.push(Object.assign(change, count));
+    else uncounted.push(change);
     counts.delete(change.path);
   }
   const [unmatched] = counts.keys();
-  if (unmatched !== undefined) throw malformed('parseChanges', `a raw entry for ${JSON.stringify(unmatched)}`);
-  return changes;
+  if (unmatched !== undefined) throw malformed(parser, `a raw entry for ${JSON.stringify(unmatched)}`);
+  return { changes: counted, uncounted };
 }
 
 /** Reads each object's type and size by id, marking small blobs that are Git LFS pointers; missing objects are left out. */

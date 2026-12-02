@@ -5,6 +5,7 @@ import GitCore
 enum CLICommand: Equatable {
     case open(OpenArguments, background: Bool)
     case link(OpenArguments)
+    case diff(DiffArguments, background: Bool)
     case selection
     case waitForSend(timeout: Int)
     case hook
@@ -15,6 +16,12 @@ enum CLICommand: Equatable {
 struct OpenArguments: Equatable {
     let path: String
     let commit: String?
+    let file: String?
+    let lines: LineRange?
+}
+
+/// The arguments of `heres diff`, as typed.
+struct DiffArguments: Equatable {
     let file: String?
     let lines: LineRange?
 }
@@ -46,6 +53,7 @@ enum CLI {
 
     static let usage = """
         Usage: heres [--commit <rev>] [--file <path>] [--lines <n>[-<m>]] [--side old|new] [--background] [path]
+               heres diff [--file <path>] [--lines <n>[-<m>]] [--side old|new] [--background]
                heres link [--commit <rev>] [--file <path>] [--lines <n>[-<m>]] [--side old|new] [path]
                heres selection [--wait [--timeout <seconds>]]
                heres hook
@@ -61,6 +69,10 @@ enum CLI {
           --side old|new      Numbers the lines in the commit (new, the default) or in its first parent (old). Requires --lines.
           --background        Updates Heres without bringing it to the front.
           -h, --help          Shows this help.
+
+        heres diff opens the current folder's repository on its uncommitted changes, compared with HEAD.
+        --file, --lines and --background work as above, without --commit. The lines are numbered in the working tree,
+        or with --side old in HEAD. A folder named diff opens as ./diff.
 
         heres link prints the heres:// URL that opens the same target, for a link to click, without opening Heres.
         A folder named link opens as ./link.
@@ -92,17 +104,12 @@ enum CLI {
             print(help, terminator: "")
             return 0
         case .open(let arguments, let background):
-            do throws(CLIError) {
-                let target = try await target(arguments, background: background)
-                try await openInApp(target.url, activates: !background)
-                return 0
-            } catch {
-                printError("heres: \(error.message)")
-                return 1
-            }
+            return await open(arguments, uncommitted: false, background: background)
+        case .diff(let arguments, let background):
+            return await open(OpenArguments(path: ".", commit: nil, file: arguments.file, lines: arguments.lines), uncommitted: true, background: background)
         case .link(let arguments):
             do throws(CLIError) {
-                let target = try await target(arguments, background: false)
+                let target = try await target(arguments, uncommitted: false, background: false)
                 print(target.url.absoluteString)
                 return 0
             } catch {
@@ -161,6 +168,7 @@ enum CLI {
             guard arguments.count == 1 else { throw UsageError(message: "hook takes no arguments") }
             return .hook
         }
+        if arguments.first == "diff" { return try parseDiff(arguments.dropFirst()) }
         let isLink = arguments.first == "link"
         var path: String?, values: [String: String] = [:], background = false
         var remaining = arguments.dropFirst(isLink ? 1 : 0)
@@ -183,20 +191,44 @@ enum CLI {
         if isLink, background { throw UsageError(message: "--background can't be used with link") }
         let commit = values["--commit"], file = values["--file"]
         if file != nil, commit == nil { throw UsageError(message: "--file requires --commit") }
-        if values["--lines"] != nil, file == nil { throw UsageError(message: "--lines requires --file") }
+        let target = OpenArguments(path: path ?? ".", commit: commit, file: file, lines: try lines(values))
+        return isLink ? .link(target) : .open(target, background: background)
+    }
+
+    private static func parseDiff(_ arguments: ArraySlice<String>) throws(UsageError) -> CLICommand {
+        var values: [String: String] = [:], background = false
+        var remaining = arguments
+        while let argument = remaining.popFirst() {
+            switch argument {
+            case "-h", "--help":
+                return .help
+            case "--file", "--lines", "--side":
+                guard let value = remaining.popFirst() else { throw UsageError(message: "\(argument) needs a value") }
+                if values.updateValue(value, forKey: argument) != nil { throw UsageError(message: "\(argument) is given more than once") }
+            case "--background":
+                if background { throw UsageError(message: "--background is given more than once") }
+                background = true
+            default:
+                if argument.hasPrefix("-") { throw UsageError(message: "unknown option \(argument)") }
+                throw UsageError(message: "unexpected argument \(argument): heres diff opens the repository of the current folder")
+            }
+        }
+        return .diff(DiffArguments(file: values["--file"], lines: try lines(values)), background: background)
+    }
+
+    private static func lines(_ values: [String: String]) throws(UsageError) -> LineRange? {
+        if values["--lines"] != nil, values["--file"] == nil { throw UsageError(message: "--lines requires --file") }
         if values["--side"] != nil, values["--lines"] == nil { throw UsageError(message: "--side requires --lines") }
         let side = try values["--side"].map { (raw) throws(UsageError) in
             guard let side = LineRange.Side(rawValue: raw) else { throw UsageError(message: "--side expects old or new") }
             return side
         }
-        let lines = try values["--lines"].map { (raw) throws(UsageError) in
+        return try values["--lines"].map { (raw) throws(UsageError) in
             guard let lines = try? LineRange(raw, side: side ?? .new) else {
                 throw UsageError(message: "--lines expects <n>[-<m>], lines n to m with 1 ≤ n ≤ m, such as 40 or 40-58")
             }
             return lines
         }
-        let target = OpenArguments(path: path ?? ".", commit: commit, file: file, lines: lines)
-        return isLink ? .link(target) : .open(target, background: background)
     }
 
     private static func parseSelection(_ arguments: ArraySlice<String>) throws(UsageError) -> CLICommand {
@@ -278,7 +310,18 @@ enum CLI {
         }
     }
 
-    private static func target(_ arguments: OpenArguments, background: Bool) async throws(CLIError) -> OpenTarget {
+    private static func open(_ arguments: OpenArguments, uncommitted: Bool, background: Bool) async -> Int32 {
+        do throws(CLIError) {
+            let target = try await target(arguments, uncommitted: uncommitted, background: background)
+            try await openInApp(target.url, activates: !background)
+            return 0
+        } catch {
+            printError("heres: \(error.message)")
+            return 1
+        }
+    }
+
+    private static func target(_ arguments: OpenArguments, uncommitted: Bool, background: Bool) async throws(CLIError) -> OpenTarget {
         let currentDirectory = URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true)
         let folder = URL(fileURLWithPath: arguments.path, isDirectory: true, relativeTo: currentDirectory).absoluteURL
         let runner = try reportingGitErrors { () throws(GitError) in
@@ -296,7 +339,7 @@ enum CLI {
         let root = URL(fileURLWithPath: realPath(client.repo.root) ?? client.repo.root, isDirectory: true)
         let repoFile = try arguments.file.map { (file) throws(CLIError) in try repoPath(file, currentDirectory: currentDirectory, root: root) }
         return try reportingGitErrors { () throws(GitError) in
-            try OpenTarget(folder: root, commit: hash, file: repoFile, lines: arguments.lines, background: background)
+            try OpenTarget(folder: root, commit: hash, uncommitted: uncommitted, file: repoFile, lines: arguments.lines, background: background)
         }
     }
 

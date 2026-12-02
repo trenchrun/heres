@@ -3,8 +3,8 @@
 public struct GitCommand: Sendable, Hashable {
     /// The git subcommands the app may run.
     public enum Subcommand: String, Sendable {
-        case revParse = "rev-parse", revList = "rev-list", forEachRef = "for-each-ref", log, diffTree = "diff-tree", diff
-        case catFile = "cat-file", remote, fetch, merge
+        case revParse = "rev-parse", revList = "rev-list", forEachRef = "for-each-ref", log, diffTree = "diff-tree", diffIndex = "diff-index", diff
+        case catFile = "cat-file", remote, fetch, merge, status
     }
 
     /// Options before every subcommand, overriding the user config that changes output.
@@ -21,6 +21,8 @@ public struct GitCommand: Sendable, Hashable {
     public static let actionTimeout = Duration.seconds(300)
 
     private static let fetchOptions = ["--prune", "--no-auto-maintenance", "--no-write-fetch-head", "--recurse-submodules=no", "--no-progress"]
+    // git reads an empty filter command as no filter; required=false keeps a user's filter.lfs.required=true from failing the read
+    private static let lfsFilterOff = ["-c", "filter.lfs.process=", "-c", "filter.lfs.clean=", "-c", "filter.lfs.required=false"]
 
     public let subcommand: Subcommand
     /// The arguments after the git executable: the global options, any extra config, the subcommand and its arguments.
@@ -96,6 +98,35 @@ public struct GitCommand: Sendable, Hashable {
             "--no-color", "--no-ext-diff", "--no-textconv", "-M", "-C", "--histogram", "-U3", "--src-prefix=a/", "--dst-prefix=b/",
             "--end-of-options", revision(of: parent, emptyTree: emptyTree), commit.value, "--",
         ] + [oldPath, path].compactMap { $0?.value })
+    }
+
+    /// Lists the paths that differ from HEAD in the index or the work tree, and the untracked ones, without renames or submodule contents.
+    public static let uncommittedStatus = GitCommand(.status, [
+        "--porcelain=v2", "-z", "--untracked-files=all", "--ignore-submodules=dirty", "--no-renames",
+    ])
+
+    /// Lists the files the work tree changes against a base, as `changes` lists a commit's, with Git LFS's filter off.
+    public static func uncommittedChanges(base: Parent, emptyTree: String) -> GitCommand {
+        GitCommand(.diffIndex, [
+            "-r", "-z", "-M", "-C", "--raw", "--numstat", "--no-ext-diff", "--no-textconv", "--ignore-submodules=dirty",
+            "--end-of-options", revision(of: base, emptyTree: emptyTree), "--",
+        ], config: lfsFilterOff)
+    }
+
+    /// Prints the patch of one file the work tree changes against a base, with Git LFS's filter off; a move passes its old path too.
+    public static func uncommittedFileDiff(base: Parent, path: RepoPath, oldPath: RepoPath?, emptyTree: String) -> GitCommand {
+        GitCommand(.diffIndex, [
+            "-p", "--no-color", "--no-ext-diff", "--no-textconv", "-M", "-C", "--histogram", "-U3", "--src-prefix=a/", "--dst-prefix=b/",
+            "--ignore-submodules=dirty", "--end-of-options", revision(of: base, emptyTree: emptyTree), "--",
+        ] + [oldPath, path].compactMap { $0?.value }, config: lfsFilterOff)
+    }
+
+    /// Prints an untracked file's patch as an added file, with Git LFS's filter off, or nothing when git can't read the file.
+    public static func untrackedFileDiff(path: RepoPath) -> GitCommand {
+        GitCommand(.diff, [
+            "--no-index", "--no-color", "--no-ext-diff", "--no-textconv", "--histogram", "-U3", "--src-prefix=a/", "--dst-prefix=b/",
+            "--", "/dev/null", path.value,
+        ], config: lfsFilterOff, allowedExitCodes: [0, 1])
     }
 
     /// Prints each object's id, type and size, one per line, or `<id> missing`.

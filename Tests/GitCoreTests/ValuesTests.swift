@@ -79,6 +79,19 @@ import GitCore
         #expect(throws: GitError.self) { try RepoPath("/etc/passwd") }
     }
 
+    @Test(arguments: [
+        ("a/../b", "contains a \"..\" component"), ("..", "contains a \"..\" component"), ("./a", "contains a \".\" component"),
+        ("a/.", "contains a \".\" component"), ("a//b", "contains an empty component"), ("a/", "contains an empty component"),
+    ])
+    func repoPathRejectsDotAndDotDotAndEmptyComponents(raw: String, reason: String) {
+        #expect(throws: GitError.invalidRequest(field: "path", reason: reason)) { try RepoPath(raw) }
+    }
+
+    @Test(arguments: [".gitignore", "..x", "a/.b", "a/b..", "...", ".a/b"])
+    func repoPathAcceptsOtherComponentsWithDots(raw: String) throws {
+        #expect(try RepoPath(raw).value == raw)
+    }
+
     @Test(arguments: ["HEAD", "HEAD~2", "v1.0", "abc1234", "main^{commit}", "feature/a-b", "naïve", String(repeating: "a", count: 256)])
     func revisionAcceptsWhatGitReadsAsOneRevision(raw: String) throws {
         #expect(try Revision(raw).value == raw)

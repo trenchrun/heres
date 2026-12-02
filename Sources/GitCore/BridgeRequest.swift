@@ -37,6 +37,13 @@ public enum BridgeRequest: Sendable, Equatable {
             ))
         case "blobs": return .git(.blobs(try params.hashes("ids")))
         case "aheadBehind": return .git(.aheadBehind(try params.ref("upstream")))
+        case "uncommitted": return .git(.uncommitted)
+        case "uncommittedDiff":
+            return .git(.uncommittedDiff(
+                parent: try params.parent("parent"), path: try params.path("path"),
+                oldPath: try params.isPresent("oldPath") ? params.path("oldPath") : nil
+            ))
+        case "untrackedDiff": return .git(.untrackedDiff(try params.path("path")))
         case "fetch": return .action(.fetch)
         case "pull": return .action(.pull)
         case "download": return .action(.download(try params.hash("hash"), try params.parent("parent")))

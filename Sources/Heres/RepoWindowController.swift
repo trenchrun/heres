@@ -17,7 +17,9 @@ final class RepoWindowController: NSWindowController, NSWindowDelegate {
         key = RepoKey(root: repo.root)
         self.bridge = bridge
         self.selections = selections
-        watcher = RepoWatcher(gitDirs: repo.gitDir == repo.commonDir ? [repo.gitDir] : [repo.gitDir, repo.commonDir]) { bridge.send(.refresh) }
+        watcher = RepoWatcher(
+            root: repo.root, gitDirs: repo.gitDir == repo.commonDir ? [repo.gitDir] : [repo.gitDir, repo.commonDir],
+            onRefsChange: { bridge.send(.refresh) }, onWorktreeChange: { bridge.send(.worktree) })
         self.onClose = onClose
 
         let window = NSWindow(
@@ -44,7 +46,7 @@ final class RepoWindowController: NSWindowController, NSWindowDelegate {
         fatalError("RepoWindowController is created in code")
     }
 
-    /// Shows the window and starts watching the repo's git dirs, saying so on the window when that fails; in the background, without making it key.
+    /// Shows the window and starts watching the repo, saying so on the window when that fails; in the background, without making it key.
     func open(background: Bool) {
         if !background {
             showWindow(nil)
@@ -58,13 +60,13 @@ final class RepoWindowController: NSWindowController, NSWindowDelegate {
         guard !watcher.start(), let window else { return }
         let alert = NSAlert()
         alert.messageText = "Automatic refresh is off for this repository."
-        alert.informativeText = "FSEvents couldn't watch \(watcher.gitDirs.joined(separator: " and ")). Refresh with ⌘R."
+        alert.informativeText = "FSEvents couldn't watch \(ListFormatter.localizedString(byJoining: [watcher.root] + watcher.gitDirs)). Refresh with ⌘R."
         alert.beginSheetModal(for: window)
     }
 
-    /// Shows a commit, the file's diff when given, and lines in it when given, in the page.
-    func navigate(commit: CommitHash, file: RepoPath?, lines: LineRange?) {
-        bridge.queueNavigation(commit: commit, file: file, lines: lines)
+    /// Shows a target's commit or uncommitted changes in the page, with the file's diff and lines in it when given.
+    func navigate(to target: OpenTarget) {
+        bridge.queueNavigation(target)
     }
 
     @objc func refreshRepo(_ sender: Any?) {
@@ -77,6 +79,10 @@ final class RepoWindowController: NSWindowController, NSWindowDelegate {
 
     @objc func toggleDiffLayout(_ sender: Any?) {
         bridge.send(.toggleDiffLayout)
+    }
+
+    @objc func toggleUncommitted(_ sender: Any?) {
+        bridge.send(.toggleUncommitted)
     }
 
     @objc func fetchRemotes(_ sender: Any?) {

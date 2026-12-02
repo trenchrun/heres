@@ -60,6 +60,7 @@ enum MainMenu {
         let menu = NSMenu(title: "View")
         menu.addItem(withTitle: "Refresh", action: #selector(RepoWindowController.refreshRepo(_:)), keyEquivalent: "r")
         menu.addItem(withTitle: "Toggle Side-by-Side Diff", action: #selector(RepoWindowController.toggleDiffLayout(_:)), keyEquivalent: "d")
+        menu.addItem(withTitle: "Toggle Uncommitted Changes", action: #selector(RepoWindowController.toggleUncommitted(_:)), keyEquivalent: "u")
         menu.addItem(.separator())
         menu.addItem(withTitle: "Enter Full Screen", action: #selector(NSWindow.toggleFullScreen(_:)), keyEquivalent: "f")
             .keyEquivalentModifierMask = [.command, .control]

@@ -94,7 +94,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             do throws(GitError) {
                 let runner = GitRunner(git: try GitLocator.find(), environment: ProcessInfo.processInfo.environment)
                 let controller = show(try await GitClient.open(target.folder, runner: runner), background: target.background)
-                if let commit = target.commit { controller.navigate(commit: commit, file: target.file, lines: target.lines) }
+                if target.commit != nil || target.uncommitted { controller.navigate(to: target) }
             } catch {
                 showFailure("Heres can't open “\(target.folder.lastPathComponent)”.", error)
             }

@@ -128,6 +128,20 @@ export function createDiffView(root, { onLayoutChange = () => {}, onSelectLines 
       showHeader(change);
       render();
     },
+    /** Redraws the shown file with a new patch, keeping the scroll position and a large diff the user showed, and dropping a text selection. */
+    update(change, file, result) {
+      const selection = document.getSelection();
+      if (selection !== null && body.contains(selection.anchorNode)) selection.removeAllRanges();
+      const scrolled = () => [...body.querySelectorAll('.diff-scroll, .diff-side')];
+      const positions = scrolled().map((node) => [node.scrollTop, node.scrollLeft]);
+      current = { change, file, result };
+      target = null;
+      showHeader(change);
+      render();
+      scrolled().forEach((node, at) => {
+        if (at < positions.length) [node.scrollTop, node.scrollLeft] = positions[at];
+      });
+    },
     /** Shows diffs in a layout, `unified` or `split`, without reporting it to `onLayoutChange`. */
     setLayout,
     /** Switches to the other layout and reports it to `onLayoutChange`. */
@@ -145,16 +159,23 @@ function headerContent(change) {
   if (change.oldPath !== null) path.append(element('span', 'diff-old-path', `${change.oldPath} → `));
   path.append(change.path);
   path.title = change.oldPath === null ? change.path : `${change.oldPath} → ${change.path}`;
-  const similarity = change.similarity === null ? '' : `, ${change.similarity}% similar`;
-  const status = element('span', `diff-status status-${change.status}`, STATUS_TITLES[change.status] + similarity);
+  const status = element('span', `diff-status status-${change.conflicted ? 'U' : change.status}`, statusText(change));
   const counts = element('span', 'file-counts');
-  if (change.added === null) {
+  if (change.untracked) {
+    counts.append(element('span', 'file-untracked', change.repository ? 'repository' : 'untracked'));
+  } else if (change.added === null) {
     counts.append(element('span', 'file-binary', 'binary'));
   } else {
     counts.append(element('span', change.added ? 'file-added' : 'file-zero', `+${change.added}`));
     counts.append(element('span', change.deleted ? 'file-deleted' : 'file-zero', `−${change.deleted}`));
   }
   return [path, status, counts];
+}
+
+function statusText(change) {
+  if (change.conflicted) return 'Conflicted';
+  if (change.untracked) return `${STATUS_TITLES[change.status]}, untracked`;
+  return STATUS_TITLES[change.status] + (change.similarity === null ? '' : `, ${change.similarity}% similar`);
 }
 
 function rowsView(file, layout) {
@@ -304,6 +325,8 @@ function describe(change, result) {
       return { heading: `Empty file ${verb}`, detail: null };
     case 'large':
       return { heading: 'Large diff', detail: `${result.lines.toLocaleString('en-US')} lines · ${formatSize(result.size)}` };
+    case 'repository':
+      return { heading: 'Repository inside the working tree', detail: "Heres doesn't show its files." };
     default:
       throw new Error(`No view for the diff state ${JSON.stringify(result.state)}`);
   }

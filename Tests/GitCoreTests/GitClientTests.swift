@@ -209,6 +209,228 @@ import RepoBuilder
 
         #expect(check.split(separator: "\n").count == 500)
     }
+
+    @Test func uncommittedListsEachTrackedChangeOnceAndTheUntrackedFilesWithoutIgnoredOrTouchedOnes() async throws {
+        let builder = try RepoBuilder()
+        defer { try? builder.remove() }
+        for (path, text) in [
+            ("edited.txt", "one\n"), ("both.txt", "two\n"), ("moved.txt", "three\n"), ("deleted.txt", "four\n"), ("removed.txt", "five\n"),
+            ("run.sh", "echo six\n"), ("touched.txt", "seven\n"),
+        ] {
+            try builder.write(path, text)
+        }
+        try builder.commit("Initial commit")
+        try builder.write("edited.txt", "one\nmore\n")
+        try builder.write("both.txt", "two\nstaged\n")
+        try builder.stage("both.txt")
+        try builder.write("both.txt", "two\nstaged\nunstaged\n")
+        try builder.stageMove("moved.txt", to: "src/moved.txt")
+        try builder.delete("deleted.txt")
+        try builder.stageDeletion("removed.txt")
+        try builder.chmod("run.sh", 0o755)
+        try builder.write("notes/todo.txt", "eight\n")
+        try builder.write(".git/info/exclude", "*.log\n")
+        try builder.write("debug.log", "nine\n")
+        try builder.touch("touched.txt")
+        try builder.initRepository(in: "nested")
+        let client = try await GitClient.open(builder.root, runner: makeRunner(home: builder.directory))
+
+        let outputs = try await client.run(.uncommitted).outputs
+        let status = outputs["status"] ?? ""
+
+        #expect(rawEntries(outputs["diffIndex"] ?? "").sorted() == [
+            "D deleted.txt", "D removed.txt", "M both.txt", "M edited.txt", "M run.sh", "M touched.txt", "R100 moved.txt src/moved.txt",
+        ])
+        #expect(status.contains("? notes/todo.txt\u{0}") && status.contains("? nested/\u{0}"))
+        #expect(!status.contains("debug.log") && !status.contains("touched.txt"))
+    }
+
+    @Test func theUncommittedRequestsLeaveTheIndexUntouched() async throws {
+        let builder = try RepoBuilder()
+        defer { try? builder.remove() }
+        try builder.write("edited.txt", "one\n")
+        try builder.write("touched.txt", "two\n")
+        let head = try CommitHash(builder.commit("Initial commit"))
+        try builder.write("edited.txt", "one\nmore\n")
+        try builder.write("notes/todo.txt", "three\n")
+        try builder.touch("touched.txt")
+        let index = builder.root.appendingPathComponent(".git/index")
+        let before = try fileState(index)
+        let client = try await GitClient.open(builder.root, runner: makeRunner(home: builder.directory))
+
+        _ = try await client.run(.uncommitted)
+        for path in ["edited.txt", "touched.txt"] {
+            _ = try await client.run(.uncommittedDiff(parent: .commit(head), path: RepoPath(path), oldPath: nil))
+        }
+        _ = try await client.run(.untrackedDiff(RepoPath("notes/todo.txt")))
+
+        #expect(try fileState(index) == before)
+        #expect(!FileManager.default.fileExists(atPath: index.path + ".lock"))
+    }
+
+    @Test func uncommittedOfAnUnbornHEADComparesTheEmptyTree() async throws {
+        let builder = try RepoBuilder()
+        defer { try? builder.remove() }
+        try builder.write("staged.txt", "one\n")
+        try builder.stage("staged.txt")
+        try builder.write("untracked.txt", "two\n")
+        let client = try await GitClient.open(builder.root, runner: makeRunner(home: builder.directory))
+
+        let outputs = try await client.run(.uncommitted).outputs
+
+        #expect(outputs["head"] == "")
+        #expect(rawEntries(outputs["diffIndex"] ?? "") == ["A staged.txt"])
+        #expect(outputs["status"]?.contains("? untracked.txt\u{0}") == true)
+    }
+
+    @Test func aConflictedFileIsUnmergedInStatusAndItsDiffHoldsTheMarkers() async throws {
+        let builder = try RepoBuilder()
+        defer { try? builder.remove() }
+        try builder.write("story.txt", "base\n")
+        let head = try CommitHash(builder.commit("Initial commit"))
+        try builder.conflict("story.txt", ours: "ours\n", theirs: "theirs\n")
+        let client = try await GitClient.open(builder.root, runner: makeRunner(home: builder.directory))
+
+        let status = try await client.run(.uncommitted).outputs["status"] ?? ""
+        let diff = try await client.run(.uncommittedDiff(parent: .commit(head), path: RepoPath("story.txt"), oldPath: nil)).outputs["diff"] ?? ""
+
+        #expect(status.hasPrefix("u UU ") && status.hasSuffix(" story.txt\u{0}"))
+        #expect(diff.contains("-base\n+<<<<<<< ours\n+ours\n+=======\n+theirs\n+>>>>>>> theirs\n"))
+    }
+
+    @Test func uncommittedDiffOfAStagedMoveWithAnEditIsOnePatchWithBothPaths() async throws {
+        let builder = try RepoBuilder()
+        defer { try? builder.remove() }
+        try builder.write("src/util.txt", "one\ntwo\nthree\nfour\nfive\n")
+        let head = try CommitHash(builder.commit("Initial commit"))
+        try builder.stageMove("src/util.txt", to: "src/helpers.txt")
+        try builder.write("src/helpers.txt", "one\ntwo\n3\nfour\nfive\n")
+        let client = try await GitClient.open(builder.root, runner: makeRunner(home: builder.directory))
+
+        let diff = try await client.run(
+            .uncommittedDiff(parent: .commit(head), path: RepoPath("src/helpers.txt"), oldPath: RepoPath("src/util.txt"))
+        ).outputs["diff"] ?? ""
+
+        #expect(diff.hasPrefix("diff --git a/src/util.txt b/src/helpers.txt\n") && diff.components(separatedBy: "diff --git ").count == 2)
+        #expect(diff.contains("rename from src/util.txt\nrename to src/helpers.txt\n"))
+    }
+
+    @Test func workingHoldsTheSizeAndTheContentUpTo1024BytesAndOnlyTheSizePastThem() async throws {
+        let builder = try RepoBuilder()
+        defer { try? builder.remove() }
+        let full = String(repeating: "a", count: 1023) + "\n"
+        try builder.write("small.txt", "hello\n")
+        try builder.write("full.txt", full)
+        try builder.write("large.txt", String(repeating: "b", count: 1024) + "\n")
+        let client = try await GitClient.open(builder.root, runner: makeRunner(home: builder.directory))
+
+        let working = try await ["small.txt", "full.txt", "large.txt"].asyncMap { try await client.run(.untrackedDiff(RepoPath($0))).outputs["working"] }
+
+        #expect(working == ["6\nhello\n", "1024\n" + full, "1025\n"])
+    }
+
+    @Test func workingIsEmptyForADeletedFile() async throws {
+        let builder = try RepoBuilder()
+        defer { try? builder.remove() }
+        try builder.write("gone.txt", "one\n")
+        let head = try CommitHash(builder.commit("Initial commit"))
+        try builder.delete("gone.txt")
+        let client = try await GitClient.open(builder.root, runner: makeRunner(home: builder.directory))
+
+        let outputs = try await client.run(.uncommittedDiff(parent: .commit(head), path: RepoPath("gone.txt"), oldPath: nil)).outputs
+
+        #expect(outputs["diff"]?.contains("deleted file mode 100644\n") == true)
+        #expect(outputs["working"] == "")
+    }
+
+    @Test func workingIsEmptyForASymlinkAndForAPathThroughASymlinkedFolder() async throws {
+        let builder = try RepoBuilder()
+        defer { try? builder.remove() }
+        try builder.write("real/file.txt", "inside\n")
+        try builder.symlink("link.txt", to: "real/file.txt")
+        try builder.symlink("linked", to: "real")
+        let client = try await GitClient.open(builder.root, runner: makeRunner(home: builder.directory))
+
+        let working = try await ["link.txt", "linked/file.txt"].asyncMap { try await client.run(.untrackedDiff(RepoPath($0))).outputs["working"] }
+
+        #expect(working == ["", ""])
+    }
+
+    @Test func untrackedDiffOfATextFileIsAnAddedPatch() async throws {
+        let builder = try RepoBuilder()
+        defer { try? builder.remove() }
+        try builder.write("notes/todo.txt", "hello\n")
+        let client = try await GitClient.open(builder.root, runner: makeRunner(home: builder.directory))
+
+        let diff = try await client.run(.untrackedDiff(RepoPath("notes/todo.txt"))).outputs["diff"] ?? ""
+
+        #expect(diff.contains("new file mode 100644\n") && diff.hasSuffix("--- /dev/null\n+++ b/notes/todo.txt\n@@ -0,0 +1 @@\n+hello\n"))
+    }
+
+    @Test func untrackedDiffOfAFileWithANULByteIsBinary() async throws {
+        let builder = try RepoBuilder()
+        defer { try? builder.remove() }
+        try builder.write("data.bin", bytes: Data([0x61, 0x00, 0x62]))
+        let client = try await GitClient.open(builder.root, runner: makeRunner(home: builder.directory))
+
+        let diff = try await client.run(.untrackedDiff(RepoPath("data.bin"))).outputs["diff"] ?? ""
+
+        #expect(diff.contains("Binary files /dev/null and b/data.bin differ\n"))
+    }
+
+    @Test func untrackedDiffOfASymlinkHasTheSymlinkMode() async throws {
+        let builder = try RepoBuilder()
+        defer { try? builder.remove() }
+        try builder.symlink("link.txt", to: "target.txt")
+        let client = try await GitClient.open(builder.root, runner: makeRunner(home: builder.directory))
+
+        let diff = try await client.run(.untrackedDiff(RepoPath("link.txt"))).outputs["diff"] ?? ""
+
+        #expect(diff.contains("new file mode 120000\n") && diff.contains("+target.txt\n"))
+    }
+
+    @Test func untrackedDiffOfAFileDeletedAfterItWasListedThrowsThatGitCouldntReadIt() async throws {
+        let builder = try RepoBuilder()
+        defer { try? builder.remove() }
+        try builder.write("notes/todo.txt", "hello\n")
+        let client = try await GitClient.open(builder.root, runner: makeRunner(home: builder.directory))
+        let status = try await client.run(.uncommitted).outputs["status"] ?? ""
+        try builder.delete("notes/todo.txt")
+
+        await #expect(throws: GitError.failed(
+            exitCode: 1, stderr: "Git couldn't read “notes/todo.txt” in the working tree; it may have been moved or deleted."
+        )) {
+            try await client.run(.untrackedDiff(RepoPath("notes/todo.txt")))
+        }
+        #expect(status == "? notes/todo.txt\u{0}")
+    }
+
+    @Test func statusKeepsGitLFSsFilterSoATouchedLFSFileIsLeftOut() async throws {
+        let (builder, _) = try lfsRepo()
+        defer { try? builder.remove() }
+        try builder.touch("a.bin")
+
+        let status = try await makeRunner(home: builder.directory).run(.uncommittedStatus, in: builder.root)
+
+        #expect(!status.contains("a.bin"))
+    }
+
+    @Test func theUncommittedDiffsNeverRunGitLFSsFilter() async throws {
+        let (builder, marker) = try lfsRepo()
+        defer { try? builder.remove() }
+        try builder.write("b.bin", "world\nagain\n")
+        try builder.write("c.bin", "new\n")
+        let runner = try makeRunner(home: builder.directory), head = try CommitHash(builder.revParse("HEAD"))
+        let commands: [GitCommand] = [
+            .uncommittedChanges(base: .commit(head), emptyTree: sha1EmptyTree),
+            .uncommittedFileDiff(base: .commit(head), path: try RepoPath("b.bin"), oldPath: nil, emptyTree: sha1EmptyTree),
+            .untrackedFileDiff(path: try RepoPath("c.bin")),
+        ]
+
+        for command in commands { _ = try await runner.run(command, in: builder.root) }
+
+        #expect(!FileManager.default.fileExists(atPath: marker.path))
+    }
 }
 
 private struct SharedRepo: Sendable {
@@ -258,6 +480,49 @@ private struct SharedRepo: Sendable {
             rename: try CommitHash(rename), binary: try CommitHash(binary),
             logoBlob: try CommitHash(repo.revParse("HEAD:assets/logo.png")), readmeBlob: try CommitHash(repo.revParse("HEAD:README.md"))
         )
+    }
+}
+
+private let sha1EmptyTree = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+
+private func lfsRepo() throws -> (RepoBuilder, marker: URL) {
+    let builder = try RepoBuilder()
+    let marker = builder.directory.appendingPathComponent("filter-ran")
+    try builder.config("filter.lfs.clean", "touch '\(marker.path)' && tr a-z A-Z")
+    try builder.config("filter.lfs.required", "true")
+    try builder.write(".gitattributes", "*.bin filter=lfs\n")
+    try builder.write("a.bin", "hello\n")
+    try builder.write("b.bin", "world\n")
+    try builder.commit("Add LFS files")
+    try FileManager.default.removeItem(at: marker)
+    return (builder, marker)
+}
+
+private func rawEntries(_ diffIndex: String) -> [String] {
+    var fields = diffIndex.split(separator: "\u{0}").map(String.init)[...]
+    var entries: [String] = []
+    while let field = fields.popFirst() {
+        guard field.hasPrefix(":"), let status = field.split(separator: " ").last else { continue }
+        let count = status.hasPrefix("R") || status.hasPrefix("C") ? 2 : 1
+        entries.append(([String(status)] + fields.prefix(count)).joined(separator: " "))
+        fields = fields.dropFirst(count)
+    }
+    return entries
+}
+
+private struct FileState: Equatable {
+    let bytes: Data, modified: Date?
+}
+
+private func fileState(_ url: URL) throws -> FileState {
+    FileState(bytes: try Data(contentsOf: url), modified: try url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)
+}
+
+private extension Array {
+    func asyncMap<T>(_ transform: (Element) async throws -> T) async rethrows -> [T] {
+        var results: [T] = []
+        for element in self { results.append(try await transform(element)) }
+        return results
     }
 }
 

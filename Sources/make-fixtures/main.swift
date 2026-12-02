@@ -122,9 +122,9 @@ final class Recorder {
     }
 }
 
-/// One file a commit changes: its paths and blobs from git's diff-tree raw entry.
+/// One file a commit changes: its paths, old mode and blobs from git's diff-tree raw entry.
 struct Change {
-    let path: String, oldPath: String?, oldBlob: String, newBlob: String
+    let path: String, oldPath: String?, oldMode: String, oldBlob: String, newBlob: String
 
     /// Reads the raw entries of `diff-tree -z --raw --numstat` output, which come before its numstat entries.
     static func parse(_ output: String) throws -> [Change] {
@@ -140,7 +140,7 @@ struct Change {
             let parts = meta.split(separator: " ").map(String.init)
             guard parts.count == 5, let status = parts[4].first else { throw ToolError(description: "Unexpected diff-tree raw entry: \(meta)") }
             let oldPath = try "RC".contains(status) ? path() : nil
-            changes.append(Change(path: try path(), oldPath: oldPath, oldBlob: parts[2], newBlob: parts[3]))
+            changes.append(Change(path: try path(), oldPath: oldPath, oldMode: String(parts[0].dropFirst()), oldBlob: parts[2], newBlob: parts[3]))
         }
         return changes
     }
@@ -198,6 +198,28 @@ func recordCommit(_ commit: (hash: String, parents: [String]), with recorder: Re
     }
 }
 
+/// Records the uncommitted changes, the diff of each one and the blob of each tracked change's old side.
+@MainActor
+func recordUncommitted(with recorder: Recorder) async throws {
+    guard let data = try await recorder.record("uncommitted") else { return }
+    guard case .string(let head) = data["head"], case .string(let status) = data["status"], case .string(let diffIndex) = data["diffIndex"] else {
+        throw ToolError(description: "The uncommitted reply lacks its head, status or diffIndex output.")
+    }
+    let parent = JSONValue.string(head.isEmpty ? "empty" : head.trimmingCharacters(in: .newlines))
+    // diff-index prints diff-tree's raw format
+    for change in try Change.parse(diffIndex) {
+        var params: [String: JSONValue] = ["parent": parent, "path": .string(change.path)]
+        if let oldPath = change.oldPath { params["oldPath"] = .string(oldPath) }
+        try await recorder.record("uncommittedDiff", params)
+        if !change.oldBlob.allSatisfy({ $0 == "0" }), change.oldMode != "160000" {
+            try await recorder.record("blobs", ["ids": .array([.string(change.oldBlob)])])
+        }
+    }
+    for record in status.split(separator: "\0") where record.hasPrefix("? ") && !record.hasSuffix("/") {
+        try await recorder.record("untrackedDiff", ["path": .string(String(record.dropFirst(2)))])
+    }
+}
+
 /// Records every request the scripted repo's UI can make into the committed fixtures.
 @MainActor
 func recordScripted() async throws {
@@ -214,6 +236,7 @@ func recordScripted() async throws {
     try await recorder.record("log", ["scope": .string("head")])
     for ref in refs { try await recorder.record("log", ["scope": .string(ref.name)]) }
     for commit in try commits(log) { try await recordCommit(commit, with: recorder) }
+    try await recordUncommitted(with: recorder)
 
     guard recorder.failures.isEmpty else {
         throw ToolError(description: "Requests failed on the scripted repo:\n" + recorder.failures.joined(separator: "\n"))

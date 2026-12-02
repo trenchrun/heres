@@ -72,9 +72,48 @@ public final class RepoBuilder {
         try FileManager.default.setAttributes([.posixPermissions: permissions], ofItemAtPath: root.appendingPathComponent(path).path)
     }
 
+    /// Sets a file's modification time to a fixed past date without changing its content, so git sees it as stat-dirty.
+    public func touch(_ path: String) throws {
+        try FileManager.default.setAttributes(
+            [.modificationDate: Date(timeIntervalSince1970: 1_600_000_000)], ofItemAtPath: root.appendingPathComponent(path).path
+        )
+    }
+
+    /// Creates a symbolic link at a path relative to the root, pointing at a destination as given, creating its folders.
+    public func symlink(_ path: String, to destination: String) throws {
+        let url = root.appendingPathComponent(path)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(atPath: url.path, withDestinationPath: destination)
+    }
+
+    /// Creates an empty repository in a folder of the work tree, creating the folder.
+    public func initRepository(in folder: String) throws {
+        try run(["init", "-q", "-b", "main", folder])
+    }
+
     /// Stages a file's changes without committing them.
     public func stage(_ path: String) throws {
         try run(["add", "--", path])
+    }
+
+    /// Moves a file with `git mv`, staging the move, and creates the destination's folders.
+    public func stageMove(_ path: String, to newPath: String) throws {
+        try FileManager.default.createDirectory(at: root.appendingPathComponent(newPath).deletingLastPathComponent(), withIntermediateDirectories: true)
+        try run(["mv", "--", path, newPath])
+    }
+
+    /// Deletes a file with `git rm`, staging the deletion.
+    public func stageDeletion(_ path: String) throws {
+        try run(["rm", "-q", "--", path])
+    }
+
+    /// Leaves a path unmerged as a conflicted merge would: HEAD's version as the base when it has one, both sides staged, and markers in the work tree.
+    public func conflict(_ path: String, ours: String, theirs: String) throws {
+        let base = try? revParse("HEAD:" + path)
+        let (oursId, theirsId) = (try hashObject(ours), try hashObject(theirs))
+        let stages = (base.map { "100644 \($0) 1\t\(path)\n" } ?? "") + "100644 \(oursId) 2\t\(path)\n100644 \(theirsId) 3\t\(path)\n"
+        try run(["update-index", "--index-info"], input: "0 \(String(repeating: "0", count: 40))\t\(path)\n" + stages)
+        try write(path, "<<<<<<< ours\n\(ours)=======\n\(theirs)>>>>>>> theirs\n")
     }
 
     /// Stages every change in the work tree, commits it and returns the commit's hash; `allowEmpty` permits a commit without changes.
@@ -146,8 +185,12 @@ public final class RepoBuilder {
         try FileManager.default.removeItem(at: directory)
     }
 
+    private func hashObject(_ text: String) throws -> String {
+        try run(["hash-object", "-w", "--stdin"], input: text).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     @discardableResult
-    private func run(_ arguments: [String]) throws -> String {
+    private func run(_ arguments: [String], input: String? = nil) throws -> String {
         let date = "@\(1_700_000_000 + commits * 60) +0000"
         let process = Process()
         process.executableURL = git
@@ -157,7 +200,15 @@ public final class RepoBuilder {
         let pipe = Pipe()
         process.standardOutput = pipe
         process.standardError = pipe
-        process.standardInput = FileHandle.nullDevice
+        if let input {
+            // written before git starts: the helpers' inputs fit in a pipe's buffer
+            let inputPipe = Pipe()
+            try inputPipe.fileHandleForWriting.write(contentsOf: Data(input.utf8))
+            try inputPipe.fileHandleForWriting.close()
+            process.standardInput = inputPipe
+        } else {
+            process.standardInput = FileHandle.nullDevice
+        }
         try process.run()
         let output = String(decoding: try pipe.fileHandleForReading.readToEnd() ?? Data(), as: UTF8.self)
         process.waitUntilExit()

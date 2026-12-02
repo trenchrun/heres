@@ -11,8 +11,8 @@ const OVERSCAN = 10;
 const LANE_COLORS = 8;
 const NAVIGATION_KEYS = new Set(['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End']);
 
-/** Creates the log in an element; `onSelect` gets the selected commit's hash, or null when the selection is cleared. */
-export function createLogView(root, { onSelect = () => {} } = {}) {
+/** Creates the log; `onSelect` gets the selected commit's hash or null, then `onChoose` a row's hash the user picks by click or key, even the selected one. */
+export function createLogView(root, { onSelect = () => {}, onChoose = () => {} } = {}) {
   root.replaceChildren();
   root.classList.add('log');
   root.style.setProperty('--log-row-height', `${ROW_HEIGHT}px`);
@@ -96,13 +96,14 @@ export function createLogView(root, { onSelect = () => {} } = {}) {
     else scroller.scrollTop = top < scroller.scrollTop ? top : top + ROW_HEIGHT - height;
   }
 
-  function choose(hash, mode) {
+  function choose(hash, mode, picked = false) {
     const changed = hash !== selectedHash;
     selectedHash = hash;
     const position = positionOf(hash);
     if (position !== -1) reveal(position, mode);
     schedule();
     if (changed) onSelect(hash);
+    if (picked) onChoose(hash);
   }
 
   function move(key) {
@@ -115,7 +116,9 @@ export function createLogView(root, { onSelect = () => {} } = {}) {
     if (key === 'Home') next = 0;
     else if (key === 'End') next = total - 1;
     else next = at === -1 ? 0 : at + steps[key];
-    choose(data.commits[commitAt(Math.min(Math.max(next, 0), total - 1))].hash, 'nearest');
+    const hash = data.commits[commitAt(Math.min(Math.max(next, 0), total - 1))].hash;
+    // a key that doesn't move the selection, such as ↑ on the first row, picks nothing
+    choose(hash, 'nearest', hash !== selectedHash);
   }
 
   function schedule() {
@@ -224,7 +227,7 @@ export function createLogView(root, { onSelect = () => {} } = {}) {
   scroller.addEventListener('scroll', schedule);
   scroller.addEventListener('click', (event) => {
     const row = event.target.closest('.log-row');
-    if (row) choose(data.commits[Number(row.dataset.index)].hash, 'nearest');
+    if (row) choose(data.commits[Number(row.dataset.index)].hash, 'nearest', true);
   });
   scroller.addEventListener('keydown', (event) => {
     if (!NAVIGATION_KEYS.has(event.key) || event.metaKey || event.altKey || event.ctrlKey) return;
@@ -295,6 +298,10 @@ export function createLogView(root, { onSelect = () => {} } = {}) {
     /** Moves the keyboard focus to the list. */
     focus() {
       scroller.focus();
+    },
+    /** Draws the selected row as an unfocused selection while `inactive`, whether or not the list has focus. */
+    setInactive(inactive) {
+      root.classList.toggle('inactive', inactive);
     },
   };
 }

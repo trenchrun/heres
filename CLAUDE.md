@@ -13,6 +13,7 @@ Implementation plans live in `feature-plans/<feature-id>/`: a `summary.md` and o
 - Build the app: `scripts/build.sh [debug|release]` → `build/Heres.app`
 - Install: `scripts/install.sh` copies the app to `~/Applications`, links its `heres` command into `~/.local/bin`, and links `skills/heres` into `~/.claude/skills` and `$CLAUDE_CONFIG_DIR/skills`
 - Open a repo from a terminal: `heres [--commit <rev>] [--file <path>] [--lines <n>[-<m>]] [--side old|new] [--background] [path]`, selecting a commit, a file's diff and lines in it when given (`--file` needs `--commit`, `--lines` needs `--file`, `--side` needs `--lines`); `--background` updates Heres without bringing it to the front
+- Open the uncommitted changes from a terminal: `heres diff [--file <path>] [--lines <n>[-<m>]] [--side old|new] [--background]`, in the current directory's repo, selecting a file's diff and lines in it when given (`--lines` needs `--file`, `--side` needs `--lines`)
 - Print the `heres://open` URL of the same target instead of opening it: `heres link` with the options above except `--background`
 - Print what is selected in each open window as JSON, most recently focused first: `heres selection`
 - Wait for the next selection the user sends (⌘↩) and print it: `heres selection --wait [--timeout <seconds>]`
@@ -26,9 +27,9 @@ Implementation plans live in `feature-plans/<feature-id>/`: a `summary.md` and o
 
 ## Architecture
 
-- `Sources/GitCore`: finds git, resolves repos, validates typed requests, builds and runs the git commands: read-only requests, and the user's Fetch, Pull and Download actions; shared by the app and the CLI. Foundation and Dispatch only (no AppKit, WebKit or Darwin-only APIs), so it stays portable.
+- `Sources/GitCore`: finds git, resolves repos, validates typed requests, builds and runs the git commands: read-only requests, among them the uncommitted changes' status and diffs, and the user's Fetch, Pull and Download actions; reads a working file's size and small content; shared by the app and the CLI. Foundation and Dispatch only (no AppKit, WebKit or Darwin-only APIs), so it stays portable.
 - `Sources/Heres`: the AppKit app: windows, menus, recents, FSEvents refresh, the `heres://` scheme handler serving `web/`, and the JS bridge.
-- `Sources/heres-cli`: the `heres` command, shipped as `Contents/Helpers/heres` in the app. It checks the repo, revision, file and lines through GitCore and hands its own app a `heres://open` URL, which `heres link` prints instead; `heres selection` prints the app's selection state file, `--wait` waits for a Send in it and marks it delivered, and `heres hook` delivers Sends to Claude Code prompts.
+- `Sources/heres-cli`: the `heres` command, shipped as `Contents/Helpers/heres` in the app. It checks the repo, revision, file and lines through GitCore and hands its own app a `heres://open` URL, which `heres link` prints instead; `heres diff` hands it an uncommitted target; `heres selection` prints the app's selection state file, `--wait` waits for a Send in it and marks it delivered, and `heres hook` delivers Sends to Claude Code prompts.
 - `Sources/make-fixtures`: builds a scripted repo and records GitCore's command outputs into `web/test/fixtures/`.
 - `Sources/make-icon`: renders an SVG into an iconset with AppKit and builds an `.icns` with `iconutil`; dev-only, the built app uses the committed `resources/AppIcon.icns`.
 - `branding/`: the logo mark, app icon and wordmark sources, and the palette.
@@ -38,6 +39,7 @@ Implementation plans live in `feature-plans/<feature-id>/`: a `summary.md` and o
 Rules:
 - **Never changes your work unasked.** Only GitCore builds git arguments, from typed requests and actions, for the subcommands it allows; never through a shell. JS never passes arguments.
   - Requests only read: no git command that writes, takes a lock or contacts a remote. They run with every transport disallowed (`GIT_ALLOW_PROTOCOL` empty), so a partial clone can't fetch missing objects for them.
+    - Requests on the working tree never refresh or lock the index: `status` runs with `GIT_OPTIONAL_LOCKS=0`, and diffs use `diff-index` or `diff --no-index`, never `git diff` against the working tree. They run the repo's clean filters as git does, except Git LFS's filter, which is off in diffs; `status` keeps it, so git-lfs may store a changed file whose size didn't change in `.git/lfs/objects`.
   - The exceptions are the three user actions. Fetch fetches all remotes and writes remote-tracking refs, tags and objects. Pull fetches the branch's remote, then fast-forwards the checked-out branch with a merge that never autostashes and may run git's automatic maintenance (`gc --auto`). Download fetches what a commit's comparison with a parent needs from a partial clone's promisor remote, writing only object packs.
   - The actions run only from a button or a menu command, never from refresh, focus, FSEvents, the CLI or `make-fixtures`.
 - **Deterministic output.** Every git call overrides the user config that changes output and uses NUL-separated formats.

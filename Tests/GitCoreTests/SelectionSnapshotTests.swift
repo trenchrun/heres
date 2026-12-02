@@ -14,9 +14,21 @@ private let fullParams: [String: JSONValue] = [
         .object(["kind": .string("+"), "old": .null, "new": .number(4), "text": .string("new")]),
     ]),
     "truncated": .bool(true),
+    "uncommitted": .bool(false),
 ]
 
-private let emptyParams: [String: JSONValue] = ["commit": .null, "parent": .null, "file": .null, "lines": .array([]), "truncated": .bool(false)]
+private let emptyParams: [String: JSONValue] = [
+    "commit": .null, "parent": .null, "file": .null, "lines": .array([]), "truncated": .bool(false), "uncommitted": .bool(false),
+]
+
+private let uncommittedParams: [String: JSONValue] = [
+    "commit": .null,
+    "parent": .string(hashA),
+    "file": .object(["path": .string("src/b.txt"), "oldPath": .null]),
+    "lines": .array([.object(["kind": .string("+"), "old": .null, "new": .number(4), "text": .string("new")])]),
+    "truncated": .bool(false),
+    "uncommitted": .bool(true),
+]
 
 private let sentID = UUID(uuidString: "8F0C2D4E-1B2A-4C3D-9E8F-0A1B2C3D4E5F")!
 private let sentAt = Date(timeIntervalSince1970: 1_796_133_802)
@@ -55,6 +67,34 @@ private func snapshot(_ text: String) throws -> SelectionSnapshot {
         var window = emptyParams
         window["repo"] = .string("/tmp/one")
         #expect(try json(written) == .object(["version": .number(1), "windows": .array([.object(window)])]))
+    }
+
+    @Test(arguments: [uncommittedParams, fullParams])
+    func aReportOfTheUncommittedChangesOrOfACommitRoundTrips(params: [String: JSONValue]) throws {
+        let written = SelectionSnapshot(windows: [WindowSelection(repo: "/tmp/one", report: try SelectionReport(params: params))])
+
+        #expect(try JSONDecoder().decode(SelectionSnapshot.self, from: JSONEncoder().encode(written)) == written)
+    }
+
+    @Test func aReportOfTheUncommittedChangesWritesUncommittedTrueAndANullCommit() throws {
+        let written = SelectionSnapshot(windows: [WindowSelection(repo: "/tmp/one", report: try SelectionReport(params: uncommittedParams))])
+
+        var window = uncommittedParams
+        window["repo"] = .string("/tmp/one")
+        #expect(try json(written) == .object(["version": .number(1), "windows": .array([.object(window)])]))
+    }
+
+    @Test func aWindowWithoutUncommittedDecodesAsACommitsReport() throws {
+        let read = try snapshot(#"{"version":1,"windows":[{"repo":"/tmp/one","commit":"\#(hashA)","parent":"empty","lines":[],"truncated":false}]}"#)
+
+        #expect(read.windows.map(\.report.uncommitted) == [false])
+    }
+
+    @Test func uncommittedTrueWithACommitIsRejectedNamingTheField() {
+        var params = uncommittedParams
+        params["commit"] = .string(hashA)
+
+        #expect(throws: GitError.invalidRequest(field: "uncommitted", reason: "can't be true with a commit")) { try SelectionReport(params: params) }
     }
 
     @Test func anEmptySnapshotIsVersion1WithoutWindows() throws {
@@ -140,6 +180,13 @@ private func snapshot(_ text: String) throws -> SelectionSnapshot {
         #expect(stored.printed == SelectionSnapshot(windows: [WindowSelection(repo: "/tmp/one", report: one), WindowSelection(repo: "/tmp/two", report: two)]))
     }
 
+    @Test func thePrintedFormKeepsUncommitted() throws {
+        let report = try SelectionReport(params: uncommittedParams)
+        let stored = SelectionSnapshot(windows: [WindowSelection(repo: "/tmp/one", commonDir: "/tmp/one/.git", report: report)])
+
+        #expect(stored.printed.windows.map(\.report.uncommitted) == [true])
+    }
+
     @Test func theDeliveredFolderIsBesideTheStateFile() {
         let folder = SelectionSnapshot.deliveredFolder(besides: URL(fileURLWithPath: "/tmp/heres/selection.json"))
 
@@ -174,7 +221,16 @@ private func texts(_ prefix: String, count: Int) -> [String] {
 
         #expect(try stored.json(within: 10_000) == #"{"version":1,"windows":[{"commit":"\#(hashA)","file":{"oldPath":"src/a.txt","path":"src/b.txt"},"#
             + #""lines":[{"kind":" ","new":3,"old":3,"text":"keep"},{"kind":"-","new":null,"old":4,"text":"old"},"#
-            + #"{"kind":"+","new":4,"old":null,"text":"new"}],"parent":"empty","repo":"/tmp/one","truncated":true}]}"#)
+            + #"{"kind":"+","new":4,"old":null,"text":"new"}],"parent":"empty","repo":"/tmp/one","truncated":true,"uncommitted":false}]}"#)
+    }
+
+    @Test func overItsLimitAReportOfTheUncommittedChangesKeepsUncommitted() throws {
+        let stored = SelectionSnapshot(windows: [WindowSelection(repo: "/tmp/one", report: try SelectionReport(params: uncommittedParams))])
+
+        let result = try snapshot(stored.json(within: 10))
+
+        #expect(result.windows.map(\.report.lines.count) == [0])
+        #expect(result.windows.map(\.report.uncommitted) == [true])
     }
 
     @Test func overItsLimitTheLastWindowLosesLinesFirstAndKeepsTheRestInOrder() throws {

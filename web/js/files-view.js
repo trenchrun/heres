@@ -1,4 +1,4 @@
-/** The changed-files pane: a commit's changes against one of its parents as a tree, with the file selection. */
+/** The changed-files pane: a commit's changes against one of its parents, or the uncommitted changes, as a tree, with the file selection. */
 
 import { buildTree, findChange } from './file-tree.js';
 import { shortHash } from './format.js';
@@ -7,7 +7,7 @@ const ROW_PADDING = 8;
 const INDENT = 16;
 const STATUS_TITLES = { A: 'Added', M: 'Modified', D: 'Deleted', R: 'Renamed', C: 'Copied', T: 'Type changed' };
 
-/** Creates the files pane; `onSelectFile` gets the selected change and its compared parent, or nulls; `onSelectParent` a parent's index. */
+/** Creates the files pane; `onSelectFile` gets the selected change and what it is compared with, or nulls; `onSelectParent` a parent's index. */
 export function createFilesView(root, { onSelectFile = () => {}, onSelectParent = () => {} } = {}) {
   root.replaceChildren();
   root.classList.add('files');
@@ -24,13 +24,14 @@ export function createFilesView(root, { onSelectFile = () => {}, onSelectParent 
 
   let commit = null;
   let parentIndex = 0;
+  let base = null;
   let entries = [];
   let groups = new Map();
   let collapsed = new Set();
   let current = null;
   let selectedPath = null;
 
-  const parent = () => commit.parents[parentIndex] ?? 'empty';
+  const parent = () => base ?? commit.parents[parentIndex] ?? 'empty';
   const visible = (entry) => entry.dirs.every((path) => !collapsed.has(path));
 
   function clearList() {
@@ -59,12 +60,12 @@ export function createFilesView(root, { onSelectFile = () => {}, onSelectParent 
     chevron.textContent = value ? '▸' : '▾';
   }
 
-  function choose(entry) {
+  function choose(entry, scroll = true) {
     current?.row.classList.remove('selected');
     current = entry;
     selectedPath = entry.change.path;
     entry.row.classList.add('selected');
-    entry.row.scrollIntoView({ block: 'nearest' });
+    if (scroll) entry.row.scrollIntoView({ block: 'nearest' });
     onSelectFile(entry.change, parent());
   }
 
@@ -125,6 +126,7 @@ export function createFilesView(root, { onSelectFile = () => {}, onSelectParent 
     setCommit(next) {
       if (next?.hash !== commit?.hash) collapsed = new Set();
       commit = next;
+      base = null;
       parentIndex = 0;
       parentSelect.hidden = commit === null || commit.parents.length < 2;
       parentSelect.replaceChildren(...(commit?.parents ?? []).map((hash, index) => new Option(`Parent ${index + 1} · ${shortHash(hash)}`, hash)));
@@ -146,6 +148,35 @@ export function createFilesView(root, { onSelectFile = () => {}, onSelectParent 
       const wanted = preferred === null ? undefined : entryAt(preferred);
       if (wanted) reveal(wanted);
       else choose(entries.find((entry) => entry.change.path === selectedPath) ?? entries[0]);
+      return preferred === null || wanted !== undefined;
+    },
+    /** Shows the uncommitted changes as `setChanges` does, compared with `base`; a later call keeps the scroll position and collapsed folders. */
+    setUncommitted(changes, nextBase, preferred = null) {
+      const staying = base !== null;
+      if (!staying) collapsed = new Set();
+      commit = null;
+      base = nextBase;
+      parentSelect.hidden = true;
+      parentSelect.replaceChildren();
+      if (changes.length === 0) {
+        showMessage('No uncommitted changes');
+        return preferred === null;
+      }
+      const { scrollTop } = list;
+      const previous = selectedPath;
+      clearList();
+      message.hidden = true;
+      summary.textContent = changes.length === 1 ? '1 file' : `${changes.length.toLocaleString('en-US')} files`;
+      header.hidden = false;
+      render(buildTree(changes), list, 0, []);
+      list.scrollTop = staying ? scrollTop : 0;
+      const wanted = preferred === null ? undefined : entryAt(preferred);
+      if (wanted) {
+        reveal(wanted);
+      } else {
+        const entry = entries.find((candidate) => candidate.change.path === selectedPath) ?? entries[0];
+        choose(entry, !staying || entry.change.path !== previous);
+      }
       return preferred === null || wanted !== undefined;
     },
     /** Shows an error's message in place of the changes. */
@@ -173,13 +204,18 @@ export function createFilesView(root, { onSelectFile = () => {}, onSelectParent 
 
 function fileRow({ name, change }) {
   const row = element('div', 'tree-row tree-file');
-  const status = element('span', `file-status status-${change.status}`, change.status);
-  status.title = STATUS_TITLES[change.status] + (change.similarity === null ? '' : `, ${change.similarity}% similar`);
+  const letter = change.conflicted ? 'U' : change.status;
+  const status = element('span', `file-status status-${letter}`, letter);
+  if (change.conflicted) status.title = 'Conflicted';
+  else if (change.untracked) status.title = `${STATUS_TITLES[change.status]}, untracked`;
+  else status.title = STATUS_TITLES[change.status] + (change.similarity === null ? '' : `, ${change.similarity}% similar`);
   const label = element('span', 'tree-name');
   if (change.oldPath !== null) label.append(element('span', 'file-old', `${oldName(change)} → `));
   label.append(name);
   const counts = element('span', 'file-counts');
-  if (change.added === null) {
+  if (change.untracked) {
+    counts.append(element('span', 'file-untracked', change.repository ? 'repository' : 'untracked'));
+  } else if (change.added === null) {
     counts.append(element('span', 'file-binary', 'binary'));
   } else {
     counts.append(element('span', change.added ? 'file-added' : 'file-zero', `+${change.added}`));

@@ -33,7 +33,7 @@ public struct RefName: Sendable, Hashable {
     }
 }
 
-/// A path relative to the repo's top level: non-empty, without NUL and without a leading `/`.
+/// A path relative to the repo's top level: non-empty, without NUL, a leading `/`, or a `.`, `..` or empty component.
 public struct RepoPath: Sendable, Hashable {
     public let value: String
 
@@ -42,6 +42,10 @@ public struct RepoPath: Sendable, Hashable {
         if raw.isEmpty { throw reject("is empty") }
         if raw.contains("\u{0}") { throw reject("contains NUL") }
         if raw.hasPrefix("/") { throw reject("expected a path relative to the repository root") }
+        for component in raw.split(separator: "/", omittingEmptySubsequences: false) {
+            if component.isEmpty { throw reject("contains an empty component") }
+            if component == "." || component == ".." { throw reject("contains a \"\(component)\" component") }
+        }
         value = raw
     }
 }

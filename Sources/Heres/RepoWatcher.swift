@@ -2,22 +2,30 @@ import CoreServices
 import Foundation
 import GitCore
 
-/// Watches a repo's git dirs with FSEvents and calls back 300 ms after the last event that can change its refs or HEAD.
+/// Watches a repo's work tree and git dirs with FSEvents, and calls back for changes of its refs or HEAD and of its working tree or index.
 @MainActor
 final class RepoWatcher {
     private static let debounce = Duration.milliseconds(300)
+    private static let worktreeInterval = Duration.seconds(2)
 
+    let root: String
     let gitDirs: [String]
-    private let onChange: @MainActor () -> Void
+    private let onRefsChange: @MainActor () -> Void
+    private let onWorktreeChange: @MainActor () -> Void
     private var stream: FSEventStreamRef?
-    private var pending: Task<Void, Never>?
+    private var pendingRefs: Task<Void, Never>?
+    private var pendingWorktree: Task<Void, Never>?
+    private var worktreeDeadline: ContinuousClock.Instant?
 
-    init(gitDirs: [String], onChange: @escaping @MainActor () -> Void) {
+    /// Calls back 300 ms after the last change of each kind, and at least every 2 seconds while working tree changes continue.
+    init(root: String, gitDirs: [String], onRefsChange: @escaping @MainActor () -> Void, onWorktreeChange: @escaping @MainActor () -> Void) {
+        self.root = root
         self.gitDirs = gitDirs
-        self.onChange = onChange
+        self.onRefsChange = onRefsChange
+        self.onWorktreeChange = onWorktreeChange
     }
 
-    /// Starts the FSEvents stream; false when FSEvents refuses to watch the dirs.
+    /// Starts the FSEvents stream; false when FSEvents refuses to watch the folders.
     func start() -> Bool {
         guard stream == nil else { return true }
         // the stream retains the watcher until it is released in stop()
@@ -26,7 +34,8 @@ final class RepoWatcher {
         )
         let flags = FSEventStreamCreateFlags(kFSEventStreamCreateFlagFileEvents | kFSEventStreamCreateFlagUseCFTypes)
         guard let stream = FSEventStreamCreate(
-            kCFAllocatorDefault, watcherCallback, &context, gitDirs as CFArray, FSEventStreamEventId(kFSEventStreamEventIdSinceNow), 0.05, flags
+            kCFAllocatorDefault, watcherCallback, &context, ([root] + gitDirs) as CFArray, FSEventStreamEventId(kFSEventStreamEventIdSinceNow), 0.05,
+            flags
         ) else { return false }
         FSEventStreamSetDispatchQueue(stream, .main)
         guard FSEventStreamStart(stream) else {
@@ -39,8 +48,11 @@ final class RepoWatcher {
     }
 
     func stop() {
-        pending?.cancel()
-        pending = nil
+        pendingRefs?.cancel()
+        pendingWorktree?.cancel()
+        pendingRefs = nil
+        pendingWorktree = nil
+        worktreeDeadline = nil
         guard let stream else { return }
         FSEventStreamStop(stream)
         FSEventStreamInvalidate(stream)
@@ -51,15 +63,31 @@ final class RepoWatcher {
     fileprivate func handle(paths: [String], flags: [FSEventStreamEventFlags]) {
         // FSEvents coalesced or dropped events below these paths, so any of them may have changed
         let dropped = flags.contains { $0 & FSEventStreamEventFlags(kFSEventStreamEventFlagMustScanSubDirs) != 0 }
-        guard dropped || paths.contains(where: { RefreshFilter.shouldRefresh(eventPath: $0, gitDirs: gitDirs) }) else { return }
-        pending?.cancel()
-        pending = Task { [weak self] in
+        let now = ContinuousClock.now
+        if dropped || paths.contains(where: { RefreshFilter.shouldRefresh(eventPath: $0, gitDirs: gitDirs) }) {
+            pendingRefs?.cancel()
+            pendingRefs = callBack(at: now + Self.debounce) { $0.onRefsChange() }
+        }
+        if dropped || paths.contains(where: { RefreshFilter.isWorktreeChange(eventPath: $0, root: root, gitDirs: gitDirs) }) {
+            let deadline = worktreeDeadline ?? now + Self.worktreeInterval
+            worktreeDeadline = deadline
+            pendingWorktree?.cancel()
+            pendingWorktree = callBack(at: min(now + Self.debounce, deadline)) { watcher in
+                watcher.worktreeDeadline = nil
+                watcher.onWorktreeChange()
+            }
+        }
+    }
+
+    private func callBack(at instant: ContinuousClock.Instant, _ action: @escaping @MainActor (RepoWatcher) -> Void) -> Task<Void, Never> {
+        Task { [weak self] in
             do {
-                try await Task.sleep(for: Self.debounce)
+                try await Task.sleep(until: instant, clock: .continuous)
             } catch {
                 return
             }
-            self?.onChange()
+            guard let self, !Task.isCancelled else { return }
+            action(self)
         }
     }
 }
