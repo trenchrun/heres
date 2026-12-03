@@ -46,6 +46,7 @@ Rules:
   - The exceptions are the three user actions. Fetch fetches all remotes and writes remote-tracking refs, tags and objects. Pull fetches the branch's remote, then fast-forwards the checked-out branch with a merge that never autostashes and may run git's automatic maintenance (`gc --auto`). Download fetches what a commit's comparison with a parent needs from a partial clone's promisor remote, writing only object packs.
   - The actions run only from a button or a menu command, never from refresh, focus, FSEvents, the CLI or `make-fixtures`.
 - **Deterministic output.** Every git call overrides the user config that changes output and uses NUL-separated formats.
+- **Spends little of an agent's context.** The skill, hooks, CLI output and MCP server are lean without losing features: a hook adds nothing to a session except to deliver what the user sent, output prints the least by default with a flag for more, and size limits are tested.
 - **Parsing lives in JS.** Swift returns raw stdout, except the repo info it needs itself; the pure modules parse it.
 - Logic a view needs goes into a pure module, not the view.
 - No dependencies: no Swift packages, npm packages, vendored libraries or CDN files. `web/` has no build step.
