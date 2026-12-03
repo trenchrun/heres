@@ -4,7 +4,8 @@ import RepoBuilder
 
 let usage = """
     Usage: make-fixtures
-               Records the scripted repo into web/test/fixtures/scripted.json, and its note set into scripted-notes.json.
+               Records the scripted repo into web/test/fixtures/scripted.json, its note set into scripted-notes.json,
+               and its work tree after an agent's edits into scripted-edited.json.
            make-fixtures --from <repo> [--commits <n>] [--name <name>]
                Records a repo's refs, log and newest n commits (default 200) into web/dev-fixtures/<name>.json,
                named after the repo's folder by default.
@@ -89,7 +90,7 @@ final class Recorder {
             reply = .success(data)
         case .git(let request):
             reply = await BridgeReply.run(request, on: client)
-        case .prefs, .setPrefs, .copyText, .takeNavigation, .setSelection, .sendSelection:
+        case .prefs, .setPrefs, .copyText, .takeNavigation, .setSelection, .sendSelection, .setReview, .sendReview, .takeReplies:
             throw ToolError(description: "\(kind) is answered by the bridge itself and isn't recorded.")
         case .action:
             throw ToolError(description: "\(kind) is an action that writes to the repo and isn't recorded.")
@@ -221,7 +222,7 @@ func recordUncommitted(against base: String? = nil, with recorder: Recorder) asy
     }
 }
 
-/// Records every request the scripted repo's UI can make into the committed fixtures.
+/// Records every request the scripted repo's UI can make into the committed fixtures, and the working-tree requests once it is edited.
 @MainActor
 func recordScripted() async throws {
     let repo = try ScriptedRepo.make()
@@ -264,6 +265,17 @@ func recordScripted() async throws {
     let notesFile = webRoot.appendingPathComponent("test/fixtures/scripted-notes.json")
     try writeFixture(try scriptedNotes(hash: hash), to: notesFile)
     print("Wrote \(notesFile.path)")
+
+    try ScriptedRepo.edit(repo)
+    let edited = Recorder(client: client, name: "scripted-edited")
+    try await recordUncommitted(with: edited)
+    try await recordUncommitted(against: base, with: edited)
+    guard edited.failures.isEmpty else {
+        throw ToolError(description: "Requests failed on the scripted repo's edited work tree:\n" + edited.failures.joined(separator: "\n"))
+    }
+    let editedFile = webRoot.appendingPathComponent("test/fixtures/scripted-edited.json")
+    try edited.write(to: editedFile)
+    print("Wrote \(editedFile.path)")
 }
 
 /// The mock note set on the scripted repo's commits, found by subject: a note for each placement and Markdown form the page draws.

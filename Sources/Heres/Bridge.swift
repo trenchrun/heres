@@ -10,7 +10,8 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
 
     /// An event for the page's `window.heres.onEvent`.
     enum Event {
-        case refresh, worktree, focusSearch, toggleDiffLayout, toggleUncommitted, fetch, pull, navigate, sendSelection, previousNote, nextNote
+        case refresh, worktree, focusSearch, toggleDiffLayout, toggleUncommitted, fetch, pull, navigate, sendSelection, previousNote, nextNote, replies
+        case addComment, sendReview, previousComment, nextComment
     }
 
     private enum Navigation {
@@ -25,7 +26,10 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     private let selections: SelectionStore
     private let defaults: UserDefaults
     private var pendingNavigation: Navigation?
+    private var pendingReplies: [ReviewReplies] = []
     private var isClosed = false
+    /// The page's count of unsent comments, as its latest `setReview` or `sendReview` gave it.
+    private(set) var unsentComments = 0
 
     init(client: GitClient, selections: SelectionStore, defaults: UserDefaults = .standard) {
         self.client = client
@@ -63,6 +67,11 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         case .sendSelection: ["type": "command", "name": "sendSelection"]
         case .previousNote: ["type": "command", "name": "previousNote"]
         case .nextNote: ["type": "command", "name": "nextNote"]
+        case .replies: ["type": "replies"]
+        case .addComment: ["type": "command", "name": "addComment"]
+        case .sendReview: ["type": "command", "name": "sendReview"]
+        case .previousComment: ["type": "command", "name": "previousComment"]
+        case .nextComment: ["type": "command", "name": "nextComment"]
         }
         webView?.callAsyncJavaScript("window.heres?.onEvent(event)", arguments: ["event": payload], in: nil, in: .page, completionHandler: nil)
     }
@@ -79,7 +88,13 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         send(.navigate)
     }
 
-    /// Stops storing the page's selection reports, once its window has closed.
+    /// Keeps an agent's replies for the page to take with `takeReplies`, after any it hasn't taken, and tells the page.
+    func queueReplies(_ replies: ReviewReplies) {
+        pendingReplies.append(replies)
+        send(.replies)
+    }
+
+    /// Stops storing the page's selection reports and reviews, once its window has closed.
     func close() {
         isClosed = true
     }
@@ -146,6 +161,28 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             } catch {
                 return .failure(code: "selectionFailed", message: error.localizedDescription)
             }
+        case .setReview(let review, let unsent):
+            return storeReview(unsent: unsent) { key, commonDir in try selections.updateReview(review, for: key, commonDir: commonDir) }
+        case .sendReview(let review, let sent, let unsent):
+            return storeReview(unsent: unsent) { key, commonDir in
+                try selections.sendReview(review, sent: sent, for: key, commonDir: commonDir, id: UUID(), at: Date())
+            }
+        case .takeReplies:
+            defer { pendingReplies = [] }
+            return .replies(pendingReplies)
+        }
+    }
+
+    private func storeReview(unsent: Int, _ store: (RepoKey, String) throws -> Void) -> BridgeReply {
+        // a review the page sent as its window closed would bring the window's entry back
+        guard !isClosed else { return .success([:]) }
+        unsentComments = unsent
+        do {
+            try store(RepoKey(root: client.repo.root), client.repo.commonDir)
+            return .success([:])
+        } catch {
+            let message = if let error = error as? GitError, case .failure(_, let text) = BridgeReply(error) { text } else { error.localizedDescription }
+            return .failure(code: "reviewFailed", message: message)
         }
     }
 

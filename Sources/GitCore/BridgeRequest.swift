@@ -4,11 +4,14 @@ import Foundation
 public enum BridgeRequest: Sendable, Equatable {
     case repoInfo, git(GitRequest), prefs, setPrefs(global: [String: JSONValue]?, repo: [String: JSONValue]?), copyText(String), takeNavigation
     case setSelection(SelectionReport), sendSelection(SelectionReport), action(RepoAction)
+    case setReview(Review?, unsent: Int), sendReview(Review, sent: [Int], unsent: Int), takeReplies
 
     /// The largest `setPrefs` params, in bytes once encoded as JSON.
     public static let prefsLimit = 64 << 10
     /// The largest `setSelection` and `sendSelection` params, in bytes once encoded as JSON.
     public static let selectionLimit = 256 << 10
+    /// The largest `setReview` and `sendReview` params, in bytes once encoded as JSON.
+    public static let reviewLimit = 4 << 20
 
     /// Decodes a payload's kind and params, as WebKit delivers them; throws `invalidRequest` naming the field at fault.
     public static func decode(kind: String, params: [String: Any]) throws(GitError) -> BridgeRequest {
@@ -61,8 +64,28 @@ public enum BridgeRequest: Sendable, Equatable {
             }
             let report = try SelectionReport(params: params.values)
             return kind == "setSelection" ? .setSelection(report) : .sendSelection(report)
+        case "setReview", "sendReview":
+            guard let encoded = try? JSONEncoder().encode(params.values), encoded.count <= reviewLimit else {
+                throw .invalidRequest(field: "params", reason: "is over 4 MiB once encoded")
+            }
+            let review = try pageReview(params)
+            let drafts = try params.integer("drafts")
+            guard drafts >= 0 else { throw .invalidRequest(field: "drafts", reason: "expected 0 or more") }
+            guard kind == "sendReview" else { return .setReview(review, unsent: drafts) }
+            guard let review else { throw .invalidRequest(field: "review", reason: "is missing") }
+            let sent = try params.commentNumbers("sent")
+            try Review.checkSent(sent, count: review.comments.count, field: "sent")
+            return .sendReview(review, sent: sent, unsent: drafts)
+        case "takeReplies": return .takeReplies
         default: throw .invalidRequest(field: "kind", reason: "unknown kind \"\(kind)\"")
         }
+    }
+
+    private static func pageReview(_ params: Params) throws(GitError) -> Review? {
+        guard let object = try params.optionalObject("review") else { return nil }
+        let review = Params(values: object, prefix: params.field("review."))
+        if review.isPresent("sent") { throw .invalidRequest(field: review.field("sent"), reason: "is set by Heres") }
+        return try Review(coded: review)
     }
 }
 

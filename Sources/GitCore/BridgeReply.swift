@@ -40,6 +40,11 @@ public enum BridgeReply: Sendable, Equatable {
         .success(["notes": set.coded])
     }
 
+    /// The `takeReplies` reply: `{ replies: [{ review, replies: [{ comment, text, addressed }] }] }`, the batches in the order given.
+    public static func replies(_ batches: [ReviewReplies]) -> BridgeReply {
+        .success(["replies": .array(batches.map { .object($0.batch) })])
+    }
+
     /// The keys a navigation and a coded note give what they are on: each present field, and `uncommitted` only when true.
     static func place(commit: CommitHash?, uncommitted: Bool, base: CommitHash?, file: RepoPath?, lines: LineRange?) -> [String: JSONValue] {
         var data: [String: JSONValue] = [:]

@@ -5,6 +5,7 @@ import GitCore
 @MainActor
 final class RepoWindowController: NSWindowController, NSWindowDelegate {
     let key: RepoKey
+    let name: String
     private let bridge: Bridge
     private let selections: SelectionStore
     private let watcher: RepoWatcher
@@ -15,6 +16,7 @@ final class RepoWindowController: NSWindowController, NSWindowDelegate {
         let repo = client.repo
         let bridge = Bridge(client: client, selections: selections)
         key = RepoKey(root: repo.root)
+        name = repo.name
         self.bridge = bridge
         self.selections = selections
         watcher = RepoWatcher(
@@ -46,6 +48,16 @@ final class RepoWindowController: NSWindowController, NSWindowDelegate {
         fatalError("RepoWindowController is created in code")
     }
 
+    /// The page's count of unsent comments: drafts, and a new comment's editor holding text.
+    var unsentComments: Int {
+        bridge.unsentComments
+    }
+
+    /// "1 unsent comment" or "<count> unsent comments".
+    static func unsentPhrase(_ count: Int) -> String {
+        count == 1 ? "1 unsent comment" : "\(count) unsent comments"
+    }
+
     /// Shows the window and starts watching the repo, saying so on the window when that fails; in the background, without making it key.
     func open(background: Bool) {
         if !background {
@@ -72,6 +84,11 @@ final class RepoWindowController: NSWindowController, NSWindowDelegate {
     /// Shows a note set in the page, on its first note, replacing the set it shows.
     func showNotes(_ set: NoteSet) {
         bridge.queueNotes(set)
+    }
+
+    /// Hands an agent's replies to the page, without showing the window.
+    func showReplies(_ replies: ReviewReplies) {
+        bridge.queueReplies(replies)
     }
 
     @objc func refreshRepo(_ sender: Any?) {
@@ -109,6 +126,39 @@ final class RepoWindowController: NSWindowController, NSWindowDelegate {
     /// Asks the page to send its selection to agents.
     @objc func sendSelection(_ sender: Any?) {
         bridge.send(.sendSelection)
+    }
+
+    @objc func addComment(_ sender: Any?) {
+        bridge.send(.addComment)
+    }
+
+    /// Asks the page to send its review's drafts to agents.
+    @objc func sendReview(_ sender: Any?) {
+        bridge.send(.sendReview)
+    }
+
+    @objc func previousComment(_ sender: Any?) {
+        bridge.send(.previousComment)
+    }
+
+    @objc func nextComment(_ sender: Any?) {
+        bridge.send(.nextComment)
+    }
+
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        let count = bridge.unsentComments
+        guard count > 0 else { return true }
+        guard sender.attachedSheet == nil else { return false }
+        let alert = NSAlert()
+        alert.messageText = "Close this window and discard \(Self.unsentPhrase(count))?"
+        alert.addButton(withTitle: "Discard and Close")
+        alert.addButton(withTitle: "Cancel")
+        alert.beginSheetModal(for: sender) { response in
+            MainActor.assumeIsolated {
+                if response == .alertFirstButtonReturn { sender.close() }
+            }
+        }
+        return false
     }
 
     func windowDidBecomeKey(_ notification: Notification) {

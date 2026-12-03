@@ -1,0 +1,79 @@
+import Foundation
+import GitCore
+
+/// One window's review as `heres review` prints it: `{repo, review, comments}`, with its latest Send Review's id kept unprinted as `sentID`.
+struct ReviewEntry: Equatable, Encodable {
+    let repo: String
+    let review: UUID
+    let sentID: UUID?
+    let comments: [ReviewComment]
+
+    private enum CodingKeys: String, CodingKey {
+        case repo, review, comments
+    }
+}
+
+extension CLI {
+    /// The reviews of a repository's windows, matched by common dir, most recently focused first, with the comments `comments` picks.
+    static func reviews(in snapshot: SelectionSnapshot, commonDir: String, comments: (Review) -> [ReviewComment]) -> [ReviewEntry] {
+        let repo = RepoKey(root: commonDir)
+        return snapshot.windows.compactMap { window in
+            guard let review = window.review, let windowDir = window.commonDir, RepoKey(root: windowDir) == repo else { return nil }
+            return ReviewEntry(repo: window.repo, review: review.id, sentID: review.sent?.id, comments: comments(review))
+        }
+    }
+
+    /// Prints `{"version": 1, "reviews": [...]}`, compact, with sorted keys and plain slashes, and not budgeted.
+    static func printReviews(_ entries: [ReviewEntry], to output: inout some TextOutputStream) throws(CLIError) {
+        print(try reviewsJSON(entries), to: &output)
+    }
+
+    /// Takes the pending Send Review of each window printed; returns nothing, since printing never waits for it.
+    static func takeReviewSends(_ entries: [ReviewEntry], folder: URL) throws(CLIError) {
+        for case let id? in entries.map(\.sentID) {
+            _ = try takeSend(id, folder: folder)
+        }
+    }
+
+    /// The reviews in `heres review`'s JSON format, leaving out the comments' `diffLines` unless `quotingLines`.
+    static func reviewsJSON(_ entries: [ReviewEntry], quotingLines: Bool = true) throws(CLIError) -> String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        do {
+            let data = quotingLines
+                ? try encoder.encode(PrintedReviews(reviews: entries)) : try encoder.encode(PrintedReviews(reviews: try entries.map(UnquotedEntry.init)))
+            return String(decoding: data, as: UTF8.self)
+        } catch {
+            throw CLIError("The review couldn't be written as JSON: \(error.localizedDescription)")
+        }
+    }
+}
+
+extension Review {
+    /// The comments its latest Send Review carried, none without one.
+    var sentComments: [ReviewComment] {
+        guard let sent else { return [] }
+        return comments.filter { sent.comments.contains($0.number) }
+    }
+}
+
+private struct PrintedReviews<Entry: Encodable>: Encodable {
+    let version = 1
+    let reviews: [Entry]
+}
+
+private struct UnquotedEntry: Encodable {
+    let repo: String
+    let review: UUID
+    let comments: [[String: JSONValue]]
+
+    init(_ entry: ReviewEntry) throws {
+        repo = entry.repo
+        review = entry.review
+        comments = try entry.comments.map { comment in
+            var fields = try JSONDecoder().decode([String: JSONValue].self, from: JSONEncoder().encode(comment))
+            fields["diffLines"] = nil
+            return fields
+        }
+    }
+}

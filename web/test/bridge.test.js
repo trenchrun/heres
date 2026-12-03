@@ -4,11 +4,20 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { createBridge, latest } from '../js/bridge.js';
 import { parseLog } from '../js/parse.js';
-import { loadFixtures, recorded } from './helpers.js';
+import { loadFixtures, recorded, recordedDiff } from './helpers.js';
 
 const page = new URL('../index.html', import.meta.url);
 const scripted = loadFixtures();
+const edited = loadFixtures('scripted-edited');
 const { commits } = parseLog(recorded(scripted, 'log', { scope: 'all' }));
+const sentReview = {
+  review: {
+    id: 'A1B2C3D4-0000-4000-8000-000000000001',
+    comments: [1, 2, 3].map((number) => ({ number, uncommitted: true, file: 'src/app/main.txt', text: `Comment ${number}.` })),
+  },
+  sent: [2, 3],
+  drafts: 0,
+};
 
 async function readWebFile(url) {
   try {
@@ -27,7 +36,17 @@ function servedFiles(files) {
 }
 
 function mockBridge(search = '?mock', fetch = readWebFile) {
-  return createBridge(new URL(search, page), { fetch, actionDelay: 0 });
+  return createBridge(new URL(search, page), { fetch, actionDelay: 0, agentDelay: 0 });
+}
+
+function nextEvent(bridge, type) {
+  return new Promise((resolve) => {
+    const stop = bridge.onEvent((event) => {
+      if (event.type !== type) return;
+      stop();
+      resolve(event);
+    });
+  });
 }
 
 function deferred() {
@@ -288,6 +307,88 @@ test('mock sendError fails sendSelection with selectionFailed', async () => {
   const report = { commit: '16c33b17543517e10cdb58d18be3b1380048dcf5', parent: 'empty', file: null, lines: [], truncated: false };
 
   await assert.rejects(mockBridge('?mock&sendError').request('sendSelection', report), { code: 'selectionFailed' });
+});
+
+test('mock setReview and sendReview reply with nothing and keep their params as heres.lastReview and heres.lastReviewSent', async () => {
+  const bridge = mockBridge();
+
+  const replies = [await bridge.request('setReview', { review: null, drafts: 1 }), await bridge.request('sendReview', sentReview)];
+
+  assert.deepEqual(
+    { replies, lastReview: globalThis.heres.lastReview, lastReviewSent: globalThis.heres.lastReviewSent },
+    { replies: [{}, {}], lastReview: { review: null, drafts: 1 }, lastReviewSent: sentReview },
+  );
+});
+
+test('mock reviewError fails setReview and sendReview with reviewFailed', async () => {
+  const bridge = mockBridge('?mock&reviewError');
+
+  await assert.rejects(bridge.request('setReview', { review: null, drafts: 1 }), { code: 'reviewFailed' });
+  await assert.rejects(bridge.request('sendReview', sentReview), { code: 'reviewFailed' });
+});
+
+test('mock takeReplies replies with no batches before an agent replies', async () => {
+  assert.deepEqual(await mockBridge().request('takeReplies'), { replies: [] });
+});
+
+test('mock agent edits the working tree one delay after a Send Review, then replies to each sent comment in one batch, taken once', async () => {
+  const bridge = mockBridge('?mock&agent');
+  const events = [];
+  bridge.onEvent((event) => events.push(event.type));
+  const worktree = nextEvent(bridge, 'worktree');
+  const replied = nextEvent(bridge, 'replies');
+  const before = await bridge.request('uncommitted');
+
+  await bridge.request('sendReview', sentReview);
+  await worktree;
+  const after = await bridge.request('uncommitted');
+  await replied;
+  const taken = [await bridge.request('takeReplies'), await bridge.request('takeReplies')];
+
+  assert.deepEqual({ events, uncommitted: [before, after], taken }, {
+    events: ['worktree', 'replies'],
+    uncommitted: [recorded(scripted, 'uncommitted'), recorded(edited, 'uncommitted')],
+    taken: [
+      {
+        replies: [
+          {
+            review: sentReview.review.id,
+            replies: [
+              { comment: 2, text: 'Done: changed as asked.', addressed: true },
+              { comment: 3, text: 'Left as is: this is intended.', addressed: false },
+            ],
+          },
+        ],
+      },
+      { replies: [] },
+    ],
+  });
+});
+
+test('mock agent\'s edit keeps replaying the first recording for a working-tree request the edited one lacks', async () => {
+  const bridge = mockBridge('?mock&agent');
+  const replied = nextEvent(bridge, 'replies');
+  const { change } = recordedDiff(scripted, 'Edit main', 'src/app/main.txt');
+  const params = { ids: [change.oldBlob, change.newBlob] };
+
+  await bridge.request('sendReview', sentReview);
+  await nextEvent(bridge, 'worktree');
+  const reply = await bridge.request('blobs', params);
+  await replied;
+
+  assert.deepEqual(reply, recorded(scripted, 'blobs', params));
+});
+
+test('mock agent replies without editing the working tree when the set has no edited recording', async () => {
+  const fixtures = { version: 1, name: 'local', requests: [] };
+  const bridge = mockBridge('?mock=local&agent', servedFiles({ 'test/fixtures/local.json': fixtures }));
+  const events = [];
+  bridge.onEvent((event) => events.push(event.type));
+
+  await bridge.request('sendReview', sentReview);
+  await nextEvent(bridge, 'replies');
+
+  assert.deepEqual(events, ['replies']);
 });
 
 test('mock fetch and pull succeed with nothing', async () => {

@@ -9,6 +9,21 @@ private let commonDir = "/tmp/heres-tests/one/.git"
 private let firstID = UUID(uuidString: "8F0C2D4E-1B2A-4C3D-9E8F-0A1B2C3D4E5F")!
 private let secondID = UUID(uuidString: "1C2D3E4F-5A6B-4C7D-8E9F-A0B1C2D3E4F5")!
 private let sentAt = Date(timeIntervalSince1970: 1_796_133_802)
+private let reviewID = UUID(uuidString: "2B3C4D5E-6F70-4182-93A4-B5C6D7E8F901")!
+private let otherReviewID = UUID(uuidString: "3C4D5E6F-7081-4293-A4B5-C6D7E8F90A1B")!
+
+private func review(_ count: Int, id: UUID = reviewID, replied: Bool = false) throws -> Review {
+    try Review(id: id, comments: (1...count).map { number in
+        try ReviewComment(
+            number: number, anchor: NoteAnchor(commit: nil, uncommitted: true, base: nil, file: RepoPath("a.txt"), lines: nil), diffLines: [],
+            text: "Comment \(number).", reply: replied && number == 1 ? ReviewReply(text: "Done.", addressed: true) : nil
+        )
+    }, sent: nil)
+}
+
+private func sent(_ review: Review, _ numbers: [Int], id: UUID, at: Date) throws -> Review {
+    try Review(id: review.id, comments: review.comments, sent: SentReview(id: id, at: at, comments: numbers))
+}
 
 private func report(_ hash: String) throws -> SelectionReport {
     try SelectionReport(params: ["commit": .string(hash), "parent": .string("empty"), "lines": .array([]), "truncated": .bool(false)])
@@ -196,6 +211,106 @@ private func deliveredFolder(besides file: URL) throws -> URL {
         store.deleteFile()
 
         #expect(!FileManager.default.fileExists(atPath: folder.path))
+    }
+
+    @Test func aReviewIsWrittenBesideTheReportAndSend() throws {
+        let directory = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = directory.appendingPathComponent("selection.json")
+        let store = SelectionStore(fileURL: file)
+
+        try store.send(report("aaaa"), for: one, commonDir: commonDir, id: firstID, at: sentAt)
+        try store.updateReview(review(2), for: one, commonDir: commonDir)
+
+        let send = SentSelection(id: firstID, at: sentAt, report: try report("aaaa"))
+        #expect(try windows(file) == [WindowSelection(repo: one.path, commonDir: commonDir, report: try report("aaaa"), sent: send, review: try review(2))])
+    }
+
+    @Test func laterUpdatesAndSendsKeepTheReview() throws {
+        let directory = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = directory.appendingPathComponent("selection.json")
+        let store = SelectionStore(fileURL: file)
+
+        try store.updateReview(review(1), for: one, commonDir: commonDir)
+        try store.update(report("bbbb"), for: one, commonDir: commonDir)
+        try store.send(report("cccc"), for: one, commonDir: commonDir, id: secondID, at: sentAt)
+
+        #expect(try windows(file).map(\.review) == [try review(1)])
+    }
+
+    @Test func aReviewBeforeAnyReportWritesTheEmptyReport() throws {
+        let directory = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = directory.appendingPathComponent("selection.json")
+        let store = SelectionStore(fileURL: file)
+
+        try store.updateReview(review(1), for: one, commonDir: commonDir)
+
+        #expect(try windows(file) == [WindowSelection(repo: one.path, commonDir: commonDir, report: .empty, review: try review(1))])
+    }
+
+    @Test func sendReviewWritesTheReviewWithItsSendAndKeepsTheReport() throws {
+        let directory = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = directory.appendingPathComponent("selection.json")
+        let store = SelectionStore(fileURL: file)
+
+        try store.update(report("aaaa"), for: one, commonDir: commonDir)
+        try store.sendReview(review(2), sent: [1, 2], for: one, commonDir: commonDir, id: firstID, at: sentAt)
+
+        let expected = try sent(review(2), [1, 2], id: firstID, at: sentAt)
+        #expect(try windows(file) == [WindowSelection(repo: one.path, commonDir: commonDir, report: try report("aaaa"), review: expected)])
+    }
+
+    @Test func aSecondSendReviewReplacesTheFirstsSend() throws {
+        let directory = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = directory.appendingPathComponent("selection.json")
+        let store = SelectionStore(fileURL: file)
+
+        try store.sendReview(review(2), sent: [1, 2], for: one, commonDir: commonDir, id: firstID, at: sentAt)
+        try store.sendReview(review(3), sent: [3], for: one, commonDir: commonDir, id: secondID, at: sentAt.addingTimeInterval(5))
+
+        #expect(try windows(file).map(\.review) == [try sent(review(3), [3], id: secondID, at: sentAt.addingTimeInterval(5))])
+    }
+
+    @Test func updateReviewKeepsTheSendOfTheSameReview() throws {
+        let directory = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = directory.appendingPathComponent("selection.json")
+        let store = SelectionStore(fileURL: file)
+
+        try store.sendReview(review(2), sent: [1, 2], for: one, commonDir: commonDir, id: firstID, at: sentAt)
+        try store.updateReview(review(2, replied: true), for: one, commonDir: commonDir)
+
+        #expect(try windows(file).map(\.review) == [try sent(review(2, replied: true), [1, 2], id: firstID, at: sentAt)])
+    }
+
+    @Test func updateReviewWithAnotherReviewDropsTheSend() throws {
+        let directory = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = directory.appendingPathComponent("selection.json")
+        let store = SelectionStore(fileURL: file)
+
+        try store.sendReview(review(2), sent: [1, 2], for: one, commonDir: commonDir, id: firstID, at: sentAt)
+        try store.updateReview(review(1, id: otherReviewID), for: one, commonDir: commonDir)
+
+        #expect(try windows(file).map(\.review) == [try review(1, id: otherReviewID)])
+    }
+
+    @Test func updateReviewWithNoReviewRemovesItAndKeepsTheReportAndSend() throws {
+        let directory = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = directory.appendingPathComponent("selection.json")
+        let store = SelectionStore(fileURL: file)
+
+        try store.send(report("aaaa"), for: one, commonDir: commonDir, id: firstID, at: sentAt)
+        try store.sendReview(review(2), sent: [1, 2], for: one, commonDir: commonDir, id: secondID, at: sentAt)
+        try store.updateReview(nil, for: one, commonDir: commonDir)
+
+        let send = SentSelection(id: firstID, at: sentAt, report: try report("aaaa"))
+        #expect(try windows(file) == [WindowSelection(repo: one.path, commonDir: commonDir, report: try report("aaaa"), sent: send)])
     }
 
     @Test func anUnwritableFolderFailsTheUpdate() throws {

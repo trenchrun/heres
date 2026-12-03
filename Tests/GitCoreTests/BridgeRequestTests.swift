@@ -20,6 +20,33 @@ private let selectionParams: [String: JSONValue] = [
     "commit": .string(hashA), "parent": .string(hashB), "file": .object(["path": .string("a.txt")]), "lines": .array([line()]), "truncated": .bool(false),
 ]
 
+private let reviewID = "8F0C2D4E-1B2A-4C3D-9E8F-0A1B2C3D4E5F"
+
+private func codedComment(_ number: Int, file: JSONValue = .string("a.txt")) -> JSONValue {
+    .object(["number": .number(Double(number)), "uncommitted": .bool(true), "file": file, "text": .string("Comment \(number).")])
+}
+
+private func codedReview(_ count: Int) -> JSONValue {
+    .object(["id": .string(reviewID), "comments": .array((1...count).map { codedComment($0) })])
+}
+
+private func review(_ count: Int) throws -> Review {
+    try Review(id: UUID(uuidString: reviewID)!, comments: (1...count).map { number in
+        try ReviewComment(
+            number: number, anchor: NoteAnchor(commit: nil, uncommitted: true, base: nil, file: RepoPath("a.txt"), lines: nil), diffLines: [],
+            text: "Comment \(number).", reply: nil
+        )
+    }, sent: nil)
+}
+
+private func reviewWithLine(_ text: String) -> JSONValue {
+    .object(["id": .string(reviewID), "comments": .array([.object([
+        "number": .number(1), "uncommitted": .bool(true), "file": .string("a.txt"),
+        "lines": .object(["side": .string("new"), "start": .number(1), "end": .number(1)]),
+        "diffLines": .array([line(kind: "+", old: .null, new: .number(1), text: .string(text))]), "text": .string("x"),
+    ])])])
+}
+
 @Suite struct BridgeRequestTests {
     @Test func repoInfoDecodes() throws {
         #expect(try BridgeRequest.decode(kind: "repoInfo", params: [:]) == .repoInfo)
@@ -267,6 +294,97 @@ private let selectionParams: [String: JSONValue] = [
         params["lines"] = .array([line(text: .string(String(repeating: "x", count: 256 << 10)))])
 
         #expect { try BridgeRequest.decode(kind: "sendSelection", params: params) } throws: { invalidField($0) == "params" }
+    }
+
+    @Test func setReviewDecodesTheReviewAndTheDraftCount() throws {
+        let request = try BridgeRequest.decode(kind: "setReview", params: ["review": codedReview(3), "drafts": .number(2)])
+
+        #expect(request == .setReview(try review(3), unsent: 2))
+    }
+
+    @Test(arguments: [["review": JSONValue.null, "drafts": .number(4)], ["drafts": .number(4)]])
+    func setReviewReadsANullOrAbsentReviewAsNone(params: [String: JSONValue]) throws {
+        #expect(try BridgeRequest.decode(kind: "setReview", params: params) == .setReview(nil, unsent: 4))
+    }
+
+    @Test func sendReviewDecodesTheReviewTheSentNumbersAndTheDraftCount() throws {
+        let request = try BridgeRequest.decode(kind: "sendReview", params: [
+            "review": codedReview(3), "sent": .array([.number(2), .number(3)]), "drafts": .number(0),
+        ])
+
+        #expect(request == .sendReview(try review(3), sent: [2, 3], unsent: 0))
+    }
+
+    @Test(arguments: ["setReview", "sendReview"])
+    func aReviewWithASendIsRejectedAsHeresSetsIt(kind: String) {
+        guard case .object(var review) = codedReview(1) else { return }
+        review["sent"] = .object(["id": .string(reviewID), "at": .string("2026-12-01T14:03:22Z"), "comments": .array([.number(1)])])
+
+        #expect(throws: GitError.invalidRequest(field: "review.sent", reason: "is set by Heres")) {
+            try BridgeRequest.decode(kind: kind, params: ["review": .object(review), "sent": .array([.number(1)]), "drafts": .number(0)])
+        }
+    }
+
+    @Test(arguments: ["setReview", "sendReview"])
+    func anInvalidReviewNamesItsFieldUnderReview(kind: String) {
+        let review = JSONValue.object(["id": .string(reviewID), "comments": .array([codedComment(1, file: .null)])])
+
+        #expect(throws: GitError.invalidRequest(field: "review.comments[0].file", reason: "is required for a comment")) {
+            try BridgeRequest.decode(kind: kind, params: ["review": review, "sent": .array([.number(1)]), "drafts": .number(0)])
+        }
+    }
+
+    @Test func sendReviewWithoutAReviewIsRejected() {
+        #expect(throws: GitError.invalidRequest(field: "review", reason: "is missing")) {
+            try BridgeRequest.decode(kind: "sendReview", params: ["review": .null, "sent": .array([.number(1)]), "drafts": .number(0)])
+        }
+    }
+
+    @Test(arguments: [
+        (JSONValue.array([]), "expected at least one comment number"),
+        (.array([.number(1), .number(2), .number(1)]), "repeats comment 1"),
+        (.array([.number(2), .number(4)]), "names comment 4, which the review doesn't have"),
+        (.array([.number(0)]), "names comment 0, which the review doesn't have"),
+        (.array([.string("1")]), "expected an array of comment numbers"),
+        (.number(1), "expected an array of comment numbers"),
+        (.null, "is missing"),
+    ])
+    func sendReviewWithSentNumbersThatAreNoneRepeatedOrUnknownNamesTheSent(sent: JSONValue, reason: String) {
+        #expect(throws: GitError.invalidRequest(field: "sent", reason: reason)) {
+            try BridgeRequest.decode(kind: "sendReview", params: ["review": codedReview(3), "sent": sent, "drafts": .number(0)])
+        }
+    }
+
+    @Test(arguments: ["setReview", "sendReview"])
+    func aNegativeDraftCountIsRejected(kind: String) {
+        #expect(throws: GitError.invalidRequest(field: "drafts", reason: "expected 0 or more")) {
+            try BridgeRequest.decode(kind: kind, params: ["review": codedReview(1), "sent": .array([.number(1)]), "drafts": .number(-1)])
+        }
+    }
+
+    @Test(arguments: [JSONValue.null, .number(1.5), .string("2")])
+    func aMissingOrNonWholeDraftCountNamesIt(drafts: JSONValue) {
+        #expect { try BridgeRequest.decode(kind: "setReview", params: ["review": .null, "drafts": drafts]) } throws: { invalidField($0) == "drafts" }
+    }
+
+    @Test(arguments: ["setReview", "sendReview"])
+    func aReviewOver4MiBIsRejected(kind: String) {
+        let params = ["review": reviewWithLine(String(repeating: "x", count: 4 << 20)), "sent": .array([.number(1)]), "drafts": .number(0)]
+
+        #expect(throws: GitError.invalidRequest(field: "params", reason: "is over 4 MiB once encoded")) {
+            try BridgeRequest.decode(kind: kind, params: params)
+        }
+    }
+
+    @Test func aReviewJustUnder4MiBDecodes() throws {
+        let params = ["review": reviewWithLine(String(repeating: "x", count: (4 << 20) - 1024)), "sent": .array([.number(1)]), "drafts": .number(0)]
+
+        #expect(throws: Never.self) { try BridgeRequest.decode(kind: "sendReview", params: params) }
+    }
+
+    @Test func takeRepliesDecodesIgnoringItsParams() throws {
+        #expect(try BridgeRequest.decode(kind: "takeReplies", params: [:]) == .takeReplies)
+        #expect(try BridgeRequest.decode(kind: "takeReplies", params: ["review": .string(reviewID)]) == .takeReplies)
     }
 
     @Test func anUnknownKindNamesTheKind() {

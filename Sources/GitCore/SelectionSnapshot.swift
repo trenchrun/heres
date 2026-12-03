@@ -38,13 +38,13 @@ public struct SelectionSnapshot: Sendable, Codable, Equatable {
         fileURL.deletingLastPathComponent().appendingPathComponent("delivered", isDirectory: true)
     }
 
-    /// The snapshot as the CLI prints it: each window's repo and report, without `commonDir` and `sent`.
+    /// The snapshot as the CLI prints it: each window's repo and report, without `commonDir`, `sent` and `review`.
     public var printed: SelectionSnapshot {
         SelectionSnapshot(windows: windows.map { WindowSelection(repo: $0.repo, report: $0.report) })
     }
 }
 
-/// One window's selection: its repo's top level, the page's report, and the repo's common dir and latest Send.
+/// One window's selection: its repo's top level, the page's report, the repo's common dir, and the window's latest Send and review.
 /// It is coded as one object, the report's fields beside `repo`.
 public struct WindowSelection: Sendable, Codable, Equatable {
     public let repo: String
@@ -53,16 +53,19 @@ public struct WindowSelection: Sendable, Codable, Equatable {
     public let report: SelectionReport
     /// The window's latest Send; nil without one and in printed output.
     public let sent: SentSelection?
+    /// The window's review, once it has sent comments; nil otherwise, in older files and in printed output.
+    public let review: Review?
 
-    public init(repo: String, commonDir: String? = nil, report: SelectionReport, sent: SentSelection? = nil) {
+    public init(repo: String, commonDir: String? = nil, report: SelectionReport, sent: SentSelection? = nil, review: Review? = nil) {
         self.repo = repo
         self.commonDir = commonDir
         self.report = report
         self.sent = sent
+        self.review = review
     }
 
     private enum CodingKeys: String, CodingKey {
-        case repo, commonDir, sent
+        case repo, commonDir, sent, review
     }
 
     public init(from decoder: any Decoder) throws {
@@ -71,6 +74,7 @@ public struct WindowSelection: Sendable, Codable, Equatable {
         commonDir = try container.decodeIfPresent(String.self, forKey: .commonDir)
         report = try SelectionReport(from: decoder)
         sent = try container.decodeIfPresent(SentSelection.self, forKey: .sent)
+        review = try container.decodeIfPresent(Review.self, forKey: .review)
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -79,6 +83,7 @@ public struct WindowSelection: Sendable, Codable, Equatable {
         try container.encodeIfPresent(commonDir, forKey: .commonDir)
         try report.encode(to: encoder)
         try container.encodeIfPresent(sent, forKey: .sent)
+        try container.encodeIfPresent(review, forKey: .review)
     }
 }
 
@@ -125,6 +130,8 @@ public struct SentSelection: Sendable, Codable, Equatable {
 public struct SelectionReport: Sendable, Codable, Equatable {
     /// The most lines a report carries.
     public static let maxLines = 400
+    /// A report without a commit, parent, file or lines.
+    public static let empty = SelectionReport(commit: nil, parent: nil, file: nil, lines: [], truncated: false, uncommitted: false, range: false, note: nil)
 
     public let commit: CommitHash?
     public let parent: Parent?
@@ -287,14 +294,16 @@ extension SelectionSnapshot {
                 length -= line.utf16.count + (kept > 0 ? 1 : 0) + (truncated ? 0 : 1)
                 truncated = true
             }
-            windows[index] = WindowSelection(repo: window.repo, commonDir: window.commonDir, report: window.report.prefix(lines: kept), sent: window.sent)
+            windows[index] = WindowSelection(
+                repo: window.repo, commonDir: window.commonDir, report: window.report.prefix(lines: kept), sent: window.sent, review: window.review
+            )
         }
         return String(decoding: try encoder.encode(SelectionSnapshot(windows: windows)), as: UTF8.self)
     }
 }
 
-private extension Params {
-    func currentNote() throws(GitError) -> SelectionReport.CurrentNote {
+extension Params {
+    fileprivate func currentNote() throws(GitError) -> SelectionReport.CurrentNote {
         let count = try integer("count")
         guard (1...NoteSet.maxNotes).contains(count) else { throw .invalidRequest(field: field("count"), reason: "expected 1 to \(NoteSet.maxNotes)") }
         let number = try integer("number")
@@ -314,7 +323,10 @@ private extension Params {
         return value
     }
 
-    func lines(_ name: String) throws(GitError) -> [SelectionReport.Line] {
+    private static let diffLineKeys: Set = ["kind", "old", "new", "text"]
+
+    /// Reads an array of at most `SelectionReport.maxLines` diff lines; `strict` also rejects keys a line doesn't have.
+    func lines(_ name: String, strict: Bool = false) throws(GitError) -> [SelectionReport.Line] {
         guard isPresent(name) else { throw .invalidRequest(field: field(name), reason: "is missing") }
         guard case .array(let items) = values[name] else { throw .invalidRequest(field: field(name), reason: "expected an array of lines") }
         guard items.count <= SelectionReport.maxLines else {
@@ -324,6 +336,7 @@ private extension Params {
         for (index, item) in items.enumerated() {
             guard case .object(let object) = item else { throw .invalidRequest(field: field("\(name)[\(index)]"), reason: "expected an object") }
             let line = Params(values: object, prefix: field("\(name)[\(index)]."))
+            if strict { try line.rejectingUnknownKeys(Self.diffLineKeys) }
             guard let kind = SelectionReport.Kind(rawValue: try line.string("kind")) else {
                 throw .invalidRequest(field: line.field("kind"), reason: #"expected " ", "-" or "+""#)
             }

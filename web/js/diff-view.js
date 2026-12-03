@@ -4,6 +4,8 @@ import { splitRows, unifiedRows } from './diff-model.js';
 import { formatSize, shortHash } from './format.js';
 import { noteLabel, placeNotes } from './notes.js';
 import { noteCard } from './notes-view.js';
+import { commentLabel, placeComments } from './review.js';
+import { commentNode } from './review-view.js';
 
 const LAYOUTS = [
   ['unified', 'Unified'],
@@ -15,10 +17,10 @@ const MODE_NAMES = { 100644: 'regular file', 100755: 'executable', 120000: 'symb
 const MIN_DIGITS = 2;
 const SELECTION_DELAY = 200;
 
-/** Creates the diff pane; `onLayoutChange` gets the toggled layout, `onSelectLines` the selected lines' positions, `onSelectNote` a clicked card's number. */
+/** Creates the diff pane; its callbacks get the toggled layout, the selected lines' positions, a clicked note's number, and comment and editor actions. */
 export function createDiffView(
   root,
-  { onLayoutChange = () => {}, onSelectLines = () => {}, onSelectNote = () => {} } = {},
+  { onLayoutChange = () => {}, onSelectLines = () => {}, onSelectNote = () => {}, onAddComment = () => {}, commentActions = {} } = {},
 ) {
   root.replaceChildren();
   root.classList.add('diff');
@@ -37,7 +39,12 @@ export function createDiffView(
       return [value, button];
     }),
   );
-  header.append(title, toggle);
+  const commentButton = element('button', 'diff-comment', 'Comment');
+  commentButton.title = 'Comment on the selected lines, or on the file';
+  // takes no focus, so the selected lines stay selected
+  commentButton.addEventListener('mousedown', (event) => event.preventDefault());
+  commentButton.addEventListener('click', () => onAddComment());
+  header.append(title, commentButton, toggle);
   const body = element('div', 'diff-body');
   root.append(header, body);
 
@@ -50,6 +57,10 @@ export function createDiffView(
   let notes = [];
   let noteCount = 0;
   let currentNote = null;
+  let comments = [];
+  let editor = null;
+  let currentComment = null;
+  let drawnEditor = null;
 
   // cards under rows take their scroller's visible width, which leaves out a scroll bar, and their heights follow it
   const fitting = new ResizeObserver((entries) => {
@@ -59,6 +70,18 @@ export function createDiffView(
   const card = ({ note, inDiff = true }, placement) =>
     noteCard(note, { label: noteLabel(note, { placement, inDiff }), count: noteCount, current: note.number === currentNote, onSelect: onSelectNote });
   const noteCards = () => body.querySelectorAll('.note-card');
+  // an editor taller or shorter after typing or resizing changes its row's height in its column
+  const growing = new ResizeObserver(() => alignNotes());
+  const editing = (items, state) => (state !== null && items.some((comment) => comment.key === state.key) ? state : null);
+  const commentItem = ({ comment, located }, placement) =>
+    commentNode(comment, {
+      label: commentLabel(comment, { placement, located }),
+      located,
+      current: comment.key === currentComment,
+      quoted: placement !== 'under',
+      editor,
+      actions: commentActions,
+    });
 
   function showHeader(change) {
     header.hidden = change === null;
@@ -69,6 +92,7 @@ export function createDiffView(
     current = null;
     target = null;
     showHeader(change);
+    commentButton.hidden = true;
     body.replaceChildren(element('div', error ? 'pane-message error' : 'pane-message', text));
     resetLines();
   }
@@ -89,11 +113,17 @@ export function createDiffView(
     const { change, file, result } = current;
     const rows = showsRows() && file.hunks.length > 0;
     const placed = placeNotes(file, notes, rows);
-    const top = placed.top.map((entry) => card(entry, 'top'));
+    const placedComments = placeComments(file, comments, rows);
+    const top = [...placed.top.map((entry) => card(entry, 'top')), ...placedComments.top.map((entry) => commentItem(entry, 'top'))];
     if (rows) {
+      // notes come before comments under the same row
       const under = (position, side) => {
-        const entries = placed.under.get(`${position.hunk}:${position.index}`) ?? [];
-        return entries.filter((entry) => side === null || entry.side === side).map((entry) => card(entry, 'under'));
+        const key = `${position.hunk}:${position.index}`;
+        const onSide = (entry) => side === null || entry.side === side;
+        return [
+          ...(placed.under.get(key) ?? []).filter(onSide).map((entry) => card(entry, 'under')),
+          ...(placedComments.under.get(key) ?? []).filter(onSide).map((entry) => commentItem(entry, 'under')),
+        ];
       };
       body.replaceChildren(rowsView(file, layout, top, under));
     } else if (showsRows()) {
@@ -106,12 +136,21 @@ export function createDiffView(
       body.replaceChildren(withTop(top, view));
     }
     fitting.disconnect();
-    if (rows && notes.length > 0) {
+    if (rows && notes.length + comments.length > 0) {
       for (const scroller of body.querySelectorAll(layout === 'split' ? '.diff-side' : '.diff-scroll')) {
         fitWidth(scroller);
         fitting.observe(scroller);
       }
     }
+    growing.disconnect();
+    const editorNode = body.querySelector('.comment-editor');
+    if (editorNode !== null) growing.observe(editorNode);
+    // an editor drawn for the first time scrolls into view once a redraw has restored the scroll position
+    const drawn = editorNode === null ? null : editor;
+    if (drawn !== null && (drawnEditor?.key !== drawn.key || drawnEditor?.place !== drawn.place)) {
+      queueMicrotask(() => editorNode.scrollIntoView({ block: 'nearest' }));
+    }
+    drawnEditor = drawn;
     alignNotes();
     resetLines();
     if (target !== null && showsRows()) {
@@ -158,6 +197,10 @@ export function createDiffView(
     onLayoutChange(layout);
   }
 
+  function setCards({ notes: fileNotes = [], count = 0, comments: fileComments = [], editor: editorState = null }) {
+    [notes, noteCount, comments, editor] = [fileNotes, count, fileComments, editorState];
+  }
+
   setLayout(layout);
   document.addEventListener('selectionchange', () => {
     clearTimeout(selectionTimer);
@@ -177,22 +220,24 @@ export function createDiffView(
     showError(change, text) {
       showMessage(change, text, true);
     },
-    /** Shows a change's patch as its classification says, with the file's notes of a set of `count`; selects a target's rows. */
-    show(change, file, result, lineTarget = null, fileNotes = [], count = 0) {
+    /** Shows a change's patch as its classification says, with the file's notes of a set of `count`, comments and editor; selects a target's rows. */
+    show(change, file, result, lineTarget = null, cards = {}) {
       current = { change, file, result };
       revealed = false;
       // a large diff keeps the target until the user reveals it
       target = result.state === 'text' || result.state === 'large' ? lineTarget : null;
-      [notes, noteCount] = [fileNotes, count];
+      setCards(cards);
       showHeader(change);
+      commentButton.hidden = false;
       render();
     },
-    /** Redraws the shown file with a new patch and its notes, keeping the scroll position and a large diff the user showed, and dropping a text selection. */
-    update(change, file, result, fileNotes = [], count = 0) {
+    /** Redraws the shown file with a new patch and its cards, keeping the scroll position and a large diff the user showed, and dropping a text selection. */
+    update(change, file, result, cards = {}) {
       current = { change, file, result };
       target = null;
-      [notes, noteCount] = [fileNotes, count];
+      setCards(cards);
       showHeader(change);
+      commentButton.hidden = false;
       redraw();
     },
     /** Replaces the shown file's notes, of a set of `count`, and redraws in place as `update` does; does nothing when they are the same. */
@@ -200,6 +245,33 @@ export function createDiffView(
       if (count === noteCount && fileNotes.length === notes.length && fileNotes.every((note, at) => note === notes[at])) return;
       [notes, noteCount] = [fileNotes, count];
       if (current !== null) redraw();
+    },
+    /** Replaces the shown file's comments and the editor, and redraws in place as `update` does; does nothing when neither changed what is drawn. */
+    setComments(fileComments, editorState) {
+      const same = fileComments.length === comments.length && fileComments.every((comment, at) => comment === comments[at]);
+      const [before, after] = [editing(comments, editor), editing(fileComments, editorState)];
+      [comments, editor] = [fileComments, editorState];
+      if (same && before?.key === after?.key && before?.place === after?.place) return;
+      if (current !== null) redraw();
+    },
+    /** Highlights the card of comment `key`, or none for null, without redrawing. */
+    setCurrentComment(key) {
+      currentComment = key;
+      for (const node of body.querySelectorAll('.comment-card')) node.classList.toggle('current', node.dataset.comment === String(key));
+    },
+    /** Scrolls the card or editor of comment `key` into view; returns false when the diff shows neither. */
+    revealComment(key) {
+      const node = [...body.querySelectorAll('[data-comment]')].find((candidate) => candidate.dataset.comment === String(key));
+      node?.scrollIntoView({ block: 'nearest' });
+      return node !== undefined;
+    },
+    /** Returns the selected diff lines' positions, and the split layout's column holding them all, `old` or `new`, else null. */
+    selectedRows() {
+      const rows = selectedRowNodes(body);
+      const columns = [...body.querySelectorAll('.diff-split .diff-lines')];
+      const sides = new Set(rows.map((row) => ['old', 'new'][columns.indexOf(row.parentElement)] ?? null));
+      const column = sides.size === 1 ? [...sides][0] : null;
+      return { positions: rows.map(rowPosition), column };
     },
     /** Highlights the card of note `number`, or none for null, without redrawing. */
     setCurrentNote(number) {
@@ -371,17 +443,25 @@ function selectRows(container, layout, { side, positions }) {
 }
 
 function selectedPositions(container) {
+  return selectedRowNodes(container).map(rowPosition);
+}
+
+function selectedRowNodes(container) {
   const selection = document.getSelection();
   if (selection === null || selection.isCollapsed) return [];
   const rows = container.querySelectorAll('.diff-row[data-hunk]');
-  const positions = [];
+  const selected = [];
   for (let at = 0; at < selection.rangeCount; at++) {
     const range = selection.getRangeAt(at);
     for (const row of rows) {
-      if (isSelected(range, row)) positions.push({ hunk: Number(row.dataset.hunk), index: Number(row.dataset.index) });
+      if (isSelected(range, row)) selected.push(row);
     }
   }
-  return positions;
+  return selected;
+}
+
+function rowPosition(row) {
+  return { hunk: Number(row.dataset.hunk), index: Number(row.dataset.index) };
 }
 
 // a row counts when the range holds a character of its code, or the whole row when its code is empty

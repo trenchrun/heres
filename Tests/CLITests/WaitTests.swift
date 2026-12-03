@@ -100,6 +100,74 @@ import Testing
     }
 }
 
+@Suite struct WaitForReviewTests {
+    @Test func aSendReviewAlreadyInTheFileIsIgnored() async throws {
+        let review = try sentReview([reviewComment(1)], carrying: [1])
+        try await withStateFolder { state in
+            try state.write([WindowSelection(repo: "/tmp/one", commonDir: "/tmp/one/.git", report: current, review: review)])
+
+            let entry = try await CLI.waitForReview(
+                fileURL: state.file, commonDir: "/tmp/one/.git", timeout: .milliseconds(300), isAppRunning: { true }, pollInterval: .milliseconds(50))
+
+            #expect(entry == nil)
+            #expect(try CLI.takeSend(#require(review.sent?.id), folder: state.delivered) == true)
+        }
+    }
+
+    @Test func aNewSendReviewIsTakenWithOnlyTheCommentsItCarried() async throws {
+        let first = try sentReview([reviewComment(1)], carrying: [1])
+        let second = try sentReview([reviewComment(1), reviewComment(2), reviewComment(3)], carrying: [2, 3], id: first.id)
+        try await withStateFolder { state in
+            try state.write([WindowSelection(repo: "/tmp/one", commonDir: "/tmp/one/.git", report: current, review: first)])
+
+            let entry = try await CLI.waitForReview(fileURL: state.file, commonDir: "/tmp/one/.git", timeout: .seconds(5), isAppRunning: appRunning { call in
+                if call == 2 { try? state.write([WindowSelection(repo: "/tmp/one", commonDir: "/tmp/one/.git", report: current, review: second)]) }
+                return true
+            }, pollInterval: .milliseconds(50))
+
+            #expect(entry == ReviewEntry(repo: "/tmp/one", review: first.id, sentID: second.sent?.id, comments: Array(second.comments.dropFirst())))
+            #expect(try CLI.takeSend(#require(second.sent?.id), folder: state.delivered) == false)
+        }
+    }
+
+    @Test func anotherRepositorysSendReviewAndASelectionSendAreLeftForALaterSendReview() async throws {
+        let other = try sentReview([reviewComment(1)], carrying: [1]), side = try sentReview([reviewComment(1)], carrying: [1])
+        try await withStateFolder { state in
+            try state.write([])
+
+            let entry = try await CLI.waitForReview(fileURL: state.file, commonDir: "/tmp/one/.git", timeout: .seconds(5), isAppRunning: appRunning { call in
+                if call == 2 {
+                    try? state.write([
+                        WindowSelection(repo: "/tmp/two", commonDir: "/tmp/two/.git", report: current, review: other),
+                        WindowSelection(repo: "/tmp/one", commonDir: "/tmp/one/.git", report: current, sent: sentA),
+                    ])
+                }
+                if call == 3 {
+                    try? state.write([
+                        WindowSelection(repo: "/tmp/two", commonDir: "/tmp/two/.git", report: current, review: other),
+                        WindowSelection(repo: "/tmp/one", commonDir: "/tmp/one/.git", report: current, sent: sentA),
+                        WindowSelection(repo: "/tmp/one-side", commonDir: "/tmp/one/.git", report: current, review: side),
+                    ])
+                }
+                return true
+            }, pollInterval: .milliseconds(50))
+
+            #expect(entry == ReviewEntry(repo: "/tmp/one-side", review: side.id, sentID: side.sent?.id, comments: side.comments))
+            #expect(try CLI.takeSend(#require(other.sent?.id), folder: state.delivered) == true)
+            #expect(try CLI.takeSend(sentA.id, folder: state.delivered) == true)
+        }
+    }
+
+    @Test func anAppThatIsntRunningIsAnError() async throws {
+        try await withStateFolder { state in
+            await #expect(throws: CLIError("Heres isn't running.")) {
+                try await CLI.waitForReview(
+                    fileURL: state.file, commonDir: "/tmp/one/.git", timeout: .milliseconds(500), isAppRunning: { false }, pollInterval: .milliseconds(50))
+            }
+        }
+    }
+}
+
 private let hashA = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 private let hashB = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 private let current = report(commit: hashB, line: "current")

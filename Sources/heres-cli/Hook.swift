@@ -9,6 +9,8 @@ extension CLI {
 
     private static let hookIntroduction =
         "The user sent this selection from Heres, the Git history viewer, with their prompt, in `heres selection`'s JSON format:"
+    private static let reviewIntroduction = "The user sent this review from Heres, the Git history viewer, with their prompt. "
+        + "Fix what each comment asks, as the heres skill describes. In `heres review`'s JSON format:"
 
     /// The hook's stdout for Claude Code's `UserPromptSubmit` input, or nil to print nothing.
     static func hookOutput(
@@ -17,9 +19,11 @@ extension CLI {
         let folder = try hookFolder(input)
         guard isAppRunning else { return nil }
         let delivered = SelectionSnapshot.deliveredFolder(besides: fileURL)
+        func isPending(_ id: UUID, at: Date) -> Bool {
+            now.timeIntervalSince(at) <= sendLifetime && !FileManager.default.fileExists(atPath: deliveredMarker(id, folder: delivered).path)
+        }
         let pending = try readSnapshot(fileURL: fileURL).windows.filter { window in
-            guard let sent = window.sent, now.timeIntervalSince(sent.at) <= sendLifetime else { return false }
-            return !FileManager.default.fileExists(atPath: deliveredMarker(sent.id, folder: delivered).path)
+            window.sent.map { isPending($0.id, at: $0.at) } == true || window.review?.sent.map { isPending($0.id, at: $0.at) } == true
         }
         guard !pending.isEmpty else { return nil }
 
@@ -27,22 +31,58 @@ extension CLI {
         do throws(GitError) { sessionDir = try await commonDir(folder) } catch { throw CLIError(error) }
         guard let sessionDir else { return nil }
         let session = RepoKey(root: sessionDir)
-        var taken: [WindowSelection] = []
+        var sends: [WindowSelection] = [], reviews: [ReviewEntry] = []
         for window in pending {
-            guard let sent = window.sent, let windowDir = window.commonDir, RepoKey(root: windowDir) == session else { continue }
-            if try takeSend(sent.id, folder: delivered) { taken.append(WindowSelection(repo: window.repo, report: sent.report)) }
+            guard let windowDir = window.commonDir, RepoKey(root: windowDir) == session else { continue }
+            if let sent = window.sent, isPending(sent.id, at: sent.at), try takeSend(sent.id, folder: delivered) {
+                sends.append(WindowSelection(repo: window.repo, report: sent.report))
+            }
+            if let review = window.review, let sent = review.sent, isPending(sent.id, at: sent.at), try takeSend(sent.id, folder: delivered) {
+                reviews.append(ReviewEntry(repo: window.repo, review: review.id, sentID: sent.id, comments: review.sentComments))
+            }
         }
-        guard !taken.isEmpty else { return nil }
+        guard !sends.isEmpty || !reviews.isEmpty else { return nil }
 
+        let output = HookOutput(
+            hookSpecificOutput: .init(hookEventName: "UserPromptSubmit", additionalContext: try hookContext(reviews: reviews, sends: sends)))
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         do {
-            let snapshot = try SelectionSnapshot(windows: taken).json(within: hookContextLimit - hookIntroduction.utf16.count - 1)
-            let output = HookOutput(hookSpecificOutput: .init(hookEventName: "UserPromptSubmit", additionalContext: hookIntroduction + "\n" + snapshot))
-            let encoder = JSONEncoder()
-            encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
             return String(decoding: try encoder.encode(output), as: UTF8.self)
         } catch {
-            throw CLIError("The selection couldn't be written as JSON: \(error.localizedDescription)")
+            throw CLIError("The hook's output couldn't be written as JSON: \(error.localizedDescription)")
         }
+    }
+
+    // the reviews' part in the first form that fits beside the Sends' part without lines, then the Sends' part in what is left
+    private static func hookContext(reviews: [ReviewEntry], sends: [WindowSelection]) throws(CLIError) -> String {
+        func selectionPart(within limit: Int) throws(CLIError) -> String? {
+            guard !sends.isEmpty else { return nil }
+            do {
+                return hookIntroduction + "\n" + (try SelectionSnapshot(windows: sends).json(within: limit - hookIntroduction.utf16.count - 1))
+            } catch {
+                throw CLIError("The selection couldn't be written as JSON: \(error.localizedDescription)")
+            }
+        }
+        guard !reviews.isEmpty else { return try selectionPart(within: hookContextLimit) ?? "" }
+
+        let separator = "\n\n"
+        let smallestSelection = try selectionPart(within: 0).map { $0.utf16.count + separator.utf16.count } ?? 0
+        var reviewPart = reviewIntroduction + "\n" + (try reviewsJSON(reviews))
+        if reviewPart.utf16.count + smallestSelection > hookContextLimit {
+            reviewPart = reviewIntroduction + "\n" + (try reviewsJSON(reviews, quotingLines: false))
+        }
+        if reviewPart.utf16.count + smallestSelection > hookContextLimit { reviewPart = reviewPointer(reviews) }
+        guard let selection = try selectionPart(within: hookContextLimit - reviewPart.utf16.count - separator.utf16.count) else { return reviewPart }
+        return reviewPart + separator + selection
+    }
+
+    private static func reviewPointer(_ reviews: [ReviewEntry]) -> String {
+        let count = reviews.reduce(0) { $0 + $1.comments.count }
+        let comments = count == 1 ? "1 comment" : "\(count) comments"
+        let sent = reviews.count == 1 ? "a review" : "\(reviews.count) reviews", them = reviews.count == 1 ? "it" : "them"
+        return "The user sent \(sent) from Heres with \(comments), too long to include here. "
+            + "Run `heres review` in \(reviews[0].repo) to read \(them), then fix what each comment asks, as the heres skill describes."
     }
 
     private static func hookFolder(_ input: Data) throws(CLIError) -> URL {

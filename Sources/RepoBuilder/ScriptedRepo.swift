@@ -19,6 +19,26 @@ public enum ScriptedRepo {
         return repo
     }
 
+    /// Edits the work tree `make` leaves, as an agent would, so that comments on its uncommitted lines end up moved, outdated or in place.
+    public static func edit(_ repo: RepoBuilder) throws {
+        // two lines above the changed ones move them down by two
+        var helpers = try lines(of: "src/helpers.txt", in: repo)
+        helpers.insert(contentsOf: ["# Helpers\n", "Greek letters, one per line.\n"], at: 0)
+        try repo.write("src/helpers.txt", helpers.joined())
+
+        var main = try lines(of: "src/app/main.txt", in: repo)
+        main[2] = "let sum = a + b\n"
+        try repo.write("src/app/main.txt", main.joined())
+
+        let todo = try lines(of: "notes/todo.md", in: repo)
+        try repo.write("notes/todo.md", (todo + ["- Reply to each comment\n"]).joined())
+    }
+
+    private static func lines(of path: String, in repo: RepoBuilder) throws -> [String] {
+        let text = try String(contentsOf: repo.root.appendingPathComponent(path), encoding: .utf8)
+        return text.split(separator: "\n", omittingEmptySubsequences: false).dropLast().map { "\($0)\n" }
+    }
+
     private static func build(_ repo: RepoBuilder) throws {
         var main = mainLines
         main[2] = "let total = a + b\n"

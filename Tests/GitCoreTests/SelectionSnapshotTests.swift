@@ -64,6 +64,14 @@ private let noteObject = JSONValue.object(["number": .number(3), "count": .numbe
 private let sentID = UUID(uuidString: "8F0C2D4E-1B2A-4C3D-9E8F-0A1B2C3D4E5F")!
 private let sentAt = Date(timeIntervalSince1970: 1_796_133_802)
 
+private func sampleReview() throws -> Review {
+    let comment = try ReviewComment(
+        number: 1, anchor: NoteAnchor(commit: CommitHash(hashA), uncommitted: false, base: nil, file: RepoPath("a.txt"), lines: nil), diffLines: [],
+        text: "Rename this.", reply: ReviewReply(text: "Renamed it.", addressed: true)
+    )
+    return try Review(id: sentID, comments: [comment], sent: SentReview(id: sentID, at: sentAt, comments: [1]))
+}
+
 private func json(_ value: some Encodable) throws -> JSONValue {
     try JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(value))
 }
@@ -313,6 +321,53 @@ private func snapshot(_ text: String) throws -> SelectionSnapshot {
         #expect(throws: GitError.invalidRequest(field: "note", reason: "expected an object")) { try SelectionReport(params: params) }
     }
 
+    @Test func aWindowWithAReviewRoundTrips() throws {
+        let report = try SelectionReport(params: fullParams)
+        let written = SelectionSnapshot(windows: [
+            WindowSelection(
+                repo: "/tmp/one", commonDir: "/tmp/one/.git", report: report, sent: SentSelection(id: sentID, at: sentAt, report: report),
+                review: try sampleReview()
+            ),
+        ])
+
+        #expect(try JSONDecoder().decode(SelectionSnapshot.self, from: JSONEncoder().encode(written)) == written)
+    }
+
+    @Test func aWindowWritesItsReviewBesideTheReportsFields() throws {
+        let window = WindowSelection(repo: "/tmp/one", report: try SelectionReport(params: emptyParams), review: try sampleReview())
+
+        var object = emptyParams
+        object["repo"] = .string("/tmp/one")
+        object["review"] = try json(sampleReview())
+        #expect(try json(window) == .object(object))
+    }
+
+    @Test func aFileWithoutAReviewDecodesItAsNil() throws {
+        let read = try snapshot(#"{"version":1,"windows":[{"repo":"/tmp/one","commit":null,"lines":[],"truncated":false}]}"#)
+
+        #expect(read.windows.map(\.review) == [nil])
+    }
+
+    @Test func aFileWithAnInvalidReviewIsRejected() {
+        let window = #"{"repo":"/tmp/one","commit":null,"lines":[],"truncated":false,"review":{"id":"\#(sentID.uuidString)","comments":[]}}"#
+
+        #expect(throws: DecodingError.self) { try snapshot(#"{"version":1,"windows":[\#(window)]}"#) }
+    }
+
+    @Test func thePrintedFormDropsTheReview() throws {
+        let report = try SelectionReport(params: fullParams)
+        let stored = SelectionSnapshot(windows: [WindowSelection(repo: "/tmp/one", commonDir: "/tmp/one/.git", report: report, review: try sampleReview())])
+
+        #expect(stored.printed == SelectionSnapshot(windows: [WindowSelection(repo: "/tmp/one", report: report)]))
+    }
+
+    @Test func theEmptyReportHasNoCommitParentFileOrLines() throws {
+        var window = emptyParams
+        window["repo"] = .string("/tmp/one")
+
+        #expect(try json(WindowSelection(repo: "/tmp/one", report: .empty)) == .object(window))
+    }
+
     @Test func theDeliveredFolderIsBesideTheStateFile() {
         let folder = SelectionSnapshot.deliveredFolder(besides: URL(fileURLWithPath: "/tmp/heres/selection.json"))
 
@@ -366,6 +421,15 @@ private func texts(_ prefix: String, count: Int) -> [String] {
 
         #expect(result.windows.map(\.report.lines.count) == [0])
         #expect(result.windows.map(\.report.note) == stored.windows.map(\.report.note))
+    }
+
+    @Test func overItsLimitAWindowKeepsItsReviewAndLosesLines() throws {
+        let first = try report(texts("first", count: 20)), review = try sampleReview()
+        let stored = SelectionSnapshot(windows: [WindowSelection(repo: "/tmp/one", report: first, review: review)])
+
+        let result = try snapshot(stored.json(within: 10))
+
+        #expect(result == SelectionSnapshot(windows: [WindowSelection(repo: "/tmp/one", report: first.prefix(lines: 0), review: review)]))
     }
 
     @Test func underItsLimitTheJSONIsTheWholeCompactEncoding() throws {

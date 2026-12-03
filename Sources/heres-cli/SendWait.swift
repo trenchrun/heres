@@ -29,15 +29,33 @@ extension CLI {
     static func waitForSend(
         fileURL: URL, timeout: Duration, isAppRunning: @escaping @Sendable () -> Bool, pollInterval: Duration = .seconds(1)
     ) async throws(CLIError) -> WindowSelection? {
+        try await waitToTake(fileURL: fileURL, timeout: timeout, isAppRunning: isAppRunning, pollInterval: pollInterval) { snapshot in
+            snapshot.windows.compactMap { window in window.sent.map { (id: $0.id, value: WindowSelection(repo: window.repo, report: $0.report)) } }
+        }
+    }
+
+    /// Waits for a new Send Review from a window of the repo with `commonDir`, takes it and returns that window with the comments it carried; nil on timeout.
+    static func waitForReview(
+        fileURL: URL, commonDir: String, timeout: Duration, isAppRunning: @escaping @Sendable () -> Bool, pollInterval: Duration = .seconds(1)
+    ) async throws(CLIError) -> ReviewEntry? {
+        try await waitToTake(fileURL: fileURL, timeout: timeout, isAppRunning: isAppRunning, pollInterval: pollInterval) { snapshot in
+            reviews(in: snapshot, commonDir: commonDir, comments: \.sentComments).compactMap { entry in entry.sentID.map { (id: $0, value: entry) } }
+        }
+    }
+
+    /// Waits for a Send that `pending` lists after the call starts, takes it and returns its value; nil when the timeout passes first.
+    static func waitToTake<Value>(
+        fileURL: URL, timeout: Duration, isAppRunning: @escaping @Sendable () -> Bool, pollInterval: Duration = .seconds(1),
+        pending: (SelectionSnapshot) -> [(id: UUID, value: Value)]
+    ) async throws(CLIError) -> Value? {
         guard isAppRunning() else { throw CLIError("Heres isn't running.") }
         let delivered = SelectionSnapshot.deliveredFolder(besides: fileURL)
-        var skipped = Set(try readSnapshot(fileURL: fileURL).windows.compactMap(\.sent?.id))
+        var skipped = Set(pending(try readSnapshot(fileURL: fileURL)).map(\.id))
 
-        func takeNewSend() throws(CLIError) -> WindowSelection? {
-            for window in try readSnapshot(fileURL: fileURL).windows {
-                guard let sent = window.sent, !skipped.contains(sent.id) else { continue }
-                if try takeSend(sent.id, folder: delivered) { return WindowSelection(repo: window.repo, report: sent.report) }
-                skipped.insert(sent.id)
+        func takeNewSend() throws(CLIError) -> Value? {
+            for send in pending(try readSnapshot(fileURL: fileURL)) where !skipped.contains(send.id) {
+                if try takeSend(send.id, folder: delivered) { return send.value }
+                skipped.insert(send.id)
             }
             return nil
         }
@@ -68,10 +86,10 @@ extension CLI {
         }
 
         // a Send made between the first read and the start of the watch shows up here
-        if let window = try takeNewSend() { return window }
+        if let value = try takeNewSend() { return value }
         for await _ in checks {
             guard isAppRunning() else { throw CLIError("Heres quit.") }
-            if let window = try takeNewSend() { return window }
+            if let value = try takeNewSend() { return value }
         }
         return nil
     }

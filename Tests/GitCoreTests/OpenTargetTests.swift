@@ -5,6 +5,7 @@ import GitCore
 private let sha1 = "0123456789abcdef0123456789abcdef01234567"
 private let sha256 = String(repeating: "ab", count: 32)
 private let noteSetID = UUID(uuidString: "8F0C2D4E-1B2A-4C3D-9E8F-0A1B2C3D4E5F")!
+private let repliesID = UUID(uuidString: "1C2D3E4F-5A6B-4C7D-8E9F-A0B1C2D3E4F5")!
 
 private func invalidField(_ error: any Error) -> String? {
     guard case GitError.invalidRequest(field: let field, reason: _) = error else { return nil }
@@ -337,6 +338,48 @@ private func link(_ string: String) -> URL {
         #expect(throws: GitError.invalidRequest(field: "notes", reason: "expected a UUID")) {
             try OpenTarget(url: link("heres://open?repo=/tmp/repo&notes=\(value)"))
         }
+    }
+
+    @Test(arguments: [false, true])
+    func aRepliesURLHasTheDocumentedFormAndReadsBack(background: Bool) throws {
+        let target = try OpenTarget(folder: URL(fileURLWithPath: "/tmp/repo"), commit: nil, file: nil, replies: repliesID, background: background)
+
+        #expect(target.url.absoluteString == "heres://open?repo=/tmp/repo&replies=\(repliesID.uuidString)" + (background ? "&background=1" : ""))
+        #expect(try OpenTarget(url: target.url) == target)
+        #expect(try OpenTarget(url: target.url).replies == repliesID)
+    }
+
+    @Test func aTargetWithoutRepliesHasNone() throws {
+        #expect(try OpenTarget(url: link("heres://open?repo=/tmp/repo&notes=\(noteSetID.uuidString)")).replies == nil)
+    }
+
+    @Test(arguments: [
+        "commit=\(sha1)", "uncommitted=1", "commit=\(sha1)&base=\(sha256)", "uncommitted=1&base=\(sha1)", "base=\(sha1)",
+        "notes=\(noteSetID.uuidString)", "file=a.txt", "lines=3",
+    ])
+    func repliesWithAPlaceOrNotesAreRejectedNamingTheReplies(other: String) {
+        #expect(throws: GitError.invalidRequest(field: "replies", reason: "can't be used with commit, uncommitted, base, notes, file or lines")) {
+            try OpenTarget(url: link("heres://open?repo=/tmp/repo&replies=\(repliesID.uuidString)&\(other)"))
+        }
+    }
+
+    @Test(arguments: ["", "3", "8F0C2D4E-1B2A-4C3D-9E8F", "../selection", "%2Fetc%2Fpasswd"])
+    func aRepliesParameterOtherThanAUUIDIsRejected(value: String) {
+        #expect(throws: GitError.invalidRequest(field: "replies", reason: "expected a UUID")) {
+            try OpenTarget(url: link("heres://open?repo=/tmp/repo&replies=\(value)"))
+        }
+    }
+
+    @Test func aDuplicatedRepliesParameterNamesIt() {
+        #expect {
+            try OpenTarget(url: link("heres://open?repo=/tmp/repo&replies=\(repliesID.uuidString)&replies=\(repliesID.uuidString)"))
+        } throws: { invalidField($0) == "replies" }
+    }
+
+    @Test func theMemberwiseInitRejectsRepliesWithNotes() {
+        #expect {
+            try OpenTarget(folder: URL(fileURLWithPath: "/tmp/repo"), commit: nil, file: nil, notes: noteSetID, replies: repliesID)
+        } throws: { invalidField($0) == "replies" }
     }
 
     @Test func theMemberwiseInitRejectsNotesWithACommit() {

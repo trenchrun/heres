@@ -45,12 +45,18 @@ enum MainMenu {
 
     private static func editMenu() -> NSMenu {
         let menu = NSMenu(title: "Edit")
+        menu.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
+        menu.addItem(withTitle: "Redo", action: Selector(("redo:")), keyEquivalent: "Z")
+        menu.addItem(.separator())
         menu.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
         menu.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
         menu.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
         menu.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
         menu.addItem(.separator())
         menu.addItem(withTitle: "Send Selection to Agent", action: #selector(RepoWindowController.sendSelection(_:)), keyEquivalent: "\r")
+        menu.addItem(withTitle: "Add Comment", action: #selector(RepoWindowController.addComment(_:)), keyEquivalent: "K")
+        menu.addItem(withTitle: "Send Review to Agent", action: #selector(RepoWindowController.sendReview(_:)), keyEquivalent: "\r")
+            .keyEquivalentModifierMask = [.command, .shift]
         menu.addItem(.separator())
         menu.addItem(withTitle: "Find…", action: #selector(RepoWindowController.focusSearch(_:)), keyEquivalent: "f")
         return menu
@@ -64,6 +70,10 @@ enum MainMenu {
         menu.addItem(.separator())
         menu.addItem(withTitle: "Previous Note", action: #selector(RepoWindowController.previousNote(_:)), keyEquivalent: "[")
         menu.addItem(withTitle: "Next Note", action: #selector(RepoWindowController.nextNote(_:)), keyEquivalent: "]")
+        menu.addItem(withTitle: "Previous Comment", action: #selector(RepoWindowController.previousComment(_:)), keyEquivalent: "[")
+            .keyEquivalentModifierMask = [.command, .option]
+        menu.addItem(withTitle: "Next Comment", action: #selector(RepoWindowController.nextComment(_:)), keyEquivalent: "]")
+            .keyEquivalentModifierMask = [.command, .option]
         menu.addItem(.separator())
         menu.addItem(withTitle: "Enter Full Screen", action: #selector(NSWindow.toggleFullScreen(_:)), keyEquivalent: "f")
             .keyEquivalentModifierMask = [.command, .control]

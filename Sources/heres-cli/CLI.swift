@@ -11,6 +11,10 @@ enum CLICommand: Equatable {
     case notes(file: String?, background: Bool)
     case selection
     case waitForSend(timeout: Int)
+    case review
+    case waitForReview(timeout: Int)
+    /// nil and "-" read stdin.
+    case reviewReply(file: String?)
     case hook
     case help
 }
@@ -77,6 +81,8 @@ enum CLI {
                heres link diff (<a> <b> | <a>..<b> | <a>...<b>) [--merge-base] [--file <path>] [--lines <n>[-<m>]] [--side old|new]
                heres notes [--background] [<file> | -]
                heres selection [--wait [--timeout <seconds>]]
+               heres review [--wait [--timeout <seconds>]]
+               heres review reply [<file> | -]
                heres hook
         """
     static let help = """
@@ -117,8 +123,22 @@ enum CLI {
         heres selection --wait waits for the next selection sent from Heres with Edit ▸ Send Selection to Agent (⌘↩)
         and prints it. It gives up after --timeout seconds, 600 by default, with exit status 3.
 
-        heres hook is a Claude Code UserPromptSubmit hook that reads the hook's input on stdin. It adds a selection
-        sent from Heres for the session's repository to the prompt. The README shows how to set it up.
+        heres review prints the reviews sent from Heres with Edit ▸ Send Review to Agent (⇧⌘↩) for the current folder's
+        repository, in any of its worktrees, as JSON: each window's sent comments with the agent's replies, the most
+        recently focused window first. It takes each window's latest review, so the prompt hook doesn't add it again.
+        A folder named review opens as ./review.
+
+        heres review --wait waits for the next review sent for the current folder's repository and prints it with the
+        comments it carried. It gives up after --timeout seconds, 600 by default, with exit status 3.
+
+        heres review reply reads replies to a review's comments as JSON from a file, or from stdin without a file or with -,
+        and shows each on its comment in the review's window, without bringing Heres to the front. The input is an object
+        with "review", the id heres review prints, and "replies": 1 to 100 replies to distinct comments. Each reply has
+        "comment", the comment's number, "text" in the notes' Markdown subset, and "addressed": true when the code changed
+        as the comment asks, or false with the answer in "text". A later reply to a comment replaces the earlier one.
+
+        heres hook is a Claude Code UserPromptSubmit hook that reads the hook's input on stdin. It adds a selection or
+        a review sent from Heres for the session's repository to the prompt. The README shows how to set it up.
         A folder named hook opens as ./hook.
 
         """
@@ -147,6 +167,8 @@ enum CLI {
             return await printLink { () async throws(CLIError) in try await target(arguments, background: false) }
         case .notes(let file, let background):
             return await postNotes(file: file == "-" ? nil : file, background: background)
+        case .reviewReply(let file):
+            return await postReplies(file: file == "-" ? nil : file)
         case .selection:
             do throws(CLIError) {
                 var output = ""
@@ -166,6 +188,36 @@ enum CLI {
                 }
                 var output = ""
                 try printSnapshot(SelectionSnapshot(windows: [window]), to: &output)
+                print(output, terminator: "")
+                return 0
+            } catch {
+                printError("heres: \(error.message)")
+                return 1
+            }
+        case .review:
+            do throws(CLIError) {
+                let commonDir = try await reviewCommonDir()
+                let entries = reviews(in: try readSnapshot(fileURL: SelectionSnapshot.fileURL), commonDir: commonDir, comments: \.comments)
+                var output = ""
+                try printReviews(entries, to: &output)
+                print(output, terminator: "")
+                try takeReviewSends(entries, folder: SelectionSnapshot.deliveredFolder(besides: SelectionSnapshot.fileURL))
+                return 0
+            } catch {
+                printError("heres: \(error.message)")
+                return 1
+            }
+        case .waitForReview(let timeout):
+            do throws(CLIError) {
+                let commonDir = try await reviewCommonDir()
+                let entry = try await waitForReview(
+                    fileURL: SelectionSnapshot.fileURL, commonDir: commonDir, timeout: .seconds(timeout), isAppRunning: { isAppRunning() })
+                guard let entry else {
+                    printError("heres: No review was sent within \(timeout) seconds.")
+                    return 3
+                }
+                var output = ""
+                try printReviews([entry], to: &output)
                 print(output, terminator: "")
                 return 0
             } catch {
@@ -194,7 +246,9 @@ enum CLI {
 
     /// Parses the arguments after the executable name; throws a usage error naming the problem.
     static func parse(_ arguments: [String]) throws(UsageError) -> CLICommand {
-        if arguments.first == "selection" { return try parseSelection(arguments.dropFirst()) }
+        if arguments.first == "selection" { return try parseWait(arguments.dropFirst(), command: "selection").map(CLICommand.waitForSend) ?? .selection }
+        if arguments.first == "review", arguments.dropFirst().first == "reply" { return try parseReviewReply(arguments.dropFirst(2)) }
+        if arguments.first == "review" { return try parseWait(arguments.dropFirst(), command: "review").map(CLICommand.waitForReview) ?? .review }
         if arguments.first == "hook" {
             guard arguments.count == 1 else { throw UsageError(message: "hook takes no arguments") }
             return .hook
@@ -277,6 +331,17 @@ enum CLI {
         return .notes(file: file, background: background)
     }
 
+    private static func parseReviewReply(_ arguments: ArraySlice<String>) throws(UsageError) -> CLICommand {
+        var file: String?
+        for argument in arguments {
+            if argument == "-h" || argument == "--help" { return .help }
+            if argument.hasPrefix("-"), argument != "-" { throw UsageError(message: "unknown option \(argument)") }
+            if file != nil { throw UsageError(message: "review reply takes one file, or - for stdin") }
+            file = argument
+        }
+        return .reviewReply(file: file)
+    }
+
     private static func diffRevisions(_ revisions: [String], mergeBase: Bool) throws(UsageError) -> DiffRevisions {
         if revisions.count > 2 { throw UsageError(message: "only two revisions may be given") }
         for revision in revisions {
@@ -315,7 +380,7 @@ enum CLI {
         }
     }
 
-    private static func parseSelection(_ arguments: ArraySlice<String>) throws(UsageError) -> CLICommand {
+    private static func parseWait(_ arguments: ArraySlice<String>, command: String) throws(UsageError) -> Int? {
         var wait = false, timeout: String?
         var remaining = arguments
         while let argument = remaining.popFirst() {
@@ -328,17 +393,17 @@ enum CLI {
                 if timeout != nil { throw UsageError(message: "--timeout is given more than once") }
                 timeout = value
             default:
-                throw UsageError(message: "selection takes only --wait and --timeout <seconds>")
+                throw UsageError(message: "\(command) takes only --wait and --timeout <seconds>")
             }
         }
         guard wait else {
             if timeout != nil { throw UsageError(message: "--timeout requires --wait") }
-            return .selection
+            return nil
         }
         guard let seconds = Int(timeout ?? "600"), (1...3600).contains(seconds) else {
             throw UsageError(message: "--timeout expects whole seconds from 1 to 3600")
         }
-        return .waitForSend(timeout: seconds)
+        return seconds
     }
 
     /// Resolves a comparison's ends, or returns nil for the uncommitted changes against HEAD; reports a choice among merge bases through `warn`.
@@ -449,7 +514,7 @@ enum CLI {
     private static func postNotes(file: String?, background: Bool) async -> Int32 {
         let input: NotesInput
         do throws(NotesInputError) {
-            let data = try readNotesInput(file)
+            let data = try readNotesInput(file, terminalMessage: "heres notes reads a note set as JSON from a file or stdin")
             do throws(NotesInputError) {
                 input = try decodeNotes(data)
             } catch {
@@ -482,10 +547,42 @@ enum CLI {
         }
     }
 
-    private static func readNotesInput(_ path: String?) throws(NotesInputError) -> Data {
-        guard path != nil || isatty(STDIN_FILENO) == 0 else {
-            throw NotesInputError(message: "heres notes reads a note set as JSON from a file or stdin")
+    private static func postReplies(file: String?) async -> Int32 {
+        let input: RepliesInput
+        do throws(NotesInputError) {
+            let data = try readNotesInput(file, terminalMessage: "heres review reply reads replies as JSON from a file or stdin")
+            do throws(NotesInputError) {
+                input = try decodeReplies(data)
+            } catch {
+                throw NotesInputError(message: "\(file ?? "stdin"): \(error.message)")
+            }
+        } catch {
+            printError("heres: \(error.message)")
+            return 2
         }
+        do throws(CLIError) {
+            guard isAppRunning() else { throw CLIError("Heres isn't running.") }
+            let repo = try checkReplies(input, in: try readSnapshot(fileURL: SelectionSnapshot.fileURL))
+            let folder = ReviewReplies.folder(besides: SelectionSnapshot.fileURL)
+            let id = try reportingGitErrors { () throws(GitError) in try ReviewReplies(review: input.review, replies: input.replies).write(to: folder) }
+            do throws(CLIError) {
+                let target = try reportingGitErrors { () throws(GitError) in
+                    try OpenTarget(folder: URL(fileURLWithPath: repo, isDirectory: true), commit: nil, file: nil, replies: id, background: true)
+                }
+                try await openInApp(target.url, activates: false)
+            } catch let failure {
+                do throws(GitError) { try ReviewReplies.discard(id, from: folder) } catch { printError("heres: \(CLIError(error).message)") }
+                throw failure
+            }
+            return 0
+        } catch {
+            printError("heres: \(error.message)")
+            return 1
+        }
+    }
+
+    private static func readNotesInput(_ path: String?, terminalMessage: String) throws(NotesInputError) -> Data {
+        guard path != nil || isatty(STDIN_FILENO) == 0 else { throw NotesInputError(message: terminalMessage) }
         let descriptor = path.map { Darwin.open($0, O_RDONLY | O_CLOEXEC) } ?? STDIN_FILENO
         func unreadable() -> NotesInputError {
             NotesInputError(message: "\(path ?? "stdin") can't be read: \(String(cString: strerror(errno)))")
@@ -557,6 +654,11 @@ enum CLI {
         func file(_ argument: String?) throws(CLIError) -> RepoPath? {
             try argument.map { (file) throws(CLIError) in try repoPath(file, currentDirectory: currentDirectory, root: root) }
         }
+    }
+
+    private static func reviewCommonDir() async throws(CLIError) -> String {
+        guard isAppRunning() else { throw CLIError("Heres isn't running.") }
+        return try await Repo(".").client.repo.commonDir
     }
 
     private static func commonDir(of folder: URL) async throws(GitError) -> String? {

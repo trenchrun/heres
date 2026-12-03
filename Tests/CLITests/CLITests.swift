@@ -362,6 +362,73 @@ import Testing
         #expect(CLI.help.contains("heres notes reads a note set as JSON"))
         #expect(CLI.help.contains("A folder named notes opens as ./notes."))
     }
+
+    @Test func reviewAsTheFirstArgumentPrintsTheReviews() throws {
+        #expect(try CLI.parse(["review"]) == .review)
+    }
+
+    @Test(arguments: [
+        (["review", "--wait"], 600), (["review", "--wait", "--timeout", "1"], 1), (["review", "--timeout", "3600", "--wait"], 3600),
+    ])
+    func reviewWaitWaitsForTheNextSendReview(arguments: [String], seconds: Int) throws {
+        #expect(try CLI.parse(arguments) == .waitForReview(timeout: seconds))
+    }
+
+    @Test(arguments: [
+        (["review", "repo"], "review takes only --wait and --timeout <seconds>"),
+        (["review", "--help"], "review takes only --wait and --timeout <seconds>"),
+        (["review", "--wait", "repo"], "review takes only --wait and --timeout <seconds>"),
+        (["review", "--wait", "--wait"], "--wait is given more than once"),
+        (["review", "--wait", "--timeout"], "--timeout needs a value"),
+        (["review", "--wait", "--timeout", "5", "--timeout", "6"], "--timeout is given more than once"),
+        (["review", "--timeout", "30"], "--timeout requires --wait"),
+        (["review", "--wait", "--timeout", "0"], "--timeout expects whole seconds from 1 to 3600"),
+        (["review", "--wait", "--timeout", "3601"], "--timeout expects whole seconds from 1 to 3600"),
+    ])
+    func aMisusedReviewArgumentIsAUsageError(arguments: [String], message: String) {
+        #expect(throws: UsageError(message: message)) { try CLI.parse(arguments) }
+    }
+
+    @Test func aFolderNamedReviewOpensWithAPathPrefix() throws {
+        #expect(try CLI.parse(["./review"]) == open("./review"))
+        #expect(try CLI.parse(["--commit", "HEAD", "review"]) == open("review", commit: "HEAD"))
+    }
+
+    @Test func theUsageAndHelpDescribeReview() {
+        #expect(CLI.usage.contains("heres review [--wait [--timeout <seconds>]]"))
+        #expect(CLI.help.contains("heres review prints the reviews"))
+        #expect(CLI.help.contains("heres review --wait waits for the next review"))
+        #expect(CLI.help.contains("A folder named review opens as ./review."))
+    }
+
+    @Test(arguments: [
+        (["review", "reply"], CLICommand.reviewReply(file: nil)),
+        (["review", "reply", "-"], .reviewReply(file: "-")),
+        (["review", "reply", "replies.json"], .reviewReply(file: "replies.json")),
+    ])
+    func reviewReplyReadsAFileOrStdin(arguments: [String], command: CLICommand) throws {
+        #expect(try CLI.parse(arguments) == command)
+    }
+
+    @Test(arguments: [["review", "reply", "-h"], ["review", "reply", "replies.json", "--help"]])
+    func reviewReplyHelpAsksForTheUsage(arguments: [String]) throws {
+        #expect(try CLI.parse(arguments) == .help)
+    }
+
+    @Test(arguments: [
+        (["review", "reply", "a.json", "b.json"], "review reply takes one file, or - for stdin"),
+        (["review", "reply", "-", "a.json"], "review reply takes one file, or - for stdin"),
+        (["review", "reply", "--background"], "unknown option --background"),
+        (["review", "reply", "a.json", "-x"], "unknown option -x"),
+    ])
+    func aMisusedReviewReplyArgumentIsAUsageError(arguments: [String], message: String) {
+        #expect(throws: UsageError(message: message)) { try CLI.parse(arguments) }
+    }
+
+    @Test func theUsageAndHelpDescribeReviewReply() {
+        #expect(CLI.usage.contains("heres review reply [<file> | -]"))
+        #expect(CLI.help.contains("heres review reply reads replies to a review's comments as JSON"))
+    }
 }
 
 private func open(_ path: String = ".", commit: String? = nil, file: String? = nil, lines: LineRange? = nil, background: Bool = false) -> CLICommand {

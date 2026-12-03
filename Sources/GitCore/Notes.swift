@@ -77,59 +77,22 @@ public struct NoteSet: Sendable, Codable, Equatable {
 
     /// Writes the set to `<UUID>.json` under a new UUID in `folder`, creating the folder, and returns the UUID.
     public func write(to folder: URL) throws(GitError) -> UUID {
-        let id = UUID()
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-        do {
-            let data = try encoder.encode(self)
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            try data.write(to: Self.fileURL(id, in: folder), options: .atomic)
-        } catch {
-            throw .invalidRequest(field: "notes", reason: "the note set couldn't be written to \(folder.path): \(error.localizedDescription)")
-        }
-        return id
+        try HandoffFiles.write(self, to: folder, field: "notes", name: "note set")
     }
 
     /// Reads the set written under `id` and deletes its file, valid or not; throws when it is missing, unreadable, of another version or invalid.
     public static func take(_ id: UUID, from folder: URL) throws(GitError) -> NoteSet {
-        let url = fileURL(id, in: folder)
-        let data: Data
-        do {
-            data = try Data(contentsOf: url)
-        } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
-            throw .invalidRequest(field: "notes", reason: "no note set was handed over as \(id.uuidString); it may have been shown already")
-        } catch {
-            throw .invalidRequest(field: "notes", reason: "the note set \(url.path) couldn't be read: \(error.localizedDescription)")
-        }
-        try discard(id, from: folder)
-        guard let values = try? JSONDecoder().decode([String: JSONValue].self, from: data) else {
-            throw .invalidRequest(field: "notes", reason: "the note set isn't a JSON object")
-        }
-        return try NoteSet(coded: values)
+        try NoteSet(coded: HandoffFiles.take(id, from: folder, field: "notes", name: "note set"))
     }
 
     /// Deletes the file written under `id`, when there is one.
     public static func discard(_ id: UUID, from folder: URL) throws(GitError) {
-        try remove(fileURL(id, in: folder))
+        try HandoffFiles.discard(id, from: folder, field: "notes")
     }
 
     /// Removes `folder` and the sets in it; a missing folder is fine.
     public static func removeFolder(_ folder: URL) throws(GitError) {
-        try remove(folder)
-    }
-
-    private static func fileURL(_ id: UUID, in folder: URL) -> URL {
-        folder.appendingPathComponent("\(id.uuidString).json", isDirectory: false)
-    }
-
-    private static func remove(_ url: URL) throws(GitError) {
-        do {
-            try FileManager.default.removeItem(at: url)
-        } catch let error as CocoaError where error.code == .fileNoSuchFile {
-            return
-        } catch {
-            throw .invalidRequest(field: "notes", reason: "\(url.path) couldn't be deleted: \(error.localizedDescription)")
-        }
+        try HandoffFiles.removeFolder(folder, field: "notes")
     }
 }
 
@@ -200,8 +163,8 @@ private extension Note {
     }
 }
 
-private extension Params {
-    static let lineKeys: Set = ["side", "start", "end"]
+extension Params {
+    private static let lineKeys: Set = ["side", "start", "end"]
 
     func fullHash(_ name: String) throws(GitError) -> CommitHash? {
         guard isPresent(name) else { return nil }

@@ -17,7 +17,7 @@ From Latin *hērēs*, heir: every commit inherits from the ones before it.
 - Shows the uncommitted changes (staged, unstaged and untracked, against HEAD) in a mode of their own, refreshed live as files change.
 - Refreshes live as the repo changes.
 - Writes to a repo only when you click a button or use a menu command: Fetch (remote-tracking refs, tags and objects), a fast-forward-only Pull of the checked-out branch, and, in a partial clone, Download of a commit's missing file contents.
-- Comes with a command and a Claude Code skill: open a commit or lines from the terminal, let an agent cite history as links that open in Heres, walk you through changes with notes in Heres, and read what you've selected.
+- Comes with a command and a Claude Code skill: open a commit or lines from the terminal, let an agent cite history as links that open in Heres, walk you through changes with notes in Heres, read what you've selected, and take your review of its changes.
 
 ## Build from source
 
@@ -40,6 +40,8 @@ heres link [--commit <rev>] [--file <path>] [--lines <n>[-<m>]] [--side old|new]
 heres link diff (<a> <b> | <a>..<b> | <a>...<b>) [--merge-base] [--file <path>] [--lines <n>[-<m>]] [--side old|new]
 heres notes [--background] [<file> | -]
 heres selection [--wait [--timeout <seconds>]]
+heres review [--wait [--timeout <seconds>]]
+heres review reply [<file> | -]
 ```
 
 - `heres` opens the repo containing `path`, the current directory by default. You can also open a folder from the app's File menu.
@@ -63,6 +65,9 @@ heres selection [--wait [--timeout <seconds>]]
 - The notes bar, below the toolbar, shows the set's title and the current note's position, and steps through the notes, as View ▸ Previous Note (⌘[) and Next Note (⌘]) do. Stepping to a note shows it as `heres` or `heres diff` would. Each note on what the window shows appears as a card: under its last line in the diff, at the top of the diff, or under the commit's details or the summary of the changes. Clicking a card makes it the current note.
 - `heres selection` prints what is selected in each open window as JSON, diff lines included, the most recently focused window first. `uncommitted` is true for a window showing the uncommitted changes, `range` for one showing a range's combined changes, and `note` holds the current note while the window shows what it is on.
 - Edit ▸ Send Selection to Agent (⌘↩) sends the window's selection to an agent waiting with `heres selection --wait`, or with the [prompt hook](#prompt-hook) to your next Claude Code prompt. The wait prints it once, takes no Send made before it started, and gives up after `--timeout` seconds, 600 by default, with exit status 3.
+- Edit ▸ Add Comment (⇧⌘K), or Comment in the diff's header, writes a comment on the selected diff lines, all in one hunk, or on the shown file when no lines are selected. A saved comment is a draft, shown as a card beside the lines, until you send it. Cards follow their lines as the working tree changes, and say Outdated when the lines are gone. The review bar, below the notes bar, counts the comments and steps through them, as View ▸ Previous Comment (⌥⌘[) and Next Comment (⌥⌘]) do. A review lasts until you close it or its window; closing a window or quitting Heres with unsent comments asks first.
+- Edit ▸ Send Review to Agent (⇧⌘↩), or Send in the review bar, numbers the drafts and sends them as one review to an agent waiting with `heres review --wait`, or with the [prompt hook](#prompt-hook) to your next Claude Code prompt. `heres review` prints the reviews of the current directory's repo, in any of its worktrees, with each window's sent comments, and takes their latest Send so that the hook doesn't add it again.
+- `heres review reply` is how the agent answers: it reads replies to a review's comments as JSON from a file or stdin, each with the comment's number, text and whether the comment was addressed. The review's window shows each reply on its comment's card, marked Addressed or Answered, without coming to the front.
 - `heres selection` and the wait print compact JSON. A long selection leaves out its last lines to stay under 25,000 characters, and sets `truncated`.
 - `heres --help` lists the options.
 
@@ -72,11 +77,11 @@ In a partial clone (`git clone --filter=…`), Heres doesn't download missing co
 
 Reading the uncommitted changes runs your clean filters, as `git status` does. With Git LFS, diffs turn its filter off, and status may store a changed file whose size didn't change in `.git/lfs/objects`. Heres never writes `.git/index`.
 
-The `skills/heres` skill teaches Claude Code to cite commits, files and lines as links that open in Heres, to open Heres on request, to walk you through changes with notes in Heres when you ask, to read what you've selected in it and to wait for a selection you send. `install.sh` links it into `~/.claude/skills` (and `$CLAUDE_CONFIG_DIR/skills` when set). The link points into the checkout, so install from one you keep.
+The `skills/heres` skill teaches Claude Code to cite commits, files and lines as links that open in Heres, to open Heres on request, to walk you through changes with notes in Heres when you ask, to read what you've selected in it, to wait for a selection you send, and to fix what your review asks, replying to each comment. `install.sh` links it into `~/.claude/skills` (and `$CLAUDE_CONFIG_DIR/skills` when set). The link points into the checkout, so install from one you keep.
 
 ### Prompt hook
 
-With Heres' Claude Code hook, a selection you send reaches the next prompt you submit in a Claude Code session working in that repository, in any of its worktrees, unless an agent waiting with `heres selection --wait` took it first. Each Send arrives once, and expires after 30 minutes.
+With Heres' Claude Code hook, a selection or a review you send reaches the next prompt you submit in a Claude Code session working in that repository, in any of its worktrees, unless an agent waiting with `heres selection --wait` or `heres review --wait`, or `heres review`, took it first. Each Send arrives once, and expires after 30 minutes. A review too long for the prompt arrives without its quoted lines, or as a pointer to `heres review`.
 
 To set it up, merge this into `~/.claude/settings.json`, or `$CLAUDE_CONFIG_DIR/settings.json`:
 

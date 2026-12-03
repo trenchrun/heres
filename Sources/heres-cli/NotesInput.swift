@@ -34,16 +34,7 @@ extension CLI {
 
     /// Decodes `heres notes`' input; throws naming the place of the first mistake, such as `notes[2].lines`.
     static func decodeNotes(_ data: Data) throws(NotesInputError) -> NotesInput {
-        let value: JSONValue
-        do {
-            value = try JSONDecoder().decode(JSONValue.self, from: data)
-        } catch {
-            guard case .dataCorrupted(let context) = error as? DecodingError,
-                  let detail = (context.underlyingError as NSError?)?.userInfo[NSDebugDescriptionErrorKey] as? String
-            else { throw NotesInputError(message: "isn't valid JSON") }
-            throw NotesInputError(message: "isn't valid JSON: \(detail)")
-        }
-        guard case .object(let object) = value else { throw NotesInputError(message: "expected a JSON object") }
+        let object = try inputObject(data)
         let set = InputFields(values: object, prefix: "")
         try set.rejectUnknownKeys(["title", "notes"], of: "a note set")
         let title = try set.string("title")
@@ -104,6 +95,21 @@ extension CLI {
         return try reportingGitErrors { () throws(GitError) in try NoteSet(title: input.title, notes: notes) }
     }
 
+    /// Reads the input as a JSON object; throws when it isn't valid JSON or isn't an object.
+    static func inputObject(_ data: Data) throws(NotesInputError) -> [String: JSONValue] {
+        let value: JSONValue
+        do {
+            value = try JSONDecoder().decode(JSONValue.self, from: data)
+        } catch {
+            guard case .dataCorrupted(let context) = error as? DecodingError,
+                  let detail = (context.underlyingError as NSError?)?.userInfo[NSDebugDescriptionErrorKey] as? String
+            else { throw NotesInputError(message: "isn't valid JSON") }
+            throw NotesInputError(message: "isn't valid JSON: \(detail)")
+        }
+        guard case .object(let object) = value else { throw NotesInputError(message: "expected a JSON object") }
+        return object
+    }
+
     private static func decodeNote(_ note: InputFields) throws(NotesInputError) -> NoteInput {
         try note.rejectUnknownKeys(["commit", "uncommitted", "base", "mergeBase", "file", "lines", "side", "text"], of: "a note")
         let commit = try note.revision("commit"), uncommitted = try note.isTrue("uncommitted")
@@ -133,7 +139,8 @@ extension CLI {
     }
 }
 
-private struct InputFields {
+/// A JSON object of the CLI's input, read key by key; mistakes are named by `prefix` and the key.
+struct InputFields {
     let values: [String: JSONValue]
     let prefix: String
 

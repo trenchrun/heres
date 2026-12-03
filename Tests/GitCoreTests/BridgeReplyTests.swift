@@ -97,6 +97,35 @@ private let repo = URL(fileURLWithPath: "/tmp/repo")
         #expect(BridgeReply.notes(set).json == .object(["ok": .bool(true), "data": .object(["notes": coded])]))
     }
 
+    @Test func noRepliesReplyWithAnEmptyList() {
+        #expect(BridgeReply.replies([]).json == .object(["ok": .bool(true), "data": .object(["replies": .array([])])]))
+    }
+
+    @Test func repliesReplyWithEachBatchInOrderWithoutAVersion() throws {
+        let first = UUID(uuidString: "8F0C2D4E-1B2A-4C3D-9E8F-0A1B2C3D4E5F")!, second = UUID(uuidString: "1C2D3E4F-5A6B-4C7D-8E9F-A0B1C2D3E4F5")!
+        let batches = try [
+            ReviewReplies(review: first, replies: [
+                ReviewReplies.Reply(comment: 2, reply: ReviewReply(text: "Renamed it.", addressed: true)),
+                ReviewReplies.Reply(comment: 1, reply: ReviewReply(text: "It's needed.", addressed: false)),
+            ]),
+            ReviewReplies(review: second, replies: [ReviewReplies.Reply(comment: 1, reply: ReviewReply(text: "Done.", addressed: true))]),
+        ]
+
+        #expect(BridgeReply.replies(batches) == .success(["replies": .array([
+            .object([
+                "review": .string("8F0C2D4E-1B2A-4C3D-9E8F-0A1B2C3D4E5F"),
+                "replies": .array([
+                    .object(["comment": .number(2), "text": .string("Renamed it."), "addressed": .bool(true)]),
+                    .object(["comment": .number(1), "text": .string("It's needed."), "addressed": .bool(false)]),
+                ]),
+            ]),
+            .object([
+                "review": .string("1C2D3E4F-5A6B-4C7D-8E9F-A0B1C2D3E4F5"),
+                "replies": .array([.object(["comment": .number(1), "text": .string("Done."), "addressed": .bool(true)])]),
+            ]),
+        ])]))
+    }
+
     @Test func aNavigationToAWorkingTreeRangeHasUncommittedAndTheBase() throws {
         let reply = BridgeReply.navigation(try OpenTarget(folder: repo, commit: nil, uncommitted: true, base: CommitHash(hashB), file: nil))
 

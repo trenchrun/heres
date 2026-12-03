@@ -49,10 +49,15 @@ export function noteCard(note, { label, count, current, onSelect }) {
   const header = element('div', 'note-header');
   header.append(element('span', 'note-number', `${note.number} of ${count}`), element('span', 'note-label', label));
   const text = element('div', 'note-text');
-  text.append(...parseMarkdown(note.text).map(blockNode));
+  text.append(...markdownNodes(note.text));
   card.append(header, text);
   card.addEventListener('click', () => onSelect(note.number));
   return card;
+}
+
+/** Draws text in the Markdown subset notes use, as block nodes. */
+export function markdownNodes(text) {
+  return parseMarkdown(text).map(blockNode);
 }
 
 function blockNode(block) {

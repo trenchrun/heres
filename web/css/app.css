@@ -40,6 +40,11 @@
   --note-bg: #f6f9fe;
   --note-border: #cddaf0;
   --note-current-bg: #e2edfd;
+  --review-bar-bg: #fbf1dc;
+  --comment-bg: #fffaf0;
+  --comment-border: #ead6a8;
+  --comment-current-bg: #fcefd2;
+  --comment-accent: #b8790a;
   --lane-0: #2f7de1;
   --lane-1: #e8710a;
   --lane-2: #1e9e5a;
@@ -93,6 +98,11 @@
     --note-bg: #23272e;
     --note-border: #3b4658;
     --note-current-bg: #233249;
+    --review-bar-bg: #342b1b;
+    --comment-bg: #2a261e;
+    --comment-border: #5a4a2c;
+    --comment-current-bg: #3a3020;
+    --comment-accent: #e0a22e;
     --lane-0: #5a9cf8;
     --lane-1: #f59b4c;
     --lane-2: #4cc38a;
@@ -313,6 +323,119 @@ select {
   opacity: 0.5;
 }
 
+/* the review bar: the user's comments, stepped through and sent to the agent */
+
+.review-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 8px;
+  border-bottom: 1px solid var(--border);
+  background: var(--review-bar-bg);
+}
+
+.review-bar[hidden],
+.review-bar [hidden] {
+  display: none;
+}
+
+.review-title {
+  flex: none;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.review-steps,
+.review-confirm {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+}
+
+.review-confirm {
+  gap: 6px;
+}
+
+.review-step,
+.review-position,
+.review-close {
+  padding: 0 6px;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: var(--fg);
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.review-step,
+.review-close {
+  font-size: 15px;
+}
+
+.review-position {
+  font-variant-numeric: tabular-nums;
+}
+
+.review-counts {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--fg-dim);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.review-send,
+.review-discard,
+.review-keep {
+  flex: none;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--fg);
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.review-send:not(:disabled),
+.review-discard {
+  border-color: var(--comment-accent);
+  background: var(--comment-accent);
+  color: var(--accent-fg);
+  font-weight: 600;
+}
+
+.review-send:disabled {
+  color: var(--fg-dim);
+}
+
+.review-question {
+  white-space: nowrap;
+}
+
+.review-close {
+  margin-left: auto;
+  color: var(--fg-dim);
+}
+
+.review-step:hover:not(:disabled),
+.review-position:hover:not(:disabled),
+.review-close:hover {
+  background: var(--selection-inactive);
+  color: var(--fg);
+}
+
+.review-step:disabled {
+  color: var(--fg-dim);
+  opacity: 0.5;
+}
+
+.review-position:disabled {
+  color: var(--fg);
+}
+
 /* note cards, in the diff and details panes; they are left out of text selections, so neither copied nor counted in the report's lines */
 
 .note-card {
@@ -370,6 +493,226 @@ select {
   display: grid;
   gap: 6px;
   padding: 0 12px 10px;
+}
+
+/* the user's comment cards, warm where notes are blue; like note cards, they stay out of text selections */
+
+.comment-card,
+.comment-editor {
+  padding: 5px 8px;
+  border: 1px solid var(--comment-border);
+  border-left: 3px solid var(--comment-accent);
+  border-radius: 5px;
+  background: var(--comment-bg);
+  color: var(--fg);
+  font: 12px/1.4 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  overflow-wrap: anywhere;
+  cursor: default;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.comment-card.current {
+  border-color: var(--comment-accent);
+  background: var(--comment-current-bg);
+  box-shadow: 0 0 0 1px var(--comment-accent);
+}
+
+.comment-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  color: var(--fg-dim);
+  font-size: 11px;
+}
+
+.comment-title {
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.comment-badge {
+  padding: 0 6px;
+  border: 1px solid currentColor;
+  border-radius: 8px;
+  font-size: 10px;
+  line-height: 14px;
+}
+
+.badge-sent {
+  color: var(--accent);
+}
+
+.badge-addressed {
+  color: var(--status-added);
+}
+
+.badge-answered {
+  color: var(--status-renamed);
+}
+
+.badge-outdated {
+  color: var(--status-type);
+}
+
+.comment-actions {
+  display: flex;
+  gap: 2px;
+  margin-left: auto;
+}
+
+.comment-action {
+  padding: 0 6px;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: var(--accent);
+  font-size: 11px;
+  line-height: 16px;
+}
+
+.comment-action:hover {
+  background: var(--selection-inactive);
+}
+
+.comment-text > *,
+.comment-reply > * {
+  margin: 4px 0 0;
+}
+
+.comment-reply {
+  margin-top: 6px;
+  padding: 2px 0 2px 8px;
+  border-left: 2px solid var(--note-border);
+}
+
+.comment-reply-from {
+  color: var(--fg-dim);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.comment-text ul,
+.comment-text ol,
+.comment-reply ul,
+.comment-reply ol {
+  padding-left: 20px;
+}
+
+.comment-text code,
+.comment-reply code {
+  font: 11px ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.comment-text pre,
+.comment-reply pre {
+  padding: 4px 6px;
+  border-radius: 3px;
+  background: var(--diff-gutter-bg);
+  white-space: pre-wrap;
+}
+
+/* the lines a card isn't under, as they were when the comment was written */
+.comment-quote {
+  margin-top: 4px;
+  padding: 2px 0;
+  overflow-x: auto;
+  border-radius: 3px;
+  background: var(--diff-gutter-bg);
+  font: 11px/16px ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.comment-quote-row {
+  display: flex;
+  width: max-content;
+  min-width: 100%;
+  white-space: pre;
+  tab-size: 4;
+}
+
+.quote-add {
+  background: var(--diff-add-bg);
+}
+
+.quote-del {
+  background: var(--diff-del-bg);
+}
+
+.comment-quote-num {
+  flex: none;
+  min-width: 3ch;
+  padding: 0 4px;
+  color: var(--fg-dim);
+  text-align: right;
+}
+
+.comment-quote-sign {
+  flex: none;
+  width: 2ch;
+  color: var(--fg-dim);
+  text-align: center;
+}
+
+.comment-quote-code {
+  padding-right: 8px;
+}
+
+.comment-input {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 4px;
+  padding: 4px 6px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--fg);
+  font: 12px/1.4 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  resize: vertical;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.comment-input:focus {
+  border-color: var(--comment-accent);
+  outline: none;
+}
+
+.comment-buttons {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.comment-reason {
+  flex: 1;
+  min-width: 0;
+  color: var(--fg-dim);
+  font-size: 11px;
+}
+
+.comment-cancel,
+.comment-save {
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--fg);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.comment-save:not(:disabled) {
+  border-color: var(--comment-accent);
+  background: var(--comment-accent);
+  color: var(--accent-fg);
+  font-weight: 600;
+}
+
+.comment-save:disabled {
+  color: var(--fg-dim);
 }
 
 /* a message keeps its own height when cards follow it */
@@ -990,6 +1333,20 @@ select {
 .diff-title .file-counts {
   margin-left: 0;
   padding-left: 0;
+}
+
+.diff-comment {
+  flex: none;
+  padding: 1px 8px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--fg);
+  font-size: 11px;
+}
+
+.diff-comment[hidden] {
+  display: none;
 }
 
 .diff-layout {

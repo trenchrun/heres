@@ -1,0 +1,113 @@
+import Foundation
+import GitCore
+import Testing
+@testable import heres_cli
+
+@Suite struct ReviewOutputTests {
+    @Test func theReviewsOfTheRepositorysWindowsInAnyWorktreeAreListedInFileOrder() throws {
+        let side = try sentReview([reviewComment(1)], carrying: [1]), other = try sentReview([reviewComment(1)], carrying: [1])
+        let main = try sentReview([reviewComment(1), reviewComment(2)], carrying: [2])
+        let snapshot = SelectionSnapshot(windows: [
+            WindowSelection(repo: "/tmp/one-side", commonDir: "/tmp/one/.git", report: .empty, review: side),
+            WindowSelection(repo: "/tmp/two", commonDir: "/tmp/two/.git", report: .empty, review: other),
+            WindowSelection(repo: "/tmp/one", commonDir: "/tmp/one/.git", report: .empty, review: main),
+        ])
+
+        let entries = CLI.reviews(in: snapshot, commonDir: "/tmp/one/.git", comments: \.comments)
+
+        #expect(entries == [
+            ReviewEntry(repo: "/tmp/one-side", review: side.id, sentID: side.sent?.id, comments: side.comments),
+            ReviewEntry(repo: "/tmp/one", review: main.id, sentID: main.sent?.id, comments: main.comments),
+        ])
+    }
+
+    @Test func windowsWithoutAReviewOrACommonDirAreLeftOut() throws {
+        let snapshot = SelectionSnapshot(windows: [
+            WindowSelection(repo: "/tmp/one", commonDir: "/tmp/one/.git", report: .empty),
+            WindowSelection(repo: "/tmp/one-side", report: .empty, review: try sentReview([reviewComment(1)], carrying: [1])),
+        ])
+
+        #expect(CLI.reviews(in: snapshot, commonDir: "/tmp/one/.git", comments: \.comments).isEmpty)
+    }
+
+    @Test func reviewsPrintCompactOnOneLineWithSortedKeysAndPlainSlashes() throws {
+        var output = ""
+        try CLI.printReviews([ReviewEntry(repo: "/tmp/one", review: reviewID, sentID: UUID(), comments: try printedReview().comments)], to: &output)
+
+        #expect(output == #"{"reviews":[{"comments":[{"diffLines":[{"kind":"+","new":4,"old":null,"text":"let total = 0"}],"file":"src/a.txt","#
+            + #""lines":{"end":4,"side":"new","start":4},"number":1,"reply":{"addressed":true,"text":"Renamed it."},"text":"Rename this.","#
+            + #""uncommitted":true},{"file":"src/a.txt","number":2,"text":"Add a test.","uncommitted":true}],"repo":"/tmp/one","#
+            + #""review":"8F0C2D4E-1B2A-4C3D-9E8F-0A1B2C3D4E5F"}],"version":1}"# + "\n")
+    }
+
+    @Test func noReviewsPrintAnEmptyList() throws {
+        var output = ""
+        try CLI.printReviews([], to: &output)
+
+        #expect(output == #"{"reviews":[],"version":1}"# + "\n")
+    }
+
+    @Test func withoutQuotedLinesTheCommentsLeaveOutTheirDiffLines() throws {
+        let entry = ReviewEntry(repo: "/tmp/one", review: reviewID, sentID: nil, comments: try printedReview().comments)
+
+        #expect(try CLI.reviewsJSON([entry], quotingLines: false) == #"{"reviews":[{"comments":[{"file":"src/a.txt","#
+            + #""lines":{"end":4,"side":"new","start":4},"number":1,"reply":{"addressed":true,"text":"Renamed it."},"text":"Rename this.","#
+            + #""uncommitted":true},{"file":"src/a.txt","number":2,"text":"Add a test.","uncommitted":true}],"repo":"/tmp/one","#
+            + #""review":"8F0C2D4E-1B2A-4C3D-9E8F-0A1B2C3D4E5F"}],"version":1}"#)
+    }
+
+    @Test func takingMarksEachPrintedWindowsSendReviewDelivered() async throws {
+        try await withStateFolder { state in
+            let first = try sentReview([reviewComment(1)], carrying: [1]), second = try sentReview([reviewComment(1)], carrying: [1])
+            let entries = [first, second].map { ReviewEntry(repo: "/tmp/one", review: $0.id, sentID: $0.sent?.id, comments: $0.comments) }
+
+            try CLI.takeReviewSends(entries, folder: state.delivered)
+
+            #expect(try [first, second].map { try CLI.takeSend(#require($0.sent?.id), folder: state.delivered) } == [false, false])
+        }
+    }
+
+    @Test func aSecondRunPrintsTheReviewsAgainAndTakesWithoutError() async throws {
+        try await withStateFolder { state in
+            try state.write([
+                WindowSelection(repo: "/tmp/one", commonDir: "/tmp/one/.git", report: .empty, review: try sentReview([reviewComment(1)], carrying: [1])),
+            ])
+
+            var outputs: [String] = []
+            for _ in 0..<2 {
+                let entries = CLI.reviews(in: try CLI.readSnapshot(fileURL: state.file), commonDir: "/tmp/one/.git", comments: \.comments)
+                var output = ""
+                try CLI.printReviews(entries, to: &output)
+                try CLI.takeReviewSends(entries, folder: state.delivered)
+                outputs.append(output)
+            }
+
+            #expect(outputs[0].contains(#""number":1"#))
+            #expect(outputs[1] == outputs[0])
+        }
+    }
+}
+
+private let reviewID = UUID(uuidString: "8F0C2D4E-1B2A-4C3D-9E8F-0A1B2C3D4E5F")!
+
+private func printedReview() throws -> Review {
+    let json = #"{"id":"8F0C2D4E-1B2A-4C3D-9E8F-0A1B2C3D4E5F","comments":["#
+        + #"{"number":1,"uncommitted":true,"file":"src/a.txt","lines":{"side":"new","start":4,"end":4},"#
+        + #""diffLines":[{"kind":"+","old":null,"new":4,"text":"let total = 0"}],"text":"Rename this.","reply":{"text":"Renamed it.","addressed":true}},"#
+        + #"{"number":2,"uncommitted":true,"file":"src/a.txt","text":"Add a test."}]}"#
+    return try JSONDecoder().decode(Review.self, from: Data(json.utf8))
+}
+
+func reviewComment(_ number: Int, quoting count: Int = 0, lineText: String = "let total = 0", text: String = "Rename this.") throws -> ReviewComment {
+    let items = (0..<count).map { index in
+        JSONValue.object(["kind": .string("+"), "old": .null, "new": .number(Double(index + 1)), "text": .string(lineText)])
+    }
+    let diffLines = try SelectionReport(params: ["lines": .array(items), "truncated": .bool(false)]).lines
+    let lines = count == 0 ? nil : try LineRange(side: .new, start: 1, end: count)
+    let anchor = try NoteAnchor(commit: nil, uncommitted: true, base: nil, file: RepoPath("src/a.txt"), lines: lines)
+    return try ReviewComment(number: number, anchor: anchor, diffLines: diffLines, text: text, reply: nil)
+}
+
+func sentReview(_ comments: [ReviewComment], carrying numbers: [Int], id: UUID = UUID(), at: Date = Date(timeIntervalSince1970: 1_796_133_802)) throws -> Review {
+    try Review(id: id, comments: comments, sent: SentReview(id: UUID(), at: at, comments: numbers))
+}

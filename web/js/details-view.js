@@ -3,21 +3,52 @@
 import { formatDate, shortHash } from './format.js';
 import { noteLabel } from './notes.js';
 import { noteCard } from './notes-view.js';
+import { commentLabel } from './review.js';
+import { commentNode } from './review-view.js';
 
 const COPIED_MS = 1500;
 
-/** Creates the details pane; `onSelectParent` gets a clicked parent's hash, `onCopy` the text to copy and returns a promise, `onSelectNote` a card's number. */
-export function createDetailsView(root, { onSelectParent = () => {}, onCopy = async () => {}, onSelectNote = () => {} } = {}) {
+/** Creates the details pane; `onSelectParent` gets a parent's hash, `onCopy` text to copy and returns a promise, the cards' callbacks their number or key. */
+export function createDetailsView(root, { onSelectParent = () => {}, onCopy = async () => {}, onSelectNote = () => {}, commentActions = {} } = {}) {
   root.replaceChildren();
   root.classList.add('details');
   let summary = null;
   let notes = { entries: [], kind: null, count: 0 };
   let notesBlock = null;
   let currentNote = null;
+  let comments = { entries: [], kind: null, editor: null };
+  let commentsBlock = null;
+  let currentComment = null;
+  let content = null;
 
-  function show(content, shownSummary = null) {
+  // the content alone is replaced, so an editor among the cards keeps its focus
+  function show(shown, shownSummary = null) {
     summary = shownSummary;
-    root.replaceChildren(content, ...(notesBlock === null ? [] : [notesBlock]));
+    if (content?.parentNode === root) content.replaceWith(shown);
+    else root.prepend(shown);
+    content = shown;
+  }
+
+  function editing(entries, editor) {
+    return editor !== null && entries.some(({ note }) => note.key === editor.key) ? editor : null;
+  }
+
+  function sameComments(entries, kind, editor) {
+    const [before, after] = [editing(comments.entries, comments.editor), editing(entries, editor)];
+    if (before?.key !== after?.key || before?.place !== after?.place) return false;
+    if (entries.length !== comments.entries.length) return false;
+    return entries.length === 0 || (kind === comments.kind && entries.every((entry, at) => entry.note === comments.entries[at].note));
+  }
+
+  // the details pane lists comments on files the shown changes don't, so their lines are nowhere to be found
+  function commentItem(comment, kind) {
+    const located = { state: 'unknown' };
+    const label = commentLabel(comment, { placement: 'details', kind, located });
+    return commentNode(comment, { label, located, current: comment.key === currentComment, quoted: true, editor: comments.editor, actions: commentActions });
+  }
+
+  function showCards() {
+    root.classList.toggle('with-notes', notes.entries.length + comments.entries.length > 0);
   }
 
   function sameNotes(entries, kind, count) {
@@ -139,14 +170,39 @@ export function createDetailsView(root, { onSelectParent = () => {}, onCopy = as
       notes = { entries, kind, count };
       notesBlock?.remove();
       notesBlock = null;
-      root.classList.toggle('with-notes', entries.length > 0);
+      showCards();
       if (entries.length === 0) return;
       notesBlock = element('div', 'details-notes');
       for (const { note } of entries) {
         const label = noteLabel(note, { placement: 'details', kind });
         notesBlock.append(noteCard(note, { label, count, current: note.number === currentNote, onSelect: onSelectNote }));
       }
-      root.append(notesBlock);
+      if (commentsBlock === null) root.append(notesBlock);
+      else commentsBlock.before(notesBlock);
+    },
+    /** Draws a card for each `{ note: comment }` below the note cards, labelled for what `kind` shows, or the editor in place of the one it edits. */
+    setComments(entries, kind, editor) {
+      const same = sameComments(entries, kind, editor);
+      comments = { entries, kind, editor };
+      if (same) return;
+      commentsBlock?.remove();
+      commentsBlock = null;
+      showCards();
+      if (entries.length === 0) return;
+      commentsBlock = element('div', 'details-notes');
+      commentsBlock.append(...entries.map(({ note }) => commentItem(note, kind)));
+      root.append(commentsBlock);
+    },
+    /** Highlights the card of comment `key`, or none for null. */
+    setCurrentComment(key) {
+      currentComment = key;
+      for (const card of commentsBlock?.querySelectorAll('.comment-card') ?? []) card.classList.toggle('current', card.dataset.comment === String(key));
+    },
+    /** Scrolls the card or editor of comment `key` into view; returns false when the pane shows neither. */
+    revealComment(key) {
+      const node = [...(commentsBlock?.children ?? [])].find((candidate) => candidate.dataset.comment === String(key));
+      node?.scrollIntoView({ block: 'nearest' });
+      return node !== undefined;
     },
     /** Highlights the card of note `number`, or none for null. */
     setCurrentNote(number) {

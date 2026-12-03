@@ -1,9 +1,9 @@
 import Foundation
 
-/// A repo folder to open in Heres and, optionally, a commit or the uncommitted changes, a file and lines in it, or a note set to show;
-/// the payload of a `heres://open` URL.
+/// A repo folder to open in Heres and, optionally, a commit or the uncommitted changes, a file and lines in it, a note set to show, or replies
+/// for its window's review; the payload of a `heres://open` URL.
 public struct OpenTarget: Sendable, Equatable {
-    private static let parameters: Set = ["repo", "commit", "uncommitted", "base", "notes", "file", "lines", "side", "background"]
+    private static let parameters: Set = ["repo", "commit", "uncommitted", "base", "notes", "replies", "file", "lines", "side", "background"]
 
     public let folder: URL
     public let commit: CommitHash?
@@ -15,16 +15,21 @@ public struct OpenTarget: Sendable, Equatable {
     public let lines: LineRange?
     /// The note set handed to the app under this ID in `NoteSet.folder`, shown in place of a commit or the uncommitted changes.
     public let notes: UUID?
+    /// The replies handed to the app under this ID in `ReviewReplies.folder`, for the review of the repo's window.
+    public let replies: UUID?
     /// Whether Heres shows the target without coming to the front.
     public let background: Bool
 
-    /// Validates a target: an absolute folder URL, a full hash or uncommitted, a full-hash base and a file only with either, lines with a file, notes alone.
+    /// Validates a target: an absolute folder URL, full hashes, a commit or uncommitted for a base or file, lines with a file, notes or replies alone.
     public init(
         folder: URL, commit: CommitHash?, uncommitted: Bool = false, base: CommitHash? = nil, file: RepoPath?, lines: LineRange? = nil,
-        notes: UUID? = nil, background: Bool = false
+        notes: UUID? = nil, replies: UUID? = nil, background: Bool = false
     ) throws(GitError) {
         guard folder.isFileURL, folder.path.hasPrefix("/") else { throw .invalidRequest(field: "repo", reason: "expected an absolute folder path") }
         if folder.path.contains("\u{0}") { throw .invalidRequest(field: "repo", reason: "contains NUL") }
+        if replies != nil, commit != nil || uncommitted || base != nil || notes != nil || file != nil || lines != nil {
+            throw .invalidRequest(field: "replies", reason: "can't be used with commit, uncommitted, base, notes, file or lines")
+        }
         if notes != nil, commit != nil || uncommitted || base != nil || file != nil || lines != nil {
             throw .invalidRequest(field: "notes", reason: "can't be used with commit, uncommitted, base, file or lines")
         }
@@ -36,6 +41,7 @@ public struct OpenTarget: Sendable, Equatable {
         self.file = file
         self.lines = lines
         self.notes = notes
+        self.replies = replies
         self.background = background
     }
 
@@ -79,13 +85,9 @@ public struct OpenTarget: Sendable, Equatable {
         }
         if side != nil, values["lines"] == nil { throw .invalidRequest(field: "side", reason: "requires lines") }
         let lines = try values["lines"].map { (raw) throws(GitError) in try LineRange(raw, side: side ?? .new) }
-        let notes = try values["notes"].map { (raw) throws(GitError) in
-            guard let id = UUID(uuidString: raw) else { throw .invalidRequest(field: "notes", reason: "expected a UUID") }
-            return id
-        }
         try self.init(
             folder: URL(fileURLWithPath: repo, isDirectory: true), commit: commit, uncommitted: Self.flag(values, "uncommitted"), base: base,
-            file: file, lines: lines, notes: notes, background: Self.flag(values, "background"))
+            file: file, lines: lines, notes: Self.uuid(values, "notes"), replies: Self.uuid(values, "replies"), background: Self.flag(values, "background"))
     }
 
     /// The target as a `heres://open` URL.
@@ -95,7 +97,8 @@ public struct OpenTarget: Sendable, Equatable {
         components.host = "open"
         let values: [(String, String?)] = [
             ("repo", folder.path), ("commit", commit?.value), ("uncommitted", uncommitted ? "1" : nil), ("base", base?.value),
-            ("notes", notes?.uuidString), ("file", file?.value), ("lines", lines?.text), ("side", lines?.side.rawValue), ("background", background ? "1" : nil),
+            ("notes", notes?.uuidString), ("replies", replies?.uuidString), ("file", file?.value), ("lines", lines?.text), ("side", lines?.side.rawValue),
+            ("background", background ? "1" : nil),
         ]
         components.queryItems = values.compactMap { name, value in value.map { URLQueryItem(name: name, value: $0) } }
         // a query may hold "(" and ")", but a Markdown link destination ends at an unbalanced ")"
@@ -123,6 +126,13 @@ public struct OpenTarget: Sendable, Equatable {
         try values[name].map { (raw) throws(GitError) in
             guard let hash = try? CommitHash(raw) else { throw fullHash(name) }
             return hash
+        }
+    }
+
+    private static func uuid(_ values: [String: String], _ name: String) throws(GitError) -> UUID? {
+        try values[name].map { (raw) throws(GitError) in
+            guard let id = UUID(uuidString: raw) else { throw .invalidRequest(field: name, reason: "expected a UUID") }
+            return id
         }
     }
 

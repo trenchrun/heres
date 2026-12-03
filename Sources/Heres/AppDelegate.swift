@@ -5,6 +5,7 @@ import GitCore
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private static let notesFolder = NoteSet.folder(besides: SelectionSnapshot.fileURL)
+    private static let repliesFolder = ReviewReplies.folder(besides: SelectionSnapshot.fileURL)
 
     private var windows: [RepoKey: RepoWindowController] = [:]
     private let selections = SelectionStore()
@@ -50,12 +51,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         false
     }
 
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        let unsent = windows.values.filter { $0.unsentComments > 0 }.sorted { $0.name < $1.name }
+        guard !unsent.isEmpty else { return .terminateNow }
+        let alert = NSAlert()
+        alert.messageText = "Quit Heres and discard unsent comments?"
+        alert.informativeText = unsent.map { "\($0.name): \(RepoWindowController.unsentPhrase($0.unsentComments))" }.joined(separator: "\n")
+        alert.addButton(withTitle: "Quit")
+        alert.addButton(withTitle: "Cancel")
+        NSApp.activate()
+        return alert.runModal() == .alertFirstButtonReturn ? .terminateNow : .terminateCancel
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
         selections.deleteFile()
         do throws(GitError) {
             try NoteSet.removeFolder(Self.notesFolder)
         } catch {
             if case .failure(_, let message) = BridgeReply(error) { NSLog("Heres couldn't remove its note sets: %@", message) }
+        }
+        do throws(GitError) {
+            try ReviewReplies.removeFolder(Self.repliesFolder)
+        } catch {
+            if case .failure(_, let message) = BridgeReply(error) { NSLog("Heres couldn't remove its agents' replies: %@", message) }
         }
     }
 
@@ -95,6 +113,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func open(_ target: OpenTarget) {
+        if let id = target.replies {
+            showReplies(id, in: target.folder)
+            return
+        }
         let notes: NoteSet?
         do throws(GitError) {
             notes = try target.notes.map { (id) throws(GitError) in try NoteSet.take(id, from: Self.notesFolder) }
@@ -119,6 +141,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    private func showReplies(_ id: UUID, in folder: URL) {
+        let replies: ReviewReplies
+        do throws(GitError) {
+            replies = try ReviewReplies.take(id, from: Self.repliesFolder)
+        } catch {
+            showFailure("Heres can't show your agent's replies.", error)
+            return
+        }
+        guard let controller = windows[RepoKey(root: folder.path)] else {
+            showFailure("Heres can't show your agent's replies.", message: "The review's window is closed.")
+            return
+        }
+        controller.showReplies(replies)
+    }
+
     private func show(_ client: GitClient, background: Bool) -> RepoWindowController {
         let key = RepoKey(root: client.repo.root)
         let controller: RepoWindowController
@@ -136,10 +173,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func showFailure(_ title: String, _ error: GitError) {
+        var message: String?
+        if case .failure(_, let text) = BridgeReply(error) { message = text }
+        showFailure(title, message: message)
+    }
+
+    private func showFailure(_ title: String, message: String?) {
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = title
-        if case .failure(_, let message) = BridgeReply(error) { alert.informativeText = message }
+        if let message { alert.informativeText = message }
         NSApp.activate()
         alert.runModal()
     }

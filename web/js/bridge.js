@@ -1,6 +1,7 @@
 /** The page's typed requests to Swift, or to recorded fixtures in mock mode, and the events Swift sends the page. */
 
 const ACTION_DELAY = 600;
+const AGENT_DELAY = 3000;
 // git's refusal of a pull that would overwrite local changes, which mock mode's ?actionError=fetch or pull replies with
 const ACTION_ERROR = [
   'error: Your local changes to the following files would be overwritten by merge:',
@@ -15,16 +16,23 @@ const DOWNLOAD_ERROR = [
 ].join('\n');
 // BridgeReply's message for contentsNotDownloaded
 const NOT_DOWNLOADED = "This partial clone doesn't have these files' contents yet; they need downloading from its remote.";
-// a failed write of the state file, which ?sendError replies to sendSelection with
+// a failed write of the state file, which ?sendError replies to sendSelection with, and ?reviewError to setReview and sendReview
 const SEND_ERROR = 'You don’t have permission to save the file “selection.json” in the folder “io.github.trenchrun.heres”.';
 // BridgeReply's message for a git command past the runner's timeout, which ?uncommittedError replies to uncommitted with
 const TIMEOUT = 'Git took too long and was stopped.';
+// the requests on the working tree, which ?agent's edit replays from the set's edited recording
+const WORKTREE_KINDS = new Set(['uncommitted', 'uncommittedDiff', 'untrackedDiff', 'blobs']);
+// the mock agent's replies, alternating over a Send Review's comments
+const AGENT_REPLIES = [
+  { text: 'Done: changed as asked.', addressed: true },
+  { text: 'Left as is: this is intended.', addressed: false },
+];
 
 /** Returns a bridge to Swift inside the app, else one replaying fixtures when the URL has `?mock` or `?mock=<set>`. */
-export function createBridge(location, { fetch = globalThis.fetch, actionDelay = ACTION_DELAY } = {}) {
+export function createBridge(location, { fetch = globalThis.fetch, actionDelay = ACTION_DELAY, agentDelay = AGENT_DELAY } = {}) {
   const listeners = new Set();
   globalThis.heres = { onEvent: (event) => listeners.forEach((listener) => listener(event)) };
-  const send = transport(location, fetch, actionDelay);
+  const send = transport(location, fetch, { actionDelay, agentDelay });
   return {
     async request(kind, params = {}) {
       const reply = await send(kind, params);
@@ -58,7 +66,7 @@ export function latest(fn) {
   };
 }
 
-function transport(location, fetch, actionDelay) {
+function transport(location, fetch, delays) {
   const handler = globalThis.webkit?.messageHandlers?.heres;
   // a JSON round trip leaves only the JSON values Swift decodes, dropping undefined ones
   if (handler) return (kind, params) => handler.postMessage({ kind, params: JSON.parse(JSON.stringify(params)) });
@@ -66,10 +74,10 @@ function transport(location, fetch, actionDelay) {
   if (set === null) {
     return async () => failure('noBridge', 'No bridge: open this page in Heres, or add ?mock to its URL.');
   }
-  return mockTransport(location, set || 'scripted', fetch, actionDelay);
+  return mockTransport(location, set || 'scripted', fetch, delays);
 }
 
-function mockTransport(location, set, fetch, actionDelay) {
+function mockTransport(location, set, fetch, { actionDelay, agentDelay }) {
   const prefs = mockPrefs(set);
   const query = new URLSearchParams(location.search);
   const actionError = query.get('actionError');
@@ -77,10 +85,26 @@ function mockTransport(location, set, fetch, actionDelay) {
   const sendError = query.has('sendError');
   const clean = query.has('clean');
   const uncommittedError = query.has('uncommittedError');
+  const reviewError = query.has('reviewError');
+  const agent = query.has('agent');
   // ?notDownloaded fails every changes request until a download of its hash and parent succeeds
   const downloaded = query.has('notDownloaded') ? new Set() : null;
   let navigation = () => mockNavigation(location, set, fetch);
   let replies;
+  let edited = null;
+  let agentReplies = [];
+  // ?agent edits the working tree one delay after a Send Review, when the set has an edited recording, and replies one delay later
+  async function playAgent({ review, sent }) {
+    await new Promise((done) => setTimeout(done, agentDelay));
+    const recording = await findReplies(location, `${set}-edited`, fetch);
+    if (recording !== null) {
+      edited = recording;
+      globalThis.heres.onEvent({ type: 'worktree' });
+    }
+    await new Promise((done) => setTimeout(done, agentDelay));
+    agentReplies.push({ review: review.id, replies: sent.map((comment, index) => ({ comment, ...AGENT_REPLIES[index % AGENT_REPLIES.length] })) });
+    globalThis.heres.onEvent({ type: 'replies' });
+  }
   return async (kind, params) => {
     if (kind === 'fetch' || kind === 'pull' || kind === 'download') {
       await new Promise((done) => setTimeout(done, actionDelay));
@@ -101,14 +125,24 @@ function mockTransport(location, set, fetch, actionDelay) {
     }
     if (kind === 'sendSelection' && sendError) return failure('selectionFailed', SEND_ERROR);
     if (kind === 'uncommitted' && uncommittedError) return failure('timeout', TIMEOUT);
+    if ((kind === 'setReview' || kind === 'sendReview') && reviewError) return failure('reviewFailed', SEND_ERROR);
+    if (kind === 'sendReview' && agent) playAgent(params);
+    if (kind === 'takeReplies') {
+      const taken = agentReplies;
+      agentReplies = [];
+      return { ok: true, data: { replies: taken } };
+    }
     if (kind === 'setPrefs') prefs.merge(params);
     // kept for review in the console
     if (kind === 'setSelection') globalThis.heres.lastSelection = structuredClone(params);
     if (kind === 'sendSelection') globalThis.heres.lastSent = structuredClone(params);
-    if (['setPrefs', 'copyText', 'setSelection', 'sendSelection'].includes(kind)) return { ok: true, data: {} };
+    if (kind === 'setReview') globalThis.heres.lastReview = structuredClone(params);
+    if (kind === 'sendReview') globalThis.heres.lastReviewSent = structuredClone(params);
+    if (['setPrefs', 'copyText', 'setSelection', 'sendSelection', 'setReview', 'sendReview'].includes(kind)) return { ok: true, data: {} };
     replies ??= loadReplies(location, set, fetch);
     const key = requestKey(kind, params);
-    const reply = (await replies).get(key) ?? failure('notRecorded', `No recorded reply for ${key}.`);
+    const editedReply = WORKTREE_KINDS.has(kind) ? edited?.get(key) : undefined;
+    const reply = editedReply ?? (await replies).get(key) ?? failure('notRecorded', `No recorded reply for ${key}.`);
     // ?clean keeps the recorded HEAD and drops every change against it; changes against a base replay as recorded
     if (kind === 'uncommitted' && clean && params.base == null && reply.ok) {
       return { ok: true, data: { head: reply.data.head, status: '', diffIndex: '' } };
@@ -118,6 +152,12 @@ function mockTransport(location, set, fetch, actionDelay) {
 }
 
 async function loadReplies(location, set, fetch) {
+  const replies = await findReplies(location, set, fetch);
+  if (replies === null) throw bridgeError('invalidFixtures', `No fixture set "${set}" in test/fixtures/ or dev-fixtures/.`);
+  return replies;
+}
+
+async function findReplies(location, set, fetch) {
   for (const folder of ['test/fixtures', 'dev-fixtures']) {
     const response = await fetch(new URL(`${folder}/${encodeURIComponent(set)}.json`, location.href).href);
     if (!response.ok) continue;
@@ -127,7 +167,7 @@ async function loadReplies(location, set, fetch) {
     }
     return new Map(fixtures.requests.map((request) => [requestKey(request.kind, request.params), request.reply]));
   }
-  throw bridgeError('invalidFixtures', `No fixture set "${set}" in test/fixtures/ or dev-fixtures/.`);
+  return null;
 }
 
 // the reply with the target of ?navigate=<hash>|uncommitted[&base=<hash>][&file=<path>[&lines=<n>[-<m>]][&side=old]], or ?notes' set, which the page takes once

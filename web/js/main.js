@@ -26,6 +26,26 @@ import {
   parseWorking,
 } from './parse.js';
 import { rangeSummary, rangeToggle } from './range.js';
+import {
+  addDraft,
+  addRefusal,
+  applyReplies,
+  commentFromSelection,
+  commentsByPane,
+  countsText,
+  deleteDraft,
+  editRefusal,
+  locateComment,
+  numberDrafts,
+  repliesNotice,
+  reviewCounts,
+  reviewParams,
+  sendRefusal,
+  stepOrder,
+  unsentCount,
+  updateDraft,
+} from './review.js';
+import { createReviewBar } from './review-view.js';
 import { actionStates, fetchNotice, pullNotice, trackingState } from './sync.js';
 import { createSyncView } from './sync-view.js';
 import { followUncommitted, toggleState, uncommittedSummary } from './uncommitted.js';
@@ -35,6 +55,7 @@ const NO_SELECTION = { commit: null, parent: null, file: null, lines: [], trunca
 const SENT_NOTICE = 'Selection sent to your agent.';
 const NO_RANGE_CHANGES = 'No changes in this range';
 const NO_NOTES = 'There are no notes from your agent.';
+const NO_COMMENTS = 'There are no comments in your review.';
 const bridge = createBridge(window.location);
 const scopeSelect = document.querySelector('#scope');
 const followHead = document.querySelector('#follow-head');
@@ -49,16 +70,35 @@ const rangeClose = document.querySelector('#range-close');
 const search = document.querySelector('#search');
 const notice = document.querySelector('#notice');
 const panes = createPanes(document.querySelector('.panes'), { onChange: saveSplits });
+const commentActions = { onSelect: pickComment, onEdit: editComment, onDelete: deleteComment, onInput: editorInput, onSave: saveComment, onCancel: closeEditor };
 const details = createDetailsView(document.querySelector('#details'), {
   onSelectParent: selectParent,
   onCopy: (text) => bridge.request('copyText', { text }),
   onSelectNote: pickNote,
+  commentActions,
 });
-const diff = createDiffView(document.querySelector('#diff'), { onLayoutChange: saveLayout, onSelectLines: selectLines, onSelectNote: pickNote });
+const diff = createDiffView(document.querySelector('#diff'), {
+  onLayoutChange: saveLayout,
+  onSelectLines: selectLines,
+  onSelectNote: pickNote,
+  onAddComment: addComment,
+  commentActions,
+});
 const notesBar = createNotesBar(document.querySelector('#notes'), {
   onStep: stepNote,
   onShowCurrent: () => goToNote(state.notes.current),
   onClose: closeNotes,
+});
+const reviewBar = createReviewBar(document.querySelector('#review'), {
+  onStep: stepComment,
+  onShowCurrent: () => goToComment(state.currentComment),
+  onSend: sendReview,
+  onClose: closeReview,
+  onDiscard: endReview,
+  onKeep: () => {
+    state.confirmingClose = false;
+    showReviewBar();
+  },
 });
 const files = createFilesView(document.querySelector('#files'), {
   onSelectFile: selectFile,
@@ -120,6 +160,16 @@ const state = {
   // the agent's note set, its notes numbered from 1, and the note whose card waits to be revealed once it shows
   notes: null,
   noteReveal: null,
+  // the user's review, its current comment's key, the open editor, and the comment whose card waits to be revealed once it shows
+  review: null,
+  currentComment: null,
+  editor: null,
+  confirmingClose: false,
+  commentReveal: null,
+  sendingReview: false,
+  // the last setReview params tried, so each change reaches the app once
+  reviewReported: JSON.stringify({ review: null, drafts: 0 }),
+  reviewShareFailure: null,
 };
 let shareTimer;
 let fileLoads = 0;
@@ -136,6 +186,7 @@ const fetchDetails = latest(async (hash) => (hash === null ? null : parseCommit(
 const fetchChanges = latest(async (hash, parent) => (hash === null ? null : parseChanges(await bridge.request('changes', { hash, parent }))));
 const fetchCounts = latest(async (upstream) => parseAheadBehind(await bridge.request('aheadBehind', { upstream })));
 const sendSelection = latest((report) => bridge.request('setSelection', report));
+const shareReview = latest((params) => bridge.request('setReview', params));
 const fetchUncommitted = latest(async () => {
   const reply = await bridge.request('uncommitted');
   return { ...parseUncommitted(reply), key: [reply.head, reply.status, reply.diffIndex].join('\0') };
@@ -426,13 +477,17 @@ function showNotes() {
   placeNotes();
 }
 
-// places the notes on what the window shows in the details pane and the shown diff, and updates the report's note
+// places the notes and comments on what the window shows in the details pane and the shown diff, and updates the report's note
 function placeNotes() {
   const { kind, details: entries, byFile } = notePlacement();
   details.setNotes(entries, kind, noteCount());
   diff.setNotes(state.diffShown === null ? [] : (byFile.get(state.diffShown.change.path) ?? []), noteCount());
+  const comments = commentPlacement();
+  details.setComments(comments.details, comments.kind, state.editor);
+  diff.setComments(state.diffShown === null ? [] : (comments.byFile.get(state.diffShown.change.path) ?? []), state.editor);
   updateReport({});
   revealPendingNote();
+  revealPendingComment();
 }
 
 function notePlacement() {
@@ -452,6 +507,241 @@ function revealNote(number) {
 // a note shown as a target has its card revealed once its diff or the details pane shows it
 function revealPendingNote() {
   if (state.noteReveal !== null && revealNote(state.noteReveal)) state.noteReveal = null;
+}
+
+// the review's comments on what the window shows, and a new comment's editor in the place of its card
+function commentPlacement() {
+  const shown = shownPlace();
+  const comments = state.review?.comments ?? [];
+  const items = state.editor?.key === null ? [...comments, state.editor.place] : comments;
+  return { kind: shown?.kind ?? null, ...commentsByPane(shown === null ? [] : notesOn(items, shown), shownChanges()) };
+}
+
+// opens the editor on the shown file's selected lines, or on the file without them
+function addComment() {
+  diff.flushSelection();
+  const refusal = addRefusal(state.review, state.editor);
+  if (refusal !== null) {
+    notice.textContent = refusal;
+    return;
+  }
+  const result = commentFromSelection(shownPlace(), state.diffShown?.change ?? null, state.diffShown?.file, diff.selectedRows());
+  if (result.refused !== undefined) {
+    notice.textContent = result.refused;
+    return;
+  }
+  notice.textContent = '';
+  // the editor's place stands in for the card of the comment it writes
+  const place = { key: null, number: null, ...result.fields, text: '', reply: null };
+  state.editor = { key: null, place, text: '', caret: { start: 0, end: 0 }, focused: true };
+  showReview();
+}
+
+function editComment(key) {
+  const refusal = editRefusal(state.editor, key);
+  if (refusal !== null) {
+    notice.textContent = refusal;
+    return;
+  }
+  const draft = state.review.comments.find((comment) => comment.key === key);
+  const end = draft.text.length;
+  Object.assign(state, { currentComment: key, editor: { key, place: draft, text: draft.text, caret: { start: end, end }, focused: true } });
+  showReview();
+}
+
+// a draft's editor keeps its card's place; a new comment's adds a draft there
+function saveComment(text) {
+  const { editor } = state;
+  state.review = editor.key === null ? addDraft(state.review, editor.place, text, newId) : updateDraft(state.review, editor.key, text);
+  Object.assign(state, { currentComment: editor.key ?? state.review.comments.at(-1).key, editor: null });
+  showReview();
+}
+
+function closeEditor() {
+  state.editor = null;
+  showReview();
+}
+
+// the editor's text, caret and focus, which redraws restore; a removed editor's last report is ignored
+function editorInput(change, editor) {
+  if (editor !== state.editor) return;
+  Object.assign(state.editor, change);
+  showReviewBar();
+  reportReview();
+}
+
+// a deleted current comment hands over to the next in step order, or none
+function deleteComment(key) {
+  const order = stepOrder(state.review);
+  const next = order[order.indexOf(key) + 1] ?? null;
+  state.review = deleteDraft(state.review, key);
+  if (state.currentComment === key) state.currentComment = next;
+  showReview();
+}
+
+// a clicked card's comment is in view already
+function pickComment(key) {
+  Object.assign(state, { currentComment: key, commentReveal: null });
+  showReview();
+}
+
+// with no current comment, the next is the first in step order and the previous the last
+function stepComment(step) {
+  if (state.review === null) {
+    notice.textContent = NO_COMMENTS;
+    return;
+  }
+  const order = stepOrder(state.review);
+  const at = order.indexOf(state.currentComment);
+  const index = at === -1 ? (step > 0 ? 0 : order.length - 1) : at + step;
+  if (index >= 0 && index < order.length) goToComment(order[index]);
+}
+
+function goToComment(key) {
+  if (key === null) return;
+  const hadRange = state.range !== null;
+  if (showComment(key)) loadTarget(hadRange);
+}
+
+// makes a comment current and shows its place as showNote does, its card revealed once it shows; true when that needs a navigation's loads
+function showComment(key) {
+  Object.assign(state, { currentComment: key, commentReveal: key });
+  notice.textContent = '';
+  showReview();
+  const comment = state.review.comments.find((candidate) => candidate.key === key);
+  if (isShowing(comment, shownPlace(), state.diffShown?.change ?? null)) return false;
+  // the comment's place and file apply as a target; its lines are selected where its card is, once the diff shows it
+  const target = { commit: comment.commit, uncommitted: comment.uncommitted, base: comment.base, file: comment.file };
+  if (keepsRange(target, { range: state.range, isLoaded: (hash) => state.byHash.has(hash) })) {
+    state.target = target;
+    navigate();
+    return false;
+  }
+  return applyTarget(target);
+}
+
+function revealPendingComment() {
+  const comment = state.review?.comments.find((candidate) => candidate.key === state.commentReveal);
+  if (comment === undefined) state.commentReveal = null;
+  else if (revealComment(comment)) state.commentReveal = null;
+}
+
+// selects the lines where a comment's card sits in the shown diff, in place or moved, and scrolls to the card; false when no pane shows it
+function revealComment(comment) {
+  if (!isShowing(comment, shownPlace(), state.diffShown?.change ?? null)) return details.revealComment(comment.key);
+  const { file, result } = state.diffShown;
+  const located = comment.lines !== undefined && (result.state === 'text' || result.state === 'large') ? locateComment(file, comment) : null;
+  const lines = located?.state === 'inPlace' || located?.state === 'moved' ? located.lines : null;
+  diff.select(lines === null ? null : lineSelection(state.diffShown, lines));
+  return diff.revealComment(comment.key);
+}
+
+// Send Review numbers the drafts after the sent comments; drafts written or deleted while it is sent keep their state
+async function sendReview() {
+  const refusal = sendRefusal(state.review, state.editor);
+  if (refusal !== null) {
+    notice.textContent = refusal;
+    return;
+  }
+  if (state.sendingReview) return;
+  const { review: numbered, sent } = numberDrafts(state.review);
+  const params = { review: reviewParams(numbered), sent, drafts: unsentCount(numbered, state.editor) };
+  state.sendingReview = true;
+  try {
+    await bridge.request('sendReview', params);
+  } catch (error) {
+    notice.textContent = `Your review couldn't be sent: ${error.message}`;
+    return;
+  } finally {
+    state.sendingReview = false;
+  }
+  const carried = new Map(numbered.comments.filter((comment) => sent.includes(comment.number)).map((comment) => [comment.key, comment]));
+  if (state.review?.id === numbered.id) state.review = { ...state.review, comments: state.review.comments.map((comment) => carried.get(comment.key) ?? comment) };
+  if (carried.has(state.editor?.key)) state.editor = null;
+  notice.textContent = 'Review sent to your agent.';
+  showReview();
+}
+
+function closeReview() {
+  if (unsentCount(state.review, state.editor) === 0) {
+    endReview();
+    return;
+  }
+  state.confirmingClose = true;
+  showReviewBar();
+}
+
+function endReview() {
+  Object.assign(state, { review: null, editor: null });
+  showReview();
+}
+
+// takes the replies the app holds, applying each batch in the order it arrived
+async function takeReplies() {
+  let batches;
+  try {
+    ({ replies: batches } = await bridge.request('takeReplies'));
+  } catch (error) {
+    notice.textContent = `Your agent's replies couldn't be read: ${error.message}`;
+    return;
+  }
+  const outcomes = batches.map((batch) => {
+    const outcome = applyReplies(state.review, batch);
+    state.review = outcome.review;
+    return outcome;
+  });
+  const text = repliesNotice(outcomes);
+  if (text !== '') notice.textContent = text;
+  showReview();
+}
+
+// the bar, the cards' highlight, the cards and the app's copy follow the review, its current comment and the editor
+function showReview() {
+  if (state.review === null) Object.assign(state, { currentComment: null, commentReveal: null, confirmingClose: false });
+  showReviewBar();
+  details.setCurrentComment(state.currentComment);
+  diff.setCurrentComment(state.currentComment);
+  placeNotes();
+  reportReview();
+}
+
+function showReviewBar() {
+  const { review } = state;
+  if (review === null) {
+    reviewBar.hide();
+    return;
+  }
+  const unsent = unsentCount(review, state.editor);
+  if (unsent === 0) state.confirmingClose = false;
+  const order = stepOrder(review);
+  const at = order.indexOf(state.currentComment);
+  const counts = reviewCounts(review);
+  const confirming = state.confirmingClose ? unsent : null;
+  reviewBar.show({ position: at === -1 ? null : at + 1, count: order.length, countsText: countsText(counts), drafts: counts.drafts, confirming });
+}
+
+async function reportReview() {
+  const params = { review: reviewParams(state.review), drafts: unsentCount(state.review, state.editor) };
+  const key = JSON.stringify(params);
+  if (key === state.reviewReported) return;
+  state.reviewReported = key;
+  try {
+    await shareReview(params);
+    if (state.reviewShareFailure !== null && notice.textContent === state.reviewShareFailure) notice.textContent = '';
+    state.reviewShareFailure = null;
+  } catch (error) {
+    state.reviewShareFailure = `Your review couldn't be shared with agents: ${error.message}`;
+    notice.textContent = state.reviewShareFailure;
+  }
+}
+
+// a version 4 UUID in uppercase, as Swift's uuidString writes it, from getRandomValues, which pages outside a secure context have too
+function newId() {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = [...bytes].map((byte) => byte.toString(16).padStart(2, '0')).join('').toUpperCase();
+  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-');
 }
 
 // what the window shows, as notes.js takes it: the selected commit against a parent, the uncommitted changes or the open range; null without a commit
@@ -657,10 +947,13 @@ async function selectFile(change, parent) {
     if (reload && shown.key === state.shown.key) return;
     state.diffShown = shown;
     const notes = notePlacement().byFile.get(shown.change.path) ?? [];
-    if (reload) diff.update(shown.change, shown.file, shown.result, notes, noteCount());
-    else diff.show(shown.change, shown.file, shown.result, takeLineTarget(at, shown), notes, noteCount());
+    const comments = commentPlacement().byFile.get(shown.change.path) ?? [];
+    const cards = { notes, count: noteCount(), comments, editor: state.editor };
+    if (reload) diff.update(shown.change, shown.file, shown.result, cards);
+    else diff.show(shown.change, shown.file, shown.result, takeLineTarget(at, shown), cards);
     state.shown = live ? shown : null;
     revealPendingNote();
+    revealPendingComment();
   } catch (error) {
     if (state.view !== view || load !== fileLoads) return;
     Object.assign(state, { lineTarget: null, shown: null, diffShown: null });
@@ -1017,9 +1310,17 @@ document.addEventListener('keydown', (event) => {
   focusSearch();
 });
 
-// a focused text field keeps ⌘↩ from reaching the menu; a key the page handles doesn't reach it either, so each press sends once
+// a focused text field keeps ⌘↩ and ⇧⌘↩ from reaching the menu; a key the page handles doesn't reach it either, so each press sends once
+// the editor saves on ⌘↩
 document.addEventListener('keydown', (event) => {
-  if (!event.metaKey || event.altKey || event.ctrlKey || event.shiftKey || event.key !== 'Enter') return;
+  if (!event.metaKey || event.altKey || event.ctrlKey || event.key !== 'Enter') return;
+  if (event.shiftKey) {
+    if (!event.target.matches?.('textarea, input[type="search"]')) return;
+    event.preventDefault();
+    sendReview();
+    return;
+  }
+  if (event.target.closest?.('.comment-editor')) return;
   event.preventDefault();
   sendToAgent();
 });
@@ -1042,6 +1343,11 @@ bridge.onEvent((event) => {
   if (event.type === 'command' && event.name === 'sendSelection') sendToAgent();
   if (event.type === 'command' && event.name === 'nextNote') stepNote(1);
   if (event.type === 'command' && event.name === 'previousNote') stepNote(-1);
+  if (event.type === 'command' && event.name === 'addComment') addComment();
+  if (event.type === 'command' && event.name === 'sendReview') sendReview();
+  if (event.type === 'command' && event.name === 'nextComment') stepComment(1);
+  if (event.type === 'command' && event.name === 'previousComment') stepComment(-1);
+  if (event.type === 'replies') takeReplies();
 });
 
 diff.clear();

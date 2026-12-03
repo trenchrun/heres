@@ -1,11 +1,11 @@
 ---
 name: heres
-description: Cite commits, ranges of commits, files and diff lines as links that open in the Heres app whenever pointing the user at specific history in a Git repo; show a commit, a range of commits such as a branch's work, a file or lines, or the uncommitted changes, in Heres when the user asks; post notes on commits, files and lines in Heres, stepped through as a guided tour, when the user asks to be walked through changes or history, as in "walk me through this branch", or for notes or an explanation in Heres; read what the user has selected in Heres when they refer to "this commit", "these lines" or what they're looking at in Heres; or wait for a selection the user will send from Heres.
+description: Cite commits, ranges of commits, files and diff lines as links that open in the Heres app whenever pointing the user at specific history in a Git repo; show a commit, a range of commits such as a branch's work, a file or lines, or the uncommitted changes, in Heres when the user asks; post notes on commits, files and lines in Heres, stepped through as a guided tour, when the user asks to be walked through changes or history, as in "walk me through this branch", or for notes or an explanation in Heres; read what the user has selected in Heres when they refer to "this commit", "these lines" or what they're looking at in Heres; wait for a selection the user will send from Heres; or address a review the user sends from Heres, with comments on diff lines and files, or wait for one when they will review in Heres.
 ---
 
 # Heres
 
-Heres, a history viewer for Git, shows a repo's history on macOS: the commit graph, a commit's changed files and their diffs, a range of commits with their combined changes, and the uncommitted changes. The `heres` command opens it, prints links that open it, shows an agent's notes in it, and reports what the user has selected in it.
+Heres, a history viewer for Git, shows a repo's history on macOS: the commit graph, a commit's changed files and their diffs, a range of commits with their combined changes, and the uncommitted changes. The `heres` command opens it, prints links that open it, shows an agent's notes in it, reports what the user has selected in it, prints the reviews the user sends from it, and shows replies to their comments.
 
 ## Linking
 
@@ -122,10 +122,53 @@ When the user will pick something in Heres for you, as in "wait while I select t
 - It can take minutes. Run it in the background when the shell tool reports back when the command ends, as Claude Code's `run_in_background` does.
 - `--timeout <seconds>` sets when it gives up, from 1 to 3600 seconds; the default is 600.
 
+## Addressing a review
+
+The user reviews your work in Heres: they comment on diff lines or files of a commit, the uncommitted changes or a range, then press Send Review (⇧⌘↩). A review reaches you:
+
+- with the user's prompt, when they have set up Heres' prompt hook, introduced as a review sent from Heres;
+- from `heres review`, run from the repo's folder when the user refers to their review in Heres;
+- or from `heres review --wait`.
+
+When the user will review in Heres, as in "I'll review it in Heres", tell them to press Send Review (⇧⌘↩, Edit ▸ Send Review to Agent) when ready, and run `heres review --wait` from the repo's folder in the background, as for the selection's wait. It prints the review the user sends next, with the comments it carried. `--timeout` works as for `heres selection --wait`.
+
+`heres review` prints `{"version": 1, "reviews": [...]}`: the reviews of the repo's windows, in any of its worktrees, the most recently focused first, each with every comment sent so far. It takes their latest Send, so it doesn't also arrive with the next prompt. The prompt and `--wait` give the same format with only the comments the Send carried. A prompt's review too long to include names `heres review` instead; run it. Each review has `repo`, the window's repo top level, `review`, its id, and `comments`, each with:
+
+- `number`: the comment's number, from 1 in the order sent.
+- `commit`, `uncommitted` and `base`: what it is on, as a note's place: a commit compared with its first parent, the uncommitted changes against HEAD, or a range from `base` to `commit` or to the working tree.
+- `file`: a path relative to the repo's top level. `lines`: its `side` (`"old"` or `"new"`), `start` and `end`, numbered as `--side` numbers them; absent on a comment on the whole file.
+- `diffLines`: the lines the user commented on, as they saw them, with `kind`, `old`, `new` and `text`, as `heres selection` reports lines. A review that arrives with the prompt may leave them out to fit.
+- `text`: the comment, in the Markdown subset notes use.
+- `reply`: the reply the comment was given, with its `text` and whether it was `addressed`; absent until then.
+
+Fixing a review:
+
+- Fix what each comment asks, and reply to it as soon as it is done, so the user sees your progress.
+- Line numbers on the working tree are as of the comment, and the lines may have moved since. Find them by `diffLines`' text.
+- Don't commit the work under review unless the user asks: comments on uncommitted lines go outdated once the lines are committed.
+
+### Replying to comments
+
+Run `heres review reply` from any folder. It reads the replies as JSON from stdin, or from a file given as its argument; pass them through a quoted heredoc, as for notes:
+
+```sh
+heres review reply <<'EOF'
+{"review": "<the review's id>", "replies": [{"comment": 3, "text": "Renamed it to `total`.", "addressed": true}]}
+EOF
+```
+
+- `review`: the `review` id of the review you received.
+- `replies`: 1 to 100 replies, each to a different comment, with:
+  - `comment`: the comment's `number`.
+  - `text`: one short paragraph, in the Markdown subset notes use; at most 2,000 characters.
+  - `addressed`: `true` when the code changed as the comment asks; `false`, with the answer in `text`, for a question, a disagreement or a change not made.
+
+Heres shows each reply on its comment's card, without coming to the front. A later reply to the same comment replaces the earlier one. Reply only to comments in the review you received.
+
 ## Errors
 
-- Exit 1: give the message back to the user as it is. "Heres isn't running." and "Heres quit." mean asking the user to open Heres. From `heres notes`, "doesn't name a commit" and "have no merge base" mean a revision in the input to fix, not a message to relay.
-- Exit 2: a mistake in the call; fix it. From `heres notes`, the message names the place in the input to fix, such as `notes[2].lines`.
+- Exit 1: give the message back to the user as it is. "Heres isn't running." and "Heres quit." mean asking the user to open Heres. From `heres notes`, "doesn't name a commit" and "have no merge base" mean a revision in the input to fix, not a message to relay. From `heres review reply`, "isn't open in Heres" means the user closed the review: tell them instead of retrying; "isn't a comment sent" means a comment number to fix.
+- Exit 2: a mistake in the call; fix it. From `heres notes` and `heres review reply`, the message names the place in the input to fix, such as `notes[2].lines` or `replies[1].text`.
 - Exit 3: nothing was sent before the `--wait` timeout. Ask the user instead of waiting again unprompted.
 
 ## Limits
@@ -133,4 +176,5 @@ When the user will pick something in Heres for you, as in "wait while I select t
 - Heres shows committed history, ranges of commits and the uncommitted changes, against HEAD or a range's base. `heres diff` writes nothing: it doesn't stage, discard or touch the index.
 - Its only writes are the user's own Fetch and Pull, from its toolbar or menu, and Download, from its changed files in a partial clone. The `heres` command neither fetches, pulls nor downloads.
 - Notes live in the window only: Heres writes nothing to the repo, and a set is gone once the user closes it or the window.
+- A review lives in its window only: the user may close it; `heres review` then no longer lists it, and `heres review reply` refuses replies to it.
 - Don't run `heres`, `heres diff` or `heres notes` unprompted, even with `--background`: an open replaces what the window shows, and can widen its branch scope and clear its search. Without `--background`, it also takes focus. Links are the unprompted way to point.
