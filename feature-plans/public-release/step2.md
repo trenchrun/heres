@@ -32,7 +32,7 @@ In the new public repo `trenchrun/homebrew-tap`:
   - `Contents/Helpers/heres` exists and is signed;
   - `lipo -archs` on both executables prints `arm64`;
   - their minimum macOS (`LC_BUILD_VERSION` minos) is 14.0.
-- It writes `dist/heres-<version>-arm64.tar.gz`. The archive holds one top-level folder, `heres-<version>/`, containing `Heres.app`, `skills/heres/SKILL.md`, `LICENSE` and `README.md`. It has no AppleDouble or extended-attribute entries (`tar --no-mac-metadata`).
+- It writes `dist/heres-<version>-arm64.tar.gz`. The archive holds one top-level folder, `heres-<version>/`, containing `Heres.app`, `LICENSE` and `README.md`. The skills ship inside the app, in `Contents/Resources/skills`. It has no AppleDouble or extended-attribute entries (`tar --no-mac-metadata`).
 - It writes `dist/heres-<version>-arm64.tar.gz.sha256` in `shasum -a 256` format.
 - It prints the archive path, its sha256, and the download URL the formula will use: `https://github.com/trenchrun/heres/releases/download/v<version>/heres-<version>-arm64.tar.gz`.
 
@@ -63,12 +63,11 @@ In the new public repo `trenchrun/homebrew-tap`:
   - Both install the same layout:
     - `Heres.app` in `prefix`;
     - `bin/heres` as a symlink to `prefix/"Heres.app/Contents/Helpers/heres"`. The CLI finds its app by resolving that link.
-    - `skills/` in `pkgshare`.
 - **Caveats** cover:
   - Running `heres [path]` in a repo.
   - Where the app is (`opt_prefix/Heres.app`).
   - How to make it show in Spotlight and Launchpad. Check in this step which works: the app where Homebrew puts it, or a link in `~/Applications`.
-  - Linking the skill: `ln -s <opt_pkgshare>/skills/heres ~/.claude/skills/heres`.
+  - Linking the skills. Heres writes `heres` and `heres-links` into `~/Library/Application Support/io.github.trenchrun.heres/skills/` at each launch. They are linked with `ln -s` into `~/.claude/skills/heres` and `~/.claude/skills/heres-links`, and resolve once Heres has run.
   - That the app isn't notarized and opens normally when installed this way.
 - **Test:** bad usage of `bin/heres` exits 2 and prints the usage text, without launching the app. `codesign --verify --deep --strict` passes on the installed app.
 
@@ -78,11 +77,11 @@ In the new public repo `trenchrun/homebrew-tap`:
 - If `heres` is on PATH twice (`scripts/install.sh`'s link and Homebrew's), the first in PATH wins. `which -a heres` shows which.
 - Updates: `brew upgrade heres`.
 - Source fallback: `brew install --HEAD trenchrun/tap/heres`, which needs Command Line Tools 16 or later.
-- Linking the skill.
+- Linking the skills.
 - Uninstall:
   - `brew uninstall heres`
-  - remove the skill link
-  - optionally `defaults delete io.github.trenchrun.heres`
+  - remove the two skill links
+  - optionally remove `~/Library/Application Support/io.github.trenchrun.heres`, which holds the settings and the skills, and run `defaults delete io.github.trenchrun.heres`
 
 ## Verification
 

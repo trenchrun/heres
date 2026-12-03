@@ -6,14 +6,14 @@ Features agreed on but not planned yet, and the order to run them in alongside t
 
 | # | Feature | State | Why here |
 |---|---|---|---|
-| 1 | `agent-context` | Backlog | Cuts what Heres costs agents today, and sets the rules and settings the later entries follow. |
-| 2 | `mcp-server` | Planned | Mirrors the CLI's agent commands, complete since `review-comments` merged, and adds push. Amend its plan for 1 before running it: its tools and notices follow the settings, and a Send's notice goes only to the sessions in the window's worktree, where today's plan notifies every session of the repository. |
+| 1 | `agent-context` | Planned | Cuts what Heres costs agents today, and sets the rules and settings the later entries follow. |
+| 2 | `mcp-server` | Planned | Mirrors the CLI's agent commands, complete since `review-comments` merged, and adds push. After 1: its reads, tool groups and push follow 1's settings, and a Send's notice goes only to the sessions in the window's worktree. |
 | 3 | `agent-provenance` | Planned | Independent of 1 and 2. Before 4, which builds on its worktree read and labels. |
 | 4 | `repo-windows` | Backlog | One window per repository with a current worktree; 5 and 6 build on it. |
 | 5 | `worktree-overview` | Backlog | After 4. Independent of 6. |
 | 6 | `agent-status` | Backlog | After 4, and after 2 so that routing a Send to its worktree's session covers push too. |
 | 7 | `agent-plugin` | Backlog | Packages the skill, `heres hook` with 6's events, and 2's server. |
-| — | `public-release` | Planned | Any time: publishes the repo and ships the Homebrew release. Before `agent-plugin`'s marketplace listing. Written before `partial-clone`, `agent-pointing`, `selection-handoff`, `working-tree`, `range-review`, `agent-notes` and `review-comments` merged: check its steps against them first, such as whether its Homebrew caveats show the hook entry beside the skill link. If `agent-provenance` lands first, the runtime git floor is 2.36. |
+| — | `public-release` | Planned | After 1, whose skills, shipped in the app and linked from its Application Support folder, its Homebrew caveats describe: publishes the repo and ships the Homebrew release. Before `agent-plugin`'s marketplace listing. Written before `partial-clone`, `agent-pointing`, `selection-handoff`, `working-tree`, `range-review`, `agent-notes` and `review-comments` merged: check its steps against them first, such as whether its Homebrew caveats show the hook entry beside the skill link. If `agent-provenance` lands first, the runtime git floor is 2.36. |
 | — | `agent-sessions` | Backlog (research) | After `agent-provenance`, whose agent commits it would link to sessions. Investigate before planning. |
 | — | Other candidates | Unplanned | Listed at the end. |
 
@@ -21,56 +21,23 @@ Planned: `feature-plans/<feature-id>/` exists and its steps haven't run.
 
 ## Agent integration
 
-An agent reaches Heres through the `heres` command, which the `heres` skill teaches: it cites commits, files and lines as `heres://` links built with `heres link`, opens a commit, the uncommitted changes or a range (`heres diff`) with a file and lines in the diff (in the background when asked), posts note sets the user steps through (`heres notes`), and reads the selection. Links come unprompted; opens and notes happen only when the user asks, and reads when the user refers to the selection. The user hands the selection over with Edit ▸ Send Selection to Agent (⌘↩): each Send reaches one agent, a waiting `heres selection --wait` or, through the `heres hook` prompt hook added by hand from the README, the next prompt of a session in that repository. The user reviews the agent's work with comments on diff lines and hands them over with Edit ▸ Send Review to Agent (⇧⌘↩), which reaches `heres review --wait`, `heres review` or the hook the same way; the agent answers each comment with `heres review reply`. `mcp-server`, planned, serves these commands as MCP tools and tells Claude Code sessions loaded with it as a channel of each Send. `agent-provenance`, planned, marks the commits agents wrote and the branches and detached HEADs checked out in other worktrees. The entries below keep what the integration costs an agent's context low, package it, and link commits to the sessions that wrote them.
-
-### agent-context
-
-**Goal.** Heres' agent features cost an agent as little context as they can. They are lean by default, and the user can turn each one off in Settings, which state what it costs and what turning it off saves. Heres offers the settings at first launch.
-
-**Depends on:** nothing.
-
-**Decided:**
-- No agent feature is cut to save context. Where nothing is lost, the lean behaviour is the default, with a flag for more; the rest is the user's choice in Settings.
-- Features stay on by default. Each setting states its cost in an agent's context, per use or per session, and what turning it off saves.
-- Heres shows the settings at first launch; Heres ▸ Settings… (⌘,) opens them later.
-- Hooks and the MCP server add nothing to a session except to deliver what the user sent.
-- A Send's push goes to the sessions in the window's worktree. The hook and the waits still take it in any worktree of the repository.
-- Size limits are enforced by tests.
-
-**Known starting points** (measured on 2026-12-03, at about 4 characters a token):
-- **The skill** (`skills/heres/SKILL.md`) is 16.9 KB, about 4,200 tokens, loaded each time it triggers. Its description, in every session's skill list, is 790 characters, about 200 tokens, and triggers it "whenever pointing the user at specific history", so in most conversations about a repo.
-  - Sections: linking 1.2 KB, opening 1.1 KB, ranges 2.1 KB, notes 3.1 KB, the selection 3.0 KB, reviews 3.5 KB, errors and limits 1.7 KB.
-  - A core `SKILL.md` with linking and when to use each command, and the rest in reference files read when that task comes up, brings a typical load under 1,000 tokens.
-- **`heres selection`** prints every open window, of any repo, within 25,000 characters (`CLI.outputLimit`, about 6,000 tokens). Lean default: the most recently focused window of the current directory's repo, with `--all` for every window.
-- **`heres review`** prints each window's comments and replies sent so far, growing through a session. Lean default: the latest Send's comments not yet addressed, with `--all` for the rest.
-- **`heres hook`** prints nothing without a pending Send, and up to 9,000 characters with one (`hookContextLimit` in `Sources/heres-cli/Hook.swift`).
-- **`mcp-server`** (planned) adds instructions under 2,000 characters and ten tool definitions to every session that loads it, and notifies every session of the repository of each Send: with an agent in each of five worktrees, five notices.
-- **Storage:** the page's preferences are in `UserDefaults` (`Bridge.swift`). The CLI, the hook and the server read the agent settings too, so they go in a file beside the state file in Application Support, as `SelectionSnapshot` and `HandoffFiles` do. Heres has no Settings window yet.
-- **Candidate settings**, each with its cost:
-  - Links unprompted: the skill triggers on any mention of history, or only when the user asks for Heres.
-  - Push notices, and which of `mcp-server`'s tool groups the server lists.
-  - The hook's delivery, and its size limit.
-  - The size limit of what reads print, and quoted lines in reviews.
-  - `agent-status`'s status and its opt-in prompt description: no context cost, listed for privacy.
-- **Tests:** the sizes of the skill and its description; no hook output for an event that delivers nothing; the MCP instructions' size; the tools listed for each setting.
-
-**Questions to settle:**
-- How the links setting reaches the skill, whose text is static: Heres writing the installed skill in place of `install.sh`'s link, or two skills (on request, and unprompted) with the setting linking the second. A plugin's skills (`agent-plugin`) don't change with a setting.
-- Whether the costs shown are fixed figures, or measured from the installed skill and the limits.
-- Whether the CLI reads and changes the settings too (`heres settings`), for setups without the app's window.
-- The first launch: a window of its own or the Settings window, and what counts as first (no settings file).
+An agent reaches Heres through the `heres` command, which the `heres` skill teaches: it cites commits, files and lines as `heres://` links built with `heres link`, opens a commit, the uncommitted changes or a range (`heres diff`) with a file and lines in the diff (in the background when asked), posts note sets the user steps through (`heres notes`), and reads the selection. Links come unprompted; opens and notes happen only when the user asks, and reads when the user refers to the selection. The user hands the selection over with Edit ▸ Send Selection to Agent (⌘↩): each Send reaches one agent, a waiting `heres selection --wait` or, through the `heres hook` prompt hook added by hand from the README, the next prompt of a session in that repository. The user reviews the agent's work with comments on diff lines and hands them over with Edit ▸ Send Review to Agent (⇧⌘↩), which reaches `heres review --wait`, `heres review` or the hook the same way; the agent answers each comment with `heres review reply`. `agent-context`, planned, makes the reads print the least by default, with `--all` for the rest. It splits the skill into an on-request `heres` and a small `heres-links`, which Heres writes to its Application Support folder at launch. It also adds a Settings window that turns each feature off and states its cost. `mcp-server`, planned, serves these commands as MCP tools and tells Claude Code sessions loaded with it as a channel of each Send in their worktree. `agent-provenance`, planned, marks the commits agents wrote and the branches and detached HEADs checked out in other worktrees. The entries below package the integration and link commits to the sessions that wrote them.
 
 ### agent-plugin
 
-**Goal.** The agent integration ships as one Claude Code plugin: the skill, the prompt hook, the MCP server, and slash commands such as `/heres-review`.
+**Goal.** The agent integration ships as one Claude Code plugin: the skills, the prompt hook, the MCP server, and slash commands such as `/heres-review`.
 
-**Depends on:** `mcp-server`; `agent-status`, for the hook events it adds; `public-release`, for distribution.
+**Depends on:** `agent-context`, for the skills and settings; `mcp-server`; `agent-status`, for the hook events it adds; `public-release`, for distribution.
 
 **Known starting points:**
-- `scripts/install.sh` links `skills/heres` into `~/.claude/skills` and `$CLAUDE_CONFIG_DIR/skills`; the plugin replaces that link for users.
+- After `agent-context`, Heres writes the `heres` and `heres-links` skills into its Application Support folder at each launch. `scripts/install.sh` links them into `~/.claude/skills` and `$CLAUDE_CONFIG_DIR/skills`, and the plugin replaces those links for users.
 - The prompt hook is added by hand: the README's Prompt hook section shows the `UserPromptSubmit` entry running `heres hook`. The plugin's hook replaces it. Each Send is taken once, so a hand-added entry beside the plugin's delivers nothing twice.
 - `agent-status` adds hook entries for more events, and `heres hook --describe` as an opt-in. The plugin ships the entries; whether it turns the opt-in on is the user's choice.
-- `agent-context`'s links setting changes when the skill triggers; a plugin's skill doesn't change with a setting (its questions).
+- `agent-context`'s links setting adds `disable-model-invocation: true` to the installed `heres-links`, which takes its description out of every session.
+  - A plugin's skills sit in Claude Code's plugin cache, which Heres doesn't write.
+  - `skillOverrides` doesn't apply to plugin skills (Claude Code 2.1.335's docs).
+  - A plugin's skills can be turned off only with the whole plugin.
+- `agent-context`'s settings decide whether the hook delivers, and `mcp-server`'s which tool groups and notices the server serves. So the plugin can ship all three, leaving the choice to Heres' Settings.
 - The plugin calls the CLI the app bundle ships (`Contents/Helpers/heres`), from PATH.
 - Homebrew installs the app and the CLI; the plugin is added in Claude Code from a marketplace.
 - The server goes in the plugin's `.mcp.json` (or `mcpServers` in `plugin.json`) running `heres mcp`. Its tools are then named `mcp__plugin_<plugin>_<server>__<tool>`, and the channel `source` is `plugin:<plugin>:<server>`.
@@ -80,7 +47,8 @@ An agent reaches Heres through the `heres` command, which the `heres` skill teac
 **Questions to settle:**
 - The marketplace: the public repo itself, or a repo of its own like the tap.
 - How the plugin handles an installed CLI too old for its calls.
-- Whether `install.sh` keeps linking the skill for development.
+- How the links setting reaches a plugin's `heres-links`: the plugin ships only `heres` and leaves `heres-links` to the Application Support link, or it ships both, and the setting no longer hides `heres-links`.
+- Whether `install.sh` keeps linking the skills for development.
 - Whether to seek a listing in `claude-plugins-official`, so that `--channels` accepts the plugin without the development flag.
 - What the README's hand-added server and hook become once the plugin exists: kept for other clients, or replaced for Claude Code.
 
@@ -174,10 +142,10 @@ Parallel agents each work in a worktree on a branch of their own, and the user n
 - `heres hook` takes only `UserPromptSubmit` and rejects other events (`hook_event_name` in `Sources/heres-cli/Hook.swift`). It reads `cwd` and matches windows by common dir. Claude Code's hook input also carries `session_id`, which the hook doesn't read yet.
 - **States:** `SessionStart` and `UserPromptSubmit` mean working; `Notification` (a permission prompt, or idle input) means it needs the user; `Stop` means done, waiting for review; `SessionEnd` means gone. Check the events and their inputs against Claude Code's hook docs when planning. Statuses are kept by session id and folder in Heres' Application Support folder.
 - For the new events the hook prints nothing and exits 0: a `SessionStart` hook's output enters the session's context as `UserPromptSubmit`'s does, and a `Stop` hook that exits with code 2 or prints `"decision": "block"` keeps the session going.
-- Its switches go in `agent-context`'s Settings.
+- Its switches are settings, as `agent-context`'s are: an `AgentSettings` key, a row in `web/js/settings-model.js` with its cost from `AgentCosts`, and a check in the hook.
 - **Description:** `heres hook --describe` keeps the session's first prompt as its worktree's description. Without the flag, no prompt text is kept.
 - **Scripts:** a command such as `heres status "<text>"` sets the description, for `scripts/run_plan.sh` to report its step. It runs each step as a headless session in the plan's worktree: check that hooks fire in headless sessions.
-- **Routing:** `mcp-server`, amended for `agent-context`, pushes a Send to the sessions in the window's worktree; the hook and the waits take it in any worktree, the first to ask getting it. With sessions mapped to worktrees, the hook can prefer the session in the Send's worktree too, and push can fall back to the repository when no session works in that worktree.
+- **Routing:** `mcp-server` pushes a Send to the sessions in the window's worktree; the hook and the waits take it in any worktree, the first to ask getting it. With sessions mapped to worktrees, the hook can prefer the session in the Send's worktree too, and push can fall back to the repository when no session works in that worktree.
 - The README's Prompt hook section adds one `UserPromptSubmit` entry; each new event needs its own. `agent-plugin` later ships them.
 
 **Questions to settle:**
@@ -194,4 +162,4 @@ Parallel agents each work in a worktree on a branch of their own, and the user n
 
 ## Other candidates
 
-`log-viewer/summary.md`'s out-of-scope list names further v2 candidates: file history, blame, image previews, syntax colouring and expanding diff context. `working-tree/summary.md`'s adds `-C <path>` for `heres diff`, line counts for untracked files, changes inside submodules, and Download for the uncommitted changes in a partial clone. `range-review/summary.md`'s adds picking a range in the app, marking a range within the full graph, commit ranges that follow a branch, path-limited ranges, links to working-tree ranges, Download for a working-tree range, and a shortcut for the range's toggle and close button. `agent-notes/summary.md`'s adds notes that outlast the window, several sets per window, dismissing single notes, marks for notes in the files pane and the log, links in notes, and links to note sets. `review-comments/summary.md`'s adds reviews that outlast the window or Heres, several reviews per window, threads and reopening addressed comments, editing sent comments, comments that span hunks or have no file, showing whether a review was taken, marks for comments in the files pane and the log, a list of a review's comments, and links to comments. `mcp-server/summary.md`'s adds MCP revision 2026-07-28 once Claude Code registers channels on it, HTTP transports, resource subscriptions, and `structuredContent`. `agent-provenance/summary.md`'s adds per-agent logos once a vendor grants written permission, a settings UI for agent patterns and turning off a built-in agent, matching the committer, refreshing when a worktree's folder is deleted outside git, a menu command for the Agents toggle, and agent marks in the CLI, the selection report and the MCP server; its worktree list pane, opening a worktree from its label, worktrees in the branch selector and other worktrees' uncommitted changes are in the Worktrees entries.
+`log-viewer/summary.md`'s out-of-scope list names further v2 candidates: file history, blame, image previews, syntax colouring and expanding diff context. `working-tree/summary.md`'s adds `-C <path>` for `heres diff`, line counts for untracked files, changes inside submodules, and Download for the uncommitted changes in a partial clone. `range-review/summary.md`'s adds picking a range in the app, marking a range within the full graph, commit ranges that follow a branch, path-limited ranges, links to working-tree ranges, Download for a working-tree range, and a shortcut for the range's toggle and close button. `agent-notes/summary.md`'s adds notes that outlast the window, several sets per window, dismissing single notes, marks for notes in the files pane and the log, links in notes, and links to note sets. `review-comments/summary.md`'s adds reviews that outlast the window or Heres, several reviews per window, threads and reopening addressed comments, editing sent comments, comments that span hunks or have no file, showing whether a review was taken, marks for comments in the files pane and the log, a list of a review's comments, and links to comments. `mcp-server/summary.md`'s adds MCP revision 2026-07-28 once Claude Code registers channels on it, HTTP transports, resource subscriptions, `structuredContent`, and applying a change to its switches in a running session. `agent-context/summary.md`'s adds `heres settings`, measuring the installed skills at runtime, a setting for the `heres` skill, a hook limit apart from the size limit, and scoping `heres selection --wait` to a repository. `agent-provenance/summary.md`'s adds per-agent logos once a vendor grants written permission, a settings UI for agent patterns and turning off a built-in agent, matching the committer, refreshing when a worktree's folder is deleted outside git, a menu command for the Agents toggle, and agent marks in the CLI, the selection report and the MCP server; its worktree list pane, opening a worktree from its label, worktrees in the branch selector and other worktrees' uncommitted changes are in the Worktrees entries.

@@ -26,9 +26,9 @@
   | `open` | `heres`, `heres diff` | `repo`; a place: `commit`, `uncommitted`, `base`, `mergeBase`, as a note's; `file`, `lines`, `side`; `background` | a confirmation, and any merge-base warning |
   | `link` | `heres link`, `heres link diff` | `repo`; `targets`: 1 to 100 places, without `uncommitted` | the URLs, one per line, in order |
   | `show_notes` | `heres notes` | `repo`, `background`, and the note set: `title`, `notes` | a confirmation and warnings |
-  | `read_selection` | `heres selection` | none | `heres selection`'s JSON, within 25,000 characters |
+  | `read_selection` | `heres selection [--all]` | `repo`, `all` | `heres selection`'s JSON: the repository's most recently focused window, or any repository's when none is open, or every window with `all`; within the size limit |
   | `wait_for_selection` | `heres selection --wait` | `timeout`: 1 to 3600 seconds, 600 by default | the Send, as the wait prints it |
-  | `read_reviews` | `heres review` | `repo` | `heres review`'s JSON; takes the printed reviews' Sends |
+  | `read_reviews` | `heres review [--all]` | `repo`, `all` | `heres review`'s JSON: the comments still without a reply, or every comment with `all`; takes the printed reviews' Sends |
   | `wait_for_review` | `heres review --wait` | `repo`, `timeout` | the Send Review, as the wait prints it |
   | `reply_to_review` | `heres review reply` | `review`, `replies` | a confirmation |
   | `take_send` | the hook's delivery | `id` | the Send or Send Review a channel notice names |
@@ -48,16 +48,26 @@
   - The server declares the `claude/channel` capability.
   - After `notifications/initialized`, it watches the state file. Each Send and Send Review gets one `notifications/claude/channel` notice when:
     - it was made after the server started, by its time;
-    - it comes from a window of the server's repository, in any of its worktrees, matched by git common dir as the hook matches;
+    - it comes from a window of the server's worktree: the window's `repo` is the server's top level;
     - and it isn't taken yet.
   - **The notice** says what was sent, from which window and with how many comments, and gives the Send's id: "call `take_send` with id … to read it." `meta` carries `kind` (`selection` or `review`), `id` and `repo`.
-  - **The notice takes nothing.** `take_send` takes the Send through its delivered marker and returns it as the CLI's waits print it. A session that didn't load the server as a channel drops the notice, and the Send stays for the hook, a wait or `read_reviews`. Every session in the repository is notified, and the first to call `take_send` gets the Send. The others are told it was taken.
-- **Instructions:** the `initialize` result's `instructions`, under 2,000 characters, tell a client without the skill what Heres is and when to use each tool. That is:
-  - links unprompted;
+  - **The notice takes nothing.** `take_send` takes the Send through its delivered marker and returns it as the CLI's waits print it. A session that didn't load the server as a channel drops the notice, and the Send stays for the hook, a wait or `read_reviews`. Every session in the window's worktree is notified, and the first to call `take_send` gets the Send. The others are told it was taken.
+  - The hook and the waits still take a Send in any worktree of the repository.
+- **Instructions:** the `initialize` result's `instructions`, under 2,000 characters, tell a client without the skill what Heres is and when to use each listed tool. That is:
+  - links, unprompted when the `links` setting is on, and otherwise when the user asks for Heres;
   - opens and notes only when asked;
   - the selection when the user refers to it;
   - what a channel notice means;
   - and fixing a review, replying to each comment.
+- **Settings.** The server follows `agent-context`'s settings file:
+  - Each call reads `sizeLimit` and `quotedLines`, as the CLI's reads do.
+  - At `initialize`, it reads `links` and four switches of its own, each on by default:
+    - `mcpPush`: the channel capability, the watcher and `take_send`;
+    - `mcpPlaceTools`: `open`, `link` and `show_notes`;
+    - `mcpSelectionTools`: `read_selection`, `wait_for_selection` and the `heres://selection` resource;
+    - `mcpReviewTools`: `read_reviews`, `wait_for_review` and `reply_to_review`.
+  - The tools of a switch that is off aren't listed, and neither is their part of the instructions.
+  - The Settings page shows the switches in an MCP server section, with their costs.
 - **`heres hook` and the CLI's waits stay.** Channels are a research preview that a custom server enters only with a development flag on each interactive launch.
 - **Docs:**
   - The README gains an MCP server section:
@@ -65,7 +75,7 @@
     - the tools and the resource;
     - and push with `claude --dangerously-load-development-channels server:heres`.
   - `CLAUDE.md` gains the command and the architecture line. Approving this plan approves the `CLAUDE.md` edits its steps list.
-  - The skill gains how its commands map to the MCP tools when they are connected, and what a channel notice from Heres asks.
+  - The `heres` skill gains a reference file, `mcp.md`, on how its commands map to the MCP tools when they are connected and what a channel notice from Heres asks. Its core names the file, and `heres-links` names the `link` tool.
 
 ## Out of scope
 
@@ -78,7 +88,9 @@
 - `roots/list`: `CLAUDE_PROJECT_DIR` and `repo` name the repository.
 - Mirroring `heres hook`, which is Claude Code's prompt hook.
 - Git queries (decided against in the backlog).
-- Choosing one session among several in a repository: the first to take a Send gets it.
+- Choosing one session among several in a worktree: the first to take a Send gets it.
+- Falling back to the repository's other worktrees when no session works in the window's: `agent-status` maps sessions to worktrees.
+- Applying a change to the switches in a running session: they apply to new sessions, since the server lists no tool changes.
 
 ## Approach
 
@@ -98,11 +110,17 @@
 
      Tests replace it.
 3. **Waits** gain cancellation: `waitToTake` checks for it before each take and returns without taking.
-4. **Push.** A pure function picks the notices for a snapshot, from four inputs: the server's common dir, the time it started, the ids known and the delivered markers. The watcher runs it on each change of the state folder, as the wait does, and on a 2-second poll.
+4. **Push.** A pure function picks the notices for a snapshot, from four inputs: the server's top level, the time it started, the ids known and the delivered markers. The watcher runs it on each change of the state folder, as the wait does, and on a 2-second poll.
+5. **Settings.** Every tool and instructions part belongs to a group. `initialize` lists the groups the settings leave on, and the reads use the CLI's settings-aware functions.
 
 ## Dependencies
 
 - No new packages, tools or git commands.
+- `agent-context`, landed first:
+  - the settings file and `AgentCosts`;
+  - the CLI's lean reads (`selectedWindows`, `unrepliedComments`, `reviewsJSON(_:within:quotingLines:)`, `readSettings`);
+  - the split skill;
+  - the Settings page's model.
 - Swift 6.1.2, macOS 14, git ≥ 2.31 at runtime (unchanged).
 - Node 24.9 checks the stdio smoke test's output; it already runs the web tests.
 - `CLITests` gains a dependency on the repo's own `RepoBuilder` target, so the tools' tests resolve places in temporary repos.
@@ -123,7 +141,9 @@
 | Question | Default, and why | What would change it |
 |---|---|---|
 | How push delivers | A notice with the Send's id, and `take_send` to take it (chosen): a dropped notice loses nothing | Claude Code acknowledging channel events |
-| Which sessions push reaches | Every session of the repository, by common dir, as the hook matches; the first `take_send` wins (chosen) | Users with parallel sessions finding the race noisy: prefer the window's worktree |
+| Which sessions push reaches | The sessions in the window's worktree: the window's `repo` is the server's top level, as `agent-context` decided. The first `take_send` wins | `agent-status` mapping sessions to worktrees, for a fallback when no session works in the window's |
+| When the settings apply | The switches and `links` at `initialize`; `sizeLimit` and `quotedLines` on each call, as the CLI reads them on each run | Claude Code acting on `notifications/tools/list_changed` for channel servers |
+| An unreadable settings file | `initialize` uses the defaults and logs the error to stderr. A call that reads the settings fails with the CLI's message, as an `isError` result | — |
 | Resources | One read-only resource, `heres://selection`, for @-mentions (chosen) | Claude Code supporting subscriptions |
 | Where the server lives | The CLI target, as `heres mcp`: it reuses the CLI's code and ships in the same binary | — |
 | `--wait` and `heres hook` | Both stay: channels need a development flag at each launch | Channels leaving the research preview, with the plugin on an allowlist |
@@ -133,7 +153,7 @@
 | `open`'s shape | One tool taking a note's place fields, in place of `heres diff`'s revision syntax: one typed shape for notes, `open` and `link` | — |
 | `link` | Up to 100 targets a call, as several `heres link` calls in one shell command | — |
 | Pushed Sends | Only those whose time is after the server started, as a wait takes only new ones: a new session isn't handed an older Send unprompted, nor one left in a crashed app's file | — |
-| Results | The CLI's JSON as text content. The selection keeps its 25,000-character budget, and reviews aren't budgeted, as in the CLI | A client that needs `structuredContent` |
+| Results | The CLI's JSON as text content, within the settings' size limit as in the CLI: the selection trims lines, and reviews drop their quoted lines | A client that needs `structuredContent` |
 | A wait's timeout | `isError`, with the CLI's message | — |
 | `take_send` for a Send already taken | Not an error: it says another session, a wait or a prompt took it. A Send no longer in Heres is an error | — |
 | Message size | Lines over 2 MiB get `-32700`, since note sets and replies are capped at 1 MiB | — |
@@ -149,16 +169,17 @@
   - A client that abandons a wait without sending `notifications/cancelled` leaves it running. That wait then takes the next Send until its timeout. Step 2 checks whether Claude Code cancels a call the user interrupts.
 - **Long-lived process:** the server runs for the whole session. Heres quitting and starting again is noticed through the running-app check and the state file, as by the CLI's waits. An upgrade replaces the binary under a running server, and the state file staying at version 1 keeps the two compatible.
 - **Channels' research preview:** a change to the notice's contract breaks only push. The tools, the hook and the waits are unaffected.
-- **Several sessions:** each session of the repository is notified of each Send. The ones that lose the race spend a turn on a `take_send` that says the Send was taken.
-- **Stored state:** none. A client's server registration is the user's, removed with `claude mcp remove heres`.
+- **Several sessions:** each session in the window's worktree is notified of each Send. The ones that lose the race spend a turn on a `take_send` that says the Send was taken. A Send from a window of a worktree where no channel session runs is pushed to no one, and waits for the hook or a wait.
+- **Stored state:** none of its own. Step 4 adds four keys to `agent-context`'s settings file, which older readers ignore. A client's server registration is the user's, removed with `claude mcp remove heres`.
 - **Rollback:** revert the steps' commits, and remove the server from clients that registered it.
 
 ## Step index
 
-Expected size: about 2,200 lines including tests.
+Expected size: about 2,600 lines including tests.
 
 | # | Step | Depends on | Verified by |
 |---|---|---|---|
 | 1 | The server and the place tools: `heres mcp` and its help; framing, lifecycle, revisions, `server/discover`, `ping`, `tools/list`, `tools/call`, cancellation, errors and EOF; the default repository; `PlaceInput` shared by notes, `open` and `link`; `open`, `link` and `show_notes`; README and `CLAUDE.md` | — | `swift test` (framing with U+2028, lifecycle, protocol errors, concurrent calls and cancellation on stub tools, argument errors, links and handed-over URLs on temporary repos); stdio smoke test with `swift run heres-cli mcp` on this repo, each line checked by node; launches, asked first: `open` and `show_notes` from Claude Code |
-| 2 | Selection and reviews: `read_selection`, `wait_for_selection`, `read_reviews`, `wait_for_review` and `reply_to_review` on the CLI's shared operations; waits cancelled without taking; progress; the `heres://selection` resource; README | 1 | `swift test` (each tool on a temporary state folder, a cancelled wait taking nothing, progress at a short interval, resource reads and unknown URIs, the CLI's output unchanged); smoke test without Heres running; launches, asked first: a Send reaching `wait_for_selection` in the background, replies shown, an interrupted wait taking nothing, `@heres:heres://selection` |
-| 3 | Push: the `claude/channel` capability, the watcher and its notices, `take_send`, the instructions' channel part; skill, README and `CLAUDE.md` | 2 | `swift test` (notices for new Sends of the repository's windows only, once each, none for Sends pending at start, `take_send`'s cases); launches, asked first: a session with the development flag notified and taking a Send; a session without it getting the Send through the hook; two sessions in two worktrees, one taking it; skill review |
+| 2 | Selection and reviews: `read_selection` and `read_reviews` with `repo` and `all`, `wait_for_selection`, `wait_for_review` and `reply_to_review`, on the CLI's shared operations and settings; waits cancelled without taking; progress; the `heres://selection` resource; README | 1 | `swift test` (each tool on a temporary state folder, the lean defaults and `all`, the size limit and quoted lines from a settings file, a cancelled wait taking nothing, progress at a short interval, resource reads and unknown URIs, the CLI's output unchanged); smoke test without Heres running; launches, asked first: a Send reaching `wait_for_selection` in the background, replies shown, an interrupted wait taking nothing, `@heres:heres://selection` |
+| 3 | Push: the `claude/channel` capability, the watcher and its notices for the server's worktree, `take_send`, the instructions' channel part; the skill's `mcp.md`, README and `CLAUDE.md` | 2 | `swift test` (notices for new Sends of the worktree's windows only, none from another worktree, once each, none for Sends pending at start, `take_send`'s cases; the skill's caps); launches, asked first: a session with the development flag notified and taking a Send; a session without it getting the Send through the hook; sessions in two worktrees, only the window's notified; skill review |
+| 4 | The server follows the settings: `mcpPush` and the three tool groups in `AgentSettings`, `SettingsRequest` and the Settings page; tools, resource, capability and instructions listed by group at `initialize`; the links sentence by `links`; caps on the instructions, each group's definitions and a notice; README | 3 | `swift test` (the keys' read and write, each switch's tools, capabilities and instructions, an unlisted tool refused, the caps, defaults on an unreadable file); `node --test` (the MCP rows and costs); `swift run make-fixtures`; mock-mode review of the MCP section; launch, asked first: a session started with review tools off lists none of them |

@@ -23,7 +23,7 @@ This step also fills the public repo `trenchrun/heres` and creates the local clo
 
 **Refresh,** committed to `main` before the rewrite. It applies when `main` has gained features since `rebrand` merged:
 - Capture both screenshots again as `feature-plans/rebrand/step3.md` describes, launching the app (asked first).
-- In the README, "What it does" covers every feature `main` has, and Usage covers every CLI subcommand and option and the skill.
+- In the README, "What it does" covers every feature `main` has, and Usage covers every CLI subcommand and option, the skills and the Settings window.
 - The user reviews the screenshots and the README diff before the commit.
 
 **Values:**

@@ -48,12 +48,13 @@ extension CLI {
 ```
 
 - `postReplies` keeps reading stdin or a file and its exit codes. It calls `sendReplies` after decoding.
-- The tools print through the CLI's existing functions, into a string:
-  - `printSelection` for the selection;
-  - `printSnapshot` for a Send;
-  - `reviews(in:commonDir:comments:)`, `printReviews` and `takeReviewSends` for reviews.
+- The tools print through the CLI's functions from `agent-context`, into a string:
+  - for the selection, `selectedWindows` and `SelectionSnapshot.json(within:)`;
+  - for a Send, `printSnapshot`;
+  - for reviews, `reviews(in:commonDir:comments:)` with `\.unrepliedComments` or `\.comments`, `reviewsJSON(_:within:quotingLines:)` and `takeReviewSends`.
 
   So their output is byte for byte the CLI's, without the trailing newline.
+- Each call that prints reads the settings with `readSettings(besides: environment.stateFile)`, for `sizeLimit` and `quotedLines`. A read error is an `isError` result with the CLI's message.
 
 ### Progress
 
@@ -80,9 +81,9 @@ struct MCPCallContext {
 
 | Tool | Arguments | Does | Result text | Annotations |
 |---|---|---|---|---|
-| `read_selection` | none | `printSelection` with the state file and whether Heres is running | `heres selection`'s JSON, within 25,000 characters | `readOnlyHint` true, `openWorldHint` false |
-| `wait_for_selection` | `timeout`: integer 1 to 3600, 600 by default | `waitForSend`, reporting progress | the Send as `heres selection --wait` prints it | `readOnlyHint` false, `destructiveHint` false, `openWorldHint` false |
-| `read_reviews` | `repo` | checks Heres is running, then prints the reviews of the repository's common dir and takes their Sends, as `heres review` does | `heres review`'s JSON | `readOnlyHint` false, `destructiveHint` false, `openWorldHint` false |
+| `read_selection` | `repo`, `all` (boolean, false by default) | checks Heres is running, resolves `repo`'s common dir (nil outside a work tree), then picks with `selectedWindows`, as `heres selection [--all]` does | `heres selection`'s JSON, within the size limit | `readOnlyHint` true, `openWorldHint` false |
+| `wait_for_selection` | `timeout`: integer 1 to 3600, 600 by default | `waitForSend`, reporting progress | the Send as `heres selection --wait` prints it, within the size limit | `readOnlyHint` false, `destructiveHint` false, `openWorldHint` false |
+| `read_reviews` | `repo`, `all` | checks Heres is running, then prints the reviews of the repository's common dir with their unreplied comments, or every comment with `all`, and takes the printed reviews' Sends, as `heres review [--all]` does | `heres review`'s JSON, within the size limit and with quoted lines as the settings say | `readOnlyHint` false, `destructiveHint` false, `openWorldHint` false |
 | `wait_for_review` | `repo`, `timeout` | `waitForReview` on the repository's common dir, reporting progress | the Send Review as `heres review --wait` prints it | as `wait_for_selection` |
 | `reply_to_review` | `review` (UUID string), `replies`: 1 to 100 `{comment, text, addressed}` | `decodeReplies`, then `sendReplies` | "Sent N replies to Heres." | `readOnlyHint` false, `destructiveHint` false, `idempotentHint` true, `openWorldHint` false |
 
@@ -93,15 +94,15 @@ struct MCPCallContext {
 - **`timeout` outside 1 to 3600,** or not a whole number, is `timeout: expected whole seconds from 1 to 3600`.
 
 **Each description says:**
-- for `read_selection`: when to call it (the user refers to "this commit", "these lines" or what they see in Heres). Also the skill's "Reading the selection" fields:
+- for `read_selection`: when to call it (the user refers to "this commit", "these lines" or what they see in Heres). It gives the repository's most recently focused window, or another repository's when none of it is open, and `repo` says which. `all` lists every window, for a window the user names in another repository. Also the fields from the skill's `selection.md`:
   - `repo`, `commit`, `uncommitted`, `range`, `parent`, `file`, `note`, `lines` and `truncated`;
   - and reading more context with git in `repo`.
 - for the waits: tell the user to press ⌘↩ (Edit ▸ Send Selection to Agent) or ⇧⌘↩ (Edit ▸ Send Review to Agent) first. They take only what is sent after the call starts, and a timeout means asking the user rather than waiting again.
-- for the review tools: the comment fields from the skill's "Addressing a review" (`number`, the place, `file`, `lines`, `diffLines`, `text`, `reply`). `read_reviews` takes the latest Send, so it doesn't arrive again with a prompt.
+- for the review tools: the comment fields from the skill's `reviews.md` (`number`, the place, `file`, `lines`, `diffLines`, `text`, `reply`). `diffLines` may be absent: to fit, or when the user turned quoted lines off. `read_reviews` lists the comments still without a reply, and `all` adds the replied ones. It takes the latest Send, so the Send doesn't arrive again with a prompt.
 - for `reply_to_review`: reply to each comment as soon as it is done. `addressed` is true when the code changed as asked, and false with the answer in `text`. The text is a short paragraph in the notes' Markdown subset. "isn't open in Heres" means the user closed the review, so tell them.
 
 **Instructions,** this step's part:
-- When the user refers to what they're looking at in Heres, call `read_selection` and use its first window unless they name a repository.
+- When the user refers to what they're looking at in Heres, call `read_selection`. When they name another repository, pass it as `repo`, or call with `all`.
 - When they will pick something or review in Heres, tell them which command to press, then call `wait_for_selection` or `wait_for_review`.
 - **For a review,** fix what each comment asks and reply with `reply_to_review` as each is done.
   - Find working-tree lines by `diffLines`' text, since their numbers are as of the comment.
@@ -112,7 +113,7 @@ struct MCPCallContext {
 | Request | Answer |
 |---|---|
 | `resources/list` | `{resources: [{uri: "heres://selection", name: "selection", title: "Selection in Heres", description, mimeType: "application/json"}]}` |
-| `resources/read` `{uri: "heres://selection"}` | `{contents: [{uri, mimeType: "application/json", text: <read_selection's text>}]}` |
+| `resources/read` `{uri: "heres://selection"}` | `{contents: [{uri, mimeType: "application/json", text: <read_selection's text without arguments>}]}` |
 | `resources/read` of a failed selection | `-32603` with the message, such as "Heres isn't running." |
 | `resources/read` of another URI | `-32002` "Resource not found", `data: {uri}` |
 | `resources/read` without a string `uri` | `-32602` |
@@ -137,9 +138,19 @@ Tests first, following the `tdd` skill.
     - a wait whose task is cancelled returns nil, and a Send written afterwards stays untaken (`takeSend` still returns true);
     - the same for `waitForReview`.
   - **`MCPToolsTests`,** on a temporary state folder, with `isAppRunning` stubbed:
-    - **`read_selection`:** the CLI's printed JSON, and "Heres isn't running."
+    - **`read_selection`:**
+      - the default folder's repository's window, as the CLI prints it;
+      - every window with `all`;
+      - another repository's when `repo` names it;
+      - a 6,000 size limit from a settings file in the state folder trims lines;
+      - a broken settings file is `isError` naming the key;
+      - "Heres isn't running."
     - **`wait_for_selection`:** a Send written after the call starts is returned in the wait's format and taken; the 1-second timeout gives its message; a bad `timeout` is named.
-    - **`read_reviews`:** on a `RepoBuilder` repo whose common dir the state file's windows name, the repository's reviews are printed and their Sends taken, and another repository's are left.
+    - **`read_reviews`:** on a `RepoBuilder` repo whose common dir the state file's windows name:
+      - the repository's reviews are printed with their unreplied comments, and their Sends taken;
+      - `all` adds the replied comments;
+      - with `quotedLines` off, `diffLines` is left out;
+      - another repository's reviews are left.
     - **`wait_for_review`:** a Send Review written after the call starts is returned.
     - **`reply_to_review`:** replies are written to `replies/` and their URL handed over without activating; an unknown review gives "isn't open in Heres"; `replies[0].text` is named.
   - **`MCPServerTests`:**
@@ -154,4 +165,4 @@ Tests first, following the `tdd` skill.
 - **A Send:** ask the agent to wait for a selection. It calls `wait_for_selection`. After 2 minutes Claude Code moves the call to the background. Press ⌘↩, and the selection arrives as the task's result.
 - **A review:** ask the agent to wait for a review, comment on two lines, and press ⇧⌘↩. The agent receives both comments and answers with `reply_to_review`. The cards show the replies, and Heres stays behind.
 - **An interrupted wait:** press Esc while `wait_for_selection` waits, then run `heres selection --wait` in a terminal and press ⌘↩. The terminal receives the Send, which shows that Claude Code cancels the call and the wait took nothing. If it doesn't, record it in the step's report: the summary's risk of an abandoned wait then applies to Claude Code.
-- **The resource:** a prompt with `@heres:heres://selection` carries the current selection.
+- **The resource:** a prompt with `@heres:heres://selection` carries the current selection of the session's repository.

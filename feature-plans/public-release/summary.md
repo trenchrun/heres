@@ -4,7 +4,7 @@
 
 Publish Heres free and open source (MIT): a public GitHub repo, and an install from a personal Homebrew tap that needs no Apple Developer account and no Xcode.
 
-Runs after `rebrand` has merged: that plan renames the app, brands it and adds the license, README and About links. `feature-plans/backlog.md` places this plan in the run order.
+Runs after `rebrand` has merged: that plan renames the app, brands it and adds the license, README and About links. It also runs after `agent-context`: that plan's skills ship in the app, which writes them to its Application Support folder, and step 2's caveats link them from there. `feature-plans/backlog.md` places this plan in the run order.
 
 The GitHub handle is `trenchrun`.
 

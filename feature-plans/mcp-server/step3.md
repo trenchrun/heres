@@ -2,7 +2,7 @@
 
 ## Goal
 
-A Claude Code session that loads `heres mcp` as a channel hears of each Send and Send Review from a window of its repository when the user presses it. It then calls `take_send` to take and read it. A session that didn't load the channel drops the notice. The Send then waits, as before, for the hook, a wait or `read_reviews`. The skill and the docs describe the MCP route.
+A Claude Code session that loads `heres mcp` as a channel hears of each Send and Send Review from a window of its worktree when the user presses it. It then calls `take_send` to take and read it. A session that didn't load the channel drops the notice. The Send then waits, as before, for the hook, a wait or `read_reviews`. The skill and the docs describe the MCP route.
 
 ## Files affected
 
@@ -10,7 +10,7 @@ A Claude Code session that loads `heres mcp` as a channel hears of each Send and
 - `Sources/heres-cli/MCPServer.swift`: the `claude/channel` capability. The watcher starts on `notifications/initialized` and stops at the end of input, and the server writes its notices.
 - `Sources/heres-cli/MCPTools.swift`: the `take_send` tool, and the instructions' channel part.
 - `Tests/CLITests/MCPChannelTests.swift` (new), `Tests/CLITests/MCPServerTests.swift`, `Tests/CLITests/MCPToolsTests.swift`.
-- `skills/heres/SKILL.md`, `README.md`, `CLAUDE.md`.
+- `skills/heres/mcp.md` (new), `skills/heres/SKILL.md`, `skills/heres-links/SKILL.md`, `README.md`, `CLAUDE.md`.
 
 ## Change surface
 
@@ -31,14 +31,14 @@ struct ChannelNotice: Equatable {
 }
 
 extension CLI {
-    /// The Sends and Send Reviews of `commonDir`'s windows made since `since`, neither known nor delivered; adds their ids to `known`.
+    /// The Sends and Send Reviews of the windows of the worktree at `root` made since `since`, neither known nor delivered; adds their ids to `known`.
     static func channelNotices(
-        in snapshot: SelectionSnapshot, commonDir: String, since: Date, known: inout Set<UUID>, isDelivered: (UUID) -> Bool
+        in snapshot: SelectionSnapshot, root: String, since: Date, known: inout Set<UUID>, isDelivered: (UUID) -> Bool
     ) -> [ChannelNotice]
 }
 ```
 
-- **Matching:** windows match by `RepoKey` of their `commonDir`, as the hook matches, so every worktree of the repository counts. Windows without a `commonDir` don't match.
+- **Matching:** a window matches when the `RepoKey` of its `repo` equals the server's top level's, so only the server's worktree counts. A window of another worktree of the same repository doesn't match. Its Send stays for the hook and the waits, which take it in any worktree.
 - **Order:** the snapshot's windows in order, and within a window its selection Send before its Send Review.
 - **Time:** comparing `at` with `since` leaves out Sends made before the server started. That includes a crashed app's file read in the moment before a relaunched Heres resets it.
 - **`content`:**
@@ -51,9 +51,9 @@ extension CLI {
 
 ```swift
 extension CLI {
-    /// Writes a notice for each new Send of the repository with `commonDir` until cancelled; logs unreadable state files through `log`.
+    /// Writes a notice for each new Send of the worktree at `root` until cancelled; logs unreadable state files through `log`.
     static func watchSends(
-        environment: MCPEnvironment, commonDir: String, notify: @escaping @Sendable (ChannelNotice) async -> Void,
+        environment: MCPEnvironment, root: String, notify: @escaping @Sendable (ChannelNotice) async -> Void,
         log: @escaping @Sendable (String) -> Void, pollInterval: Duration = .seconds(2)
     ) async
 }
@@ -69,7 +69,7 @@ extension CLI {
 
 **In the server:**
 - **The capability:** the `initialize` result's capabilities gain `"experimental": {"claude/channel": {}}`. It is always declared, since a client that doesn't load the server as a channel ignores it.
-- **Starting:** on the first `notifications/initialized`, the server resolves the common dir of `environment.defaultFolder` through `Repo` and starts `watchSends` in a task.
+- **Starting:** on the first `notifications/initialized`, the server resolves the top level of `environment.defaultFolder` through `Repo` and starts `watchSends` in a task.
   - When the folder isn't in a work tree, it logs one stderr line, "heres mcp: <folder> isn't in a Git repository, so Sends aren't pushed", and doesn't watch.
 - **Writing:** each notice is written as the notification `{"jsonrpc": "2.0", "method": "notifications/claude/channel", "params": <notice.params>}`.
 - **Stopping:** `finish` cancels the watcher with the running calls.
@@ -95,7 +95,10 @@ extension CLI {
 
 ### Skill and docs
 
-- **`SKILL.md`** gains a section, "Through MCP", before Errors:
+- **The skills,** within `agent-context`'s caps:
+  - `skills/heres/SKILL.md`'s table of when to use each command gains a row: Heres' MCP tools are connected, or a channel notice from Heres arrives, so read `mcp.md`.
+  - `skills/heres-links/SKILL.md` gains a line: when the Heres MCP tools are connected, the `link` tool builds the same URLs.
+- **`mcp.md`** (new) says:
   - When the Heres MCP tools are connected, use them in place of the commands:
     - `link` for `heres link`;
     - `open` for `heres` and `heres diff`, with a note's place fields;
@@ -105,7 +108,7 @@ extension CLI {
   - Errors are tool results with the commands' messages.
 - **`README.md`'s MCP server section gains Push:**
   - launching with `claude --dangerously-load-development-channels server:heres`. It is a research preview, for interactive sessions only, in Claude Code 2.1.80 or later. Team and Enterprise organizations need an admin to turn channels on.
-  - Each session of the repository gets a notice, and the first to take the Send gets it.
+  - Each session in the worktree of the window that sent gets a notice, and the first to take the Send gets it.
   - Without the flag, Sends reach the hook and the waits as before.
 - **`CLAUDE.md`:**
   - **Commands:** the `heres mcp` line adds ", which also tells Claude Code sessions loaded with it as a channel of each Send".
@@ -118,8 +121,8 @@ Tests first, following the `tdd` skill.
 - **`swift test`:**
   - **`MCPChannelTests`:**
     - **`channelNotices`:**
-      - a Send and a Send Review of a window of the repository, from another worktree too;
-      - none for another repository, or a window without `commonDir`;
+      - a Send and a Send Review of a window of the server's worktree, matched through a symlinked path too;
+      - none from another worktree of the same repository, or from another repository;
       - none before `since`;
       - each once through `known`;
       - none once delivered;
@@ -136,6 +139,7 @@ Tests first, following the `tdd` skill.
     - none after the end of input;
     - a default folder outside a repo writes no notices.
   - **`MCPToolsTests`:** the whole instructions stay under 2,000 characters, half Claude Code's cap.
+  - **`SkillTests`** pass with `mcp.md` named by the core and within its cap.
   - **`MCPToolsTests` for `take_send`:**
     - a selection taken and printed;
     - a Send Review with only the comments it carried;
@@ -147,6 +151,7 @@ Tests first, following the `tdd` skill.
   - While the session is idle, pressing ⌘↩ shows `← heres: …`, and the agent calls `take_send` and answers about the selection.
   - A Send Review is taken, fixed and replied to.
 - **Without the flag,** with the README's prompt hook set up: ⌘↩ pushes nothing, and the next prompt carries the Send through the hook.
-- **Two channel sessions** in two worktrees of the scratch repo: after ⌘↩, both are notified. One takes the Send, and the other reports it was taken.
+- **Channel sessions in two worktrees** of the scratch repo: ⌘↩ in one worktree's window notifies only that worktree's session.
+- **Two channel sessions in one worktree:** after ⌘↩, both are notified. One takes the Send, and the other reports it was taken.
 
 Finally, review the skill and the instructions against the built tools.
