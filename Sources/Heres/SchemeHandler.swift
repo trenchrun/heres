@@ -6,7 +6,11 @@ import WebKit
 final class SchemeHandler: NSObject, WKURLSchemeHandler {
     static let scheme = AppIdentity.urlScheme
     static let host = "app"
-    static let indexURL = URL(string: "\(scheme)://\(host)/index.html")!
+
+    /// The URL of a page under the web root, such as `index.html` or `settings.html?first`.
+    static func url(_ page: String) -> URL {
+        URL(string: "\(scheme)://\(host)/\(page)")!
+    }
 
     private static let mimeTypes = [
         "html": "text/html; charset=utf-8",

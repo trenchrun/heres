@@ -9,9 +9,9 @@ enum CLICommand: Equatable {
     case linkDiff(DiffArguments)
     /// nil and "-" read stdin.
     case notes(file: String?, background: Bool)
-    case selection
+    case selection(all: Bool)
     case waitForSend(timeout: Int)
-    case review
+    case review(all: Bool)
     case waitForReview(timeout: Int)
     /// nil and "-" read stdin.
     case reviewReply(file: String?)
@@ -69,8 +69,6 @@ struct CLIError: Error, Equatable {
 
 /// The `heres` command: opens a target in the app or prints its link, or prints the app's selection.
 enum CLI {
-    /// The most UTF-16 code units the selection JSON takes, under Claude Code's default Bash output limit of 30,000.
-    static let outputLimit = 25_000
     /// What `--lines` and a note's `lines` take, for their messages.
     static let linesSyntax = "<n>[-<m>], lines n to m with 1 ≤ n ≤ m, such as 40 or 40-58"
 
@@ -80,8 +78,8 @@ enum CLI {
                heres link [--commit <rev>] [--file <path>] [--lines <n>[-<m>]] [--side old|new] [path]
                heres link diff (<a> <b> | <a>..<b> | <a>...<b>) [--merge-base] [--file <path>] [--lines <n>[-<m>]] [--side old|new]
                heres notes [--background] [<file> | -]
-               heres selection [--wait [--timeout <seconds>]]
-               heres review [--wait [--timeout <seconds>]]
+               heres selection [--all | --wait [--timeout <seconds>]]
+               heres review [--all | --wait [--timeout <seconds>]]
                heres review reply [<file> | -]
                heres hook
         """
@@ -117,15 +115,18 @@ enum CLI {
         repository's top level, "lines" takes <n>[-<m>] and "side" takes "old" or "new", as above. A new set replaces
         the one the window shows. --background works as above. A folder named notes opens as ./notes.
 
-        heres selection prints the commit, file and diff lines selected in each open window as JSON,
-        the most recently focused window first. A folder named selection opens as ./selection.
+        heres selection prints the commit, file and diff lines selected in one window as JSON: the most recently focused
+        window of the current folder's repository, in any of its worktrees, or of any repository when none of its
+        windows is open. --all prints every open window, the most recently focused first. A folder named selection
+        opens as ./selection.
 
         heres selection --wait waits for the next selection sent from Heres with Edit ▸ Send Selection to Agent (⌘↩)
         and prints it. It gives up after --timeout seconds, 600 by default, with exit status 3.
 
         heres review prints the reviews sent from Heres with Edit ▸ Send Review to Agent (⇧⌘↩) for the current folder's
-        repository, in any of its worktrees, as JSON: each window's sent comments with the agent's replies, the most
-        recently focused window first. It takes each window's latest review, so the prompt hook doesn't add it again.
+        repository, in any of its worktrees, as JSON: each window's sent comments still without a reply, the most
+        recently focused window first, leaving out a review without any. --all prints every sent comment with its reply.
+        It takes the latest Send of each review it prints, so the prompt hook doesn't add it again.
         A folder named review opens as ./review.
 
         heres review --wait waits for the next review sent for the current folder's repository and prints it with the
@@ -169,10 +170,16 @@ enum CLI {
             return await postNotes(file: file == "-" ? nil : file, background: background)
         case .reviewReply(let file):
             return await postReplies(file: file == "-" ? nil : file)
-        case .selection:
+        case .selection(let all):
             do throws(CLIError) {
+                let settings = try readSettings(besides: SelectionSnapshot.fileURL)
+                let cwd = URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true)
                 var output = ""
-                try printSelection(fileURL: SelectionSnapshot.fileURL, isAppRunning: isAppRunning(), to: &output)
+                try await printSelection(
+                    fileURL: SelectionSnapshot.fileURL, isAppRunning: isAppRunning(), all: all, limit: settings.sizeLimit,
+                    commonDir: { () async throws(CLIError) in
+                        do throws(GitError) { return try await commonDir(of: cwd) } catch { throw CLIError(error) }
+                    }, to: &output)
                 print(output, terminator: "")
                 return 0
             } catch {
@@ -181,25 +188,28 @@ enum CLI {
             }
         case .waitForSend(let timeout):
             do throws(CLIError) {
+                let settings = try readSettings(besides: SelectionSnapshot.fileURL)
                 let window = try await waitForSend(fileURL: SelectionSnapshot.fileURL, timeout: .seconds(timeout), isAppRunning: { isAppRunning() })
                 guard let window else {
                     printError("heres: No selection was sent within \(timeout) seconds.")
                     return 3
                 }
                 var output = ""
-                try printSnapshot(SelectionSnapshot(windows: [window]), to: &output)
+                try printSnapshot(SelectionSnapshot(windows: [window]), within: settings.sizeLimit, to: &output)
                 print(output, terminator: "")
                 return 0
             } catch {
                 printError("heres: \(error.message)")
                 return 1
             }
-        case .review:
+        case .review(let all):
             do throws(CLIError) {
+                let settings = try readSettings(besides: SelectionSnapshot.fileURL)
                 let commonDir = try await reviewCommonDir()
-                let entries = reviews(in: try readSnapshot(fileURL: SelectionSnapshot.fileURL), commonDir: commonDir, comments: \.comments)
+                let snapshot = try readSnapshot(fileURL: SelectionSnapshot.fileURL)
+                let entries = reviews(in: snapshot, commonDir: commonDir, comments: all ? \.comments : \.unrepliedComments)
                 var output = ""
-                try printReviews(entries, to: &output)
+                try printReviews(entries, within: settings.sizeLimit, quotingLines: settings.quotedLines, to: &output)
                 print(output, terminator: "")
                 try takeReviewSends(entries, folder: SelectionSnapshot.deliveredFolder(besides: SelectionSnapshot.fileURL))
                 return 0
@@ -209,6 +219,7 @@ enum CLI {
             }
         case .waitForReview(let timeout):
             do throws(CLIError) {
+                let settings = try readSettings(besides: SelectionSnapshot.fileURL)
                 let commonDir = try await reviewCommonDir()
                 let entry = try await waitForReview(
                     fileURL: SelectionSnapshot.fileURL, commonDir: commonDir, timeout: .seconds(timeout), isAppRunning: { isAppRunning() })
@@ -217,7 +228,7 @@ enum CLI {
                     return 3
                 }
                 var output = ""
-                try printReviews([entry], to: &output)
+                try printReviews([entry], within: settings.sizeLimit, quotingLines: settings.quotedLines, to: &output)
                 print(output, terminator: "")
                 return 0
             } catch {
@@ -232,8 +243,10 @@ enum CLI {
                 } catch {
                     throw CLIError("The hook's input couldn't be read: \(error.localizedDescription)")
                 }
+                let settings = try readSettings(besides: SelectionSnapshot.fileURL)
                 let output = try await hookOutput(
-                    input: input, fileURL: SelectionSnapshot.fileURL, isAppRunning: isAppRunning(), now: Date(), commonDir: commonDir(of:)
+                    input: input, fileURL: SelectionSnapshot.fileURL, isAppRunning: isAppRunning(), now: Date(), settings: settings,
+                    commonDir: commonDir(of:)
                 )
                 if let output { print(output) }
                 return 0
@@ -246,9 +259,15 @@ enum CLI {
 
     /// Parses the arguments after the executable name; throws a usage error naming the problem.
     static func parse(_ arguments: [String]) throws(UsageError) -> CLICommand {
-        if arguments.first == "selection" { return try parseWait(arguments.dropFirst(), command: "selection").map(CLICommand.waitForSend) ?? .selection }
+        if arguments.first == "selection" {
+            let read = try parseRead(arguments.dropFirst(), command: "selection")
+            return read.timeout.map(CLICommand.waitForSend) ?? .selection(all: read.all)
+        }
         if arguments.first == "review", arguments.dropFirst().first == "reply" { return try parseReviewReply(arguments.dropFirst(2)) }
-        if arguments.first == "review" { return try parseWait(arguments.dropFirst(), command: "review").map(CLICommand.waitForReview) ?? .review }
+        if arguments.first == "review" {
+            let read = try parseRead(arguments.dropFirst(), command: "review")
+            return read.timeout.map(CLICommand.waitForReview) ?? .review(all: read.all)
+        }
         if arguments.first == "hook" {
             guard arguments.count == 1 else { throw UsageError(message: "hook takes no arguments") }
             return .hook
@@ -380,11 +399,14 @@ enum CLI {
         }
     }
 
-    private static func parseWait(_ arguments: ArraySlice<String>, command: String) throws(UsageError) -> Int? {
-        var wait = false, timeout: String?
+    private static func parseRead(_ arguments: ArraySlice<String>, command: String) throws(UsageError) -> (all: Bool, timeout: Int?) {
+        var all = false, wait = false, timeout: String?
         var remaining = arguments
         while let argument = remaining.popFirst() {
             switch argument {
+            case "--all":
+                if all { throw UsageError(message: "--all is given more than once") }
+                all = true
             case "--wait":
                 if wait { throw UsageError(message: "--wait is given more than once") }
                 wait = true
@@ -393,17 +415,18 @@ enum CLI {
                 if timeout != nil { throw UsageError(message: "--timeout is given more than once") }
                 timeout = value
             default:
-                throw UsageError(message: "\(command) takes only --wait and --timeout <seconds>")
+                throw UsageError(message: "\(command) takes only --all, --wait and --timeout <seconds>")
             }
         }
+        if all, wait || timeout != nil { throw UsageError(message: "--all can't be used with --wait or --timeout") }
         guard wait else {
             if timeout != nil { throw UsageError(message: "--timeout requires --wait") }
-            return nil
+            return (all, nil)
         }
         guard let seconds = Int(timeout ?? "600"), (1...3600).contains(seconds) else {
             throw UsageError(message: "--timeout expects whole seconds from 1 to 3600")
         }
-        return seconds
+        return (false, seconds)
     }
 
     /// Resolves a comparison's ends, or returns nil for the uncommitted changes against HEAD; reports a choice among merge bases through `warn`.
@@ -464,11 +487,28 @@ enum CLI {
         return try reportingGitErrors { () throws(GitError) in try RepoPath(relative) }
     }
 
-    /// Prints the open windows' selection as JSON, or throws when Heres isn't running or the state file is unreadable.
-    static func printSelection(fileURL: URL, isAppRunning: Bool, to output: inout some TextOutputStream) throws(CLIError) {
+    /// Prints the windows `selectedWindows` picks as JSON within `limit`; throws when Heres isn't running, before running `commonDir`, or a file is unreadable.
+    static func printSelection(
+        fileURL: URL, isAppRunning: Bool, all: Bool = false, limit: Int = AgentSettings.defaults.sizeLimit,
+        commonDir: () async throws(CLIError) -> String?, to output: inout some TextOutputStream
+    ) async throws(CLIError) {
         // a crash leaves the file behind, so it is only read while the app runs
         guard isAppRunning else { throw CLIError("Heres isn't running.") }
-        try printSnapshot(try readSnapshot(fileURL: fileURL), to: &output)
+        let repo = all ? nil : try await commonDir()
+        try printSnapshot(selectedWindows(try readSnapshot(fileURL: fileURL), commonDir: repo, all: all), within: limit, to: &output)
+    }
+
+    /// The windows `heres selection` prints: all, or the most recently focused of `commonDir`'s repository, else of any.
+    static func selectedWindows(_ snapshot: SelectionSnapshot, commonDir: String?, all: Bool) -> SelectionSnapshot {
+        guard !all else { return snapshot }
+        let repo = commonDir.map(RepoKey.init(root:))
+        let window = snapshot.windows.first { window in repo != nil && window.commonDir.map(RepoKey.init(root:)) == repo } ?? snapshot.windows.first
+        return SelectionSnapshot(windows: window.map { [$0] } ?? [])
+    }
+
+    /// The settings beside the state file, the defaults when it is missing; throws naming the file and key when it is invalid.
+    static func readSettings(besides stateFile: URL) throws(CLIError) -> AgentSettings {
+        try reportingGitErrors { () throws(GitError) in try AgentSettings.read(from: AgentSettings.fileURL(besides: stateFile)) ?? .defaults }
     }
 
     /// Reads the state file, a missing one as no windows; throws when it is unreadable.
@@ -483,9 +523,9 @@ enum CLI {
         }
     }
 
-    private static func printSnapshot(_ snapshot: SelectionSnapshot, to output: inout some TextOutputStream) throws(CLIError) {
+    private static func printSnapshot(_ snapshot: SelectionSnapshot, within limit: Int, to output: inout some TextOutputStream) throws(CLIError) {
         do {
-            print(try snapshot.printed.json(within: outputLimit), to: &output)
+            print(try snapshot.printed.json(within: limit), to: &output)
         } catch {
             throw CLIError("The selection couldn't be written as JSON: \(error.localizedDescription)")
         }

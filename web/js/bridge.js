@@ -22,6 +22,17 @@ const SEND_ERROR = 'You don’t have permission to save the file “selection.js
 const TIMEOUT = 'Git took too long and was stopped.';
 // the requests on the working tree, which ?agent's edit replays from the set's edited recording
 const WORKTREE_KINDS = new Set(['uncommitted', 'uncommittedDiff', 'untrackedDiff', 'blobs']);
+// Heres' Application Support folder, which the mock settings failures name
+const SUPPORT = '/Users/you/Library/Application Support/io.github.trenchrun.heres';
+// the Settings page's failures: ?settingsError's unreadable file, ?saveError's failed write and ?skillsFailure's failed skills install
+const SETTINGS_ERROR = `Invalid sizeLimit in ${SUPPORT}/settings.json: expected 25000, 12000 or 6000.`;
+const SAVE_ERROR =
+  `Invalid ${SUPPORT}/settings.json: couldn't be written: ` +
+  'You don’t have permission to save the file “settings.json” in the folder “io.github.trenchrun.heres”.';
+const SKILLS_FAILURE =
+  `Heres couldn't write its Claude Code skills to ${SUPPORT}/skills: ` +
+  'You don’t have permission to save the file “SKILL.md” in the folder “heres-links”.';
+const SETTINGS_KINDS = new Set(['settings', 'setSettings', 'resetSettings']);
 // the mock agent's replies, alternating over a Send Review's comments
 const AGENT_REPLIES = [
   { text: 'Done: changed as asked.', addressed: true },
@@ -87,6 +98,7 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay }) {
   const uncommittedError = query.has('uncommittedError');
   const reviewError = query.has('reviewError');
   const agent = query.has('agent');
+  const settings = mockSettings(location, fetch, query);
   // ?notDownloaded fails every changes request until a download of its hash and parent succeeds
   const downloaded = query.has('notDownloaded') ? new Set() : null;
   let navigation = () => mockNavigation(location, set, fetch);
@@ -112,6 +124,7 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay }) {
       if (kind === 'download') downloaded?.add(`${params.hash} ${params.parent}`);
       return { ok: true, data: {} };
     }
+    if (SETTINGS_KINDS.has(kind)) return settings(kind, params);
     if (kind === 'changes' && downloaded?.has(`${params.hash} ${params.parent}`) === false) {
       return failure('contentsNotDownloaded', NOT_DOWNLOADED);
     }
@@ -206,6 +219,37 @@ async function mockNotes(location, set, fetch) {
     return { ok: true, data: { notes } };
   }
   return failure('invalidFixtures', `No note set for "${set}": looked for ${folders.map(name).join(' and ')}.`);
+}
+
+// the settings fixture's reply with the values setSettings stored, mirrored to localStorage, when there is one, so they survive a reload
+function mockSettings(location, fetch, query) {
+  const key = 'heres.mock.settings';
+  const storage = globalThis.localStorage;
+  let stored = JSON.parse(storage?.getItem(key) ?? 'null') ?? {};
+  let unreadable = query.has('settingsError');
+  let recorded;
+  async function reply() {
+    recorded ??= loadReplies(location, 'settings', fetch);
+    const request = requestKey('settings', {});
+    const reply = (await recorded).get(request) ?? failure('notRecorded', `No recorded reply for ${request}.`);
+    if (!reply.ok) return reply;
+    const skillsFailure = query.has('skillsFailure') ? SKILLS_FAILURE : reply.data.skillsFailure;
+    return { ok: true, data: { ...reply.data, settings: { ...reply.data.settings, ...stored }, skillsFailure } };
+  }
+  return async (kind, params) => {
+    if (kind === 'settings' && unreadable) return failure('settingsFailed', SETTINGS_ERROR);
+    if (kind === 'setSettings' && query.has('saveError')) return failure('settingsFailed', SAVE_ERROR);
+    if (kind === 'setSettings') {
+      stored = { ...stored, ...params };
+      storage?.setItem(key, JSON.stringify(stored));
+    }
+    if (kind === 'resetSettings') {
+      stored = {};
+      storage?.removeItem(key);
+      unreadable = false;
+    }
+    return reply();
+  };
 }
 
 // mirrored to sessionStorage, when there is one, so prefs survive a reload of the page

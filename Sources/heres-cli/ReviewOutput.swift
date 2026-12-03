@@ -14,18 +14,21 @@ struct ReviewEntry: Equatable, Encodable {
 }
 
 extension CLI {
-    /// The reviews of a repository's windows, matched by common dir, most recently focused first, with the comments `comments` picks.
+    /// The reviews of a repository's windows, matched by common dir, most recently focused first, with the comments `comments` picks, when it picks any.
     static func reviews(in snapshot: SelectionSnapshot, commonDir: String, comments: (Review) -> [ReviewComment]) -> [ReviewEntry] {
         let repo = RepoKey(root: commonDir)
         return snapshot.windows.compactMap { window in
             guard let review = window.review, let windowDir = window.commonDir, RepoKey(root: windowDir) == repo else { return nil }
-            return ReviewEntry(repo: window.repo, review: review.id, sentID: review.sent?.id, comments: comments(review))
+            let picked = comments(review)
+            return picked.isEmpty ? nil : ReviewEntry(repo: window.repo, review: review.id, sentID: review.sent?.id, comments: picked)
         }
     }
 
-    /// Prints `{"version": 1, "reviews": [...]}`, compact, with sorted keys and plain slashes, and not budgeted.
-    static func printReviews(_ entries: [ReviewEntry], to output: inout some TextOutputStream) throws(CLIError) {
-        print(try reviewsJSON(entries), to: &output)
+    /// Prints `{"version": 1, "reviews": [...]}`, compact, with sorted keys and plain slashes, budgeted as `reviewsJSON(_:within:quotingLines:)`.
+    static func printReviews(
+        _ entries: [ReviewEntry], within limit: Int = AgentSettings.defaults.sizeLimit, quotingLines: Bool = true, to output: inout some TextOutputStream
+    ) throws(CLIError) {
+        print(try reviewsJSON(entries, within: limit, quotingLines: quotingLines), to: &output)
     }
 
     /// Takes the pending Send Review of each window printed; returns nothing, since printing never waits for it.
@@ -47,6 +50,15 @@ extension CLI {
             throw CLIError("The review couldn't be written as JSON: \(error.localizedDescription)")
         }
     }
+
+    /// The reviews in `heres review`'s format: with quoted lines when `quotingLines` and they fit `limit`, else without; never dropping comments.
+    static func reviewsJSON(_ entries: [ReviewEntry], within limit: Int, quotingLines: Bool) throws(CLIError) -> String {
+        if quotingLines {
+            let quoted = try reviewsJSON(entries)
+            if quoted.utf16.count <= limit { return quoted }
+        }
+        return try reviewsJSON(entries, quotingLines: false)
+    }
 }
 
 extension Review {
@@ -54,6 +66,11 @@ extension Review {
     var sentComments: [ReviewComment] {
         guard let sent else { return [] }
         return comments.filter { sent.comments.contains($0.number) }
+    }
+
+    /// The sent comments without a reply, from any Send.
+    var unrepliedComments: [ReviewComment] {
+        comments.filter { $0.reply == nil }
     }
 }
 

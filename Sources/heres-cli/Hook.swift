@@ -2,8 +2,6 @@ import Foundation
 import GitCore
 
 extension CLI {
-    /// The most UTF-16 code units of context the hook adds, under Claude Code's cap of 10,000.
-    static let hookContextLimit = 9_000
     /// How long a Send waits for a prompt to take it.
     static let sendLifetime: TimeInterval = 30 * 60
 
@@ -14,10 +12,11 @@ extension CLI {
 
     /// The hook's stdout for Claude Code's `UserPromptSubmit` input, or nil to print nothing.
     static func hookOutput(
-        input: Data, fileURL: URL, isAppRunning: Bool, now: Date, commonDir: (URL) async throws(GitError) -> String?
+        input: Data, fileURL: URL, isAppRunning: Bool, now: Date, settings: AgentSettings = .defaults,
+        commonDir: (URL) async throws(GitError) -> String?
     ) async throws(CLIError) -> String? {
         let folder = try hookFolder(input)
-        guard isAppRunning else { return nil }
+        guard settings.promptHook, isAppRunning else { return nil }
         let delivered = SelectionSnapshot.deliveredFolder(besides: fileURL)
         func isPending(_ id: UUID, at: Date) -> Bool {
             now.timeIntervalSince(at) <= sendLifetime && !FileManager.default.fileExists(atPath: deliveredMarker(id, folder: delivered).path)
@@ -44,7 +43,10 @@ extension CLI {
         guard !sends.isEmpty || !reviews.isEmpty else { return nil }
 
         let output = HookOutput(
-            hookSpecificOutput: .init(hookEventName: "UserPromptSubmit", additionalContext: try hookContext(reviews: reviews, sends: sends)))
+            hookSpecificOutput: .init(
+                hookEventName: "UserPromptSubmit",
+                additionalContext: try hookContext(
+                    reviews: reviews, sends: sends, limit: min(AgentCosts.hookLimit, settings.sizeLimit), quotingLines: settings.quotedLines)))
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         do {
@@ -55,7 +57,7 @@ extension CLI {
     }
 
     // the reviews' part in the first form that fits beside the Sends' part without lines, then the Sends' part in what is left
-    private static func hookContext(reviews: [ReviewEntry], sends: [WindowSelection]) throws(CLIError) -> String {
+    private static func hookContext(reviews: [ReviewEntry], sends: [WindowSelection], limit: Int, quotingLines: Bool) throws(CLIError) -> String {
         func selectionPart(within limit: Int) throws(CLIError) -> String? {
             guard !sends.isEmpty else { return nil }
             do {
@@ -64,16 +66,14 @@ extension CLI {
                 throw CLIError("The selection couldn't be written as JSON: \(error.localizedDescription)")
             }
         }
-        guard !reviews.isEmpty else { return try selectionPart(within: hookContextLimit) ?? "" }
+        guard !reviews.isEmpty else { return try selectionPart(within: limit) ?? "" }
 
         let separator = "\n\n"
         let smallestSelection = try selectionPart(within: 0).map { $0.utf16.count + separator.utf16.count } ?? 0
-        var reviewPart = reviewIntroduction + "\n" + (try reviewsJSON(reviews))
-        if reviewPart.utf16.count + smallestSelection > hookContextLimit {
-            reviewPart = reviewIntroduction + "\n" + (try reviewsJSON(reviews, quotingLines: false))
-        }
-        if reviewPart.utf16.count + smallestSelection > hookContextLimit { reviewPart = reviewPointer(reviews) }
-        guard let selection = try selectionPart(within: hookContextLimit - reviewPart.utf16.count - separator.utf16.count) else { return reviewPart }
+        let reviewLimit = limit - smallestSelection - reviewIntroduction.utf16.count - 1
+        var reviewPart = reviewIntroduction + "\n" + (try reviewsJSON(reviews, within: reviewLimit, quotingLines: quotingLines))
+        if reviewPart.utf16.count + smallestSelection > limit { reviewPart = reviewPointer(reviews) }
+        guard let selection = try selectionPart(within: limit - reviewPart.utf16.count - separator.utf16.count) else { return reviewPart }
         return reviewPart + separator + selection
     }
 

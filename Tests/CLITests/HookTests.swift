@@ -143,6 +143,51 @@ import Testing
         }
     }
 
+    @Test func withThePromptHookOffAPendingSendAddsNothingTakesNothingAndRunsNoGit() async throws {
+        try await withStateFolder { state in
+            try state.write([WindowSelection(repo: "/tmp/one", commonDir: "/tmp/one/.git", report: current, sent: sentA)])
+            var settings = AgentSettings.defaults
+            settings.promptHook = false
+
+            var ranGit = false
+            let output = try await CLI.hookOutput(input: input(cwd: "/tmp/one"), fileURL: state.file, isAppRunning: true, now: sentA.at, settings: settings) {
+                (_) throws(GitError) in
+                ranGit = true
+                return "/tmp/one/.git"
+            }
+
+            #expect(output == nil)
+            #expect(!ranGit)
+            #expect(!FileManager.default.fileExists(atPath: CLI.deliveredMarker(sentA.id, folder: state.delivered).path))
+        }
+    }
+
+    @Test func atA6000SizeLimitALargeSendKeepsItsFirstLinesWithin6000Characters() async throws {
+        try await withStateFolder { state in
+            try state.write([WindowSelection(repo: "/tmp/one", commonDir: "/tmp/one/.git", report: current, sent: largeSend)])
+            var settings = AgentSettings.defaults
+            settings.sizeLimit = 6_000
+
+            let context = try additionalContext(#require(try await hook(state, cwd: "/tmp/one", settings: settings)))
+
+            #expect(context.utf16.count <= 6_000)
+            #expect(context.utf16.count > 5_000)
+            let kept = try snapshot(in: context).windows.first?.report.lines.count ?? 0
+            #expect(kept > 0 && kept < 400)
+        }
+    }
+
+    @Test func withQuotedLinesOffAReviewThatWouldFitWithThemIsAddedWithout() async throws {
+        let review = try sentReview([reviewComment(1, quoting: 2)], carrying: [1], at: sentA.at)
+        var settings = AgentSettings.defaults
+        settings.quotedLines = false
+
+        let context = try await reviewContext(review, settings: settings)
+
+        #expect(try context == reviewIntroduction + "\n" + CLI.reviewsJSON([entry(review)], quotingLines: false))
+        #expect(!context.contains("diffLines"))
+    }
+
     @Test func aNewSendReviewOfTheSessionsRepoIsAddedOnceAsAReviewWithTheCommentsItCarried() async throws {
         let review = try sentReview([reviewComment(1, quoting: 2), reviewComment(2)], carrying: [2], at: sentA.at)
         try await withStateFolder { state in
@@ -298,11 +343,11 @@ private func entry(_ review: Review) -> ReviewEntry {
     ReviewEntry(repo: "/tmp/one", review: review.id, sentID: review.sent?.id, comments: review.sentComments)
 }
 
-private func reviewContext(_ review: Review, beside sent: SentSelection? = nil) async throws -> String {
+private func reviewContext(_ review: Review, beside sent: SentSelection? = nil, settings: AgentSettings = .defaults) async throws -> String {
     var context = ""
     try await withStateFolder { state in
         try state.write([WindowSelection(repo: "/tmp/one", commonDir: "/tmp/one/.git", report: current, sent: sent, review: review)])
-        context = try additionalContext(#require(try await hook(state, cwd: "/tmp/one", now: review.sent?.at ?? sentA.at)))
+        context = try additionalContext(#require(try await hook(state, cwd: "/tmp/one", now: review.sent?.at ?? sentA.at, settings: settings)))
     }
     return context
 }
@@ -312,10 +357,10 @@ private func input(cwd: String) -> Data {
 }
 
 private func hook(
-    _ state: StateFolder, cwd: String, isAppRunning: Bool = true, now: Date = sentA.at,
+    _ state: StateFolder, cwd: String, isAppRunning: Bool = true, now: Date = sentA.at, settings: AgentSettings = .defaults,
     commonDirs: [String: String] = ["/tmp/one": "/tmp/one/.git", "/tmp/one/src": "/tmp/one/.git", "/tmp/two": "/tmp/two/.git"]
 ) async throws -> String? {
-    try await CLI.hookOutput(input: input(cwd: cwd), fileURL: state.file, isAppRunning: isAppRunning, now: now) { commonDirs[$0.path] }
+    try await CLI.hookOutput(input: input(cwd: cwd), fileURL: state.file, isAppRunning: isAppRunning, now: now, settings: settings) { commonDirs[$0.path] }
 }
 
 private func additionalContext(_ output: String) throws -> String {

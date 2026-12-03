@@ -7,8 +7,10 @@ import { parseLog } from '../js/parse.js';
 import { loadFixtures, recorded, recordedDiff } from './helpers.js';
 
 const page = new URL('../index.html', import.meta.url);
+const settingsPage = new URL('../settings.html', import.meta.url);
 const scripted = loadFixtures();
 const edited = loadFixtures('scripted-edited');
+const defaultSettings = recorded(loadFixtures('settings'), 'settings');
 const { commits } = parseLog(recorded(scripted, 'log', { scope: 'all' }));
 const sentReview = {
   review: {
@@ -56,6 +58,28 @@ function deferred() {
 }
 
 const settled = () => new Promise((done) => setImmediate(done));
+
+function settingsBridge(search = '?mock') {
+  return createBridge(new URL(search, settingsPage), { fetch: readWebFile });
+}
+
+function withSettings(settings) {
+  return { ...defaultSettings, settings: { ...defaultSettings.settings, ...settings } };
+}
+
+async function withStorage(body) {
+  const items = new Map();
+  globalThis.localStorage = {
+    getItem: (key) => items.get(key) ?? null,
+    setItem: (key, value) => items.set(key, String(value)),
+    removeItem: (key) => items.delete(key),
+  };
+  try {
+    await body();
+  } finally {
+    delete globalThis.localStorage;
+  }
+}
 
 test('the mock bridge replays a recorded log reply', async () => {
   const data = await mockBridge().request('log', { scope: 'all' });
@@ -474,6 +498,70 @@ test('mock uncommittedError fails uncommitted with the timeout code and message'
   await assert.rejects(mockBridge('?mock&uncommittedError').request('uncommitted'), {
     code: 'timeout',
     message: 'Git took too long and was stopped.',
+  });
+});
+
+test('mock settings replies with the recorded settings reply, whatever set mock names', async () => {
+  await withStorage(async () => {
+    assert.deepEqual(await settingsBridge('?mock=other').request('settings'), defaultSettings);
+  });
+});
+
+test('mock setSettings merges into the stored values and replies with them, which settings returns after a reload', async () => {
+  await withStorage(async () => {
+    const bridge = settingsBridge();
+
+    await bridge.request('setSettings', { links: false });
+    const reply = await bridge.request('setSettings', { sizeLimit: 6000 });
+    const reloaded = await settingsBridge().request('settings');
+
+    const expected = withSettings({ links: false, sizeLimit: 6000 });
+    assert.deepEqual({ reply, reloaded }, { reply: expected, reloaded: expected });
+  });
+});
+
+test('mock resetSettings clears the stored values and replies with the recorded ones', async () => {
+  await withStorage(async () => {
+    const bridge = settingsBridge();
+    await bridge.request('setSettings', { quotedLines: false });
+
+    const reply = await bridge.request('resetSettings');
+    const reloaded = await settingsBridge().request('settings');
+
+    assert.deepEqual({ reply, reloaded }, { reply: defaultSettings, reloaded: defaultSettings });
+  });
+});
+
+test('mock settingsError fails settings with settingsFailed, naming sizeLimit in settings.json, until a resetSettings', async () => {
+  await withStorage(async () => {
+    const bridge = settingsBridge('?mock&settingsError');
+
+    await assert.rejects(bridge.request('settings'), (error) => {
+      assert.equal(error.code, 'settingsFailed');
+      assert.match(error.message, /sizeLimit in .*settings\.json/);
+      return true;
+    });
+    await bridge.request('resetSettings');
+    assert.deepEqual(await bridge.request('settings'), defaultSettings);
+  });
+});
+
+test('mock saveError fails setSettings with settingsFailed', async () => {
+  await withStorage(async () => {
+    await assert.rejects(settingsBridge('?mock&saveError').request('setSettings', { links: false }), { code: 'settingsFailed' });
+  });
+});
+
+test('mock skillsFailure gives every settings reply a skills failure message', async () => {
+  await withStorage(async () => {
+    const bridge = settingsBridge('?mock&skillsFailure');
+
+    const replies = [await bridge.request('settings'), await bridge.request('setSettings', { links: false }), await bridge.request('resetSettings')];
+
+    assert.deepEqual(
+      replies.map((reply) => typeof reply.skillsFailure === 'string' && reply.skillsFailure.length > 0),
+      [true, true, true],
+    );
   });
 });
 

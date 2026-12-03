@@ -114,7 +114,26 @@ import Testing
     }
 
     @Test func selectionAsTheFirstArgumentAsksForTheSelection() throws {
-        #expect(try CLI.parse(["selection"]) == .selection)
+        #expect(try CLI.parse(["selection"]) == .selection(all: false))
+    }
+
+    @Test func selectionAllAsksForEveryWindow() throws {
+        #expect(try CLI.parse(["selection", "--all"]) == .selection(all: true))
+    }
+
+    @Test(arguments: [
+        (["selection", "--all", "--wait"], "--all can't be used with --wait or --timeout"),
+        (["selection", "--wait", "--all"], "--all can't be used with --wait or --timeout"),
+        (["selection", "--all", "--all"], "--all is given more than once"),
+    ])
+    func aMisusedSelectionAllIsAUsageErrorNamingIt(arguments: [String], message: String) {
+        #expect(throws: UsageError(message: message)) { try CLI.parse(arguments) }
+    }
+
+    @Test func theUsageAndHelpDescribeSelection() {
+        #expect(CLI.usage.contains("heres selection [--all | --wait [--timeout <seconds>]]"))
+        #expect(CLI.help.contains("heres selection prints the commit, file and diff lines selected in one window"))
+        #expect(CLI.help.contains("--all prints every open window"))
     }
 
     @Test(arguments: [["selection", "repo"], ["selection", "--help"], ["selection", "selection"]])
@@ -364,7 +383,11 @@ import Testing
     }
 
     @Test func reviewAsTheFirstArgumentPrintsTheReviews() throws {
-        #expect(try CLI.parse(["review"]) == .review)
+        #expect(try CLI.parse(["review"]) == .review(all: false))
+    }
+
+    @Test func reviewAllPrintsEverySentComment() throws {
+        #expect(try CLI.parse(["review", "--all"]) == .review(all: true))
     }
 
     @Test(arguments: [
@@ -375,9 +398,12 @@ import Testing
     }
 
     @Test(arguments: [
-        (["review", "repo"], "review takes only --wait and --timeout <seconds>"),
-        (["review", "--help"], "review takes only --wait and --timeout <seconds>"),
-        (["review", "--wait", "repo"], "review takes only --wait and --timeout <seconds>"),
+        (["review", "repo"], "review takes only --all, --wait and --timeout <seconds>"),
+        (["review", "--help"], "review takes only --all, --wait and --timeout <seconds>"),
+        (["review", "--wait", "repo"], "review takes only --all, --wait and --timeout <seconds>"),
+        (["review", "--all", "--timeout", "5"], "--all can't be used with --wait or --timeout"),
+        (["review", "--all", "--wait", "--timeout", "5"], "--all can't be used with --wait or --timeout"),
+        (["review", "--all", "--all"], "--all is given more than once"),
         (["review", "--wait", "--wait"], "--wait is given more than once"),
         (["review", "--wait", "--timeout"], "--timeout needs a value"),
         (["review", "--wait", "--timeout", "5", "--timeout", "6"], "--timeout is given more than once"),
@@ -395,8 +421,9 @@ import Testing
     }
 
     @Test func theUsageAndHelpDescribeReview() {
-        #expect(CLI.usage.contains("heres review [--wait [--timeout <seconds>]]"))
+        #expect(CLI.usage.contains("heres review [--all | --wait [--timeout <seconds>]]"))
         #expect(CLI.help.contains("heres review prints the reviews"))
+        #expect(CLI.help.contains("--all prints every sent comment with its reply"))
         #expect(CLI.help.contains("heres review --wait waits for the next review"))
         #expect(CLI.help.contains("A folder named review opens as ./review."))
     }
@@ -519,28 +546,32 @@ private func resolveEnds(_ revisions: DiffRevisions, mergeBases: [String] = [has
 }
 
 @Suite struct PrintSelectionTests {
-    @Test func aStoppedAppIsAnErrorEvenWithAFileLeft() throws {
-        try withStateFile(validFile) { url in
+    @Test func aStoppedAppIsAnErrorEvenWithAFileLeft() async throws {
+        try await withStateFile(validFile) { url in
             var output = ""
-            #expect(throws: CLIError("Heres isn't running.")) { try CLI.printSelection(fileURL: url, isAppRunning: false, to: &output) }
+            await #expect(throws: CLIError("Heres isn't running.")) {
+                try await CLI.printSelection(fileURL: url, isAppRunning: false, commonDir: { nil }, to: &output)
+            }
             #expect(output.isEmpty)
         }
     }
 
-    @Test func noFilePrintsTheEmptySnapshot() throws {
-        try withStateFile(nil) { url in
+    @Test func noFilePrintsTheEmptySnapshot() async throws {
+        try await withStateFile(nil) { url in
             var output = ""
-            try CLI.printSelection(fileURL: url, isAppRunning: true, to: &output)
+            try await CLI.printSelection(fileURL: url, isAppRunning: true, commonDir: { nil }, to: &output)
 
             #expect(try JSONDecoder().decode(SelectionSnapshot.self, from: Data(output.utf8)) == SelectionSnapshot(windows: []))
             #expect(output.hasSuffix("}\n"))
         }
     }
 
-    @Test func aVersion2FileIsAnErrorNamingTheFile() throws {
-        try withStateFile(#"{"version":2,"windows":[]}"#) { url in
+    @Test func aVersion2FileIsAnErrorNamingTheFile() async throws {
+        try await withStateFile(#"{"version":2,"windows":[]}"#) { url in
             var output = ""
-            let error = #expect(throws: CLIError.self) { try CLI.printSelection(fileURL: url, isAppRunning: true, to: &output) }
+            let error = await #expect(throws: CLIError.self) {
+                try await CLI.printSelection(fileURL: url, isAppRunning: true, commonDir: { nil }, to: &output)
+            }
 
             #expect(error?.message.contains(url.path) == true)
             #expect(error?.message.contains("expected version 1, got 2") == true)
@@ -548,13 +579,13 @@ private func resolveEnds(_ revisions: DiffRevisions, mergeBases: [String] = [has
         }
     }
 
-    @Test func aFileWithACommonDirAndASendPrintsWithoutThem() throws {
+    @Test func aFileWithACommonDirAndASendPrintsWithoutThem() async throws {
         let window = #"{"commit":"\#(hashA)","commonDir":"\/tmp\/one\/.git","file":null,"lines":[],"parent":"empty","repo":"\/tmp\/one","#
             + #""sent":{"at":"2026-12-01T14:03:22Z","commit":"\#(hashA)","file":null,"id":"8F0C2D4E-1B2A-4C3D-9E8F-0A1B2C3D4E5F","#
             + #""lines":[],"parent":"empty","truncated":false},"truncated":false}"#
-        try withStateFile(#"{"version":1,"windows":[\#(window)]}"#) { url in
+        try await withStateFile(#"{"version":1,"windows":[\#(window)]}"#) { url in
             var output = ""
-            try CLI.printSelection(fileURL: url, isAppRunning: true, to: &output)
+            try await CLI.printSelection(fileURL: url, isAppRunning: true, commonDir: { nil }, to: &output)
 
             let report = try SelectionReport(params: ["commit": .string(hashA), "parent": .string("empty"), "lines": .array([]), "truncated": .bool(false)])
             let printed = try JSONDecoder().decode(SelectionSnapshot.self, from: Data(output.utf8))
@@ -562,10 +593,10 @@ private func resolveEnds(_ revisions: DiffRevisions, mergeBases: [String] = [has
         }
     }
 
-    @Test func aValidFilePrintsCompactOnOneLineWithSortedKeysAndPlainSlashes() throws {
-        try withStateFile(validFile) { url in
+    @Test func aValidFilePrintsCompactOnOneLineWithSortedKeysAndPlainSlashes() async throws {
+        try await withStateFile(validFile) { url in
             var output = ""
-            try CLI.printSelection(fileURL: url, isAppRunning: true, to: &output)
+            try await CLI.printSelection(fileURL: url, isAppRunning: true, commonDir: { nil }, to: &output)
 
             #expect(output == #"{"version":1,"windows":[{"commit":"\#(hashA)","file":{"oldPath":null,"path":"src/a.txt"},"#
                 + #""lines":[{"kind":"+","new":4,"old":null,"text":"new"}],"note":null,"parent":"\#(hashB)","range":false,"repo":"/tmp/one","#
@@ -573,16 +604,16 @@ private func resolveEnds(_ revisions: DiffRevisions, mergeBases: [String] = [has
         }
     }
 
-    @Test func a400LineSelectionWithLongLinesPrintsWithin25000CharactersKeepingItsFirstLines() throws {
+    @Test func a400LineSelectionWithLongLinesPrintsWithin25000CharactersKeepingItsFirstLines() async throws {
         let lines = (1...400).map { number in
             let text = "\(number) " + String(repeating: "x", count: 60)
             return JSONValue.object(["kind": .string("+"), "old": .null, "new": .number(Double(number)), "text": .string(text)])
         }
         let report = try SelectionReport(params: ["commit": .string(hashA), "parent": .string(hashB), "lines": .array(lines), "truncated": .bool(false)])
         let file = String(decoding: try JSONEncoder().encode(SelectionSnapshot(windows: [WindowSelection(repo: "/tmp/one", report: report)])), as: UTF8.self)
-        try withStateFile(file) { url in
+        try await withStateFile(file) { url in
             var output = ""
-            try CLI.printSelection(fileURL: url, isAppRunning: true, to: &output)
+            try await CLI.printSelection(fileURL: url, isAppRunning: true, limit: 25_000, commonDir: { nil }, to: &output)
 
             #expect(output.dropLast().utf16.count <= 25_000)
             #expect(output.firstIndex(of: "\n") == output.index(before: output.endIndex))
@@ -592,6 +623,121 @@ private func resolveEnds(_ revisions: DiffRevisions, mergeBases: [String] = [has
             #expect(printed == [WindowSelection(repo: "/tmp/one", report: report.prefix(lines: kept))])
         }
     }
+
+    @Test func a6000LimitKeepsTheFirstLinesWithin6000Characters() async throws {
+        let report = longReport()
+        let file = String(decoding: try JSONEncoder().encode(SelectionSnapshot(windows: [WindowSelection(repo: "/tmp/one", report: report)])), as: UTF8.self)
+        try await withStateFile(file) { url in
+            var output = ""
+            try await CLI.printSelection(fileURL: url, isAppRunning: true, limit: 6_000, commonDir: { nil }, to: &output)
+
+            #expect(output.dropLast().utf16.count <= 6_000)
+            let printed = try JSONDecoder().decode(SelectionSnapshot.self, from: Data(output.utf8)).windows
+            let kept = printed.first?.report.lines.count ?? 0
+            #expect(kept > 0 && kept < 400)
+            #expect(printed == [WindowSelection(repo: "/tmp/one", report: report.prefix(lines: kept))])
+        }
+    }
+
+    @Test func aStoppedAppRunsNoGit() async throws {
+        try await withStateFile(validFile) { url in
+            var output = "", ranGit = false
+            await #expect(throws: CLIError("Heres isn't running.")) {
+                try await CLI.printSelection(fileURL: url, isAppRunning: false, commonDir: { ranGit = true; return nil }, to: &output)
+            }
+            #expect(!ranGit)
+        }
+    }
+
+    @Test func theCurrentRepositorysWindowIsPrintedAndAllPrintsEveryWindowWithoutGit() async throws {
+        let one = WindowSelection(repo: "/tmp/one", commonDir: "/tmp/one/.git", report: .empty)
+        let two = WindowSelection(repo: "/tmp/two", commonDir: "/tmp/two/.git", report: .empty)
+        let file = String(decoding: try JSONEncoder().encode(SelectionSnapshot(windows: [one, two])), as: UTF8.self)
+        try await withStateFile(file) { url in
+            var current = "", all = "", ranGit = false
+            try await CLI.printSelection(fileURL: url, isAppRunning: true, commonDir: { "/tmp/two/.git" }, to: &current)
+            try await CLI.printSelection(fileURL: url, isAppRunning: true, all: true, commonDir: { ranGit = true; return nil }, to: &all)
+
+            #expect(try JSONDecoder().decode(SelectionSnapshot.self, from: Data(current.utf8)) == SelectionSnapshot(windows: [two]).printed)
+            #expect(try JSONDecoder().decode(SelectionSnapshot.self, from: Data(all.utf8)) == SelectionSnapshot(windows: [one, two]).printed)
+            #expect(!ranGit)
+        }
+    }
+
+    @Test func aBrokenSettingsFileIsAnErrorNamingTheKeyAndTheFile() async throws {
+        try await withStateFile(validFile) { url in
+            let settings = AgentSettings.fileURL(besides: url)
+            try Data(#"{"version":1,"sizeLimit":7}"#.utf8).write(to: settings)
+
+            #expect(throws: CLIError("Invalid sizeLimit in \(settings.path): expected 25000, 12000 or 6000.")) { try CLI.readSettings(besides: url) }
+        }
+    }
+
+    @Test func aMissingSettingsFileReadsAsTheDefaults() async throws {
+        try await withStateFile(validFile) { url in
+            let settings = try CLI.readSettings(besides: url)
+
+            #expect(settings == .defaults)
+        }
+    }
+}
+
+@Suite struct SelectedWindowsTests {
+    @Test func theCurrentRepositorysFirstWindowWinsOverAnotherRepositorysFirst() {
+        let snapshot = SelectionSnapshot(windows: [
+            window("/tmp/two", "/tmp/two/.git"), window("/tmp/one-side", "/tmp/one/.git"), window("/tmp/one", "/tmp/one/.git"),
+        ])
+
+        #expect(CLI.selectedWindows(snapshot, commonDir: "/tmp/one/.git", all: false).windows == [window("/tmp/one-side", "/tmp/one/.git")])
+    }
+
+    @Test func aCommonDirReachedThroughASymlinkMatches() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("heres-selected-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let repo = folder.appendingPathComponent("repo", isDirectory: true), link = folder.appendingPathComponent("link")
+        try FileManager.default.createDirectory(at: repo.appendingPathComponent(".git"), withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: repo)
+        let snapshot = SelectionSnapshot(windows: [window("/tmp/two", "/tmp/two/.git"), window(repo.path, repo.path + "/.git")])
+
+        #expect(CLI.selectedWindows(snapshot, commonDir: link.path + "/./.git", all: false).windows == [window(repo.path, repo.path + "/.git")])
+    }
+
+    @Test(arguments: ["/tmp/three/.git", nil] as [String?])
+    func withoutAWindowOfTheCurrentRepositoryTheFirstWindowIsPicked(commonDir: String?) {
+        let snapshot = SelectionSnapshot(windows: [window("/tmp/two", "/tmp/two/.git"), window("/tmp/one", "/tmp/one/.git")])
+
+        #expect(CLI.selectedWindows(snapshot, commonDir: commonDir, all: false).windows == [window("/tmp/two", "/tmp/two/.git")])
+    }
+
+    @Test func aWindowWithoutACommonDirIsPickedOnlyAsTheFirstWindow() {
+        let snapshot = SelectionSnapshot(windows: [window("/tmp/old", nil), window("/tmp/one", "/tmp/one/.git")])
+
+        #expect(CLI.selectedWindows(snapshot, commonDir: "/tmp/one/.git", all: false).windows == [window("/tmp/one", "/tmp/one/.git")])
+        #expect(CLI.selectedWindows(snapshot, commonDir: "/tmp/three/.git", all: false).windows == [window("/tmp/old", nil)])
+    }
+
+    @Test func allKeepsEveryWindowInOrder() {
+        let windows = [window("/tmp/two", "/tmp/two/.git"), window("/tmp/one", "/tmp/one/.git"), window("/tmp/old", nil)]
+
+        #expect(CLI.selectedWindows(SelectionSnapshot(windows: windows), commonDir: "/tmp/one/.git", all: true).windows == windows)
+    }
+
+    @Test(arguments: [false, true])
+    func noWindowsPickNone(all: Bool) {
+        #expect(CLI.selectedWindows(SelectionSnapshot(windows: []), commonDir: "/tmp/one/.git", all: all).windows.isEmpty)
+    }
+}
+
+private func window(_ repo: String, _ commonDir: String?) -> WindowSelection {
+    WindowSelection(repo: repo, commonDir: commonDir, report: .empty)
+}
+
+private func longReport() -> SelectionReport {
+    let lines = (1...400).map { number in
+        let text = "\(number) " + String(repeating: "x", count: 60)
+        return JSONValue.object(["kind": .string("+"), "old": .null, "new": .number(Double(number)), "text": .string(text)])
+    }
+    return try! SelectionReport(params: ["commit": .string(hashA), "parent": .string(hashB), "lines": .array(lines), "truncated": .bool(false)])
 }
 
 private let hashA = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -599,13 +745,13 @@ private let hashB = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 private let validFile = #"{"version":1,"windows":[{"commit":"\#(hashA)","file":{"oldPath":null,"path":"src\/a.txt"},"#
     + #""lines":[{"kind":"+","new":4,"old":null,"text":"new"}],"parent":"\#(hashB)","repo":"\/tmp\/one","truncated":false}]}"#
 
-private func withStateFile(_ contents: String?, _ body: (URL) throws -> Void) throws {
+private func withStateFile(_ contents: String?, _ body: (URL) async throws -> Void) async throws {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent("heres-selection-\(UUID().uuidString)", isDirectory: true)
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: directory) }
     let url = directory.appendingPathComponent("selection.json")
     if let contents { try Data(contents.utf8).write(to: url) }
-    try body(url)
+    try await body(url)
 }
 
 @Suite(Tree.Scope()) struct RepoPathTests {

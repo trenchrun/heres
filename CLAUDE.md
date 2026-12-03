@@ -11,32 +11,32 @@ Implementation plans live in `feature-plans/<feature-id>/`: a `summary.md` and o
 ## Commands
 
 - Build the app: `scripts/build.sh [debug|release]` → `build/Heres.app`
-- Install: `scripts/install.sh` copies the app to `~/Applications`, links its `heres` command into `~/.local/bin`, and links `skills/heres` into `~/.claude/skills` and `$CLAUDE_CONFIG_DIR/skills`
+- Install: `scripts/install.sh` copies the app to `~/Applications`, links its `heres` command into `~/.local/bin`, and links the `heres` and `heres-links` skills from Heres' Application Support folder into `~/.claude/skills` and `$CLAUDE_CONFIG_DIR/skills`
 - Open a repo from a terminal: `heres [--commit <rev>] [--file <path>] [--lines <n>[-<m>]] [--side old|new] [--background] [path]`, selecting a commit, a file's diff and lines in it when given (`--file` needs `--commit`, `--lines` needs `--file`, `--side` needs `--lines`); `--background` updates Heres without bringing it to the front
 - Open the uncommitted changes or a range from a terminal: `heres diff [<rev> | <a> <b> | <a>..<b> | <a>...<b>] [--merge-base] [--file <path>] [--lines <n>[-<m>]] [--side old|new] [--background]`, in the current directory's repo: the uncommitted changes against HEAD, the working tree against `<rev>`, or commit `<b>` against `<a>`; `...` and `--merge-base` compare with the merge base, and an omitted side of `..` or `...` is HEAD. It selects a file's diff and lines in it when given (`--lines` needs `--file`, `--side` needs `--lines`)
 - Print the `heres://open` URL of the same target instead of opening it: `heres link` with the options above except `--background`, and `heres link diff` with a range between two commits
 - Show an agent's notes in the current directory's repo: `heres notes [--background] [<file> | -]`, reading a note set as JSON from the file or stdin: an optional title and up to 100 notes, each on a commit, the uncommitted changes or a range, with an optional file and lines, and Markdown text. The window shows the first note and steps through them.
-- Print what is selected in each open window as JSON, most recently focused first: `heres selection`
+- Print what is selected as JSON in the most recently focused window of the current directory's repository, or of any repository when none of its windows is open: `heres selection`, or every window, most recently focused first, with `--all`
 - Wait for the next selection the user sends (⌘↩) and print it: `heres selection --wait [--timeout <seconds>]`
-- Print the reviews sent from the current directory's repo, or wait for the next Send Review (⇧⌘↩): `heres review [--wait [--timeout <seconds>]]`
+- Print the comments still without a reply in the reviews sent from the current directory's repo, or every sent comment with `--all`, or wait for the next Send Review (⇧⌘↩): `heres review [--all | --wait [--timeout <seconds>]]`
 - Reply to a review's comments: `heres review reply [<file> | -]`, reading `{"review", "replies": [{"comment", "text", "addressed"}]}` as JSON from the file or stdin; the window shows each reply on its comment, without coming to the front
 - The Claude Code `UserPromptSubmit` hook, which adds a Send or a Send Review for the session's repository to the prompt: `heres hook`
 - Swift tests: `swift test`, or `swift test --filter <suite>`
 - Web tests: `node --test 'web/test/**/*.test.js'`, or `node --test web/test/<file>.test.js`
-- Regenerate the web test fixtures after a change to GitCore's commands: `swift run make-fixtures`
+- Regenerate the web test fixtures, among them the Settings page's reply, after a change to GitCore's commands or settings: `swift run make-fixtures`
 - Regenerate the app icon after a change to its source: `swift run make-icon branding/icon.svg resources/AppIcon.icns`
-- Mock mode, the web UI in a browser on the recorded fixtures: `scripts/dev.sh`, then open the URL it prints
+- Mock mode, the web UI in a browser on the recorded fixtures: `scripts/dev.sh`, then open the URL it prints, or `settings.html?mock` for the Settings page
 - Implement a plan's steps unattended: `scripts/run_plan.sh [options] feature-plans/<feature-id>` (options in its header); the `run-plan` skill starts it and relays its gates
 
 ## Architecture
 
-- `Sources/GitCore`: finds git, resolves repos, validates typed requests, builds and runs the git commands: read-only requests, among them the uncommitted changes' status and diffs, and the user's Fetch, Pull and Download actions; reads a working file's size and small content; shared by the app and the CLI. Foundation and Dispatch only (no AppKit, WebKit or Darwin-only APIs), so it stays portable.
-- `Sources/Heres`: the AppKit app: windows, menus, recents, FSEvents refresh, the `heres://` scheme handler serving `web/`, and the JS bridge.
-- `Sources/heres-cli`: the `heres` command, shipped as `Contents/Helpers/heres` in the app. It checks the repo, revision, file and lines through GitCore and hands its own app a `heres://open` URL, which `heres link` prints instead; `heres diff` hands it an uncommitted or range target; `heres notes` checks a note set, writes it to Heres' Application Support folder and hands the app a `heres://open` URL naming it; `heres selection` prints the app's selection state file, and `--wait` waits for a Send in it and marks it delivered; `heres review` prints a repository's reviews from the state file and takes their Sends, and `--wait` waits for one; `heres review reply` checks replies against the state file, writes them to Application Support and hands the app a `heres://open` URL naming them; and `heres hook` delivers Sends to Claude Code prompts.
+- `Sources/GitCore`: finds git, resolves repos, validates typed requests, builds and runs the git commands: read-only requests, among them the uncommitted changes' status and diffs, and the user's Fetch, Pull and Download actions; reads a working file's size and small content; reads and writes the agent settings file; shared by the app and the CLI. Foundation and Dispatch only (no AppKit, WebKit or Darwin-only APIs), so it stays portable.
+- `Sources/Heres`: the AppKit app: windows, menus, recents, FSEvents refresh, the `heres://` scheme handler serving `web/`, the JS bridge, the Settings window, and writing the bundled skills to Application Support.
+- `Sources/heres-cli`: the `heres` command, shipped as `Contents/Helpers/heres` in the app. It checks the repo, revision, file and lines through GitCore and hands its own app a `heres://open` URL, which `heres link` prints instead; `heres diff` hands it an uncommitted or range target; `heres notes` checks a note set, writes it to Heres' Application Support folder and hands the app a `heres://open` URL naming it; `heres selection` prints the current repository's window from the app's selection state file, or every window with `--all`, and `--wait` waits for a Send in it and marks it delivered; `heres review` prints a repository's unreplied review comments from the state file, or all with `--all`, and takes their reviews' Sends, and `--wait` waits for one; `heres review reply` checks replies against the state file, writes them to Application Support and hands the app a `heres://open` URL naming them; and `heres hook` delivers Sends to Claude Code prompts. The reads, the waits and the hook follow the agent settings file.
 - `Sources/make-fixtures`: builds a scripted repo and records GitCore's command outputs into `web/test/fixtures/`.
 - `Sources/make-icon`: renders an SVG into an iconset with AppKit and builds an `.icns` with `iconutil`; dev-only, the built app uses the committed `resources/AppIcon.icns`.
 - `branding/`: the logo mark, app icon and wordmark sources, and the palette.
-- `skills/heres/`: the global Claude Code skill that teaches any session the `heres` command; `scripts/install.sh` links it.
+- `skills/heres/` and `skills/heres-links/`: the global Claude Code skills that teach any session the `heres` command, on request, and linking to history, unprompted. The app bundles them and writes them to Application Support at launch; `scripts/install.sh` links them there.
 - `web/js/`: pure modules (parsers, graph layout, diff, word diff, filtering, formatting) that import no DOM and run under node, and view modules that render their results.
 
 Rules:

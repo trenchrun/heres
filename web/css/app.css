@@ -1551,3 +1551,132 @@ select {
   font: var(--mono);
   overflow-wrap: anywhere;
 }
+
+.settings-page {
+  overflow: auto;
+}
+
+.settings {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 16px 24px 24px;
+}
+
+.settings-introduction {
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.settings-introduction h1 {
+  margin: 0 0 6px;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.settings-introduction p,
+.setting p,
+.settings-message {
+  margin: 4px 0 0;
+}
+
+.setting {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.setting-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.setting-label {
+  font-weight: 600;
+}
+
+.setting-saving {
+  flex: none;
+  padding: 0 7px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  color: var(--fg-dim);
+  font-size: 11px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.setting-saving[data-level='medium'] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.setting-saving[data-level='high'],
+.setting-saving[data-level='xhigh'] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+
+.setting-saving[data-level='xhigh'] {
+  font-weight: 600;
+}
+
+.setting-control {
+  flex: none;
+  margin: 0 0 0 auto;
+}
+
+.setting-cost,
+.setting-off,
+.settings-legend,
+.settings-footer {
+  color: var(--fg-dim);
+}
+
+.settings-legend {
+  margin: 12px 0 0;
+}
+
+.setting-warning,
+.setting-error,
+.settings-unreadable {
+  padding: 6px 8px;
+  border-radius: 4px;
+  background: var(--error-bg);
+  color: var(--error);
+  overflow-wrap: anywhere;
+}
+
+.settings-footer {
+  margin: 12px 0 0;
+}
+
+.settings-unreadable {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.settings-unreadable .settings-message {
+  margin: 0;
+}
+
+.settings-reset {
+  padding: 1px 10px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--fg);
+}
+
+.settings-reset:disabled {
+  color: var(--fg-dim);
+}
+
+.settings-failed {
+  color: var(--error);
+  overflow-wrap: anywhere;
+}

@@ -56,6 +56,70 @@ import Testing
             + #""review":"8F0C2D4E-1B2A-4C3D-9E8F-0A1B2C3D4E5F"}],"version":1}"#)
     }
 
+    @Test func theUnrepliedCommentsLeaveOutRepliedOnesAddressedOrNotAndKeepThoseOfAnEarlierSend() throws {
+        let review = try sentReview([
+            reviewComment(1), reviewComment(2, reply: ReviewReply(text: "Done.", addressed: true)),
+            reviewComment(3, reply: ReviewReply(text: "It stays: the caller needs it.", addressed: false)), reviewComment(4),
+        ], carrying: [4])
+
+        #expect(review.unrepliedComments.map(\.number) == [1, 4])
+    }
+
+    @Test func aReviewWithNoCommentToPrintIsLeftOut() throws {
+        let replied = try sentReview([reviewComment(1, reply: ReviewReply(text: "Done.", addressed: true))], carrying: [1])
+        let open = try sentReview([reviewComment(1)], carrying: [1])
+        let snapshot = SelectionSnapshot(windows: [
+            WindowSelection(repo: "/tmp/one", commonDir: "/tmp/one/.git", report: .empty, review: replied),
+            WindowSelection(repo: "/tmp/one-side", commonDir: "/tmp/one/.git", report: .empty, review: open),
+        ])
+
+        let entries = CLI.reviews(in: snapshot, commonDir: "/tmp/one/.git", comments: \.unrepliedComments)
+
+        #expect(entries == [ReviewEntry(repo: "/tmp/one-side", review: open.id, sentID: open.sent?.id, comments: open.comments)])
+    }
+
+    @Test func onlyThePrintedReviewsSendsAreTaken() async throws {
+        let replied = try sentReview([reviewComment(1, reply: ReviewReply(text: "Done.", addressed: true))], carrying: [1])
+        let open = try sentReview([reviewComment(1)], carrying: [1])
+        try await withStateFolder { state in
+            try state.write([
+                WindowSelection(repo: "/tmp/one", commonDir: "/tmp/one/.git", report: .empty, review: replied),
+                WindowSelection(repo: "/tmp/one-side", commonDir: "/tmp/one/.git", report: .empty, review: open),
+            ])
+
+            let entries = CLI.reviews(in: try CLI.readSnapshot(fileURL: state.file), commonDir: "/tmp/one/.git", comments: \.unrepliedComments)
+            try CLI.takeReviewSends(entries, folder: state.delivered)
+
+            #expect(try CLI.takeSend(#require(replied.sent?.id), folder: state.delivered) == true)
+            #expect(try CLI.takeSend(#require(open.sent?.id), folder: state.delivered) == false)
+        }
+    }
+
+    @Test func quotedLinesAreKeptWhenTheReviewsFitTheLimit() throws {
+        let entries = [ReviewEntry(repo: "/tmp/one", review: reviewID, sentID: nil, comments: try printedReview().comments)]
+        let quoted = try CLI.reviewsJSON(entries)
+
+        #expect(try CLI.reviewsJSON(entries, within: quoted.utf16.count, quotingLines: true) == quoted)
+    }
+
+    @Test func quotedLinesAreDroppedPastTheLimitOrWhenTurnedOff() throws {
+        let entries = [ReviewEntry(repo: "/tmp/one", review: reviewID, sentID: nil, comments: try printedReview().comments)]
+        let quoted = try CLI.reviewsJSON(entries), unquoted = try CLI.reviewsJSON(entries, quotingLines: false)
+
+        #expect(try CLI.reviewsJSON(entries, within: quoted.utf16.count - 1, quotingLines: true) == unquoted)
+        #expect(try CLI.reviewsJSON(entries, within: 25_000, quotingLines: false) == unquoted)
+    }
+
+    @Test func reviewsOverTheLimitEvenWithoutQuotedLinesPrintWhole() throws {
+        let comments = try (1...10).map { try reviewComment($0, quoting: 1, text: String(repeating: "x", count: 2_000)) }
+        let entries = [ReviewEntry(repo: "/tmp/one", review: reviewID, sentID: nil, comments: comments)]
+
+        let printed = try CLI.reviewsJSON(entries, within: 6_000, quotingLines: true)
+
+        #expect(printed == (try CLI.reviewsJSON(entries, quotingLines: false)))
+        #expect(printed.utf16.count > 6_000)
+    }
+
     @Test func takingMarksEachPrintedWindowsSendReviewDelivered() async throws {
         try await withStateFolder { state in
             let first = try sentReview([reviewComment(1)], carrying: [1]), second = try sentReview([reviewComment(1)], carrying: [1])
@@ -98,14 +162,16 @@ private func printedReview() throws -> Review {
     return try JSONDecoder().decode(Review.self, from: Data(json.utf8))
 }
 
-func reviewComment(_ number: Int, quoting count: Int = 0, lineText: String = "let total = 0", text: String = "Rename this.") throws -> ReviewComment {
+func reviewComment(
+    _ number: Int, quoting count: Int = 0, lineText: String = "let total = 0", text: String = "Rename this.", reply: ReviewReply? = nil
+) throws -> ReviewComment {
     let items = (0..<count).map { index in
         JSONValue.object(["kind": .string("+"), "old": .null, "new": .number(Double(index + 1)), "text": .string(lineText)])
     }
     let diffLines = try SelectionReport(params: ["lines": .array(items), "truncated": .bool(false)]).lines
     let lines = count == 0 ? nil : try LineRange(side: .new, start: 1, end: count)
     let anchor = try NoteAnchor(commit: nil, uncommitted: true, base: nil, file: RepoPath("src/a.txt"), lines: lines)
-    return try ReviewComment(number: number, anchor: anchor, diffLines: diffLines, text: text, reply: nil)
+    return try ReviewComment(number: number, anchor: anchor, diffLines: diffLines, text: text, reply: reply)
 }
 
 func sentReview(_ comments: [ReviewComment], carrying numbers: [Int], id: UUID = UUID(), at: Date = Date(timeIntervalSince1970: 1_796_133_802)) throws -> Review {

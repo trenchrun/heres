@@ -210,7 +210,8 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         .failure(code: "prefsFailed", message: "The preferences under \(key) couldn't be read or saved: \(error.localizedDescription)")
     }
 
-    private static func foundationObject(_ value: JSONValue) -> Any {
+    /// The value as the Foundation object a script message reply carries.
+    static func foundationObject(_ value: JSONValue) -> Any {
         switch value {
         case .null: NSNull()
         case .bool(let bool): bool

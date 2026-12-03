@@ -17,7 +17,7 @@ From Latin *hērēs*, heir: every commit inherits from the ones before it.
 - Shows the uncommitted changes (staged, unstaged and untracked, against HEAD) in a mode of their own, refreshed live as files change.
 - Refreshes live as the repo changes.
 - Writes to a repo only when you click a button or use a menu command: Fetch (remote-tracking refs, tags and objects), a fast-forward-only Pull of the checked-out branch, and, in a partial clone, Download of a commit's missing file contents.
-- Comes with a command and a Claude Code skill: open a commit or lines from the terminal, let an agent cite history as links that open in Heres, walk you through changes with notes in Heres, read what you've selected, and take your review of its changes.
+- Comes with a command and Claude Code skills: open a commit or lines from the terminal, let an agent cite history as links that open in Heres, walk you through changes with notes in Heres, read what you've selected, and take your review of its changes.
 
 ## Build from source
 
@@ -28,7 +28,7 @@ scripts/build.sh release
 scripts/install.sh
 ```
 
-`build.sh` builds `build/Heres.app`. `install.sh` builds it, copies it to `~/Applications`, links the `heres` command into `~/.local/bin` and links the Claude Code skill.
+`build.sh` builds `build/Heres.app`. `install.sh` builds it, copies it to `~/Applications`, links the `heres` command into `~/.local/bin` and links the Claude Code skills.
 
 ## Usage
 
@@ -39,8 +39,8 @@ heres diff [<rev> | <a> <b> | <a>..<b> | <a>...<b>] [--merge-base] [--file <path
 heres link [--commit <rev>] [--file <path>] [--lines <n>[-<m>]] [--side old|new] [path]
 heres link diff (<a> <b> | <a>..<b> | <a>...<b>) [--merge-base] [--file <path>] [--lines <n>[-<m>]] [--side old|new]
 heres notes [--background] [<file> | -]
-heres selection [--wait [--timeout <seconds>]]
-heres review [--wait [--timeout <seconds>]]
+heres selection [--all | --wait [--timeout <seconds>]]
+heres review [--all | --wait [--timeout <seconds>]]
 heres review reply [<file> | -]
 ```
 
@@ -63,12 +63,12 @@ heres review reply [<file> | -]
   EOF
   ```
 - The notes bar, below the toolbar, shows the set's title and the current note's position, and steps through the notes, as View ▸ Previous Note (⌘[) and Next Note (⌘]) do. Stepping to a note shows it as `heres` or `heres diff` would. Each note on what the window shows appears as a card: under its last line in the diff, at the top of the diff, or under the commit's details or the summary of the changes. Clicking a card makes it the current note.
-- `heres selection` prints what is selected in each open window as JSON, diff lines included, the most recently focused window first. `uncommitted` is true for a window showing the uncommitted changes, `range` for one showing a range's combined changes, and `note` holds the current note while the window shows what it is on.
+- `heres selection` prints what is selected in one window as JSON, diff lines included: the most recently focused window of the current directory's repo, in any of its worktrees, or of any repo when none of its windows is open. `--all` prints every open window, the most recently focused first. `uncommitted` is true for a window showing the uncommitted changes, `range` for one showing a range's combined changes, and `note` holds the current note while the window shows what it is on.
 - Edit ▸ Send Selection to Agent (⌘↩) sends the window's selection to an agent waiting with `heres selection --wait`, or with the [prompt hook](#prompt-hook) to your next Claude Code prompt. The wait prints it once, takes no Send made before it started, and gives up after `--timeout` seconds, 600 by default, with exit status 3.
 - Edit ▸ Add Comment (⇧⌘K), or Comment in the diff's header, writes a comment on the selected diff lines, all in one hunk, or on the shown file when no lines are selected. A saved comment is a draft, shown as a card beside the lines, until you send it. Cards follow their lines as the working tree changes, and say Outdated when the lines are gone. The review bar, below the notes bar, counts the comments and steps through them, as View ▸ Previous Comment (⌥⌘[) and Next Comment (⌥⌘]) do. A review lasts until you close it or its window; closing a window or quitting Heres with unsent comments asks first.
-- Edit ▸ Send Review to Agent (⇧⌘↩), or Send in the review bar, numbers the drafts and sends them as one review to an agent waiting with `heres review --wait`, or with the [prompt hook](#prompt-hook) to your next Claude Code prompt. `heres review` prints the reviews of the current directory's repo, in any of its worktrees, with each window's sent comments, and takes their latest Send so that the hook doesn't add it again.
+- Edit ▸ Send Review to Agent (⇧⌘↩), or Send in the review bar, numbers the drafts and sends them as one review to an agent waiting with `heres review --wait`, or with the [prompt hook](#prompt-hook) to your next Claude Code prompt. `heres review` prints the reviews of the current directory's repo, in any of its worktrees, with each window's sent comments that have no reply yet, leaving out a review without any, and takes the latest Send of each review it prints so that the hook doesn't add it again. `--all` prints every sent comment with its reply.
 - `heres review reply` is how the agent answers: it reads replies to a review's comments as JSON from a file or stdin, each with the comment's number, text and whether the comment was addressed. The review's window shows each reply on its comment's card, marked Addressed or Answered, without coming to the front.
-- `heres selection` and the wait print compact JSON. A long selection leaves out its last lines to stay under 25,000 characters, and sets `truncated`.
+- `heres selection`, `heres review` and their waits print compact JSON. A long selection leaves out its last lines to stay under the [size limit](#settings), 25,000 characters by default, and sets `truncated`; a long review leaves out its comments' quoted lines.
 - `heres --help` lists the options.
 
 The toolbar shows how far the checked-out branch is ahead of and behind its upstream. Fetch (⇧⌘F) fetches all remotes; Pull (⇧⌘P) fetches, then fast-forwards the checked-out branch, and never creates a merge commit, rebases or overwrites local changes. Like `git pull`, it may then run git's automatic maintenance (`gc --auto`).
@@ -77,11 +77,11 @@ In a partial clone (`git clone --filter=…`), Heres doesn't download missing co
 
 Reading the uncommitted changes runs your clean filters, as `git status` does. With Git LFS, diffs turn its filter off, and status may store a changed file whose size didn't change in `.git/lfs/objects`. Heres never writes `.git/index`.
 
-The `skills/heres` skill teaches Claude Code to cite commits, files and lines as links that open in Heres, to open Heres on request, to walk you through changes with notes in Heres when you ask, to read what you've selected in it, to wait for a selection you send, and to fix what your review asks, replying to each comment. `install.sh` links it into `~/.claude/skills` (and `$CLAUDE_CONFIG_DIR/skills` when set). The link points into the checkout, so install from one you keep.
+Two Claude Code skills come with Heres. `heres-links` has an agent cite commits, files and lines as links that open in Heres whenever it points you at specific history. `heres` loads only when you ask for Heres: to open it on something, to walk you through changes with notes, to read what you've selected or wait for a selection you send, and to fix what your review asks, replying to each comment. It holds a short core, and the agent reads the reference file for the task at hand. Heres writes both skills to `skills/` in its Application Support folder at each launch, and `install.sh` links them into `~/.claude/skills` (and `$CLAUDE_CONFIG_DIR/skills` when set), so the links resolve once Heres has run. Turning off Links unprompted in [Settings](#settings) hides `heres-links` from Claude in new sessions, and agents then link only while `heres` is loaded. After editing a skill in the checkout, run `install.sh` and relaunch Heres.
 
 ### Prompt hook
 
-With Heres' Claude Code hook, a selection or a review you send reaches the next prompt you submit in a Claude Code session working in that repository, in any of its worktrees, unless an agent waiting with `heres selection --wait` or `heres review --wait`, or `heres review`, took it first. Each Send arrives once, and expires after 30 minutes. A review too long for the prompt arrives without its quoted lines, or as a pointer to `heres review`.
+With Heres' Claude Code hook, a selection or a review you send reaches the next prompt you submit in a Claude Code session working in that repository, in any of its worktrees, unless an agent waiting with `heres selection --wait` or `heres review --wait`, or `heres review`, took it first. Each Send arrives once, and expires after 30 minutes. A review too long for the prompt arrives without its quoted lines, or as a pointer to `heres review`. Turning off Prompt hook in [Settings](#settings) stops its delivery: `heres hook` adds nothing, and a Send reaches only an agent waiting for it, or `heres review`.
 
 To set it up, merge this into `~/.claude/settings.json`, or `$CLAUDE_CONFIG_DIR/settings.json`:
 
@@ -96,6 +96,17 @@ To set it up, merge this into `~/.claude/settings.json`, or `$CLAUDE_CONFIG_DIR/
 ```
 
 `heres` must be on the PATH Claude Code runs with; otherwise give its full path, such as `~/.local/bin/heres`.
+
+### Settings
+
+Heres shows its settings at first launch, and Heres ▸ Settings… (⌘,) opens them again. They choose what Heres adds to an agent's context, and each change applies as you make it. Each setting shows how much of an agent's context it frees, at most, when turned off or lowered.
+
+- **Links unprompted**, on by default: agents cite commits, files and lines as links that open in Heres without being asked. It costs a short description in every session, and the linking skill each time an agent cites history. Off, agents link only when you ask for Heres, from new sessions on.
+- **Prompt hook**, on by default: a selection or review you send reaches your next prompt to an agent in that repository. It costs only what you send, within the size limit. Off, a Send reaches only an agent waiting for one, or `heres review`.
+- **Size limit**, 25,000 characters by default, or 12,000 or 6,000: the most Heres hands an agent at once, in a read of the selection or reviews, or a Send in a prompt. It costs up to the chosen limit, per read or Send. Lower, the selection keeps its first lines, and reviews drop quoted lines first and never drop comments.
+- **Quoted lines in reviews**, on by default: each review comment carries the diff lines it is on, as you saw them. Its cost grows with the lines quoted, within the size limit. Off, comments carry their line numbers only, and agents read the files, where the lines may have moved.
+
+Heres keeps them in `settings.json` in its Application Support folder, `~/Library/Application Support/io.github.trenchrun.heres`, and the `heres` command reads it on each run. When the file can't be read, `heres selection`, `heres review` and the hook stop with an error naming the setting, and Settings offers Reset to Defaults.
 
 ## Development
 

@@ -1,0 +1,38 @@
+{
+  "name" : "settings",
+  "requests" : [
+    {
+      "kind" : "settings",
+      "params" : {
+
+      },
+      "reply" : {
+        "data" : {
+          "costs" : {
+            "charactersPerToken" : 4,
+            "hookLimit" : 9000,
+            "linksDescription" : 300,
+            "linksSkill" : 2000,
+            "maxQuotedLines" : 400,
+            "sizeLimits" : [
+              25000,
+              12000,
+              6000
+            ],
+            "skillCore" : 4000,
+            "skillDescription" : 500
+          },
+          "settings" : {
+            "links" : true,
+            "promptHook" : true,
+            "quotedLines" : true,
+            "sizeLimit" : 25000
+          },
+          "skillsFailure" : null
+        },
+        "ok" : true
+      }
+    }
+  ],
+  "version" : 1
+}

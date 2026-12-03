@@ -33,7 +33,9 @@ final class RepoWindowController: NSWindowController, NSWindowDelegate {
         window.title = repo.name
         window.subtitle = (repo.root as NSString).abbreviatingWithTildeInPath
         window.isReleasedWhenClosed = false
-        window.contentView = WebView.make(webRoot: Bundle.main.resourceURL!.appendingPathComponent("web", isDirectory: true), bridge: bridge)
+        let webView = WebView.make(webRoot: Bundle.main.resourceURL!.appendingPathComponent("web", isDirectory: true), page: "index.html", handler: bridge)
+        bridge.webView = webView
+        window.contentView = webView
         super.init(window: window)
         shouldCascadeWindows = false
         window.delegate = self

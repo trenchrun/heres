@@ -1,0 +1,125 @@
+/** The Settings page: an introduction at first launch, a row for each agent setting with its savings, and the page's loading and failure states. */
+
+const INTRODUCTION_TITLE = 'Welcome to Heres';
+const INTRODUCTION = [
+  'Heres works with coding agents: they link to history in Heres, read what you select and address the reviews you send.',
+  "These settings choose what Heres adds to an agent's context, and Heres ▸ Settings… opens them again.",
+];
+const LEGEND = "The savings show how much of an agent's context each setting frees, at most, when turned off or lowered.";
+const FOOTER = 'No setting turns off the heres skill: its description is in every session, and it loads only when you ask for Heres.';
+const SKILLS_FAILURE = "Heres couldn't update its skills:";
+
+/** Creates the page in `root`, with the introduction when `first`; `onChange` gets a setting's id and value, `onReset` runs on Reset to Defaults. */
+export function createSettingsView(root, { first, onChange, onReset }) {
+  root.classList.add('settings');
+  const rows = new Map();
+  const ready = element('div', 'settings-ready');
+  if (first) {
+    const introduction = element('section', 'settings-introduction');
+    introduction.append(element('h1', null, INTRODUCTION_TITLE), ...INTRODUCTION.map((text) => element('p', null, text)));
+    ready.append(introduction);
+  }
+  const list = element('div', 'settings-rows');
+  ready.append(element('p', 'settings-legend', LEGEND), list, element('p', 'settings-footer', FOOTER));
+
+  const unreadable = element('div', 'settings-unreadable');
+  unreadable.setAttribute('role', 'alert');
+  const unreadableMessage = element('p', 'settings-message');
+  const reset = element('button', 'settings-reset', 'Reset to Defaults');
+  reset.type = 'button';
+  reset.addEventListener('click', onReset);
+  unreadable.append(unreadableMessage, reset);
+
+  const failed = element('p', 'settings-message settings-failed');
+  failed.setAttribute('role', 'alert');
+  // a control disabled while a request is in flight loses focus, so it gets it back with the reply
+  let refocus = null;
+
+  function row({ id, kind }) {
+    const control = element(kind === 'toggle' ? 'input' : 'select', 'setting-control');
+    const label = element('label', 'setting-label');
+    label.htmlFor = control.id = `setting-${id}`;
+    if (kind === 'toggle') {
+      control.type = 'checkbox';
+      control.setAttribute('switch', '');
+    }
+    control.addEventListener('change', () => onChange(id, kind === 'toggle' ? control.checked : Number(control.value)));
+    const saving = element('span', 'setting-saving');
+    const head = element('div', 'setting-head');
+    head.append(label, saving, control);
+    const parts = { node: element('section', 'setting'), label, saving, control };
+    for (const name of ['description', 'cost', 'off', 'warning', 'error']) parts[name] = element('p', `setting-${name}`);
+    parts.warning.setAttribute('role', 'alert');
+    parts.error.setAttribute('role', 'alert');
+    parts.node.append(head, parts.description, parts.cost, parts.off, parts.warning, parts.error);
+    list.append(parts.node);
+    rows.set(id, parts);
+    return parts;
+  }
+
+  function showRow(setting, { busy, error, warning }) {
+    const parts = rows.get(setting.id) ?? row(setting);
+    parts.label.textContent = setting.label;
+    parts.saving.textContent = `${setting.saving.label} savings`;
+    parts.saving.dataset.level = setting.saving.id;
+    if (setting.kind === 'toggle') {
+      parts.control.checked = setting.value;
+    } else {
+      parts.control.replaceChildren(...setting.options.map((option) => Object.assign(element('option', null, option.label), { value: String(option.value) })));
+      parts.control.value = String(setting.value);
+    }
+    parts.control.disabled = busy;
+    parts.description.textContent = setting.description;
+    parts.cost.textContent = setting.cost;
+    parts.off.textContent = setting.offText;
+    parts.warning.hidden = warning === null;
+    parts.warning.replaceChildren(...(warning === null ? [] : [element('strong', null, SKILLS_FAILURE), ` ${warning}`]));
+    parts.error.hidden = error === null;
+    parts.error.textContent = error ?? '';
+  }
+
+  function holdFocus(busy, apply) {
+    if (busy) refocus ??= [...[...rows.values()].map((parts) => parts.control), reset].find((control) => control === document.activeElement) ?? null;
+    apply();
+    if (!busy) {
+      refocus?.focus();
+      refocus = null;
+    }
+  }
+
+  return {
+    /** Shows one state: loading, ready with the rows, unreadable with Reset to Defaults, or failed with a message. */
+    show(state) {
+      if (state.kind === 'loading') {
+        root.replaceChildren();
+      } else if (state.kind === 'ready') {
+        holdFocus(state.busy, () => {
+          for (const setting of state.rows) {
+            showRow(setting, {
+              busy: state.busy,
+              error: state.saveError?.id === setting.id ? state.saveError.message : null,
+              warning: setting.id === 'links' ? state.skillsFailure : null,
+            });
+          }
+          if (root.firstChild !== ready) root.replaceChildren(ready);
+        });
+      } else if (state.kind === 'unreadable') {
+        holdFocus(state.busy, () => {
+          unreadableMessage.textContent = state.message;
+          reset.disabled = state.busy;
+          if (root.firstChild !== unreadable) root.replaceChildren(unreadable);
+        });
+      } else {
+        failed.textContent = state.message;
+        root.replaceChildren(failed);
+      }
+    },
+  };
+}
+
+function element(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}

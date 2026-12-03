@@ -5,7 +5,8 @@ import RepoBuilder
 let usage = """
     Usage: make-fixtures
                Records the scripted repo into web/test/fixtures/scripted.json, its note set into scripted-notes.json,
-               and its work tree after an agent's edits into scripted-edited.json.
+               its work tree after an agent's edits into scripted-edited.json, and the Settings page's reply on the
+               default settings into settings.json.
            make-fixtures --from <repo> [--commits <n>] [--name <name>]
                Records a repo's refs, log and newest n commits (default 200) into web/dev-fixtures/<name>.json,
                named after the repo's folder by default.
@@ -317,6 +318,15 @@ func scriptedNotes(hash: (String) throws -> String) throws -> NoteSet {
     ])
 }
 
+/// Records the Settings page's `settings` reply on the default settings into the committed fixtures.
+func recordSettings() throws {
+    let reply = BridgeReply.success(AgentSettings.defaults.replyData(skillsFailure: nil))
+    let request: JSONValue = .object(["kind": .string("settings"), "params": .object([:]), "reply": reply.json])
+    let file = webRoot.appendingPathComponent("test/fixtures/settings.json")
+    try writeFixture(JSONValue.object(["version": .number(1), "name": .string("settings"), "requests": .array([request])]), to: file)
+    print("Wrote \(file.path)")
+}
+
 /// Writes a value as pretty-printed JSON with sorted keys and plain slashes, ending in a newline, as the fixture files are.
 func writeFixture(_ value: some Encodable, to file: URL) throws {
     let encoder = JSONEncoder()
@@ -353,6 +363,7 @@ do {
         try await recordRepo(source, commits: options.commits, name: options.name)
     } else {
         try await recordScripted()
+        try recordSettings()
     }
 } catch {
     FileHandle.standardError.write(Data("make-fixtures: \(error)\n".utf8))

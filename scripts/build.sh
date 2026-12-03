@@ -26,6 +26,7 @@ cp resources/Info.plist "$app/Contents/Info.plist"
 cp resources/AppIcon.icns "$app/Contents/Resources/AppIcon.icns"
 cp -R web "$app/Contents/Resources/web"
 rm -rf "$app/Contents/Resources/web/test" "$app/Contents/Resources/web/dev-fixtures"
+cp -R skills "$app/Contents/Resources/skills"
 
 codesign --force --sign - "$app/Contents/Helpers/heres"
 codesign --force --sign - "$app"

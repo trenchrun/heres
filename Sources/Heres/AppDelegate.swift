@@ -6,14 +6,21 @@ import GitCore
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private static let notesFolder = NoteSet.folder(besides: SelectionSnapshot.fileURL)
     private static let repliesFolder = ReviewReplies.folder(besides: SelectionSnapshot.fileURL)
+    private static let settingsFile = AgentSettings.fileURL(besides: SelectionSnapshot.fileURL)
 
     private var windows: [RepoKey: RepoWindowController] = [:]
     private let selections = SelectionStore()
+    private let skills = AgentSkills(
+        bundled: Bundle.main.resourceURL!.appendingPathComponent("skills", isDirectory: true), folder: AgentSkills.folder(besides: SelectionSnapshot.fileURL)
+    )
+    private lazy var settingsBridge = SettingsBridge(fileURL: Self.settingsFile, skills: skills)
+    private lazy var settingsWindow = SettingsWindowController(bridge: settingsBridge)
     private var openPanel: NSOpenPanel?
     private var opening = 0
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         selections.reset()
+        installSkills()
         // without window tabs, AppKit adds no tab items to the View and Window menus
         NSWindow.allowsAutomaticWindowTabbing = false
         NSApp.mainMenu = MainMenu.make()
@@ -21,6 +28,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let path = CommandLine.arguments.dropFirst().first, !path.hasPrefix("-") {
             open(URL(fileURLWithPath: (path as NSString).expandingTildeInPath, isDirectory: true))
         }
+    }
+
+    // without a settings file, Heres writes the defaults and shows the settings with their introduction
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        guard !FileManager.default.fileExists(atPath: Self.settingsFile.path) else { return }
+        do throws(GitError) {
+            try AgentSettings.reset(Self.settingsFile)
+        } catch {
+            if case .failure(_, let message) = BridgeReply(error) { NSLog("Heres couldn't write its default settings: %@", message) }
+        }
+        settingsWindow.show(first: true)
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
@@ -98,10 +116,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// Shows the Settings window, or brings it forward when it is already showing.
+    @objc func showSettings(_ sender: Any?) {
+        settingsWindow.show(first: false)
+    }
+
     /// Opens the folder an Open Recent item stands for.
     @objc func openRecent(_ sender: NSMenuItem) {
         guard let url = sender.representedObject as? URL else { return }
         open(url)
+    }
+
+    private func installSkills() {
+        let links: Bool
+        do throws(GitError) {
+            links = (try AgentSettings.read(from: Self.settingsFile) ?? .defaults).links
+        } catch {
+            links = AgentSettings.defaults.links
+            if case .failure(_, let message) = BridgeReply(error) { NSLog("Heres couldn't read its settings and uses the default links: %@", message) }
+        }
+        skills.install(links: links)
     }
 
     private func open(_ folder: URL) {
