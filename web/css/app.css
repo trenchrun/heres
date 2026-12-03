@@ -36,6 +36,10 @@
   --diff-hunk-bg: #eef3fb;
   --diff-hunk-fg: #4a6b9a;
   --diff-filler: #ececef;
+  --notes-bar-bg: #eaf1fc;
+  --note-bg: #f6f9fe;
+  --note-border: #cddaf0;
+  --note-current-bg: #e2edfd;
   --lane-0: #2f7de1;
   --lane-1: #e8710a;
   --lane-2: #1e9e5a;
@@ -85,6 +89,10 @@
     --diff-hunk-bg: #232c3b;
     --diff-hunk-fg: #8fa9d4;
     --diff-filler: #2c2c30;
+    --notes-bar-bg: #1f2937;
+    --note-bg: #23272e;
+    --note-border: #3b4658;
+    --note-current-bg: #233249;
     --lane-0: #5a9cf8;
     --lane-1: #f59b4c;
     --lane-2: #4cc38a;
@@ -234,6 +242,139 @@ select {
   color: var(--error);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* the notes bar: an agent's note set, stepped through in order */
+
+.notes-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 8px;
+  border-bottom: 1px solid var(--border);
+  background: var(--notes-bar-bg);
+}
+
+.notes-bar[hidden] {
+  display: none;
+}
+
+.notes-title {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.notes-steps {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+}
+
+.notes-step,
+.notes-position,
+.notes-close {
+  padding: 0 6px;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: var(--fg);
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.notes-step,
+.notes-close {
+  font-size: 15px;
+}
+
+.notes-position {
+  font-variant-numeric: tabular-nums;
+}
+
+.notes-close {
+  margin-left: auto;
+  color: var(--fg-dim);
+}
+
+.notes-step:hover:not(:disabled),
+.notes-position:hover,
+.notes-close:hover {
+  background: var(--selection-inactive);
+  color: var(--fg);
+}
+
+.notes-step:disabled {
+  color: var(--fg-dim);
+  opacity: 0.5;
+}
+
+/* note cards, in the diff and details panes; they are left out of text selections, so neither copied nor counted in the report's lines */
+
+.note-card {
+  padding: 5px 8px;
+  border: 1px solid var(--note-border);
+  border-radius: 5px;
+  background: var(--note-bg);
+  color: var(--fg);
+  font: 12px/1.4 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  overflow-wrap: anywhere;
+  cursor: default;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.note-card.current {
+  border-color: var(--accent);
+  background: var(--note-current-bg);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.note-header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  color: var(--fg-dim);
+  font-size: 11px;
+}
+
+.note-number {
+  font-variant-numeric: tabular-nums;
+}
+
+.note-text > * {
+  margin: 4px 0 0;
+}
+
+.note-text ul,
+.note-text ol {
+  padding-left: 20px;
+}
+
+.note-text code {
+  font: 11px ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.note-text pre {
+  padding: 4px 6px;
+  border-radius: 3px;
+  background: var(--diff-gutter-bg);
+  white-space: pre-wrap;
+}
+
+.details-notes {
+  display: grid;
+  gap: 6px;
+  padding: 0 12px 10px;
+}
+
+/* a message keeps its own height when cards follow it */
+.details.with-notes > .pane-message {
+  height: auto;
 }
 
 /* tracking state, Fetch and Pull */
@@ -999,6 +1140,37 @@ select {
   padding-right: 16px;
   color: var(--error);
   user-select: none;
+}
+
+/* cards under rows, and above them in the unified layout, keep to the visible width and stay in view when the rows scroll sideways */
+
+.diff-notes {
+  display: grid;
+  gap: 4px;
+  box-sizing: border-box;
+  padding: 4px 8px;
+}
+
+.diff-lines > .diff-notes {
+  position: sticky;
+  left: 0;
+  width: var(--diff-visible-width, 100%);
+}
+
+.diff-notes-top {
+  border-bottom: 1px solid var(--border);
+}
+
+.diff-stack {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+}
+
+.diff-stack > .pane-message {
+  height: auto;
 }
 
 .diff-state {

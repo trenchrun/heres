@@ -1,0 +1,122 @@
+{
+  "notes" : [
+    {
+      "commit" : "bbac34cda7de9fa182df9afd22e4a3bec164763f",
+      "text" : "This commit edits main.txt in two hunks.\nThe notes after this one walk through them.\n\n- a word change on line 3\n- an indentation change on line 16"
+    },
+    {
+      "commit" : "bbac34cda7de9fa182df9afd22e4a3bec164763f",
+      "file" : "src/app/main.txt",
+      "lines" : {
+        "end" : 3,
+        "side" : "new",
+        "start" : 3
+      },
+      "text" : "The sum now adds `c` in place of `b`: **one word changes**, which the word diff highlights."
+    },
+    {
+      "commit" : "bbac34cda7de9fa182df9afd22e4a3bec164763f",
+      "file" : "src/app/main.txt",
+      "lines" : {
+        "end" : 3,
+        "side" : "new",
+        "start" : 3
+      },
+      "text" : "A second note on the same line stacks *after the first one*, in the set's order."
+    },
+    {
+      "commit" : "bbac34cda7de9fa182df9afd22e4a3bec164763f",
+      "file" : "src/app/main.txt",
+      "lines" : {
+        "end" : 3,
+        "side" : "old",
+        "start" : 3
+      },
+      "text" : "The removed line, on the old side:\n1. it added `b`\n2. the split layout shows this card in the old column"
+    },
+    {
+      "commit" : "bbac34cda7de9fa182df9afd22e4a3bec164763f",
+      "file" : "src/app/main.txt",
+      "lines" : {
+        "end" : 9,
+        "side" : "new",
+        "start" : 5
+      },
+      "text" : "Lines 5 to 9 run past the first hunk, so this card sits under line 6, the last of them the diff shows."
+    },
+    {
+      "commit" : "bbac34cda7de9fa182df9afd22e4a3bec164763f",
+      "file" : "src/app/main.txt",
+      "lines" : {
+        "end" : 10,
+        "side" : "new",
+        "start" : 9
+      },
+      "text" : "Lines 9 and 10 fall between the two hunks, so this card waits at the top of the diff."
+    },
+    {
+      "commit" : "bbac34cda7de9fa182df9afd22e4a3bec164763f",
+      "file" : "README.md",
+      "text" : "This commit doesn't change the README, so this card waits in the details pane."
+    },
+    {
+      "base" : "16c33b17543517e10cdb58d18be3b1380048dcf5",
+      "commit" : "35ed2a33fc79326a025f16bac3cb12d1437b2042",
+      "file" : "src/app/main.txt",
+      "lines" : {
+        "end" : 21,
+        "side" : "new",
+        "start" : 21
+      },
+      "text" : "Across the range, main.txt gains one line:\n\n```text\nline 21\n```"
+    },
+    {
+      "commit" : "82c2db6adf8f88a59666d207d103e75eaf059e4c",
+      "file" : "src/app/copy.txt",
+      "text" : "A note on a file without lines shows at the top of its diff, and the range stays open."
+    },
+    {
+      "commit" : "7442ee09fefd084b467e54cd40f0f9f73351da7a",
+      "file" : "assets/logo.png",
+      "lines" : {
+        "end" : 1,
+        "side" : "new",
+        "start" : 1
+      },
+      "text" : "The logo is binary, so its diff shows no rows and this card goes to the top."
+    },
+    {
+      "commit" : "45486abc73c936c67f27c5337e4f2fa1736820bb",
+      "file" : "big.txt",
+      "lines" : {
+        "end" : 2002,
+        "side" : "new",
+        "start" : 2000
+      },
+      "text" : "This file adds 4,000 lines, more than the diff shows before you ask for it, so this card waits at the top until the diff is shown. Once it is, the card moves under line 2002, the last of its lines, and wraps at the pane's width rather than scrolling sideways with them."
+    },
+    {
+      "base" : "16c33b17543517e10cdb58d18be3b1380048dcf5",
+      "file" : "src/helpers.txt",
+      "lines" : {
+        "end" : 1,
+        "side" : "new",
+        "start" : 1
+      },
+      "text" : "In the working tree, the helpers' first line is now in capitals.",
+      "uncommitted" : true
+    },
+    {
+      "file" : "src/app/main.txt",
+      "lines" : {
+        "end" : 3,
+        "side" : "new",
+        "start" : 3
+      },
+      "text" : "# Not a heading\nA [link](https://example.com) and an <b>HTML tag</b> stay as typed,\n> as does a quote.",
+      "uncommitted" : true
+    }
+  ],
+  "title" : "A tour of the scripted repo",
+  "version" : 1
+}

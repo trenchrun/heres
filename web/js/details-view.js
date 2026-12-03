@@ -1,18 +1,29 @@
 /** The selected commit's details: its message, author and committer, hash, parents and refs; or a summary of the uncommitted changes or a range's. */
 
 import { formatDate, shortHash } from './format.js';
+import { noteLabel } from './notes.js';
+import { noteCard } from './notes-view.js';
 
 const COPIED_MS = 1500;
 
-/** Creates the details pane; `onSelectParent` gets a clicked parent's hash, `onCopy` the text to copy and returns a promise. */
-export function createDetailsView(root, { onSelectParent = () => {}, onCopy = async () => {} } = {}) {
+/** Creates the details pane; `onSelectParent` gets a clicked parent's hash, `onCopy` the text to copy and returns a promise, `onSelectNote` a card's number. */
+export function createDetailsView(root, { onSelectParent = () => {}, onCopy = async () => {}, onSelectNote = () => {} } = {}) {
   root.replaceChildren();
   root.classList.add('details');
   let summary = null;
+  let notes = { entries: [], kind: null, count: 0 };
+  let notesBlock = null;
+  let currentNote = null;
 
   function show(content, shownSummary = null) {
     summary = shownSummary;
-    root.replaceChildren(content);
+    root.replaceChildren(content, ...(notesBlock === null ? [] : [notesBlock]));
+  }
+
+  function sameNotes(entries, kind, count) {
+    if (entries.length !== notes.entries.length) return false;
+    if (entries.length === 0) return true;
+    return kind === notes.kind && count === notes.count && entries.every((entry, at) => entry.note === notes.entries[at].note);
   }
 
   function showMessage(text, error = false) {
@@ -121,6 +132,32 @@ export function createDetailsView(root, { onSelectParent = () => {}, onCopy = as
     /** Shows the range heading and `rangeSummary`'s two lines, leaving the pane as it is when it shows the same summary. */
     setRange({ ends, counts }) {
       showSummary('Range', ends, counts);
+    },
+    /** Draws a card for each `{ note, unchanged }` of a set of `count` below the pane's content, labelled for what `kind` shows; none for an empty list. */
+    setNotes(entries, kind, count = 0) {
+      if (sameNotes(entries, kind, count)) return;
+      notes = { entries, kind, count };
+      notesBlock?.remove();
+      notesBlock = null;
+      root.classList.toggle('with-notes', entries.length > 0);
+      if (entries.length === 0) return;
+      notesBlock = element('div', 'details-notes');
+      for (const { note } of entries) {
+        const label = noteLabel(note, { placement: 'details', kind });
+        notesBlock.append(noteCard(note, { label, count, current: note.number === currentNote, onSelect: onSelectNote }));
+      }
+      root.append(notesBlock);
+    },
+    /** Highlights the card of note `number`, or none for null. */
+    setCurrentNote(number) {
+      currentNote = number;
+      for (const card of notesBlock?.children ?? []) card.classList.toggle('current', Number(card.dataset.note) === number);
+    },
+    /** Scrolls the card of note `number` into view; returns false when the pane shows none. */
+    revealNote(number) {
+      const card = [...(notesBlock?.children ?? [])].find((candidate) => Number(candidate.dataset.note) === number);
+      card?.scrollIntoView({ block: 'nearest' });
+      return card !== undefined;
     },
   };
 }

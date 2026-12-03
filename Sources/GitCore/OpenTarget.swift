@@ -1,8 +1,9 @@
 import Foundation
 
-/// A repo folder to open in Heres and, optionally, a commit or the uncommitted changes, a file and lines in it to show; the payload of a `heres://open` URL.
+/// A repo folder to open in Heres and, optionally, a commit or the uncommitted changes, a file and lines in it, or a note set to show;
+/// the payload of a `heres://open` URL.
 public struct OpenTarget: Sendable, Equatable {
-    private static let parameters: Set = ["repo", "commit", "uncommitted", "base", "file", "lines", "side", "background"]
+    private static let parameters: Set = ["repo", "commit", "uncommitted", "base", "notes", "file", "lines", "side", "background"]
 
     public let folder: URL
     public let commit: CommitHash?
@@ -12,28 +13,29 @@ public struct OpenTarget: Sendable, Equatable {
     public let base: CommitHash?
     public let file: RepoPath?
     public let lines: LineRange?
+    /// The note set handed to the app under this ID in `NoteSet.folder`, shown in place of a commit or the uncommitted changes.
+    public let notes: UUID?
     /// Whether Heres shows the target without coming to the front.
     public let background: Bool
 
-    /// Validates a target: an absolute folder URL, a full commit hash or uncommitted, a full-hash base and a file only with either, lines only with a file.
+    /// Validates a target: an absolute folder URL, a full hash or uncommitted, a full-hash base and a file only with either, lines with a file, notes alone.
     public init(
         folder: URL, commit: CommitHash?, uncommitted: Bool = false, base: CommitHash? = nil, file: RepoPath?, lines: LineRange? = nil,
-        background: Bool = false
+        notes: UUID? = nil, background: Bool = false
     ) throws(GitError) {
         guard folder.isFileURL, folder.path.hasPrefix("/") else { throw .invalidRequest(field: "repo", reason: "expected an absolute folder path") }
         if folder.path.contains("\u{0}") { throw .invalidRequest(field: "repo", reason: "contains NUL") }
-        if let commit, ![40, 64].contains(commit.value.utf8.count) { throw Self.fullHash("commit") }
-        if let base, ![40, 64].contains(base.value.utf8.count) { throw Self.fullHash("base") }
-        if uncommitted, commit != nil { throw .invalidRequest(field: "uncommitted", reason: "can't be used with a commit") }
-        if base != nil, commit == nil, !uncommitted { throw .invalidRequest(field: "base", reason: "requires a commit or uncommitted") }
-        if file != nil, commit == nil, !uncommitted { throw .invalidRequest(field: "file", reason: "requires a commit or uncommitted") }
-        if lines != nil, file == nil { throw .invalidRequest(field: "lines", reason: "requires a file") }
+        if notes != nil, commit != nil || uncommitted || base != nil || file != nil || lines != nil {
+            throw .invalidRequest(field: "notes", reason: "can't be used with commit, uncommitted, base, file or lines")
+        }
+        try Self.validatePlace(commit: commit, uncommitted: uncommitted, base: base, file: file, lines: lines)
         self.folder = URL(fileURLWithPath: folder.path, isDirectory: true)
         self.commit = commit
         self.uncommitted = uncommitted
         self.base = base
         self.file = file
         self.lines = lines
+        self.notes = notes
         self.background = background
     }
 
@@ -77,9 +79,13 @@ public struct OpenTarget: Sendable, Equatable {
         }
         if side != nil, values["lines"] == nil { throw .invalidRequest(field: "side", reason: "requires lines") }
         let lines = try values["lines"].map { (raw) throws(GitError) in try LineRange(raw, side: side ?? .new) }
+        let notes = try values["notes"].map { (raw) throws(GitError) in
+            guard let id = UUID(uuidString: raw) else { throw .invalidRequest(field: "notes", reason: "expected a UUID") }
+            return id
+        }
         try self.init(
             folder: URL(fileURLWithPath: repo, isDirectory: true), commit: commit, uncommitted: Self.flag(values, "uncommitted"), base: base,
-            file: file, lines: lines, background: Self.flag(values, "background"))
+            file: file, lines: lines, notes: notes, background: Self.flag(values, "background"))
     }
 
     /// The target as a `heres://open` URL.
@@ -89,7 +95,7 @@ public struct OpenTarget: Sendable, Equatable {
         components.host = "open"
         let values: [(String, String?)] = [
             ("repo", folder.path), ("commit", commit?.value), ("uncommitted", uncommitted ? "1" : nil), ("base", base?.value),
-            ("file", file?.value), ("lines", lines?.text), ("side", lines?.side.rawValue), ("background", background ? "1" : nil),
+            ("notes", notes?.uuidString), ("file", file?.value), ("lines", lines?.text), ("side", lines?.side.rawValue), ("background", background ? "1" : nil),
         ]
         components.queryItems = values.compactMap { name, value in value.map { URLQueryItem(name: name, value: $0) } }
         // a query may hold "(" and ")", but a Markdown link destination ends at an unbalanced ")"
@@ -99,7 +105,17 @@ public struct OpenTarget: Sendable, Equatable {
         return components.url!
     }
 
-    private static func fullHash(_ field: String) -> GitError {
+    /// Checks the fields a target shares with a note's anchor: full hashes, and a base, file or lines only with what they need.
+    static func validatePlace(commit: CommitHash?, uncommitted: Bool, base: CommitHash?, file: RepoPath?, lines: LineRange?) throws(GitError) {
+        if let commit, ![40, 64].contains(commit.value.utf8.count) { throw fullHash("commit") }
+        if let base, ![40, 64].contains(base.value.utf8.count) { throw fullHash("base") }
+        if uncommitted, commit != nil { throw .invalidRequest(field: "uncommitted", reason: "can't be used with a commit") }
+        if base != nil, commit == nil, !uncommitted { throw .invalidRequest(field: "base", reason: "requires a commit or uncommitted") }
+        if file != nil, commit == nil, !uncommitted { throw .invalidRequest(field: "file", reason: "requires a commit or uncommitted") }
+        if lines != nil, file == nil { throw .invalidRequest(field: "lines", reason: "requires a file") }
+    }
+
+    static func fullHash(_ field: String) -> GitError {
         .invalidRequest(field: field, reason: "expected a full hash of 40 or 64 lowercase hexadecimal characters")
     }
 

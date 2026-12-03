@@ -4,6 +4,7 @@ import GitCore
 
 private let sha1 = "0123456789abcdef0123456789abcdef01234567"
 private let sha256 = String(repeating: "ab", count: 32)
+private let noteSetID = UUID(uuidString: "8F0C2D4E-1B2A-4C3D-9E8F-0A1B2C3D4E5F")!
 
 private func invalidField(_ error: any Error) -> String? {
     guard case GitError.invalidRequest(field: let field, reason: _) = error else { return nil }
@@ -261,6 +262,7 @@ private func link(_ string: String) -> URL {
         ("heres://open?repo=/tmp/repo&commit=\(sha1)&file=a.txt&lines=1&side=old&side=old", "side"),
         ("heres://open?repo=/tmp/repo&background=1&background=1", "background"),
         ("heres://open?repo=/tmp/repo&uncommitted=1&uncommitted=1", "uncommitted"),
+        ("heres://open?repo=/tmp/repo&notes=\(noteSetID.uuidString)&notes=\(noteSetID.uuidString)", "notes"),
     ])
     func aDuplicatedParameterNamesIt(string: String, field: String) {
         #expect { try OpenTarget(url: link(string)) } throws: { invalidField($0) == field }
@@ -308,6 +310,39 @@ private func link(_ string: String) -> URL {
     ])
     func anUnknownParameterNamesIt(string: String, field: String) {
         #expect { try OpenTarget(url: link(string)) } throws: { invalidField($0) == field }
+    }
+
+    @Test(arguments: [false, true])
+    func aNoteSetsURLHasTheDocumentedFormAndReadsBack(background: Bool) throws {
+        let target = try OpenTarget(folder: URL(fileURLWithPath: "/tmp/repo"), commit: nil, file: nil, notes: noteSetID, background: background)
+
+        #expect(target.url.absoluteString == "heres://open?repo=/tmp/repo&notes=\(noteSetID.uuidString)" + (background ? "&background=1" : ""))
+        #expect(try OpenTarget(url: target.url) == target)
+        #expect(try OpenTarget(url: target.url).notes == noteSetID)
+    }
+
+    @Test func aTargetWithoutNotesHasNone() throws {
+        #expect(try OpenTarget(url: link("heres://open?repo=/tmp/repo&commit=\(sha1)")).notes == nil)
+    }
+
+    @Test(arguments: ["commit=\(sha1)", "uncommitted=1", "commit=\(sha1)&base=\(sha256)", "uncommitted=1&base=\(sha1)", "file=a.txt", "lines=3"])
+    func notesWithAPlaceAreRejectedNamingTheNotes(place: String) {
+        #expect(throws: GitError.invalidRequest(field: "notes", reason: "can't be used with commit, uncommitted, base, file or lines")) {
+            try OpenTarget(url: link("heres://open?repo=/tmp/repo&notes=\(noteSetID.uuidString)&\(place)"))
+        }
+    }
+
+    @Test(arguments: ["", "1", "8F0C2D4E-1B2A-4C3D-9E8F", "8F0C2D4E-1B2A-4C3D-9E8F-0A1B2C3D4E5G", "../selection", "%2Fetc%2Fpasswd"])
+    func aNotesParameterOtherThanAUUIDIsRejected(value: String) {
+        #expect(throws: GitError.invalidRequest(field: "notes", reason: "expected a UUID")) {
+            try OpenTarget(url: link("heres://open?repo=/tmp/repo&notes=\(value)"))
+        }
+    }
+
+    @Test func theMemberwiseInitRejectsNotesWithACommit() {
+        #expect {
+            try OpenTarget(folder: URL(fileURLWithPath: "/tmp/repo"), commit: CommitHash(sha1), file: nil, notes: noteSetID)
+        } throws: { invalidField($0) == "notes" }
     }
 
     @Test(arguments: [link("https://example.com/repo"), link("tmp/repo")])

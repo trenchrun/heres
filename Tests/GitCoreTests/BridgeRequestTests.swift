@@ -206,6 +206,26 @@ private let selectionParams: [String: JSONValue] = [
         #expect { try BridgeRequest.decode(kind: "setSelection", params: params) } throws: { invalidField($0) == field }
     }
 
+    @Test func setSelectionDecodesTheCurrentNote() throws {
+        var params = selectionParams
+        params["note"] = .object(["number": .number(2), "count": .number(5), "text": .string("Replaced below.")])
+
+        guard case .setSelection(let report) = try BridgeRequest.decode(kind: "setSelection", params: params) else {
+            Issue.record("expected setSelection")
+            return
+        }
+        #expect(report.note?.number == 2)
+        #expect(report.note?.count == 5)
+        #expect(report.note?.text == "Replaced below.")
+    }
+
+    @Test func setSelectionWithAnInvalidNoteNamesItsField() {
+        var params = selectionParams
+        params["note"] = .object(["number": .number(0), "count": .number(5), "text": .string("Replaced below.")])
+
+        #expect { try BridgeRequest.decode(kind: "setSelection", params: params) } throws: { invalidField($0) == "note.number" }
+    }
+
     @Test func setSelectionTakes400Lines() throws {
         var params = selectionParams
         params["lines"] = .array(Array(repeating: line(), count: 400))

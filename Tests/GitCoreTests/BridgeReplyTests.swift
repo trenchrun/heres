@@ -87,6 +87,16 @@ private let repo = URL(fileURLWithPath: "/tmp/repo")
         #expect(reply == .success(["commit": .string(hashA), "base": .string(hashB), "file": .string("a.txt")]))
     }
 
+    @Test func aNoteSetsReplyHoldsItsCodedFormUnderNotes() throws {
+        let set = try NoteSet(title: "Tour", notes: [
+            Note(anchor: NoteAnchor(commit: CommitHash(hashA), uncommitted: false, base: nil, file: nil, lines: nil), text: "First."),
+            Note(anchor: NoteAnchor(commit: nil, uncommitted: true, base: CommitHash(hashB), file: RepoPath("a.txt"), lines: nil), text: "Second."),
+        ])
+
+        let coded = try JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(set))
+        #expect(BridgeReply.notes(set).json == .object(["ok": .bool(true), "data": .object(["notes": coded])]))
+    }
+
     @Test func aNavigationToAWorkingTreeRangeHasUncommittedAndTheBase() throws {
         let reply = BridgeReply.navigation(try OpenTarget(folder: repo, commit: nil, uncommitted: true, base: CommitHash(hashB), file: nil))
 

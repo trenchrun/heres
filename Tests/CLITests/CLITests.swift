@@ -324,6 +324,44 @@ import Testing
     @Test func theUsageDescribesLinkDiff() {
         #expect(CLI.usage.contains("heres link diff (<a> <b> | <a>..<b> | <a>...<b>) [--merge-base] [--file <path>] [--lines <n>[-<m>]] [--side old|new]"))
     }
+
+    @Test(arguments: [
+        (["notes"], CLICommand.notes(file: nil, background: false)),
+        (["notes", "-"], .notes(file: "-", background: false)),
+        (["notes", "set.json"], .notes(file: "set.json", background: false)),
+        (["notes", "--background", "set.json"], .notes(file: "set.json", background: true)),
+        (["notes", "-", "--background"], .notes(file: "-", background: true)),
+    ])
+    func notesReadsAFileOrStdin(arguments: [String], command: CLICommand) throws {
+        #expect(try CLI.parse(arguments) == command)
+    }
+
+    @Test(arguments: [["notes", "-h"], ["notes", "--help"], ["notes", "set.json", "--help"], ["notes", "--background", "-h"]])
+    func notesHelpAsksForTheUsage(arguments: [String]) throws {
+        #expect(try CLI.parse(arguments) == .help)
+    }
+
+    @Test(arguments: [
+        (["notes", "a.json", "b.json"], "only one file may be given"),
+        (["notes", "-", "set.json"], "only one file may be given"),
+        (["notes", "--background", "--background"], "--background is given more than once"),
+        (["notes", "--file", "a.json"], "unknown option --file"),
+        (["notes", "-x"], "unknown option -x"),
+    ])
+    func aMisusedNotesArgumentIsAUsageError(arguments: [String], message: String) {
+        #expect(throws: UsageError(message: message)) { try CLI.parse(arguments) }
+    }
+
+    @Test func aFolderNamedNotesOpensWithAPathPrefix() throws {
+        #expect(try CLI.parse(["./notes"]) == open("./notes"))
+        #expect(try CLI.parse(["--commit", "HEAD", "notes"]) == open("notes", commit: "HEAD"))
+    }
+
+    @Test func theUsageAndHelpDescribeNotes() {
+        #expect(CLI.usage.contains("heres notes [--background] [<file> | -]"))
+        #expect(CLI.help.contains("heres notes reads a note set as JSON"))
+        #expect(CLI.help.contains("A folder named notes opens as ./notes."))
+    }
 }
 
 private func open(_ path: String = ".", commit: String? = nil, file: String? = nil, lines: LineRange? = nil, background: Bool = false) -> CLICommand {
@@ -463,7 +501,7 @@ private func resolveEnds(_ revisions: DiffRevisions, mergeBases: [String] = [has
             try CLI.printSelection(fileURL: url, isAppRunning: true, to: &output)
 
             #expect(output == #"{"version":1,"windows":[{"commit":"\#(hashA)","file":{"oldPath":null,"path":"src/a.txt"},"#
-                + #""lines":[{"kind":"+","new":4,"old":null,"text":"new"}],"parent":"\#(hashB)","range":false,"repo":"/tmp/one","#
+                + #""lines":[{"kind":"+","new":4,"old":null,"text":"new"}],"note":null,"parent":"\#(hashB)","range":false,"repo":"/tmp/one","#
                 + #""truncated":false,"uncommitted":false}]}"# + "\n")
         }
     }

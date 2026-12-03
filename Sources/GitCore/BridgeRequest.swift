@@ -132,6 +132,33 @@ struct Params {
         return object
     }
 
+    func bool(_ name: String) throws(GitError) -> Bool {
+        guard isPresent(name) else { throw .invalidRequest(field: field(name), reason: "is missing") }
+        guard case .bool(let bool) = values[name] else { throw .invalidRequest(field: field(name), reason: "expected a boolean") }
+        return bool
+    }
+
+    func integer(_ name: String) throws(GitError) -> Int {
+        guard isPresent(name) else { throw .invalidRequest(field: field(name), reason: "is missing") }
+        guard case .number(let number) = values[name], let value = Int(exactly: number) else {
+            throw .invalidRequest(field: field(name), reason: "expected a whole number")
+        }
+        return value
+    }
+
+    func rejectingUnknownKeys(_ known: Set<String>) throws(GitError) {
+        if let key = values.keys.filter({ !known.contains($0) }).min() { throw .invalidRequest(field: field(key), reason: "isn't a field Heres knows") }
+    }
+
+    /// Runs a validation whose errors name bare fields, naming them after `prefix`.
+    func prefixingFields<T>(_ validate: () throws(GitError) -> T) throws(GitError) -> T {
+        do {
+            return try validate()
+        } catch .invalidRequest(let name, let reason) {
+            throw .invalidRequest(field: field(name), reason: reason)
+        }
+    }
+
     private static func naming<T>(_ field: String, _ validate: () throws(GitError) -> T) throws(GitError) -> T {
         do {
             return try validate()

@@ -16,10 +16,12 @@ private let fullParams: [String: JSONValue] = [
     "truncated": .bool(true),
     "uncommitted": .bool(false),
     "range": .bool(false),
+    "note": .null,
 ]
 
 private let emptyParams: [String: JSONValue] = [
     "commit": .null, "parent": .null, "file": .null, "lines": .array([]), "truncated": .bool(false), "uncommitted": .bool(false), "range": .bool(false),
+    "note": .null,
 ]
 
 private let uncommittedParams: [String: JSONValue] = [
@@ -30,6 +32,7 @@ private let uncommittedParams: [String: JSONValue] = [
     "truncated": .bool(false),
     "uncommitted": .bool(true),
     "range": .bool(false),
+    "note": .null,
 ]
 
 private let hashB = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
@@ -42,6 +45,7 @@ private let commitRangeParams: [String: JSONValue] = [
     "truncated": .bool(false),
     "uncommitted": .bool(false),
     "range": .bool(true),
+    "note": .null,
 ]
 
 private let workingTreeRangeParams: [String: JSONValue] = [
@@ -52,7 +56,10 @@ private let workingTreeRangeParams: [String: JSONValue] = [
     "truncated": .bool(false),
     "uncommitted": .bool(true),
     "range": .bool(true),
+    "note": .null,
 ]
+
+private let noteObject = JSONValue.object(["number": .number(3), "count": .number(7), "text": .string("Pairs each `R` entry with its old path.")])
 
 private let sentID = UUID(uuidString: "8F0C2D4E-1B2A-4C3D-9E8F-0A1B2C3D4E5F")!
 private let sentAt = Date(timeIntervalSince1970: 1_796_133_802)
@@ -250,6 +257,62 @@ private func snapshot(_ text: String) throws -> SelectionSnapshot {
         #expect(stored.printed.windows.map(\.report.uncommitted) == [true])
     }
 
+    @Test(arguments: [fullParams, uncommittedParams, workingTreeRangeParams])
+    func aReportWithANoteRoundTripsAndWritesIt(params: [String: JSONValue]) throws {
+        let params = params.merging(["note": noteObject]) { _, new in new }
+        let written = SelectionSnapshot(windows: [WindowSelection(repo: "/tmp/one", report: try SelectionReport(params: params))])
+
+        var window = params
+        window["repo"] = .string("/tmp/one")
+        #expect(try json(written) == .object(["version": .number(1), "windows": .array([.object(window)])]))
+        #expect(try JSONDecoder().decode(SelectionSnapshot.self, from: JSONEncoder().encode(written)) == written)
+    }
+
+    @Test func aReportsNoteHoldsItsNumberCountAndText() throws {
+        let note = try SelectionReport(params: fullParams.merging(["note": noteObject]) { _, new in new }).note
+
+        #expect(note?.number == 3)
+        #expect(note?.count == 7)
+        #expect(note?.text == "Pairs each `R` entry with its old path.")
+    }
+
+    @Test func aWindowWithoutANoteDecodesItAsNil() throws {
+        let read = try snapshot(#"{"version":1,"windows":[{"repo":"/tmp/one","commit":"\#(hashA)","parent":"empty","lines":[],"truncated":false}]}"#)
+
+        #expect(read.windows.map(\.report.note) == [nil])
+    }
+
+    @Test(arguments: [
+        (["number": JSONValue.number(0), "count": .number(7), "text": .string("x")], "note.number", "expected 1 to 7"),
+        (["number": .number(8), "count": .number(7), "text": .string("x")], "note.number", "expected 1 to 7"),
+        (["number": .number(1.5), "count": .number(7), "text": .string("x")], "note.number", "expected a whole number"),
+        (["number": .number(1), "count": .number(101), "text": .string("x")], "note.count", "expected 1 to 100"),
+        (["number": .number(1), "count": .number(0), "text": .string("x")], "note.count", "expected 1 to 100"),
+        (["number": .number(1), "count": .number(7), "text": .string("")], "note.text", "expected 1 to 2000 UTF-16 code units"),
+        (
+            ["number": .number(1), "count": .number(7), "text": .string(String(repeating: "a", count: 1_999) + "😀")], "note.text",
+            "expected 1 to 2000 UTF-16 code units"
+        ),
+        (["number": .number(1), "count": .number(7)], "note.text", "is missing"),
+    ])
+    func anInvalidNoteIsRejectedNamingTheField(note: [String: JSONValue], field: String, reason: String) {
+        let params = fullParams.merging(["note": .object(note)]) { _, new in new }
+
+        #expect(throws: GitError.invalidRequest(field: field, reason: reason)) { try SelectionReport(params: params) }
+    }
+
+    @Test func aNoteWithoutACommitOrUncommittedIsRejected() {
+        let params = emptyParams.merging(["note": noteObject]) { _, new in new }
+
+        #expect(throws: GitError.invalidRequest(field: "note", reason: "needs a commit, or uncommitted true")) { try SelectionReport(params: params) }
+    }
+
+    @Test func aNoteThatIsntAnObjectIsRejected() {
+        let params = fullParams.merging(["note": .string("3 of 7")]) { _, new in new }
+
+        #expect(throws: GitError.invalidRequest(field: "note", reason: "expected an object")) { try SelectionReport(params: params) }
+    }
+
     @Test func theDeliveredFolderIsBesideTheStateFile() {
         let folder = SelectionSnapshot.deliveredFolder(besides: URL(fileURLWithPath: "/tmp/heres/selection.json"))
 
@@ -286,12 +349,32 @@ private func texts(_ prefix: String, count: Int) -> [String] {
         #expect(try SelectionReport(params: params).prefix(lines: 1).range)
     }
 
+    @Test func aPrefixKeepsTheNote() throws {
+        let lines = (1...3).map { JSONValue.object(["kind": .string("+"), "old": .null, "new": .number(Double($0)), "text": .string("new")]) }
+        let params = fullParams.merging(["lines": .array(lines), "note": noteObject]) { _, new in new }
+        let report = try SelectionReport(params: params)
+
+        #expect(report.prefix(lines: 1).note == report.note)
+        #expect(report.note != nil)
+    }
+
+    @Test func overItsLimitAReportKeepsItsNoteAndLosesLines() throws {
+        let params = fullParams.merging(["note": noteObject]) { _, new in new }
+        let stored = SelectionSnapshot(windows: [WindowSelection(repo: "/tmp/one", report: try SelectionReport(params: params))])
+
+        let result = try snapshot(stored.json(within: 10))
+
+        #expect(result.windows.map(\.report.lines.count) == [0])
+        #expect(result.windows.map(\.report.note) == stored.windows.map(\.report.note))
+    }
+
     @Test func underItsLimitTheJSONIsTheWholeCompactEncoding() throws {
         let stored = SelectionSnapshot(windows: [WindowSelection(repo: "/tmp/one", report: try SelectionReport(params: fullParams))])
 
         #expect(try stored.json(within: 10_000) == #"{"version":1,"windows":[{"commit":"\#(hashA)","file":{"oldPath":"src/a.txt","path":"src/b.txt"},"#
             + #""lines":[{"kind":" ","new":3,"old":3,"text":"keep"},{"kind":"-","new":null,"old":4,"text":"old"},"#
-            + #"{"kind":"+","new":4,"old":null,"text":"new"}],"parent":"empty","range":false,"repo":"/tmp/one","truncated":true,"uncommitted":false}]}"#)
+            + #"{"kind":"+","new":4,"old":null,"text":"new"}],"note":null,"parent":"empty","range":false,"repo":"/tmp/one","truncated":true,"#
+            + #""uncommitted":false}]}"#)
     }
 
     @Test func overItsLimitAReportOfTheUncommittedChangesKeepsUncommitted() throws {

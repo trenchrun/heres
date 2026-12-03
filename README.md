@@ -17,7 +17,7 @@ From Latin *hērēs*, heir: every commit inherits from the ones before it.
 - Shows the uncommitted changes (staged, unstaged and untracked, against HEAD) in a mode of their own, refreshed live as files change.
 - Refreshes live as the repo changes.
 - Writes to a repo only when you click a button or use a menu command: Fetch (remote-tracking refs, tags and objects), a fast-forward-only Pull of the checked-out branch, and, in a partial clone, Download of a commit's missing file contents.
-- Comes with a command and a Claude Code skill: open a commit or lines from the terminal, let an agent cite history as links that open in Heres, and let it read what you've selected.
+- Comes with a command and a Claude Code skill: open a commit or lines from the terminal, let an agent cite history as links that open in Heres, walk you through changes with notes in Heres, and read what you've selected.
 
 ## Build from source
 
@@ -38,6 +38,7 @@ heres --commit <rev> [--file <path>] [--lines <n>[-<m>]] [--side old|new] [--bac
 heres diff [<rev> | <a> <b> | <a>..<b> | <a>...<b>] [--merge-base] [--file <path>] [--lines <n>[-<m>]] [--side old|new] [--background]
 heres link [--commit <rev>] [--file <path>] [--lines <n>[-<m>]] [--side old|new] [path]
 heres link diff (<a> <b> | <a>..<b> | <a>...<b>) [--merge-base] [--file <path>] [--lines <n>[-<m>]] [--side old|new]
+heres notes [--background] [<file> | -]
 heres selection [--wait [--timeout <seconds>]]
 ```
 
@@ -49,7 +50,18 @@ heres selection [--wait [--timeout <seconds>]]
 - `heres diff` opens the current directory's repo on its uncommitted changes, with `--file`, `--lines` and `--background` as above. Its lines are numbered in the working tree; `--side old` numbers them in HEAD. The window says when there are no uncommitted changes, or none in the file.
 - `heres diff` with revisions opens a range, as `git diff` reads them: `<rev>` compares the working tree with a revision, `<a> <b>` or `<a>..<b>` compares two commits, and `<a>...<b>` compares `<b>` with the merge base of the two. `--merge-base` does the same for two revisions, or compares the working tree with the merge base of `<rev>` and HEAD, which reviews a branch's work, uncommitted changes included. An omitted side of `..` or `...` is HEAD. The toolbar shows the range in place of the branch selector: the log lists its commits, its toggle shows their combined changes, and choosing a commit or ⌘U keeps the range open until you close it. `--side old` numbers lines in the base.
 - The Uncommitted toggle in the toolbar, or View ▸ Toggle Uncommitted Changes (⌘U), shows the uncommitted changes in place of a commit: each changed file once, compared between HEAD and the working tree, with its count on the toggle. The toggle, ⌘U, or choosing a commit in the log turns it off. With Follow HEAD on, a commit that moves HEAD turns it off and selects that commit, and changes appearing while HEAD is selected turn it on.
-- `heres selection` prints what is selected in each open window as JSON, diff lines included, the most recently focused window first. `uncommitted` is true for a window showing the uncommitted changes, and `range` for one showing a range's combined changes.
+- `heres notes` shows an agent's notes in the current directory's repo. It reads a note set as JSON from a file or stdin: an optional title and up to 100 notes, in order, each on a commit, the uncommitted changes or a range, with an optional file and lines, and text in a Markdown subset. Paths are relative to the repo's top level. A new set replaces the window's set, which lasts until you close it or the window.
+  ```sh
+  heres notes <<'EOF'
+  {"title": "How renames are parsed", "notes": [
+    {"commit": "HEAD~2", "text": "Adds rename detection."},
+    {"commit": "HEAD~2", "file": "web/js/parse.js", "lines": "40-58", "text": "Pairs each `R` entry with its old path."},
+    {"base": "main", "commit": "HEAD", "mergeBase": true, "file": "README.md", "text": "The branch's doc change."}
+  ]}
+  EOF
+  ```
+- The notes bar, below the toolbar, shows the set's title and the current note's position, and steps through the notes, as View ▸ Previous Note (⌘[) and Next Note (⌘]) do. Stepping to a note shows it as `heres` or `heres diff` would. Each note on what the window shows appears as a card: under its last line in the diff, at the top of the diff, or under the commit's details or the summary of the changes. Clicking a card makes it the current note.
+- `heres selection` prints what is selected in each open window as JSON, diff lines included, the most recently focused window first. `uncommitted` is true for a window showing the uncommitted changes, `range` for one showing a range's combined changes, and `note` holds the current note while the window shows what it is on.
 - Edit ▸ Send Selection to Agent (⌘↩) sends the window's selection to an agent waiting with `heres selection --wait`, or with the [prompt hook](#prompt-hook) to your next Claude Code prompt. The wait prints it once, takes no Send made before it started, and gives up after `--timeout` seconds, 600 by default, with exit status 3.
 - `heres selection` and the wait print compact JSON. A long selection leaves out its last lines to stay under 25,000 characters, and sets `truncated`.
 - `heres --help` lists the options.
@@ -60,7 +72,7 @@ In a partial clone (`git clone --filter=…`), Heres doesn't download missing co
 
 Reading the uncommitted changes runs your clean filters, as `git status` does. With Git LFS, diffs turn its filter off, and status may store a changed file whose size didn't change in `.git/lfs/objects`. Heres never writes `.git/index`.
 
-The `skills/heres` skill teaches Claude Code to cite commits, files and lines as links that open in Heres, to open Heres on request, to read what you've selected in it and to wait for a selection you send. `install.sh` links it into `~/.claude/skills` (and `$CLAUDE_CONFIG_DIR/skills` when set). The link points into the checkout, so install from one you keep.
+The `skills/heres` skill teaches Claude Code to cite commits, files and lines as links that open in Heres, to open Heres on request, to walk you through changes with notes in Heres when you ask, to read what you've selected in it and to wait for a selection you send. `install.sh` links it into `~/.claude/skills` (and `$CLAUDE_CONFIG_DIR/skills` when set). The link points into the checkout, so install from one you keep.
 
 ### Prompt hook
 

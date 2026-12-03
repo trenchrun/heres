@@ -79,7 +79,7 @@ function mockTransport(location, set, fetch, actionDelay) {
   const uncommittedError = query.has('uncommittedError');
   // ?notDownloaded fails every changes request until a download of its hash and parent succeeds
   const downloaded = query.has('notDownloaded') ? new Set() : null;
-  let navigation = mockNavigation(location);
+  let navigation = () => mockNavigation(location, set, fetch);
   let replies;
   return async (kind, params) => {
     if (kind === 'fetch' || kind === 'pull' || kind === 'download') {
@@ -95,9 +95,9 @@ function mockTransport(location, set, fetch, actionDelay) {
     if (kind === 'aheadBehind' && aheadBehind !== null) return { ok: true, data: { counts: `${aheadBehind.replace(',', '\t')}\n` } };
     if (kind === 'prefs') return { ok: true, data: prefs.read() };
     if (kind === 'takeNavigation') {
-      const reply = navigation;
-      navigation = { ok: true, data: {} };
-      return reply;
+      const take = navigation;
+      navigation = () => ({ ok: true, data: {} });
+      return take();
     }
     if (kind === 'sendSelection' && sendError) return failure('selectionFailed', SEND_ERROR);
     if (kind === 'uncommitted' && uncommittedError) return failure('timeout', TIMEOUT);
@@ -130,10 +130,11 @@ async function loadReplies(location, set, fetch) {
   throw bridgeError('invalidFixtures', `No fixture set "${set}" in test/fixtures/ or dev-fixtures/.`);
 }
 
-// the reply with the target of ?navigate=<hash>|uncommitted[&base=<hash>][&file=<path>[&lines=<n>[-<m>]][&side=old]], which the page takes once
-function mockNavigation(location) {
+// the reply with the target of ?navigate=<hash>|uncommitted[&base=<hash>][&file=<path>[&lines=<n>[-<m>]][&side=old]], or ?notes' set, which the page takes once
+function mockNavigation(location, set, fetch) {
   const query = new URLSearchParams(location.search);
   const navigate = query.get('navigate');
+  if (query.has('notes')) return navigate === null ? mockNotes(location, set, fetch) : failure('invalidRequest', 'Use ?navigate or ?notes, not both.');
   if (navigate === null) return { ok: true, data: {} };
   const target = navigate === 'uncommitted' ? { uncommitted: true } : { commit: navigate };
   const base = query.get('base');
@@ -152,6 +153,19 @@ function mockNavigation(location) {
     return failure('invalidRequest', 'Invalid lines: expected <start>[-<end>] with line numbers from 1 and the start no later than the end, such as 40 or 40-58.');
   }
   return { ok: true, data: { ...target, file, lines: { side, start: Number(start), end: Number(end) } } };
+}
+
+async function mockNotes(location, set, fetch) {
+  const folders = ['test/fixtures', 'dev-fixtures'];
+  const name = (folder) => `${folder}/${set}-notes.json`;
+  for (const folder of folders) {
+    const response = await fetch(new URL(`${folder}/${encodeURIComponent(set)}-notes.json`, location.href).href);
+    if (!response.ok) continue;
+    const notes = await response.json();
+    if (notes?.version !== 1 || !Array.isArray(notes.notes)) return failure('invalidFixtures', `${name(folder)}: expected version 1 with a notes array.`);
+    return { ok: true, data: { notes } };
+  }
+  return failure('invalidFixtures', `No note set for "${set}": looked for ${folders.map(name).join(' and ')}.`);
 }
 
 // mirrored to sessionStorage, when there is one, so prefs survive a reload of the page

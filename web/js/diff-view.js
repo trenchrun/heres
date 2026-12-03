@@ -2,6 +2,8 @@
 
 import { splitRows, unifiedRows } from './diff-model.js';
 import { formatSize, shortHash } from './format.js';
+import { noteLabel, placeNotes } from './notes.js';
+import { noteCard } from './notes-view.js';
 
 const LAYOUTS = [
   ['unified', 'Unified'],
@@ -13,8 +15,11 @@ const MODE_NAMES = { 100644: 'regular file', 100755: 'executable', 120000: 'symb
 const MIN_DIGITS = 2;
 const SELECTION_DELAY = 200;
 
-/** Creates the diff pane; `onLayoutChange` gets the layout the toggle switches to, `onSelectLines` the selected lines' positions. */
-export function createDiffView(root, { onLayoutChange = () => {}, onSelectLines = () => {} } = {}) {
+/** Creates the diff pane; `onLayoutChange` gets the toggled layout, `onSelectLines` the selected lines' positions, `onSelectNote` a clicked card's number. */
+export function createDiffView(
+  root,
+  { onLayoutChange = () => {}, onSelectLines = () => {}, onSelectNote = () => {} } = {},
+) {
   root.replaceChildren();
   root.classList.add('diff');
   const header = element('div', 'diff-header');
@@ -42,8 +47,18 @@ export function createDiffView(root, { onLayoutChange = () => {}, onSelectLines 
   let target = null;
   let reportedLines = '[]';
   let selectionTimer;
+  let notes = [];
+  let noteCount = 0;
+  let currentNote = null;
 
+  // cards under rows take their scroller's visible width, which leaves out a scroll bar, and their heights follow it
+  const fitting = new ResizeObserver((entries) => {
+    if (entries.map(({ target }) => fitWidth(target)).includes(true)) alignNotes();
+  });
   const showsRows = () => current !== null && (current.result.state === 'text' || (current.result.state === 'large' && revealed));
+  const card = ({ note, inDiff = true }, placement) =>
+    noteCard(note, { label: noteLabel(note, { placement, inDiff }), count: noteCount, current: note.number === currentNote, onSelect: onSelectNote });
+  const noteCards = () => body.querySelectorAll('.note-card');
 
   function showHeader(change) {
     header.hidden = change === null;
@@ -72,21 +87,64 @@ export function createDiffView(root, { onLayoutChange = () => {}, onSelectLines 
 
   function render() {
     const { change, file, result } = current;
-    if (showsRows()) {
-      body.replaceChildren(file.hunks.length === 0 ? element('div', 'pane-message', 'No content changes') : rowsView(file, layout));
+    const rows = showsRows() && file.hunks.length > 0;
+    const placed = placeNotes(file, notes, rows);
+    const top = placed.top.map((entry) => card(entry, 'top'));
+    if (rows) {
+      const under = (position, side) => {
+        const entries = placed.under.get(`${position.hunk}:${position.index}`) ?? [];
+        return entries.filter((entry) => side === null || entry.side === side).map((entry) => card(entry, 'under'));
+      };
+      body.replaceChildren(rowsView(file, layout, top, under));
+    } else if (showsRows()) {
+      body.replaceChildren(withTop(top, element('div', 'pane-message', 'No content changes')));
     } else {
-      body.replaceChildren(
-        stateView(change, result, () => {
-          revealed = true;
-          render();
-        }),
-      );
+      const view = stateView(change, result, () => {
+        revealed = true;
+        render();
+      });
+      body.replaceChildren(withTop(top, view));
     }
+    fitting.disconnect();
+    if (rows && notes.length > 0) {
+      for (const scroller of body.querySelectorAll(layout === 'split' ? '.diff-side' : '.diff-scroll')) {
+        fitWidth(scroller);
+        fitting.observe(scroller);
+      }
+    }
+    alignNotes();
     resetLines();
     if (target !== null && showsRows()) {
       selectRows(body, layout, target);
       target = null;
     }
+  }
+
+  function clearSelection() {
+    const selection = document.getSelection();
+    if (selection !== null && body.contains(selection.anchorNode)) selection.removeAllRanges();
+  }
+
+  function redraw() {
+    clearSelection();
+    const scrolled = () => [...body.querySelectorAll('.diff-scroll, .diff-side, .diff-stack')];
+    const positions = scrolled().map((node) => [node.scrollTop, node.scrollLeft]);
+    render();
+    scrolled().forEach((node, at) => {
+      if (at < positions.length) [node.scrollTop, node.scrollLeft] = positions[at];
+    });
+  }
+
+  // cards under a split row leave the same height in both columns, so the rows on both sides stay aligned
+  function alignNotes() {
+    const columns = body.querySelectorAll('.diff-split .diff-lines');
+    if (columns.length !== 2) return;
+    const [left, right] = [...columns].map((column) => [...column.children].filter((child) => child.classList.contains('diff-notes')));
+    for (const slot of [...left, ...right]) slot.style.minHeight = '';
+    const heights = left.map((slot, at) => Math.max(slot.getBoundingClientRect().height, right[at].getBoundingClientRect().height));
+    left.forEach((slot, at) => {
+      slot.style.minHeight = right[at].style.minHeight = `${heights[at]}px`;
+    });
   }
 
   function setLayout(value) {
@@ -119,28 +177,48 @@ export function createDiffView(root, { onLayoutChange = () => {}, onSelectLines 
     showError(change, text) {
       showMessage(change, text, true);
     },
-    /** Shows a change's patch as its classification says: the diff rows for `text`, else the state, with a gate for `large`; selects a target's rows. */
-    show(change, file, result, lineTarget = null) {
+    /** Shows a change's patch as its classification says, with the file's notes of a set of `count`; selects a target's rows. */
+    show(change, file, result, lineTarget = null, fileNotes = [], count = 0) {
       current = { change, file, result };
       revealed = false;
       // a large diff keeps the target until the user reveals it
       target = result.state === 'text' || result.state === 'large' ? lineTarget : null;
+      [notes, noteCount] = [fileNotes, count];
       showHeader(change);
       render();
     },
-    /** Redraws the shown file with a new patch, keeping the scroll position and a large diff the user showed, and dropping a text selection. */
-    update(change, file, result) {
-      const selection = document.getSelection();
-      if (selection !== null && body.contains(selection.anchorNode)) selection.removeAllRanges();
-      const scrolled = () => [...body.querySelectorAll('.diff-scroll, .diff-side')];
-      const positions = scrolled().map((node) => [node.scrollTop, node.scrollLeft]);
+    /** Redraws the shown file with a new patch and its notes, keeping the scroll position and a large diff the user showed, and dropping a text selection. */
+    update(change, file, result, fileNotes = [], count = 0) {
       current = { change, file, result };
       target = null;
+      [notes, noteCount] = [fileNotes, count];
       showHeader(change);
-      render();
-      scrolled().forEach((node, at) => {
-        if (at < positions.length) [node.scrollTop, node.scrollLeft] = positions[at];
-      });
+      redraw();
+    },
+    /** Replaces the shown file's notes, of a set of `count`, and redraws in place as `update` does; does nothing when they are the same. */
+    setNotes(fileNotes, count = 0) {
+      if (count === noteCount && fileNotes.length === notes.length && fileNotes.every((note, at) => note === notes[at])) return;
+      [notes, noteCount] = [fileNotes, count];
+      if (current !== null) redraw();
+    },
+    /** Highlights the card of note `number`, or none for null, without redrawing. */
+    setCurrentNote(number) {
+      currentNote = number;
+      for (const node of noteCards()) node.classList.toggle('current', Number(node.dataset.note) === number);
+    },
+    /** Selects a target's rows in the shown diff and scrolls to them, or keeps it until the user reveals a large diff; null clears the selection. */
+    select(lineTarget) {
+      target = lineTarget;
+      if (target === null) clearSelection();
+      if (target === null || !showsRows()) return;
+      selectRows(body, layout, target);
+      target = null;
+    },
+    /** Scrolls the card of note `number` into view; returns false when the diff shows none. */
+    revealNote(number) {
+      const node = [...noteCards()].find((candidate) => Number(candidate.dataset.note) === number);
+      node?.scrollIntoView({ block: 'nearest' });
+      return node !== undefined;
     },
     /** Shows diffs in a layout, `unified` or `split`, without reporting it to `onLayoutChange`. */
     setLayout,
@@ -178,7 +256,7 @@ function statusText(change) {
   return STATUS_TITLES[change.status] + (change.similarity === null ? '' : `, ${change.similarity}% similar`);
 }
 
-function rowsView(file, layout) {
+function rowsView(file, layout, top, under) {
   const scroll = element('div', `diff-scroll diff-${layout}`);
   // hunks come in file order, so the last one holds the highest line numbers
   const { oldStart, oldCount, newStart, newCount } = file.hunks.at(-1);
@@ -187,14 +265,21 @@ function rowsView(file, layout) {
   const positions = linePositions(file);
   if (layout === 'unified') {
     const lines = element('div', 'diff-lines');
+    if (top.length > 0) lines.append(notesBlock(top, 'diff-notes-top'));
     for (const row of unifiedRows(file)) {
-      lines.append(
-        row.type === 'hunk' ? hunkRow(row.header, 2) : lineRow(row.line, row.ranges, [row.line.oldLine, row.line.newLine], positions.get(row.line)),
-      );
+      if (row.type === 'hunk') {
+        lines.append(hunkRow(row.header, 2));
+        continue;
+      }
+      const position = positions.get(row.line);
+      lines.append(lineRow(row.line, row.ranges, [row.line.oldLine, row.line.newLine], position));
+      const cards = under(position, null);
+      if (cards.length > 0) lines.append(notesBlock(cards));
     }
     scroll.append(lines);
     return scroll;
   }
+  if (top.length > 0) scroll.append(notesBlock(top, 'diff-notes-top'));
   const [left, right] = [element('div', 'diff-lines'), element('div', 'diff-lines')];
   for (const row of splitRows(file)) {
     if (row.type === 'hunk') {
@@ -204,6 +289,13 @@ function rowsView(file, layout) {
     }
     left.append(row.left ? lineRow(row.left.line, row.left.ranges, [row.left.line.oldLine], positions.get(row.left.line)) : fillerRow());
     right.append(row.right ? lineRow(row.right.line, row.right.ranges, [row.right.line.newLine], positions.get(row.right.line)) : fillerRow());
+    const oldCards = row.left ? under(positions.get(row.left.line), 'old') : [];
+    const newCards = row.right ? under(positions.get(row.right.line), 'new') : [];
+    // a column without cards holds an empty block, which alignNotes gives the other's height
+    if (oldCards.length + newCards.length > 0) {
+      left.append(notesBlock(oldCards));
+      right.append(notesBlock(newCards));
+    }
   }
   const sides = element('div', 'diff-sides');
   for (const lines of [left, right]) {
@@ -213,6 +305,27 @@ function rowsView(file, layout) {
   }
   scroll.append(sides);
   return scroll;
+}
+
+function fitWidth(scroller) {
+  const width = `${scroller.clientWidth}px`;
+  if (scroller.style.getPropertyValue('--diff-visible-width') === width) return false;
+  scroller.style.setProperty('--diff-visible-width', width);
+  return true;
+}
+
+function notesBlock(cards, modifier = '') {
+  const block = element('div', `diff-notes ${modifier}`.trim());
+  block.append(...cards);
+  return block;
+}
+
+// cards at the top of a view without rows scroll with it
+function withTop(top, view) {
+  if (top.length === 0) return view;
+  const stack = element('div', 'diff-stack');
+  stack.append(notesBlock(top, 'diff-notes-top'), view);
+  return stack;
 }
 
 function linePositions(file) {

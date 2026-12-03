@@ -1,11 +1,11 @@
 ---
 name: heres
-description: Cite commits, ranges of commits, files and diff lines as links that open in the Heres app whenever pointing the user at specific history in a Git repo; show a commit, a range of commits such as a branch's work, a file or lines, or the uncommitted changes, in Heres when the user asks; read what the user has selected in Heres when they refer to "this commit", "these lines" or what they're looking at in Heres; or wait for a selection the user will send from Heres.
+description: Cite commits, ranges of commits, files and diff lines as links that open in the Heres app whenever pointing the user at specific history in a Git repo; show a commit, a range of commits such as a branch's work, a file or lines, or the uncommitted changes, in Heres when the user asks; post notes on commits, files and lines in Heres, stepped through as a guided tour, when the user asks to be walked through changes or history, as in "walk me through this branch", or for notes or an explanation in Heres; read what the user has selected in Heres when they refer to "this commit", "these lines" or what they're looking at in Heres; or wait for a selection the user will send from Heres.
 ---
 
 # Heres
 
-Heres, a history viewer for Git, shows a repo's history on macOS: the commit graph, a commit's changed files and their diffs, a range of commits with their combined changes, and the uncommitted changes. The `heres` command opens it, prints links that open it, and reports what the user has selected in it.
+Heres, a history viewer for Git, shows a repo's history on macOS: the commit graph, a commit's changed files and their diffs, a range of commits with their combined changes, and the uncommitted changes. The `heres` command opens it, prints links that open it, shows an agent's notes in it, and reports what the user has selected in it.
 
 ## Linking
 
@@ -53,6 +53,49 @@ The window lists the range's commits and shows their combined changes, from the 
 
 The window shows a notice when there are no uncommitted changes or the range has no changes, when the file has none, and when the lines aren't all in its diff.
 
+## Showing notes
+
+Run `heres notes [--background]` from the repo's folder only when the user asks to be walked through changes or history, such as a branch's work or how a feature evolved, or to see notes or an explanation in Heres. Never post notes unprompted.
+
+It reads a note set as JSON from stdin, or from a file given as its argument. Pass the JSON through a quoted heredoc, so the shell leaves the text as written:
+
+```sh
+heres notes <<'EOF'
+{
+  "title": "How renames are parsed",
+  "notes": [
+    {"commit": "HEAD~2", "text": "This commit adds rename detection."},
+    {"commit": "HEAD~2", "file": "web/js/parse.js", "lines": "40-58", "text": "Pairs each `R` entry with its old path."},
+    {"uncommitted": true, "file": "web/js/main.js", "lines": "12", "side": "old", "text": "This line is replaced below."},
+    {"base": "main", "commit": "HEAD", "mergeBase": true, "file": "README.md", "text": "The branch's doc change."}
+  ]
+}
+EOF
+```
+
+- `title`: optional, one line.
+- `notes`: the notes, in the order the user steps through them. Each has:
+  - `commit`: any revision, as `--commit` takes it, compared with its first parent; or `"uncommitted": true`, the uncommitted changes against HEAD. One of the two, not both.
+  - `base`: a revision that makes the note's place a range, as `heres diff <base> <commit>` compares, or `heres diff <base>` with `uncommitted`.
+  - `mergeBase`: `true` compares with the merge base of `base` and `commit`, or of `base` and HEAD with `uncommitted`, as `--merge-base` does. It needs `base`.
+  - `file`: a path relative to the repo's top level, as git prints it, not to the current directory.
+  - `lines`: `"<n>[-<m>]"`, one line or a range of lines in the file's diff. It needs `file`.
+  - `side`: `"old"` or `"new"`, the default, numbering the lines as `--side` does. It needs `lines`.
+  - `text`: the note, in the Markdown subset below.
+- `--background`: as in Opening.
+
+Heres shows the first note, as `heres` or `heres diff` would show its commit, uncommitted changes or range, file and lines. The user steps through the set from a bar below the toolbar; each note shows as a card under its lines, at the top of the file's diff, or under the commit's details. A new set replaces the one the window shows.
+
+Writing notes:
+
+- One point per note, in a few sentences.
+- For a tour, order the notes as the user should read them.
+- Pin notes to lines the diff shows: changed lines and their context. A note on other lines shows at the top of the diff instead.
+- A range note shows on the range the user opens with `heres diff` only when its ends are the same: `"base": "main", "commit": "HEAD", "mergeBase": true` matches `heres diff main...HEAD`.
+- Notes stay at their line numbers. After editing lines that notes are on, post the set again.
+- Limits: 100 notes, 2,000 characters each, and a 200-character title.
+- The Markdown subset: paragraphs, bulleted or numbered lists one level deep, fenced code blocks, inline code, bold and italic. Headings, quotes, tables and links show as typed, so write no links.
+
 ## Reading the selection
 
 Run `heres selection`. It prints `{"version": 1, "windows": [...]}`, the most recently focused window first. Use the first window unless the user names a repo. Each window has:
@@ -63,6 +106,7 @@ Run `heres selection`. It prints `{"version": 1, "windows": [...]}`, the most re
 - `range`: true when the user is looking at a range's combined changes. `parent` is then the base, and `commit` the head, or null with `uncommitted` true for a range to the working tree.
 - `parent`: the commit it is compared with, `"empty"` for a root commit, or null.
 - `file`: the shown diff's `path`, and its `oldPath` before a rename or copy; or null.
+- `note`: the note the user is on, from a set posted with `heres notes`: its `number`, the set's `count` and its `text`. It is present while the window shows that note's commit, uncommitted changes or range, and its file when it has one; null otherwise.
 - `lines`: the diff lines the user selected, each with `kind` (`" "`, `"-"` or `"+"`), its `old` (parent) and `new` (commit) line numbers, null on the side that lacks it, and `text`. `truncated` is true when more were selected than listed, or when lines were left out to keep the output under 25,000 characters or to fit the prompt's context. Lines selected with `--lines` appear here like the user's own.
 
 When more context is needed, or `truncated` is true, read it with git in `repo`: `git show <commit>`, `git diff <parent> <commit> -- <path>`. For the uncommitted changes, `git diff <parent> -- <path>`, or the file itself when it is untracked or `parent` is `"empty"`. For a range, `git log <parent>..<commit>` lists its commits and `git diff <parent> <commit> -- <path>` shows its diff; to the working tree, `git log <parent>..HEAD` and `git diff <parent> -- <path>`.
@@ -80,12 +124,13 @@ When the user will pick something in Heres for you, as in "wait while I select t
 
 ## Errors
 
-- Exit 1: give the message back to the user as it is. "Heres isn't running." and "Heres quit." mean asking the user to open Heres.
-- Exit 2: a mistake in the call; fix it.
+- Exit 1: give the message back to the user as it is. "Heres isn't running." and "Heres quit." mean asking the user to open Heres. From `heres notes`, "doesn't name a commit" and "have no merge base" mean a revision in the input to fix, not a message to relay.
+- Exit 2: a mistake in the call; fix it. From `heres notes`, the message names the place in the input to fix, such as `notes[2].lines`.
 - Exit 3: nothing was sent before the `--wait` timeout. Ask the user instead of waiting again unprompted.
 
 ## Limits
 
 - Heres shows committed history, ranges of commits and the uncommitted changes, against HEAD or a range's base. `heres diff` writes nothing: it doesn't stage, discard or touch the index.
 - Its only writes are the user's own Fetch and Pull, from its toolbar or menu, and Download, from its changed files in a partial clone. The `heres` command neither fetches, pulls nor downloads.
-- Don't run `heres` or `heres diff` unprompted, even with `--background`: an open replaces what the window shows, and can widen its branch scope and clear its search. Without `--background`, it also takes focus. Links are the unprompted way to point.
+- Notes live in the window only: Heres writes nothing to the repo, and a set is gone once the user closes it or the window.
+- Don't run `heres`, `heres diff` or `heres notes` unprompted, even with `--background`: an open replaces what the window shows, and can widen its branch scope and clear its search. Without `--background`, it also takes focus. Links are the unprompted way to point.

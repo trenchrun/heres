@@ -32,15 +32,25 @@ public enum BridgeReply: Sendable, Equatable {
 
     /// The `takeNavigation` target: `{ commit, base?, file?, lines?: { side, start, end } }` or `{ uncommitted: true, base?, file?, lines? }`.
     public static func navigation(_ target: OpenTarget) -> BridgeReply {
+        .success(place(commit: target.commit, uncommitted: target.uncommitted, base: target.base, file: target.file, lines: target.lines))
+    }
+
+    /// The `takeNavigation` reply for a note set: `{ notes: <the set's coded form> }`.
+    public static func notes(_ set: NoteSet) -> BridgeReply {
+        .success(["notes": set.coded])
+    }
+
+    /// The keys a navigation and a coded note give what they are on: each present field, and `uncommitted` only when true.
+    static func place(commit: CommitHash?, uncommitted: Bool, base: CommitHash?, file: RepoPath?, lines: LineRange?) -> [String: JSONValue] {
         var data: [String: JSONValue] = [:]
-        if target.uncommitted { data["uncommitted"] = .bool(true) }
-        if let commit = target.commit { data["commit"] = .string(commit.value) }
-        if let base = target.base { data["base"] = .string(base.value) }
-        if let file = target.file { data["file"] = .string(file.value) }
-        if let lines = target.lines {
+        if uncommitted { data["uncommitted"] = .bool(true) }
+        if let commit { data["commit"] = .string(commit.value) }
+        if let base { data["base"] = .string(base.value) }
+        if let file { data["file"] = .string(file.value) }
+        if let lines {
             data["lines"] = .object(["side": .string(lines.side.rawValue), "start": .number(Double(lines.start)), "end": .number(Double(lines.end))])
         }
-        return .success(data)
+        return data
     }
 
     /// A git response's outputs by key, plus its `limit` when it has one.

@@ -4,7 +4,7 @@ import RepoBuilder
 
 let usage = """
     Usage: make-fixtures
-               Records the scripted repo into web/test/fixtures/scripted.json.
+               Records the scripted repo into web/test/fixtures/scripted.json, and its note set into scripted-notes.json.
            make-fixtures --from <repo> [--commits <n>] [--name <name>]
                Records a repo's refs, log and newest n commits (default 200) into web/dev-fixtures/<name>.json,
                named after the repo's folder by default.
@@ -102,12 +102,7 @@ final class Recorder {
     /// Writes the recorded requests, sorted by kind then params, as a fixture file.
     func write(to file: URL) throws {
         let requests = entries.sorted { $0.key < $1.key }.map(\.value)
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        var data = try encoder.encode(FixtureFile(version: 1, name: name, requests: requests))
-        data.append(0x0a)
-        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try data.write(to: file)
+        try writeFixture(FixtureFile(version: 1, name: name, requests: requests), to: file)
     }
 
     private static func canonical(_ params: [String: JSONValue]) throws -> String {
@@ -265,6 +260,59 @@ func recordScripted() async throws {
     let file = webRoot.appendingPathComponent("test/fixtures/scripted.json")
     try recorder.write(to: file)
     print("Wrote \(file.path)")
+
+    let notesFile = webRoot.appendingPathComponent("test/fixtures/scripted-notes.json")
+    try writeFixture(try scriptedNotes(hash: hash), to: notesFile)
+    print("Wrote \(notesFile.path)")
+}
+
+/// The mock note set on the scripted repo's commits, found by subject: a note for each placement and Markdown form the page draws.
+func scriptedNotes(hash: (String) throws -> String) throws -> NoteSet {
+    // a nil commit is a note on the uncommitted changes
+    func note(_ commit: String?, base: String? = nil, file: String? = nil, lines: String? = nil, side: LineRange.Side = .new, _ text: String) throws -> Note {
+        let anchor = try NoteAnchor(
+            commit: try commit.map { try CommitHash(hash($0)) }, uncommitted: commit == nil, base: try base.map { try CommitHash(hash($0)) },
+            file: try file.map(RepoPath.init), lines: try lines.map { try LineRange($0, side: side) }
+        )
+        return try Note(anchor: anchor, text: text)
+    }
+    let main = "src/app/main.txt"
+    return try NoteSet(title: "A tour of the scripted repo", notes: [
+        note(
+            "Edit main",
+            "This commit edits main.txt in two hunks.\nThe notes after this one walk through them.\n\n"
+                + "- a word change on line 3\n- an indentation change on line 16"
+        ),
+        note("Edit main", file: main, lines: "3", "The sum now adds `c` in place of `b`: **one word changes**, which the word diff highlights."),
+        note("Edit main", file: main, lines: "3", "A second note on the same line stacks *after the first one*, in the set's order."),
+        note(
+            "Edit main", file: main, lines: "3", side: .old,
+            "The removed line, on the old side:\n1. it added `b`\n2. the split layout shows this card in the old column"
+        ),
+        note("Edit main", file: main, lines: "5-9", "Lines 5 to 9 run past the first hunk, so this card sits under line 6, the last of them the diff shows."),
+        note("Edit main", file: main, lines: "9-10", "Lines 9 and 10 fall between the two hunks, so this card waits at the top of the diff."),
+        note("Edit main", file: "README.md", "This commit doesn't change the README, so this card waits in the details pane."),
+        note("Empty commit", base: "Rename util", file: main, lines: "21", "Across the range, main.txt gains one line:\n\n```text\nline 21\n```"),
+        note("Copy main", file: "src/app/copy.txt", "A note on a file without lines shows at the top of its diff, and the range stays open."),
+        note("Binary and LFS", file: "assets/logo.png", lines: "1", "The logo is binary, so its diff shows no rows and this card goes to the top."),
+        note(
+            "Large file", file: "big.txt", lines: "2000-2002",
+            "This file adds 4,000 lines, more than the diff shows before you ask for it, so this card waits at the top until the diff is shown. "
+                + "Once it is, the card moves under line 2002, the last of its lines, and wraps at the pane's width rather than scrolling sideways with them."
+        ),
+        note(nil, base: "Rename util", file: "src/helpers.txt", lines: "1", "In the working tree, the helpers' first line is now in capitals."),
+        note(nil, file: main, lines: "3", "# Not a heading\nA [link](https://example.com) and an <b>HTML tag</b> stay as typed,\n> as does a quote."),
+    ])
+}
+
+/// Writes a value as pretty-printed JSON with sorted keys and plain slashes, ending in a newline, as the fixture files are.
+func writeFixture(_ value: some Encodable, to file: URL) throws {
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+    var data = try encoder.encode(value)
+    data.append(0x0a)
+    try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try data.write(to: file)
 }
 
 /// Records a real repo's refs and log, and the requests of its newest commits, into the local dev fixtures.

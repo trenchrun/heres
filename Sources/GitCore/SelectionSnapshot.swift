@@ -121,7 +121,7 @@ public struct SentSelection: Sendable, Codable, Equatable {
     }
 }
 
-/// What the page reports: commit or uncommitted changes, compared parent, file and selected lines, validated.
+/// What the page reports: commit or uncommitted changes, compared parent, file, selected lines and the current note, validated.
 public struct SelectionReport: Sendable, Codable, Equatable {
     /// The most lines a report carries.
     public static let maxLines = 400
@@ -135,6 +135,8 @@ public struct SelectionReport: Sendable, Codable, Equatable {
     public let uncommitted: Bool
     /// Whether the report is of a range's combined changes: from `parent` to `commit`, or to the working tree when `uncommitted`.
     public let range: Bool
+    /// The current note, while the window shows what it is on; nil otherwise and in older files.
+    public let note: CurrentNote?
 
     /// The shown file's path, and its path before a rename or copy.
     public struct File: Sendable, Encodable, Equatable {
@@ -172,6 +174,13 @@ public struct SelectionReport: Sendable, Codable, Equatable {
         }
     }
 
+    /// The note the user is on: its number from 1, the set's note count, and its text.
+    public struct CurrentNote: Sendable, Encodable, Equatable {
+        public let number: Int
+        public let count: Int
+        public let text: String
+    }
+
     /// A diff line's kind, as its prefix in a patch.
     public enum Kind: String, Sendable {
         case context = " ", removed = "-", added = "+"
@@ -193,14 +202,18 @@ public struct SelectionReport: Sendable, Codable, Equatable {
         // files an older app wrote lack them
         uncommitted = params.isPresent("uncommitted") ? try params.bool("uncommitted") : false
         range = params.isPresent("range") ? try params.bool("range") : false
+        note = try params.optionalObject("note").map { (object) throws(GitError) in try Params(values: object, prefix: "note.").currentNote() }
         if uncommitted, commit != nil { throw .invalidRequest(field: "uncommitted", reason: "can't be true with a commit") }
         if range {
             guard case .commit = parent else { throw .invalidRequest(field: "range", reason: "needs a commit as parent") }
             guard commit != nil || uncommitted else { throw .invalidRequest(field: "range", reason: "needs a commit, or uncommitted true") }
         }
+        if note != nil, commit == nil, !uncommitted { throw .invalidRequest(field: "note", reason: "needs a commit, or uncommitted true") }
     }
 
-    private init(commit: CommitHash?, parent: Parent?, file: File?, lines: [Line], truncated: Bool, uncommitted: Bool, range: Bool) {
+    private init(
+        commit: CommitHash?, parent: Parent?, file: File?, lines: [Line], truncated: Bool, uncommitted: Bool, range: Bool, note: CurrentNote?
+    ) {
         self.commit = commit
         self.parent = parent
         self.file = file
@@ -208,10 +221,11 @@ public struct SelectionReport: Sendable, Codable, Equatable {
         self.truncated = truncated
         self.uncommitted = uncommitted
         self.range = range
+        self.note = note
     }
 
     private enum CodingKeys: String, CodingKey {
-        case commit, parent, file, lines, truncated, uncommitted, range
+        case commit, parent, file, lines, truncated, uncommitted, range, note
     }
 
     public init(from decoder: any Decoder) throws {
@@ -238,6 +252,7 @@ public struct SelectionReport: Sendable, Codable, Equatable {
         try container.encode(truncated, forKey: .truncated)
         try container.encode(uncommitted, forKey: .uncommitted)
         try container.encode(range, forKey: .range)
+        try container.encode(note, forKey: .note)
     }
 }
 
@@ -247,13 +262,13 @@ extension SelectionReport {
         guard count < lines.count else { return self }
         return SelectionReport(
             commit: commit, parent: parent, file: file, lines: Array(lines.prefix(max(count, 0))), truncated: true, uncommitted: uncommitted,
-            range: range
+            range: range, note: note
         )
     }
 }
 
 extension SelectionSnapshot {
-    /// Compact JSON with sorted keys and plain slashes, within `limit` UTF-16 code units, dropping lines from the end of the last window first.
+    /// Compact JSON with sorted keys and plain slashes, within `limit` UTF-16 code units, dropping only lines, from the end of the last window first.
     public func json(within limit: Int) throws -> String {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
@@ -279,10 +294,16 @@ extension SelectionSnapshot {
 }
 
 private extension Params {
-    func bool(_ name: String) throws(GitError) -> Bool {
-        guard isPresent(name) else { throw .invalidRequest(field: field(name), reason: "is missing") }
-        guard case .bool(let bool) = values[name] else { throw .invalidRequest(field: field(name), reason: "expected a boolean") }
-        return bool
+    func currentNote() throws(GitError) -> SelectionReport.CurrentNote {
+        let count = try integer("count")
+        guard (1...NoteSet.maxNotes).contains(count) else { throw .invalidRequest(field: field("count"), reason: "expected 1 to \(NoteSet.maxNotes)") }
+        let number = try integer("number")
+        guard (1...count).contains(number) else { throw .invalidRequest(field: field("number"), reason: "expected 1 to \(count)") }
+        let text = try string("text")
+        guard (1...Note.maxText).contains(text.utf16.count) else {
+            throw .invalidRequest(field: field("text"), reason: "expected 1 to \(Note.maxText) UTF-16 code units")
+        }
+        return SelectionReport.CurrentNote(number: number, count: count, text: text)
     }
 
     func lineNumber(_ name: String) throws(GitError) -> Int? {

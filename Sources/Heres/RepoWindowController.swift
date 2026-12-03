@@ -69,6 +69,11 @@ final class RepoWindowController: NSWindowController, NSWindowDelegate {
         bridge.queueNavigation(target)
     }
 
+    /// Shows a note set in the page, on its first note, replacing the set it shows.
+    func showNotes(_ set: NoteSet) {
+        bridge.queueNotes(set)
+    }
+
     @objc func refreshRepo(_ sender: Any?) {
         bridge.send(.refresh)
     }
@@ -83,6 +88,14 @@ final class RepoWindowController: NSWindowController, NSWindowDelegate {
 
     @objc func toggleUncommitted(_ sender: Any?) {
         bridge.send(.toggleUncommitted)
+    }
+
+    @objc func previousNote(_ sender: Any?) {
+        bridge.send(.previousNote)
+    }
+
+    @objc func nextNote(_ sender: Any?) {
+        bridge.send(.nextNote)
     }
 
     @objc func fetchRemotes(_ sender: Any?) {

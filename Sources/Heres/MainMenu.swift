@@ -62,6 +62,9 @@ enum MainMenu {
         menu.addItem(withTitle: "Toggle Side-by-Side Diff", action: #selector(RepoWindowController.toggleDiffLayout(_:)), keyEquivalent: "d")
         menu.addItem(withTitle: "Toggle Uncommitted Changes", action: #selector(RepoWindowController.toggleUncommitted(_:)), keyEquivalent: "u")
         menu.addItem(.separator())
+        menu.addItem(withTitle: "Previous Note", action: #selector(RepoWindowController.previousNote(_:)), keyEquivalent: "[")
+        menu.addItem(withTitle: "Next Note", action: #selector(RepoWindowController.nextNote(_:)), keyEquivalent: "]")
+        menu.addItem(.separator())
         menu.addItem(withTitle: "Enter Full Screen", action: #selector(NSWindow.toggleFullScreen(_:)), keyEquivalent: "f")
             .keyEquivalentModifierMask = [.command, .control]
         return menu

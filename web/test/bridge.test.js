@@ -215,6 +215,44 @@ test('mock takeNavigation returns nothing without a navigate parameter', async (
   assert.deepEqual(await mockBridge().request('takeNavigation'), {});
 });
 
+test('mock takeNavigation returns the set\'s recorded note set once for notes, then nothing', async () => {
+  const bridge = mockBridge('?mock&notes');
+
+  const replies = [await bridge.request('takeNavigation'), await bridge.request('takeNavigation')];
+
+  assert.deepEqual(replies, [{ notes: loadFixtures('scripted-notes') }, {}]);
+});
+
+test('mock takeNavigation reads a note set missing from test/fixtures from dev-fixtures', async () => {
+  const notes = { version: 1, notes: [{ uncommitted: true, text: 'Local.' }] };
+  const bridge = mockBridge('?mock=local&notes', servedFiles({ 'dev-fixtures/local-notes.json': notes }));
+
+  assert.deepEqual(await bridge.request('takeNavigation'), { notes });
+});
+
+test('mock takeNavigation fails naming the files it looked for when the set has no note set', async () => {
+  await assert.rejects(mockBridge('?mock=local&notes', servedFiles({})).request('takeNavigation'), {
+    code: 'invalidFixtures',
+    message: 'No note set for "local": looked for test/fixtures/local-notes.json and dev-fixtures/local-notes.json.',
+  });
+});
+
+test('mock takeNavigation fails naming the file of a note set without version 1 and a notes array', async () => {
+  const bridge = mockBridge('?mock=local&notes', servedFiles({ 'test/fixtures/local-notes.json': { version: 2, notes: [] } }));
+
+  await assert.rejects(bridge.request('takeNavigation'), {
+    code: 'invalidFixtures',
+    message: 'test/fixtures/local-notes.json: expected version 1 with a notes array.',
+  });
+});
+
+test('mock takeNavigation fails for notes with navigate', async () => {
+  await assert.rejects(mockBridge('?mock&notes&navigate=uncommitted').request('takeNavigation'), {
+    code: 'invalidRequest',
+    message: 'Use ?navigate or ?notes, not both.',
+  });
+});
+
 test('mock setSelection replies with nothing and keeps the last report as heres.lastSelection', async () => {
   const bridge = mockBridge();
   const report = {

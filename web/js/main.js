@@ -10,6 +10,8 @@ import { shortHash } from './format.js';
 import { layoutGraph } from './graph.js';
 import { createLogView } from './log-view.js';
 import { followTarget, navigationStep } from './navigate.js';
+import { isShowing, keepsRange, notesByPane, notesOn, reportedNote } from './notes.js';
+import { createNotesBar } from './notes-view.js';
 import { createPanes } from './panes.js';
 import {
   parseAheadBehind,
@@ -29,9 +31,10 @@ import { createSyncView } from './sync-view.js';
 import { followUncommitted, toggleState, uncommittedSummary } from './uncommitted.js';
 
 const SHARE_DELAY = 300;
-const NO_SELECTION = { commit: null, parent: null, file: null, lines: [], truncated: false, uncommitted: false, range: false };
+const NO_SELECTION = { commit: null, parent: null, file: null, lines: [], truncated: false, uncommitted: false, range: false, note: null };
 const SENT_NOTICE = 'Selection sent to your agent.';
 const NO_RANGE_CHANGES = 'No changes in this range';
+const NO_NOTES = 'There are no notes from your agent.';
 const bridge = createBridge(window.location);
 const scopeSelect = document.querySelector('#scope');
 const followHead = document.querySelector('#follow-head');
@@ -49,8 +52,14 @@ const panes = createPanes(document.querySelector('.panes'), { onChange: saveSpli
 const details = createDetailsView(document.querySelector('#details'), {
   onSelectParent: selectParent,
   onCopy: (text) => bridge.request('copyText', { text }),
+  onSelectNote: pickNote,
 });
-const diff = createDiffView(document.querySelector('#diff'), { onLayoutChange: saveLayout, onSelectLines: selectLines });
+const diff = createDiffView(document.querySelector('#diff'), { onLayoutChange: saveLayout, onSelectLines: selectLines, onSelectNote: pickNote });
+const notesBar = createNotesBar(document.querySelector('#notes'), {
+  onStep: stepNote,
+  onShowCurrent: () => goToNote(state.notes.current),
+  onClose: closeNotes,
+});
 const files = createFilesView(document.querySelector('#files'), {
   onSelectFile: selectFile,
   onSelectParent: (index) => loadChanges(state.selected, index),
@@ -86,10 +95,13 @@ const state = {
   options: [],
   selected: null,
   details: null,
+  // the selected commit's changes against the compared parent, null while they load
+  changes: null,
   target: null,
   uncommittedTarget: null,
   lineTarget: null,
-  patch: null,
+  // the change, patch and classification the diff pane shows, null while it loads
+  diffShown: null,
   // what the panes show: the log's selected commit, the uncommitted changes, or the open range's combined changes
   view: 'commit',
   uncommitted: null,
@@ -105,6 +117,9 @@ const state = {
   report: { ...NO_SELECTION },
   shared: null,
   shareFailure: null,
+  // the agent's note set, its notes numbered from 1, and the note whose card waits to be revealed once it shows
+  notes: null,
+  noteReveal: null,
 };
 let shareTimer;
 let fileLoads = 0;
@@ -309,34 +324,150 @@ function finishAction(loaded) {
   }
 }
 
-// a commit target waits for the history to load, and an uncommitted one turns the mode on and waits for the next load of the changes
-// a target with a base opens its range, and one without closes an open range first
+// takes what to show: a target, or a note set whose first note shows; true when that needs a navigation's loads
 async function takeNavigation() {
   try {
-    const target = await bridge.request('takeNavigation');
-    if (target.commit === undefined && target.uncommitted !== true) return false;
-    notice.textContent = '';
-    if (target.base !== undefined) {
-      openRange(target);
-      return true;
-    }
-    if (state.range !== null) closeRange();
-    const uncommitted = target.uncommitted === true;
-    Object.assign(state, { target: uncommitted ? null : target, uncommittedTarget: uncommitted ? target : null });
-    if (uncommitted && state.view !== 'uncommitted') enterMode();
-    return true;
+    const reply = await bridge.request('takeNavigation');
+    return reply.notes === undefined ? applyTarget(reply) : receiveNotes(reply.notes);
   } catch (error) {
     notice.textContent = `What to show couldn't be read: ${error.message}`;
     return false;
   }
 }
 
+// a commit target waits for the history to load, and an uncommitted one turns the mode on and waits for the next load of the changes
+// a target with a base opens its range, and one without closes an open range first
+function applyTarget(target) {
+  if (target.commit === undefined && target.uncommitted !== true) return false;
+  notice.textContent = '';
+  if (target.base !== undefined) {
+    openRange(target);
+    return true;
+  }
+  if (state.range !== null) closeRange();
+  const uncommitted = target.uncommitted === true;
+  Object.assign(state, { target: uncommitted ? null : target, uncommittedTarget: uncommitted ? target : null });
+  if (uncommitted && state.view !== 'uncommitted') enterMode();
+  return true;
+}
+
 async function navigateToPending() {
   const hadRange = state.range !== null;
-  if (!(await takeNavigation())) return;
+  if (await takeNavigation()) loadTarget(hadRange);
+}
+
+function loadTarget(hadRange) {
   if (state.uncommittedTarget !== null) loadUncommitted();
   // the log reloads for a commit target, and for a range opened, replaced or closed
   if (state.uncommittedTarget === null || hadRange) load();
+}
+
+// replaces any open set and shows its first note
+function receiveNotes({ title = null, notes }) {
+  state.notes = { title, notes: notes.map((note, index) => ({ ...note, number: index + 1 })), current: null };
+  return showNote(1);
+}
+
+// makes a note current and shows what it is on: in place when the window shows it already, else as a target; true when that needs a navigation's loads
+function showNote(number) {
+  state.noteReveal = null;
+  state.notes.current = number;
+  notice.textContent = '';
+  showNotes();
+  const note = state.notes.notes[number - 1];
+  if (isShowing(note, shownPlace(), state.diffShown?.change ?? null)) {
+    diff.select(note.lines === undefined ? null : lineSelection(state.diffShown, note.lines));
+    revealNote(number);
+    return false;
+  }
+  state.noteReveal = number;
+  // a note carries a target's fields, so it applies as one
+  if (keepsRange(note, { range: state.range, isLoaded: (hash) => state.byHash.has(hash) })) {
+    state.target = note;
+    navigate();
+    return false;
+  }
+  return applyTarget(note);
+}
+
+function goToNote(number) {
+  const hadRange = state.range !== null;
+  if (showNote(number)) loadTarget(hadRange);
+}
+
+function stepNote(step) {
+  if (state.notes === null) {
+    notice.textContent = NO_NOTES;
+    return;
+  }
+  const number = state.notes.current + step;
+  if (number >= 1 && number <= state.notes.notes.length) goToNote(number);
+}
+
+// a clicked card's note is in view already
+function pickNote(number) {
+  state.noteReveal = null;
+  state.notes.current = number;
+  showNotes();
+}
+
+function closeNotes() {
+  Object.assign(state, { notes: null, noteReveal: null });
+  showNotes();
+}
+
+// the bar and the cards' highlight follow the set and its current note, and the cards and the report's note follow what the window shows
+function showNotes() {
+  const current = state.notes?.current ?? null;
+  if (state.notes === null) notesBar.hide();
+  else notesBar.show({ title: state.notes.title, current, count: state.notes.notes.length });
+  details.setCurrentNote(current);
+  diff.setCurrentNote(current);
+  placeNotes();
+}
+
+// places the notes on what the window shows in the details pane and the shown diff, and updates the report's note
+function placeNotes() {
+  const { kind, details: entries, byFile } = notePlacement();
+  details.setNotes(entries, kind, noteCount());
+  diff.setNotes(state.diffShown === null ? [] : (byFile.get(state.diffShown.change.path) ?? []), noteCount());
+  updateReport({});
+  revealPendingNote();
+}
+
+function notePlacement() {
+  const shown = shownPlace();
+  const notes = state.notes === null || shown === null ? [] : notesOn(state.notes.notes, shown);
+  return { kind: shown?.kind ?? null, ...notesByPane(notes, shownChanges()) };
+}
+
+function noteCount() {
+  return state.notes?.notes.length ?? 0;
+}
+
+function revealNote(number) {
+  return diff.revealNote(number) || details.revealNote(number);
+}
+
+// a note shown as a target has its card revealed once its diff or the details pane shows it
+function revealPendingNote() {
+  if (state.noteReveal !== null && revealNote(state.noteReveal)) state.noteReveal = null;
+}
+
+// what the window shows, as notes.js takes it: the selected commit against a parent, the uncommitted changes or the open range; null without a commit
+function shownPlace() {
+  if (state.view === 'uncommitted') return { kind: 'uncommitted' };
+  if (state.view === 'range') return { kind: 'range', base: state.range.base, head: state.range.head };
+  const commit = state.selected;
+  if (commit === null || commit.hash !== state.report.commit) return null;
+  return { kind: 'commit', hash: commit.hash, parent: state.report.parent, firstParent: commit.parents[0] ?? 'empty' };
+}
+
+// the changes the files pane lists for what the window shows, or null while they load or after they failed to
+function shownChanges() {
+  if (state.view === 'uncommitted') return state.uncommittedError === null ? (state.uncommitted?.changes ?? null) : null;
+  if (state.view === 'range') return state.rangeError === null ? (state.rangeLoad?.changes ?? null) : null;
+  return state.changes;
 }
 
 // runs on the loaded history; widening the scope reloads, and the reload runs it again
@@ -427,15 +558,19 @@ function showDetails() {
 }
 
 async function loadChanges(commit, index, preferred = null) {
+  state.changes = null;
   updateReport({ commit: commit?.hash ?? null, parent: commit === null ? null : (commit.parents[index] ?? 'empty'), uncommitted: false, range: false });
+  placeNotes();
   try {
     // a root commit has no parents and compares with the empty tree
     const changes = await fetchChanges(commit?.hash ?? null, commit?.parents[index] ?? 'empty');
     if (state.view !== 'commit') return;
+    state.changes = changes;
     if (changes !== null && !files.setChanges(changes, index, preferred)) {
       state.lineTarget = null;
       notice.textContent = `${preferred} isn't changed in ${shortHash(commit.hash)}.`;
     }
+    placeNotes();
   } catch (error) {
     if (state.view !== 'commit') return;
     state.lineTarget = null;
@@ -508,7 +643,7 @@ async function selectFile(change, parent) {
   updateReport({ file: change && { path: change.path, oldPath: change.oldPath } });
   state.file = live ? change : null;
   if (!reload) {
-    state.shown = null;
+    Object.assign(state, { shown: null, diffShown: null });
     if (change === null) diff.clear();
     else diff.showLoading(change);
   }
@@ -520,13 +655,15 @@ async function selectFile(change, parent) {
     // a reply that settled before a later file's request started still resumes here after it
     if (shown === null || state.view !== view || load !== fileLoads) return;
     if (reload && shown.key === state.shown.key) return;
-    state.patch = shown.file;
-    if (reload) diff.update(shown.change, shown.file, shown.result);
-    else diff.show(shown.change, shown.file, shown.result, takeLineTarget(at, shown));
+    state.diffShown = shown;
+    const notes = notePlacement().byFile.get(shown.change.path) ?? [];
+    if (reload) diff.update(shown.change, shown.file, shown.result, notes, noteCount());
+    else diff.show(shown.change, shown.file, shown.result, takeLineTarget(at, shown), notes, noteCount());
     state.shown = live ? shown : null;
+    revealPendingNote();
   } catch (error) {
     if (state.view !== view || load !== fileLoads) return;
-    Object.assign(state, { lineTarget: null, shown: null });
+    Object.assign(state, { lineTarget: null, shown: null, diffShown: null });
     diff.showError(change, error.message);
   }
 }
@@ -610,6 +747,7 @@ function showUncommitted(preferred = null) {
   const base = loaded === null ? null : (loaded.head ?? 'empty');
   updateReport({ commit: null, parent: base, uncommitted: true, range: false });
   showSummary();
+  placeNotes();
   return listChanges(loaded, state.uncommittedError, base, 'No uncommitted changes', preferred);
 }
 
@@ -686,6 +824,7 @@ function showRangeChanges() {
   const { range, rangeLoad: loaded, rangeError: error, rangeTarget: target } = state;
   updateReport({ commit: range.head, parent: range.base, uncommitted: range.head === null, range: true });
   showRangeSummary();
+  placeNotes();
   if (loaded === null && error === null) {
     files.setCommit(range.head === null ? null : { hash: range.head, parents: [range.base] });
     return;
@@ -730,12 +869,17 @@ function showSummary() {
 
 // consumes the pending line target with the first diff shown after it, and returns the diff view's target when that diff is the target's file
 // where the target points: its commit and base, both null in the mode and the base set in a range
-function takeLineTarget(at, { change, file, result }) {
+function takeLineTarget(at, shown) {
   const pending = state.lineTarget;
   state.lineTarget = null;
   if (pending === null || at.hash !== pending.commit || at.base !== pending.base) return null;
-  if (change.path !== pending.file && change.oldPath !== pending.file) return null;
-  const { side, start, end } = pending.lines;
+  if (shown.change.path !== pending.file && shown.change.oldPath !== pending.file) return null;
+  return lineSelection(shown, pending.lines);
+}
+
+// the diff view's target for lines in a shown diff, with a notice when the diff can't select them all
+function lineSelection({ change, file, result }, lines) {
+  const { side, start, end } = lines;
   const single = start === end;
   const name = `${side === 'old' ? 'old ' : ''}${single ? `line ${start}` : `lines ${start}–${end}`}`;
   const subject = name[0].toUpperCase() + name.slice(1);
@@ -743,7 +887,7 @@ function takeLineTarget(at, { change, file, result }) {
     notice.textContent = `${change.path} has no text diff to select ${name} in.`;
     return null;
   }
-  const { positions, shown } = targetPositions(file, pending.lines);
+  const { positions, shown } = targetPositions(file, lines);
   const context = 'the diff, which shows changed lines and the lines around them';
   if (shown === 'none') {
     notice.textContent = `${subject} ${single ? "isn't" : "aren't"} in ${context}.`;
@@ -756,11 +900,13 @@ function takeLineTarget(at, { change, file, result }) {
 }
 
 function selectLines(positions) {
-  updateReport(selectedLines(state.patch, positions));
+  updateReport(selectedLines(state.diffShown?.file, positions));
 }
 
+// the report's note follows what the window shows
 function updateReport(changes) {
   Object.assign(state.report, changes);
+  state.report.note = state.notes === null ? null : reportedNote(state.notes.notes, state.notes.current, shownPlace(), state.report.file);
   clearTimeout(shareTimer);
   shareTimer = setTimeout(shareSelection, SHARE_DELAY);
 }
@@ -894,6 +1040,8 @@ bridge.onEvent((event) => {
   if (event.type === 'command' && event.name === 'toggleDiffLayout') diff.toggleLayout();
   if (event.type === 'command' && (event.name === 'fetch' || event.name === 'pull')) runAction(event.name);
   if (event.type === 'command' && event.name === 'sendSelection') sendToAgent();
+  if (event.type === 'command' && event.name === 'nextNote') stepNote(1);
+  if (event.type === 'command' && event.name === 'previousNote') stepNote(-1);
 });
 
 diff.clear();

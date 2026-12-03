@@ -7,6 +7,8 @@ enum CLICommand: Equatable {
     case link(OpenArguments)
     case diff(DiffArguments, background: Bool)
     case linkDiff(DiffArguments)
+    /// nil and "-" read stdin.
+    case notes(file: String?, background: Bool)
     case selection
     case waitForSend(timeout: Int)
     case hook
@@ -22,7 +24,7 @@ struct OpenArguments: Equatable {
 }
 
 /// What `heres diff` compares, as typed; an omitted side of `..` or `...` is "HEAD".
-enum DiffRevisions: Equatable {
+enum DiffRevisions: Hashable {
     case uncommitted
     case workingTree(base: String, mergeBase: Bool)
     case commits(base: String, head: String, mergeBase: Bool)
@@ -65,12 +67,15 @@ struct CLIError: Error, Equatable {
 enum CLI {
     /// The most UTF-16 code units the selection JSON takes, under Claude Code's default Bash output limit of 30,000.
     static let outputLimit = 25_000
+    /// What `--lines` and a note's `lines` take, for their messages.
+    static let linesSyntax = "<n>[-<m>], lines n to m with 1 ≤ n ≤ m, such as 40 or 40-58"
 
     static let usage = """
         Usage: heres [--commit <rev>] [--file <path>] [--lines <n>[-<m>]] [--side old|new] [--background] [path]
                heres diff [<rev> | <a> <b> | <a>..<b> | <a>...<b>] [--merge-base] [--file <path>] [--lines <n>[-<m>]] [--side old|new] [--background]
                heres link [--commit <rev>] [--file <path>] [--lines <n>[-<m>]] [--side old|new] [path]
                heres link diff (<a> <b> | <a>..<b> | <a>...<b>) [--merge-base] [--file <path>] [--lines <n>[-<m>]] [--side old|new]
+               heres notes [--background] [<file> | -]
                heres selection [--wait [--timeout <seconds>]]
                heres hook
         """
@@ -97,6 +102,14 @@ enum CLI {
         heres link prints the heres:// URL that opens the same target, for a link to click, without opening Heres.
         heres link diff prints the URL of a range between two commits; uncommitted changes get no links, since their
         lines move. A folder named link opens as ./link.
+
+        heres notes reads a note set as JSON from a file, or from stdin without a file or with -, checks it in the current
+        folder's repository and shows it in Heres on its first note. The set is an object with an optional "title" and
+        "notes": 1 to 100 notes, in the order to read them. Each note has "text", in a Markdown subset, and is on a
+        "commit" or the uncommitted changes, with "uncommitted": true. "base" makes it a range, as heres diff <base>
+        [<commit>] compares, and "mergeBase": true compares with the merge base. "file" is a path relative to the
+        repository's top level, "lines" takes <n>[-<m>] and "side" takes "old" or "new", as above. A new set replaces
+        the one the window shows. --background works as above. A folder named notes opens as ./notes.
 
         heres selection prints the commit, file and diff lines selected in each open window as JSON,
         the most recently focused window first. A folder named selection opens as ./selection.
@@ -132,6 +145,8 @@ enum CLI {
             return await printLink { () async throws(CLIError) in try await target(arguments, background: false) }
         case .linkDiff(let arguments):
             return await printLink { () async throws(CLIError) in try await target(arguments, background: false) }
+        case .notes(let file, let background):
+            return await postNotes(file: file == "-" ? nil : file, background: background)
         case .selection:
             do throws(CLIError) {
                 var output = ""
@@ -184,6 +199,7 @@ enum CLI {
             guard arguments.count == 1 else { throw UsageError(message: "hook takes no arguments") }
             return .hook
         }
+        if arguments.first == "notes" { return try parseNotes(arguments.dropFirst()) }
         if arguments.first == "diff" { return try parseDiff(arguments.dropFirst(), isLink: false) }
         if arguments.first == "link", arguments.dropFirst().first == "diff" { return try parseDiff(arguments.dropFirst(2), isLink: true) }
         let isLink = arguments.first == "link"
@@ -243,6 +259,24 @@ enum CLI {
         return .linkDiff(diff)
     }
 
+    private static func parseNotes(_ arguments: ArraySlice<String>) throws(UsageError) -> CLICommand {
+        var file: String?, background = false
+        for argument in arguments {
+            switch argument {
+            case "-h", "--help":
+                return .help
+            case "--background":
+                if background { throw UsageError(message: "--background is given more than once") }
+                background = true
+            default:
+                if argument.hasPrefix("-"), argument != "-" { throw UsageError(message: "unknown option \(argument)") }
+                if file != nil { throw UsageError(message: "only one file may be given") }
+                file = argument
+            }
+        }
+        return .notes(file: file, background: background)
+    }
+
     private static func diffRevisions(_ revisions: [String], mergeBase: Bool) throws(UsageError) -> DiffRevisions {
         if revisions.count > 2 { throw UsageError(message: "only two revisions may be given") }
         for revision in revisions {
@@ -276,9 +310,7 @@ enum CLI {
             return side
         }
         return try values["--lines"].map { (raw) throws(UsageError) in
-            guard let lines = try? LineRange(raw, side: side ?? .new) else {
-                throw UsageError(message: "--lines expects <n>[-<m>], lines n to m with 1 ≤ n ≤ m, such as 40 or 40-58")
-            }
+            guard let lines = try? LineRange(raw, side: side ?? .new) else { throw UsageError(message: "--lines expects \(linesSyntax)") }
             return lines
         }
     }
@@ -414,6 +446,66 @@ enum CLI {
         }
     }
 
+    private static func postNotes(file: String?, background: Bool) async -> Int32 {
+        let input: NotesInput
+        do throws(NotesInputError) {
+            let data = try readNotesInput(file)
+            do throws(NotesInputError) {
+                input = try decodeNotes(data)
+            } catch {
+                throw NotesInputError(message: "\(file ?? "stdin"): \(error.message)")
+            }
+        } catch {
+            printError("heres: \(error.message)")
+            return 2
+        }
+        do throws(CLIError) {
+            let repo = try await Repo(".")
+            let set = try await resolveNotes(
+                input, repoName: repo.client.repo.name, resolve: { (revision) async throws(CLIError) in try await repo.resolve(revision) },
+                mergeBases: { (a, b) async throws(CLIError) in try await repo.mergeBases(a, b) }, warn: { printError("heres: \($0)") })
+            let folder = NoteSet.folder(besides: SelectionSnapshot.fileURL)
+            let id = try reportingGitErrors { () throws(GitError) in try set.write(to: folder) }
+            do throws(CLIError) {
+                let target = try reportingGitErrors { () throws(GitError) in
+                    try OpenTarget(folder: repo.root, commit: nil, file: nil, notes: id, background: background)
+                }
+                try await openInApp(target.url, activates: !background)
+            } catch let failure {
+                do throws(GitError) { try NoteSet.discard(id, from: folder) } catch { printError("heres: \(CLIError(error).message)") }
+                throw failure
+            }
+            return 0
+        } catch {
+            printError("heres: \(error.message)")
+            return 1
+        }
+    }
+
+    private static func readNotesInput(_ path: String?) throws(NotesInputError) -> Data {
+        guard path != nil || isatty(STDIN_FILENO) == 0 else {
+            throw NotesInputError(message: "heres notes reads a note set as JSON from a file or stdin")
+        }
+        let descriptor = path.map { Darwin.open($0, O_RDONLY | O_CLOEXEC) } ?? STDIN_FILENO
+        func unreadable() -> NotesInputError {
+            NotesInputError(message: "\(path ?? "stdin") can't be read: \(String(cString: strerror(errno)))")
+        }
+        guard descriptor >= 0 else { throw unreadable() }
+        defer { if path != nil { close(descriptor) } }
+        var data = Data(), buffer = [UInt8](repeating: 0, count: 1 << 16)
+        while true {
+            // one byte past the limit at most, so a longer input is rejected without reading it all
+            let count = read(descriptor, &buffer, min(buffer.count, notesInputLimit + 1 - data.count))
+            if count == 0 { return data }
+            if count < 0 {
+                if errno == EINTR { continue }
+                throw unreadable()
+            }
+            data.append(contentsOf: buffer[..<count])
+            if data.count > notesInputLimit { throw NotesInputError(message: "the input is over 1 MiB") }
+        }
+    }
+
     private static func target(_ arguments: OpenArguments, background: Bool) async throws(CLIError) -> OpenTarget {
         let repo = try await Repo(arguments.path)
         var hash: CommitHash?
@@ -515,7 +607,7 @@ enum CLI {
         return path.isEmpty ? context.debugDescription : "\(path): \(context.debugDescription)"
     }
 
-    private static func reportingGitErrors<T>(_ body: () throws(GitError) -> T) throws(CLIError) -> T {
+    static func reportingGitErrors<T>(_ body: () throws(GitError) -> T) throws(CLIError) -> T {
         do throws(GitError) { return try body() } catch { throw CLIError(error) }
     }
 

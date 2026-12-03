@@ -4,6 +4,8 @@ import GitCore
 /// Opens repos from every route into one window per repo, and shows the Open panel when there is nothing to show.
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    private static let notesFolder = NoteSet.folder(besides: SelectionSnapshot.fileURL)
+
     private var windows: [RepoKey: RepoWindowController] = [:]
     private let selections = SelectionStore()
     private var openPanel: NSOpenPanel?
@@ -50,6 +52,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         selections.deleteFile()
+        do throws(GitError) {
+            try NoteSet.removeFolder(Self.notesFolder)
+        } catch {
+            if case .failure(_, let message) = BridgeReply(error) { NSLog("Heres couldn't remove its note sets: %@", message) }
+        }
     }
 
     /// Shows the Open panel for one folder, or brings it forward when it is already showing.
@@ -88,13 +95,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func open(_ target: OpenTarget) {
+        let notes: NoteSet?
+        do throws(GitError) {
+            notes = try target.notes.map { (id) throws(GitError) in try NoteSet.take(id, from: Self.notesFolder) }
+        } catch {
+            showFailure("Heres can't show these notes.", error)
+            return
+        }
         opening += 1
         Task {
             defer { opening -= 1 }
             do throws(GitError) {
                 let runner = GitRunner(git: try GitLocator.find(), environment: ProcessInfo.processInfo.environment)
                 let controller = show(try await GitClient.open(target.folder, runner: runner), background: target.background)
-                if target.commit != nil || target.uncommitted { controller.navigate(to: target) }
+                if let notes {
+                    controller.showNotes(notes)
+                } else if target.commit != nil || target.uncommitted {
+                    controller.navigate(to: target)
+                }
             } catch {
                 showFailure("Heres can't open “\(target.folder.lastPathComponent)”.", error)
             }
