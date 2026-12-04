@@ -1,7 +1,21 @@
 /** The Settings page's model: checks the `settings` reply, and builds each setting's row with a level for the most it saves of an agent's context. */
 
-const TOGGLES = ['links', 'promptHook', 'quotedLines'];
-const COUNTS = ['charactersPerToken', 'linksDescription', 'linksSkill', 'skillDescription', 'skillCore', 'hookLimit', 'maxQuotedLines'];
+const TOGGLES = ['links', 'promptHook', 'quotedLines', 'mcpPush', 'mcpPlaceTools', 'mcpSelectionTools', 'mcpReviewTools'];
+const COUNTS = [
+  'charactersPerToken',
+  'linksDescription',
+  'linksSkill',
+  'skillDescription',
+  'skillCore',
+  'hookLimit',
+  'maxQuotedLines',
+  'mcpInstructions',
+  'mcpToolGroup',
+  'mcpNotice',
+];
+const MCP_SECTION = 'MCP server (heres mcp)';
+const MCP_TOOLS_COST = 'Costs their definitions in each session that loads the server, less when the client defers them.';
+const MCP_TOOLS_OFF = 'Off: not listed; agents use the heres commands. Applies to new sessions.';
 // each level holds savings under `tenths` of the default size limit, the largest Heres hands an agent at once
 const LEVELS = [
   { id: 'low', label: 'Low', tenths: 2 },
@@ -37,12 +51,13 @@ export function savingLevel(characters, costs) {
   return { id, label };
 }
 
-/** The page's rows for checked reply data: id, label, kind ('toggle' or 'choice'), value, options, saving, description, cost and offText. */
+/** The page's rows for reply data: id, section (heading or null), label, kind (toggle or choice), value, options, saving, description, cost, offText. */
 export function settingRows({ settings, costs }) {
   const limits = costs.sizeLimits;
   return [
     {
       id: 'links',
+      section: null,
       label: 'Links unprompted',
       kind: 'toggle',
       value: settings.links,
@@ -54,6 +69,7 @@ export function settingRows({ settings, costs }) {
     },
     {
       id: 'promptHook',
+      section: null,
       label: 'Prompt hook',
       kind: 'toggle',
       value: settings.promptHook,
@@ -65,6 +81,7 @@ export function settingRows({ settings, costs }) {
     },
     {
       id: 'sizeLimit',
+      section: null,
       label: 'Size limit',
       kind: 'choice',
       value: settings.sizeLimit,
@@ -76,6 +93,7 @@ export function settingRows({ settings, costs }) {
     },
     {
       id: 'quotedLines',
+      section: null,
       label: 'Quoted lines in reviews',
       kind: 'toggle',
       value: settings.quotedLines,
@@ -85,7 +103,37 @@ export function settingRows({ settings, costs }) {
       cost: 'Costs grow with the lines quoted, within the size limit.',
       offText: 'Off: comments carry their line numbers only; agents read the files, where the lines may have moved.',
     },
+    {
+      id: 'mcpPush',
+      section: MCP_SECTION,
+      label: 'Push notices',
+      kind: 'toggle',
+      value: settings.mcpPush,
+      options: null,
+      saving: savingLevel(costs.mcpToolGroup + costs.mcpNotice, costs),
+      description: 'Sessions that load the server as a channel hear of each Send from a window of their worktree.',
+      cost: 'Costs the take_send tool in each session that loads the server, and a short notice per Send.',
+      offText: 'Off: no notices; Sends reach the prompt hook, the waits and the read tools. Applies to new sessions.',
+    },
+    mcpToolsRow('mcpPlaceTools', 'Place tools', settings, costs, 'The open, link and show_notes tools.'),
+    mcpToolsRow('mcpSelectionTools', 'Selection tools', settings, costs, 'The read_selection and wait_for_selection tools, and the selection resource.'),
+    mcpToolsRow('mcpReviewTools', 'Review tools', settings, costs, 'The read_reviews, wait_for_review and reply_to_review tools.'),
   ];
+}
+
+function mcpToolsRow(id, label, settings, costs, description) {
+  return {
+    id,
+    section: MCP_SECTION,
+    label,
+    kind: 'toggle',
+    value: settings[id],
+    options: null,
+    saving: savingLevel(costs.mcpToolGroup, costs),
+    description,
+    cost: MCP_TOOLS_COST,
+    offText: MCP_TOOLS_OFF,
+  };
 }
 
 function sizeLabel(index, count, saving) {

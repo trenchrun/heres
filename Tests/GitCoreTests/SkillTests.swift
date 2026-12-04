@@ -4,7 +4,7 @@ import GitCore
 
 private let skills = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     .appendingPathComponent("skills", isDirectory: true)
-private let references = ["opening.md", "notes.md", "selection.md", "reviews.md"]
+private let references = ["opening.md", "notes.md", "selection.md", "reviews.md", "mcp.md"]
 
 private func skillFile(_ name: String, _ file: String = "SKILL.md") -> URL {
     skills.appendingPathComponent(name, isDirectory: true).appendingPathComponent(file, isDirectory: false)

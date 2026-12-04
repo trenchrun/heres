@@ -15,12 +15,19 @@ private func stored(_ url: URL) throws -> [String: JSONValue] {
     try JSONDecoder().decode([String: JSONValue].self, from: Data(contentsOf: url))
 }
 
-private func settings(links: Bool = true, promptHook: Bool = true, sizeLimit: Int = 25_000, quotedLines: Bool = true) -> AgentSettings {
+private func settings(
+    links: Bool = true, promptHook: Bool = true, sizeLimit: Int = 25_000, quotedLines: Bool = true, mcpPush: Bool = true, mcpPlaceTools: Bool = true,
+    mcpSelectionTools: Bool = true, mcpReviewTools: Bool = true
+) -> AgentSettings {
     var settings = AgentSettings.defaults
     settings.links = links
     settings.promptHook = promptHook
     settings.sizeLimit = sizeLimit
     settings.quotedLines = quotedLines
+    settings.mcpPush = mcpPush
+    settings.mcpPlaceTools = mcpPlaceTools
+    settings.mcpSelectionTools = mcpSelectionTools
+    settings.mcpReviewTools = mcpReviewTools
     return settings
 }
 
@@ -39,6 +46,12 @@ private func settings(links: Bool = true, promptHook: Bool = true, sizeLimit: In
         }
     }
 
+    @Test func theMCPServersSwitchesAreOnByDefault() {
+        let defaults = AgentSettings.defaults
+
+        #expect([defaults.mcpPush, defaults.mcpPlaceTools, defaults.mcpSelectionTools, defaults.mcpReviewTools] == [true, true, true, true])
+    }
+
     @Test func aFileWithOnlyItsVersionReadsAsTheDefaults() throws {
         try withSettingsFile(#"{"version":1}"#) { url in
             let read = try AgentSettings.read(from: url)
@@ -53,6 +66,10 @@ private func settings(links: Bool = true, promptHook: Bool = true, sizeLimit: In
         (#"{"version":1,"sizeLimit":12000}"#, settings(sizeLimit: 12_000)),
         (#"{"version":1,"sizeLimit":6000}"#, settings(sizeLimit: 6_000)),
         (#"{"version":1,"quotedLines":false}"#, settings(quotedLines: false)),
+        (#"{"version":1,"mcpPush":false}"#, settings(mcpPush: false)),
+        (#"{"version":1,"mcpPlaceTools":false}"#, settings(mcpPlaceTools: false)),
+        (#"{"version":1,"mcpSelectionTools":false}"#, settings(mcpSelectionTools: false)),
+        (#"{"version":1,"mcpReviewTools":false}"#, settings(mcpReviewTools: false)),
     ])
     func eachKeyOverridesItsDefault(text: String, expected: AgentSettings) throws {
         try withSettingsFile(text) { url in
@@ -79,6 +96,10 @@ private func settings(links: Bool = true, promptHook: Bool = true, sizeLimit: In
         (#"{"version":1,"links":"yes"}"#, "links", "expected true or false"),
         (#"{"version":1,"promptHook":1}"#, "promptHook", "expected true or false"),
         (#"{"version":1,"quotedLines":null}"#, "quotedLines", "expected true or false"),
+        (#"{"version":1,"mcpPush":"off"}"#, "mcpPush", "expected true or false"),
+        (#"{"version":1,"mcpPlaceTools":0}"#, "mcpPlaceTools", "expected true or false"),
+        (#"{"version":1,"mcpSelectionTools":null}"#, "mcpSelectionTools", "expected true or false"),
+        (#"{"version":1,"mcpReviewTools":[]}"#, "mcpReviewTools", "expected true or false"),
         (#"{"version":1,"sizeLimit":"6000"}"#, "sizeLimit", "expected a whole number"),
         (#"{"version":1,"sizeLimit":6000.5}"#, "sizeLimit", "expected a whole number"),
         (#"{"version":1,"sizeLimit":7}"#, "sizeLimit", "expected 25000, 12000 or 6000"),
@@ -98,8 +119,8 @@ private func settings(links: Bool = true, promptHook: Bool = true, sizeLimit: In
             let written = try AgentSettings.write(["sizeLimit": .number(12_000)], to: nested)
 
             #expect(written == settings(sizeLimit: 12_000))
-            #expect(try String(contentsOf: nested, encoding: .utf8)
-                == #"{"links":true,"promptHook":true,"quotedLines":true,"sizeLimit":12000,"version":1}"#)
+            #expect(try String(contentsOf: nested, encoding: .utf8) == #"{"links":true,"mcpPlaceTools":true,"mcpPush":true,"mcpReviewTools":true,"#
+                + #""mcpSelectionTools":true,"promptHook":true,"quotedLines":true,"sizeLimit":12000,"version":1}"#)
         }
     }
 
@@ -110,9 +131,23 @@ private func settings(links: Bool = true, promptHook: Bool = true, sizeLimit: In
             #expect(written == settings(links: false, sizeLimit: 6_000, quotedLines: false))
             #expect(try stored(url) == [
                 "version": .number(1), "links": .bool(false), "promptHook": .bool(true), "sizeLimit": .number(6_000), "quotedLines": .bool(false),
+                "mcpPush": .bool(true), "mcpPlaceTools": .bool(true), "mcpSelectionTools": .bool(true), "mcpReviewTools": .bool(true),
                 "pushNotices": .object(["on": .bool(true)]),
             ])
             #expect(try AgentSettings.read(from: url) == written)
+        }
+    }
+
+    @Test(arguments: ["mcpPush", "mcpPlaceTools", "mcpSelectionTools", "mcpReviewTools"])
+    func eachMCPSwitchIsWrittenAndReadBack(key: String) throws {
+        try withSettingsFile(#"{"version":1}"#) { url in
+            let written = try AgentSettings.write([key: .bool(false)], to: url)
+
+            let expected = settings(
+                mcpPush: key != "mcpPush", mcpPlaceTools: key != "mcpPlaceTools", mcpSelectionTools: key != "mcpSelectionTools",
+                mcpReviewTools: key != "mcpReviewTools")
+            #expect(written == expected)
+            #expect(try AgentSettings.read(from: url) == expected)
         }
     }
 
@@ -166,8 +201,8 @@ private func settings(links: Bool = true, promptHook: Bool = true, sizeLimit: In
         try withSettingsFile(#"{"version":1,"links":false,"pushNotices":false}"#) { url in
             try AgentSettings.reset(url)
 
-            #expect(try String(contentsOf: url, encoding: .utf8)
-                == #"{"links":true,"promptHook":true,"quotedLines":true,"sizeLimit":25000,"version":1}"#)
+            #expect(try String(contentsOf: url, encoding: .utf8) == #"{"links":true,"mcpPlaceTools":true,"mcpPush":true,"mcpReviewTools":true,"#
+                + #""mcpSelectionTools":true,"promptHook":true,"quotedLines":true,"sizeLimit":25000,"version":1}"#)
         }
     }
 }

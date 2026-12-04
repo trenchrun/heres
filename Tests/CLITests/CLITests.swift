@@ -456,6 +456,30 @@ import Testing
         #expect(CLI.usage.contains("heres review reply [<file> | -]"))
         #expect(CLI.help.contains("heres review reply reads replies to a review's comments as JSON"))
     }
+
+    @Test func mcpAloneServesTheTools() throws {
+        #expect(try CLI.parse(["mcp"]) == .mcp)
+    }
+
+    @Test(arguments: [["mcp", "-h"], ["mcp", "--help"]])
+    func mcpHelpAsksForTheUsage(arguments: [String]) throws {
+        #expect(try CLI.parse(arguments) == .help)
+    }
+
+    @Test(arguments: [["mcp", "extra"], ["mcp", "--background"]])
+    func mcpWithAnotherArgumentIsAUsageError(arguments: [String]) {
+        #expect(throws: UsageError(message: "mcp takes no arguments")) { try CLI.parse(arguments) }
+    }
+
+    @Test func aFolderNamedMcpOpensWithAPathPrefix() throws {
+        #expect(try CLI.parse(["./mcp"]) == open("./mcp"))
+    }
+
+    @Test func theUsageAndHelpDescribeMcp() {
+        #expect(CLI.usage.contains("heres mcp"))
+        #expect(CLI.help.contains("heres mcp serves"))
+        #expect(CLI.help.contains("A folder named mcp opens as ./mcp."))
+    }
 }
 
 private func open(_ path: String = ".", commit: String? = nil, file: String? = nil, lines: LineRange? = nil, background: Bool = false) -> CLICommand {

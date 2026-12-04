@@ -16,6 +16,7 @@ enum CLICommand: Equatable {
     /// nil and "-" read stdin.
     case reviewReply(file: String?)
     case hook
+    case mcp
     case help
 }
 
@@ -82,6 +83,7 @@ enum CLI {
                heres review [--all | --wait [--timeout <seconds>]]
                heres review reply [<file> | -]
                heres hook
+               heres mcp
         """
     static let help = """
         \(usage)
@@ -141,6 +143,9 @@ enum CLI {
         heres hook is a Claude Code UserPromptSubmit hook that reads the hook's input on stdin. It adds a selection or
         a review sent from Heres for the session's repository to the prompt. The README shows how to set it up.
         A folder named hook opens as ./hook.
+
+        heres mcp serves the agent commands as Model Context Protocol tools on stdin and stdout, for an MCP client such as
+        Claude Code to start. The README shows how to add it. A folder named mcp opens as ./mcp.
 
         """
 
@@ -205,7 +210,8 @@ enum CLI {
         case .review(let all):
             do throws(CLIError) {
                 let settings = try readSettings(besides: SelectionSnapshot.fileURL)
-                let commonDir = try await reviewCommonDir()
+                let cwd = URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true)
+                let commonDir = try await reviewCommonDir(folder: cwd, isAppRunning: isAppRunning())
                 let snapshot = try readSnapshot(fileURL: SelectionSnapshot.fileURL)
                 let entries = reviews(in: snapshot, commonDir: commonDir, comments: all ? \.comments : \.unrepliedComments)
                 var output = ""
@@ -220,7 +226,8 @@ enum CLI {
         case .waitForReview(let timeout):
             do throws(CLIError) {
                 let settings = try readSettings(besides: SelectionSnapshot.fileURL)
-                let commonDir = try await reviewCommonDir()
+                let cwd = URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true)
+                let commonDir = try await reviewCommonDir(folder: cwd, isAppRunning: isAppRunning())
                 let entry = try await waitForReview(
                     fileURL: SelectionSnapshot.fileURL, commonDir: commonDir, timeout: .seconds(timeout), isAppRunning: { isAppRunning() })
                 guard let entry else {
@@ -235,6 +242,9 @@ enum CLI {
                 printError("heres: \(error.message)")
                 return 1
             }
+        case .mcp:
+            let cwd = URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true)
+            return await MCPServer.serve(environment: .live(environment: ProcessInfo.processInfo.environment, currentDirectory: cwd))
         case .hook:
             do throws(CLIError) {
                 let input: Data
@@ -271,6 +281,11 @@ enum CLI {
         if arguments.first == "hook" {
             guard arguments.count == 1 else { throw UsageError(message: "hook takes no arguments") }
             return .hook
+        }
+        if arguments.first == "mcp" {
+            if arguments.contains("-h") || arguments.contains("--help") { return .help }
+            guard arguments.count == 1 else { throw UsageError(message: "mcp takes no arguments") }
+            return .mcp
         }
         if arguments.first == "notes" { return try parseNotes(arguments.dropFirst()) }
         if arguments.first == "diff" { return try parseDiff(arguments.dropFirst(), isLink: false) }
@@ -523,7 +538,8 @@ enum CLI {
         }
     }
 
-    private static func printSnapshot(_ snapshot: SelectionSnapshot, within limit: Int, to output: inout some TextOutputStream) throws(CLIError) {
+    /// Prints a snapshot as JSON within `limit`, as `heres selection` and its wait do.
+    static func printSnapshot(_ snapshot: SelectionSnapshot, within limit: Int, to output: inout some TextOutputStream) throws(CLIError) {
         do {
             print(try snapshot.printed.json(within: limit), to: &output)
         } catch {
@@ -569,21 +585,31 @@ enum CLI {
             let set = try await resolveNotes(
                 input, repoName: repo.client.repo.name, resolve: { (revision) async throws(CLIError) in try await repo.resolve(revision) },
                 mergeBases: { (a, b) async throws(CLIError) in try await repo.mergeBases(a, b) }, warn: { printError("heres: \($0)") })
-            let folder = NoteSet.folder(besides: SelectionSnapshot.fileURL)
-            let id = try reportingGitErrors { () throws(GitError) in try set.write(to: folder) }
-            do throws(CLIError) {
-                let target = try reportingGitErrors { () throws(GitError) in
-                    try OpenTarget(folder: repo.root, commit: nil, file: nil, notes: id, background: background)
-                }
-                try await openInApp(target.url, activates: !background)
-            } catch let failure {
-                do throws(GitError) { try NoteSet.discard(id, from: folder) } catch { printError("heres: \(CLIError(error).message)") }
-                throw failure
-            }
+            try await handOverNotes(
+                set, repo: repo.root, stateFile: SelectionSnapshot.fileURL, background: background,
+                openInApp: { (url, activates) async throws(CLIError) in try await openInApp(url, activates: activates) },
+                warn: { printError("heres: \($0)") })
             return 0
         } catch {
             printError("heres: \(error.message)")
             return 1
+        }
+    }
+
+    /// Writes a note set beside the state file and hands the app its URL, discarding the set when the handoff fails.
+    static func handOverNotes(
+        _ set: NoteSet, repo: URL, stateFile: URL, background: Bool, openInApp: (URL, Bool) async throws(CLIError) -> Void, warn: (String) -> Void
+    ) async throws(CLIError) {
+        let folder = NoteSet.folder(besides: stateFile)
+        let id = try reportingGitErrors { () throws(GitError) in try set.write(to: folder) }
+        do throws(CLIError) {
+            let target = try reportingGitErrors { () throws(GitError) in
+                try OpenTarget(folder: repo, commit: nil, file: nil, notes: id, background: background)
+            }
+            try await openInApp(target.url, !background)
+        } catch let failure {
+            do throws(GitError) { try NoteSet.discard(id, from: folder) } catch { warn(CLIError(error).message) }
+            throw failure
         }
     }
 
@@ -601,23 +627,32 @@ enum CLI {
             return 2
         }
         do throws(CLIError) {
-            guard isAppRunning() else { throw CLIError("Heres isn't running.") }
-            let repo = try checkReplies(input, in: try readSnapshot(fileURL: SelectionSnapshot.fileURL))
-            let folder = ReviewReplies.folder(besides: SelectionSnapshot.fileURL)
-            let id = try reportingGitErrors { () throws(GitError) in try ReviewReplies(review: input.review, replies: input.replies).write(to: folder) }
-            do throws(CLIError) {
-                let target = try reportingGitErrors { () throws(GitError) in
-                    try OpenTarget(folder: URL(fileURLWithPath: repo, isDirectory: true), commit: nil, file: nil, replies: id, background: true)
-                }
-                try await openInApp(target.url, activates: false)
-            } catch let failure {
-                do throws(GitError) { try ReviewReplies.discard(id, from: folder) } catch { printError("heres: \(CLIError(error).message)") }
-                throw failure
-            }
+            try await sendReplies(
+                input, stateFile: SelectionSnapshot.fileURL, isAppRunning: isAppRunning(),
+                openInApp: { (url, activates) async throws(CLIError) in try await openInApp(url, activates: activates) })
             return 0
         } catch {
             printError("heres: \(error.message)")
             return 1
+        }
+    }
+
+    /// Checks replies against the state file, writes them and hands the app their URL without activating; deletes the file when the handoff fails.
+    static func sendReplies(
+        _ input: RepliesInput, stateFile: URL, isAppRunning: Bool, openInApp: (URL, Bool) async throws(CLIError) -> Void
+    ) async throws(CLIError) {
+        guard isAppRunning else { throw CLIError("Heres isn't running.") }
+        let repo = try checkReplies(input, in: try readSnapshot(fileURL: stateFile))
+        let folder = ReviewReplies.folder(besides: stateFile)
+        let id = try reportingGitErrors { () throws(GitError) in try ReviewReplies(review: input.review, replies: input.replies).write(to: folder) }
+        do throws(CLIError) {
+            let target = try reportingGitErrors { () throws(GitError) in
+                try OpenTarget(folder: URL(fileURLWithPath: repo, isDirectory: true), commit: nil, file: nil, replies: id, background: true)
+            }
+            try await openInApp(target.url, false)
+        } catch let failure {
+            do throws(GitError) { try ReviewReplies.discard(id, from: folder) } catch { printError("heres: \(CLIError(error).message)") }
+            throw failure
         }
     }
 
@@ -669,12 +704,19 @@ enum CLI {
         }
     }
 
-    private struct Repo {
+    /// A repo the CLI works in, opened from a folder in it.
+    struct Repo {
         let client: GitClient, root: URL, currentDirectory: URL
 
         init(_ path: String) async throws(CLIError) {
-            currentDirectory = URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true)
+            let currentDirectory = URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true)
             let folder = URL(fileURLWithPath: path, isDirectory: true, relativeTo: currentDirectory).absoluteURL
+            try await self.init(folder: folder, currentDirectory: currentDirectory)
+        }
+
+        /// Opens the repo containing an absolute folder; `file` reads relative paths from `currentDirectory`, the folder by default.
+        init(folder: URL, currentDirectory: URL? = nil) async throws(CLIError) {
+            self.currentDirectory = currentDirectory ?? folder
             let runner = try reportingGitErrors { () throws(GitError) in
                 GitRunner(git: try GitLocator.find(), environment: ProcessInfo.processInfo.environment)
             }
@@ -696,12 +738,14 @@ enum CLI {
         }
     }
 
-    private static func reviewCommonDir() async throws(CLIError) -> String {
-        guard isAppRunning() else { throw CLIError("Heres isn't running.") }
-        return try await Repo(".").client.repo.commonDir
+    /// Checks Heres is running, then returns the common dir of the repo containing an absolute folder; throws outside a repo.
+    static func reviewCommonDir(folder: URL, isAppRunning: Bool) async throws(CLIError) -> String {
+        guard isAppRunning else { throw CLIError("Heres isn't running.") }
+        return try await Repo(folder: folder).client.repo.commonDir
     }
 
-    private static func commonDir(of folder: URL) async throws(GitError) -> String? {
+    /// The common dir of the repo containing a folder; nil outside a work tree.
+    static func commonDir(of folder: URL) async throws(GitError) -> String? {
         let runner = GitRunner(git: try GitLocator.find(), environment: ProcessInfo.processInfo.environment)
         do throws(GitError) {
             return try await GitClient.open(folder, runner: runner).repo.commonDir
@@ -710,11 +754,11 @@ enum CLI {
         }
     }
 
-    private static func isAppRunning() -> Bool {
+    static func isAppRunning() -> Bool {
         !NSRunningApplication.runningApplications(withBundleIdentifier: AppIdentity.bundleID).isEmpty
     }
 
-    private static func openInApp(_ url: URL, activates: Bool) async throws(CLIError) {
+    static func openInApp(_ url: URL, activates: Bool) async throws(CLIError) {
         let app = try findApp()
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.activates = activates
@@ -725,15 +769,18 @@ enum CLI {
         }
     }
 
-    // the helper sits at <app>/Contents/Helpers/heres, run directly or through the ~/.local/bin link
+    /// The app the running helper belongs to, at `<app>/Contents/Helpers/heres`, run directly or through a link; nil outside a bundle.
+    static func enclosingApp() -> URL? {
+        guard let executable = Bundle.main.executableURL?.resolvingSymlinksInPath() else { return nil }
+        let app = executable.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        guard Array(executable.pathComponents.suffix(3)) == ["Contents", "Helpers", "heres"], app.pathExtension == "app",
+              Bundle(url: app)?.bundleIdentifier == AppIdentity.bundleID
+        else { return nil }
+        return app
+    }
+
     private static func findApp() throws(CLIError) -> URL {
-        if let executable = Bundle.main.executableURL?.resolvingSymlinksInPath() {
-            let app = executable.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            if Array(executable.pathComponents.suffix(3)) == ["Contents", "Helpers", "heres"], app.pathExtension == "app",
-               Bundle(url: app)?.bundleIdentifier == AppIdentity.bundleID {
-                return app
-            }
-        }
+        if let app = enclosingApp() { return app }
         if let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: AppIdentity.bundleID) { return app }
         throw CLIError("Heres.app wasn't found; install it with scripts/install.sh.")
     }

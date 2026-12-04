@@ -14,6 +14,9 @@
             "linksDescription" : 300,
             "linksSkill" : 2000,
             "maxQuotedLines" : 400,
+            "mcpInstructions" : 2000,
+            "mcpNotice" : 400,
+            "mcpToolGroup" : 7000,
             "sizeLimits" : [
               25000,
               12000,
@@ -24,6 +27,10 @@
           },
           "settings" : {
             "links" : true,
+            "mcpPlaceTools" : true,
+            "mcpPush" : true,
+            "mcpReviewTools" : true,
+            "mcpSelectionTools" : true,
             "promptHook" : true,
             "quotedLines" : true,
             "sizeLimit" : 25000

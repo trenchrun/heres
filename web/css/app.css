@@ -1646,6 +1646,14 @@ select {
   border-bottom: 1px solid var(--border);
 }
 
+.settings-section {
+  margin: 20px 0 0;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+  font-weight: 600;
+}
+
 .setting-head {
   display: flex;
   align-items: center;

@@ -29,6 +29,20 @@ test('parseSettingsReply rejects a reply without costs, naming costs', () => {
   assert.throws(() => parseSettingsReply(data), /parseSettingsReply: expected costs /);
 });
 
+test('parseSettingsReply rejects a reply without the MCP server switches, naming settings.mcpPush', () => {
+  const data = structuredClone(defaults);
+  for (const key of ['mcpPush', 'mcpPlaceTools', 'mcpSelectionTools', 'mcpReviewTools']) delete data.settings[key];
+
+  assert.throws(() => parseSettingsReply(data), /parseSettingsReply: expected settings\.mcpPush /);
+});
+
+test('parseSettingsReply rejects a reply without the MCP server caps, naming costs.mcpInstructions', () => {
+  const data = structuredClone(defaults);
+  for (const key of ['mcpInstructions', 'mcpToolGroup', 'mcpNotice']) delete data.costs[key];
+
+  assert.throws(() => parseSettingsReply(data), /parseSettingsReply: expected costs\.mcpInstructions /);
+});
+
 test('parseSettingsReply rejects a non-boolean links, naming settings.links', () => {
   assert.throws(() => parseSettingsReply(withSettings({ links: 'no' })), /parseSettingsReply: expected settings\.links /);
 });
@@ -55,22 +69,54 @@ test('savingLevel ranks a saving by its share of the default size limit: under a
   );
 });
 
-test('settingRows gives the four settings in order, with their kinds and values', () => {
-  const rows = settingRows(withSettings({ promptHook: false, sizeLimit: 12000 }));
+test('settingRows gives the four settings in order, then the MCP server rows in their section, with their kinds and values', () => {
+  const rows = settingRows(withSettings({ promptHook: false, sizeLimit: 12000, mcpSelectionTools: false }));
+  const mcp = 'MCP server (heres mcp)';
 
   assert.deepEqual(
-    rows.map(({ id, kind, value }) => ({ id, kind, value })),
+    rows.map(({ id, kind, value, section }) => ({ id, kind, value, section })),
     [
-      { id: 'links', kind: 'toggle', value: true },
-      { id: 'promptHook', kind: 'toggle', value: false },
-      { id: 'sizeLimit', kind: 'choice', value: 12000 },
-      { id: 'quotedLines', kind: 'toggle', value: true },
+      { id: 'links', kind: 'toggle', value: true, section: null },
+      { id: 'promptHook', kind: 'toggle', value: false, section: null },
+      { id: 'sizeLimit', kind: 'choice', value: 12000, section: null },
+      { id: 'quotedLines', kind: 'toggle', value: true, section: null },
+      { id: 'mcpPush', kind: 'toggle', value: true, section: mcp },
+      { id: 'mcpPlaceTools', kind: 'toggle', value: true, section: mcp },
+      { id: 'mcpSelectionTools', kind: 'toggle', value: false, section: mcp },
+      { id: 'mcpReviewTools', kind: 'toggle', value: true, section: mcp },
     ],
   );
 });
 
 test('each row ranks the most it saves under the default settings', () => {
-  assert.deepEqual(savings(settingRows(defaults)), { links: 'low', promptHook: 'medium', sizeLimit: 'xhigh', quotedLines: 'xhigh' });
+  assert.deepEqual(savings(settingRows(defaults)), {
+    links: 'low',
+    promptHook: 'medium',
+    sizeLimit: 'xhigh',
+    quotedLines: 'xhigh',
+    mcpPush: 'medium',
+    mcpPlaceTools: 'medium',
+    mcpSelectionTools: 'medium',
+    mcpReviewTools: 'medium',
+  });
+});
+
+test('the MCP server rows rank their savings by the caps in the reply: a tool group, and a notice for push', () => {
+  const ranked = (costs) => savings(settingRows({ ...structuredClone(defaults), costs: { ...defaults.costs, ...costs } }));
+  const mcpRows = ({ mcpPush, mcpPlaceTools, mcpSelectionTools, mcpReviewTools }) => ({ mcpPush, mcpPlaceTools, mcpSelectionTools, mcpReviewTools });
+
+  assert.deepEqual(mcpRows(ranked({ mcpToolGroup: 4600, mcpNotice: 400 })), {
+    mcpPush: 'medium',
+    mcpPlaceTools: 'low',
+    mcpSelectionTools: 'low',
+    mcpReviewTools: 'low',
+  });
+  assert.deepEqual(mcpRows(ranked({ mcpToolGroup: 12000 })), {
+    mcpPush: 'high',
+    mcpPlaceTools: 'high',
+    mcpSelectionTools: 'high',
+    mcpReviewTools: 'high',
+  });
 });
 
 test('quoted lines save less under a lower size limit', () => {

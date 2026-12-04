@@ -15,7 +15,7 @@ let package = Package(
         .executableTarget(name: "make-fixtures", dependencies: ["GitCore", "RepoBuilder"]),
         .executableTarget(name: "make-icon"),
         .testTarget(name: "GitCoreTests", dependencies: ["GitCore", "RepoBuilder"]),
-        .testTarget(name: "CLITests", dependencies: ["heres-cli"]),
+        .testTarget(name: "CLITests", dependencies: ["heres-cli", "RepoBuilder"]),
         .testTarget(name: "AppTests", dependencies: ["Heres"]),
     ],
     swiftLanguageModes: [.v6]

@@ -43,7 +43,7 @@ extension CLI {
         }
     }
 
-    /// Waits for a Send that `pending` lists after the call starts, takes it and returns its value; nil when the timeout passes first.
+    /// Waits for a Send that `pending` lists after the call starts, takes it and returns its value; nil on timeout, or once its task is cancelled.
     static func waitToTake<Value>(
         fileURL: URL, timeout: Duration, isAppRunning: @escaping @Sendable () -> Bool, pollInterval: Duration = .seconds(1),
         pending: (SelectionSnapshot) -> [(id: UUID, value: Value)]
@@ -54,6 +54,8 @@ extension CLI {
 
         func takeNewSend() throws(CLIError) -> Value? {
             for send in pending(try readSnapshot(fileURL: fileURL)) where !skipped.contains(send.id) {
+                // a cancelled wait takes nothing, so the Send stays for another reader
+                if Task.isCancelled { return nil }
                 if try takeSend(send.id, folder: delivered) { return send.value }
                 skipped.insert(send.id)
             }
@@ -87,7 +89,8 @@ extension CLI {
 
         // a Send made between the first read and the start of the watch shows up here
         if let value = try takeNewSend() { return value }
-        for await _ in checks {
+        // cancellation ends the stream, after any buffered check
+        for await _ in checks where !Task.isCancelled {
             guard isAppRunning() else { throw CLIError("Heres quit.") }
             if let value = try takeNewSend() { return value }
         }

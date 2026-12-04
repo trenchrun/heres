@@ -1,17 +1,23 @@
 import Foundation
 
-/// The agent settings the app writes and the CLI reads: unprompted links, the prompt hook, the size limit and quoted lines.
+/// The agent settings the app writes and the CLI reads: unprompted links, the prompt hook, the size limit, quoted lines and the MCP server's switches.
 /// Errors name the key and the file as `<key> in <path>`, or the file alone when it isn't a JSON object.
 public struct AgentSettings: Sendable, Equatable {
     public static let version = 1
-    public static let defaults = AgentSettings(links: true, promptHook: true, sizeLimit: 25_000, quotedLines: true)
+    public static let defaults = AgentSettings(
+        links: true, promptHook: true, sizeLimit: 25_000, quotedLines: true, mcpPush: true, mcpPlaceTools: true, mcpSelectionTools: true,
+        mcpReviewTools: true)
 
     public var links: Bool
     public var promptHook: Bool
     public var sizeLimit: Int
     public var quotedLines: Bool
+    public var mcpPush: Bool
+    public var mcpPlaceTools: Bool
+    public var mcpSelectionTools: Bool
+    public var mcpReviewTools: Bool
 
-    private static let keys: Set = ["links", "promptHook", "sizeLimit", "quotedLines"]
+    private static let keys: Set = ["links", "promptHook", "sizeLimit", "quotedLines", "mcpPush", "mcpPlaceTools", "mcpSelectionTools", "mcpReviewTools"]
 
     /// `settings.json` beside the state file.
     public static func fileURL(besides stateFile: URL) -> URL {
@@ -44,7 +50,8 @@ public struct AgentSettings: Sendable, Equatable {
     private var values: [String: JSONValue] {
         [
             "version": .number(Double(Self.version)), "links": .bool(links), "promptHook": .bool(promptHook),
-            "sizeLimit": .number(Double(sizeLimit)), "quotedLines": .bool(quotedLines),
+            "sizeLimit": .number(Double(sizeLimit)), "quotedLines": .bool(quotedLines), "mcpPush": .bool(mcpPush), "mcpPlaceTools": .bool(mcpPlaceTools),
+            "mcpSelectionTools": .bool(mcpSelectionTools), "mcpReviewTools": .bool(mcpReviewTools),
         ]
     }
 
@@ -84,6 +91,10 @@ public struct AgentSettings: Sendable, Equatable {
         settings.links = try bool("links") ?? settings.links
         settings.promptHook = try bool("promptHook") ?? settings.promptHook
         settings.quotedLines = try bool("quotedLines") ?? settings.quotedLines
+        settings.mcpPush = try bool("mcpPush") ?? settings.mcpPush
+        settings.mcpPlaceTools = try bool("mcpPlaceTools") ?? settings.mcpPlaceTools
+        settings.mcpSelectionTools = try bool("mcpSelectionTools") ?? settings.mcpSelectionTools
+        settings.mcpReviewTools = try bool("mcpReviewTools") ?? settings.mcpReviewTools
         if let limit = try integer("sizeLimit") {
             guard AgentCosts.sizeLimits.contains(limit) else { throw invalid("sizeLimit", AgentCosts.sizeLimitsExpected) }
             settings.sizeLimit = limit
@@ -104,7 +115,7 @@ public struct AgentSettings: Sendable, Equatable {
     }
 }
 
-/// The limits, in characters, and the skills' caps that Heres' agent features keep to, for the CLI, the tests and the Settings page.
+/// The limits, in characters, and the skills' and MCP server's caps that Heres' agent features keep to, for the CLI, the tests and the Settings page.
 public enum AgentCosts {
     public static let charactersPerToken = 4
     /// The most UTF-16 code units of context the prompt hook adds, under Claude Code's cap of 10,000.
@@ -118,6 +129,12 @@ public enum AgentCosts {
     public static let skillDescription = 500
     public static let skillCore = 4_000
     public static let skillReference = 4_000
+    /// The most characters of the MCP server's instructions, with every group on.
+    public static let mcpInstructions = 2_000
+    /// The most characters of each MCP tool group's definitions, as `tools/list` encodes them.
+    public static let mcpToolGroup = 7_000
+    /// The most characters of a channel notice's content, for a repo path of 100 characters.
+    public static let mcpNotice = 400
 
     static var sizeLimitsExpected: String {
         let listed = sizeLimits.map(String.init)

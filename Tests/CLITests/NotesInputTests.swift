@@ -123,6 +123,49 @@ import Testing
     }
 }
 
+@Suite struct DecodePlaceTests {
+    @Test func noPlaceKeysAreTheRepositoryItself() throws {
+        #expect(try decodePlace("{}") == PlaceInput(place: nil, file: nil, lines: nil))
+    }
+
+    @Test func aPlaceKeepsItsFileAndLines() throws {
+        let place = try decodePlace(#"{"base": "main", "commit": "HEAD", "file": "a.txt", "lines": "3-4", "side": "old"}"#)
+
+        #expect(place == PlaceInput(
+            place: .range(.commits(base: "main", head: "HEAD", mergeBase: false)), file: try RepoPath("a.txt"),
+            lines: try LineRange(side: .old, start: 3, end: 4)))
+    }
+
+    @Test(arguments: [
+        (#"{"file": "a.txt"}"#, "targets[2].file: requires commit or uncommitted"),
+        (#"{"base": "main"}"#, "targets[2].base: requires commit or uncommitted"),
+        (#"{"base": "main", "mergeBase": true}"#, "targets[2].base: requires commit or uncommitted"),
+        (#"{"mergeBase": true}"#, "targets[2].mergeBase: requires base"),
+        (#"{"commit": "HEAD", "uncommitted": true}"#, "targets[2]: expected commit or uncommitted, not both"),
+        (#"{"commit": "HEAD", "lines": "3"}"#, "targets[2].lines: requires file"),
+    ])
+    func aMistakeIsNamedByThePrefix(json: String, message: String) {
+        #expect(throws: NotesInputError(message: message)) { try decodePlace(json, prefix: "targets[2].") }
+    }
+
+    @Test func aMistakeWithoutAPrefixOrKeyIsTheProblemAlone() {
+        #expect(throws: NotesInputError(message: "expected commit or uncommitted, not both")) {
+            try decodePlace(#"{"commit": "HEAD", "uncommitted": true}"#)
+        }
+    }
+
+    @Test func aDecodedObjectReadsAsTheSameInputDoes() throws {
+        let json = #"{"title": "Tour", "notes": [{"commit": "HEAD", "file": "a.txt", "lines": "2", "text": "t"}]}"#
+        let object = try CLI.inputObject(Data(json.utf8))
+
+        #expect(try CLI.decodeNotes(object) == decode(json))
+    }
+}
+
+private func decodePlace(_ json: String, prefix: String = "") throws(NotesInputError) -> PlaceInput {
+    try CLI.decodePlace(InputFields(values: CLI.inputObject(Data(json.utf8)), prefix: prefix))
+}
+
 private func decode(_ json: String) throws(NotesInputError) -> NotesInput {
     try CLI.decodeNotes(Data(json.utf8))
 }
@@ -192,6 +235,35 @@ private func decode(notes: String...) throws(NotesInputError) -> NotesInput {
 
         await #expect(throws: CLIError("main and feature have no merge base.")) { try await resolve(input, mergeBases: []) }
     }
+}
+
+@Suite struct PlaceResolverTests {
+    @Test(arguments: [
+        (nil, nil, false, nil), (NotePlace.commit("HEAD"), head, false, nil), (.uncommitted, nil, true, nil),
+        (.range(.commits(base: "main", head: "feature", mergeBase: false)), feature, false, main),
+        (.range(.workingTree(base: "main", mergeBase: true)), nil, true, base),
+    ])
+    func eachPlaceGivesItsCommitUncommittedFlagAndBase(place: NotePlace?, commit: String?, uncommitted: Bool, base: String?) async throws {
+        var resolver = try placeResolver()
+
+        let resolved = try await resolver.resolve(place)
+
+        #expect(resolved.commit == (try commit.map(hash)))
+        #expect(resolved.uncommitted == uncommitted)
+        #expect(resolved.base == (try base.map(hash)))
+    }
+
+    @Test func aRevisionNamingNoCommitFails() async throws {
+        var resolver = try placeResolver()
+
+        await #expect(throws: CLIError("nope doesn't name a commit in repo.")) { try await resolver.resolve(.commit("nope")) }
+    }
+}
+
+private func placeResolver() throws -> PlaceResolver {
+    let commits = try ["main": main, "feature": feature, "HEAD": head].mapValues(hash)
+    let bases = [try hash(base)]
+    return PlaceResolver(repoName: "repo", resolve: { commits[$0] }, mergeBases: { _, _ in bases }, warn: { _ in })
 }
 
 private let main = String(repeating: "1", count: 40)

@@ -4,7 +4,7 @@ public enum SettingsRequest: Sendable, Equatable {
     case update([String: JSONValue])
     case reset
 
-    private static let toggles: Set = ["links", "promptHook", "quotedLines"]
+    private static let toggles: Set = ["links", "promptHook", "quotedLines", "mcpPush", "mcpPlaceTools", "mcpSelectionTools", "mcpReviewTools"]
 
     /// Decodes a payload's kind and params; throws `invalidRequest` naming the field at fault.
     public static func decode(kind: String, params: [String: JSONValue]) throws(GitError) -> SettingsRequest {
@@ -43,12 +43,18 @@ extension AgentSettings {
     public func replyData(skillsFailure: String?) -> [String: JSONValue] {
         func number(_ value: Int) -> JSONValue { .number(Double(value)) }
         return [
-            "settings": .object(["links": .bool(links), "promptHook": .bool(promptHook), "sizeLimit": number(sizeLimit), "quotedLines": .bool(quotedLines)]),
+            "settings": .object([
+                "links": .bool(links), "promptHook": .bool(promptHook), "sizeLimit": number(sizeLimit), "quotedLines": .bool(quotedLines),
+                "mcpPush": .bool(mcpPush), "mcpPlaceTools": .bool(mcpPlaceTools), "mcpSelectionTools": .bool(mcpSelectionTools),
+                "mcpReviewTools": .bool(mcpReviewTools),
+            ]),
             "costs": .object([
                 "charactersPerToken": number(AgentCosts.charactersPerToken), "linksDescription": number(AgentCosts.linksDescription),
                 "linksSkill": number(AgentCosts.linksSkill), "skillDescription": number(AgentCosts.skillDescription),
                 "skillCore": number(AgentCosts.skillCore), "hookLimit": number(AgentCosts.hookLimit),
                 "sizeLimits": .array(AgentCosts.sizeLimits.map(number)), "maxQuotedLines": number(AgentCosts.maxQuotedLines),
+                "mcpInstructions": number(AgentCosts.mcpInstructions), "mcpToolGroup": number(AgentCosts.mcpToolGroup),
+                "mcpNotice": number(AgentCosts.mcpNotice),
             ]),
             "skillsFailure": skillsFailure.map(JSONValue.string) ?? .null,
         ]

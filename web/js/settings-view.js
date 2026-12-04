@@ -6,7 +6,10 @@ const INTRODUCTION = [
   "These settings choose what Heres adds to an agent's context, and Heres ▸ Settings… opens them again.",
 ];
 const LEGEND = "The savings show how much of an agent's context each setting frees, at most, when turned off or lowered.";
-const FOOTER = 'No setting turns off the heres skill: its description is in every session, and it loads only when you ask for Heres.';
+const FOOTER = [
+  'No setting turns off the heres skill: its description is in every session, and it loads only when you ask for Heres.',
+  "The MCP server's instructions are in each session that loads it, without the parts of the tools turned off.",
+];
 const SKILLS_FAILURE = "Heres couldn't update its skills:";
 
 /** Creates the page in `root`, with the introduction when `first`; `onChange` gets a setting's id and value, `onReset` runs on Reset to Defaults. */
@@ -20,7 +23,7 @@ export function createSettingsView(root, { first, onChange, onReset }) {
     ready.append(introduction);
   }
   const list = element('div', 'settings-rows');
-  ready.append(element('p', 'settings-legend', LEGEND), list, element('p', 'settings-footer', FOOTER));
+  ready.append(element('p', 'settings-legend', LEGEND), list, ...FOOTER.map((text) => element('p', 'settings-footer', text)));
 
   const unreadable = element('div', 'settings-unreadable');
   unreadable.setAttribute('role', 'alert');
@@ -35,7 +38,8 @@ export function createSettingsView(root, { first, onChange, onReset }) {
   // a control disabled while a request is in flight loses focus, so it gets it back with the reply
   let refocus = null;
 
-  function row({ id, kind }) {
+  function row({ id, kind }, heading) {
+    if (heading !== null) list.append(element('h2', 'settings-section', heading));
     const control = element(kind === 'toggle' ? 'input' : 'select', 'setting-control');
     const label = element('label', 'setting-label');
     label.htmlFor = control.id = `setting-${id}`;
@@ -57,8 +61,8 @@ export function createSettingsView(root, { first, onChange, onReset }) {
     return parts;
   }
 
-  function showRow(setting, { busy, error, warning }) {
-    const parts = rows.get(setting.id) ?? row(setting);
+  function showRow(setting, { heading, busy, error, warning }) {
+    const parts = rows.get(setting.id) ?? row(setting, heading);
     parts.label.textContent = setting.label;
     parts.saving.textContent = `${setting.saving.label} savings`;
     parts.saving.dataset.level = setting.saving.id;
@@ -94,12 +98,15 @@ export function createSettingsView(root, { first, onChange, onReset }) {
         root.replaceChildren();
       } else if (state.kind === 'ready') {
         holdFocus(state.busy, () => {
+          let section = null;
           for (const setting of state.rows) {
             showRow(setting, {
+              heading: setting.section === section ? null : setting.section,
               busy: state.busy,
               error: state.saveError?.id === setting.id ? state.saveError.message : null,
               warning: setting.id === 'links' ? state.skillsFailure : null,
             });
+            section = setting.section;
           }
           if (root.firstChild !== ready) root.replaceChildren(ready);
         });

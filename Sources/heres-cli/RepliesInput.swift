@@ -10,7 +10,11 @@ struct RepliesInput: Equatable {
 extension CLI {
     /// Decodes the input; throws naming the place of the first mistake, such as `replies[1].text`.
     static func decodeReplies(_ data: Data) throws(NotesInputError) -> RepliesInput {
-        let object = try inputObject(data)
+        try decodeReplies(try inputObject(data))
+    }
+
+    /// Decodes `heres review reply`'s input object, as `decodeReplies(_: Data)` does after reading it.
+    static func decodeReplies(_ object: [String: JSONValue]) throws(NotesInputError) -> RepliesInput {
         let set = InputFields(values: object, prefix: "")
         try set.rejectUnknownKeys(["review", "replies"], of: "a reply set")
         guard let rawID = try set.string("review") else { throw set.mistake("review", "is missing") }

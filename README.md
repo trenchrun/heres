@@ -99,6 +99,50 @@ To set it up, merge this into `~/.claude/settings.json`, or `$CLAUDE_CONFIG_DIR/
 
 `heres` must be on the PATH Claude Code runs with; otherwise give its full path, such as `~/.local/bin/heres`.
 
+### MCP server
+
+`heres mcp` serves Heres' agent commands as Model Context Protocol tools over stdio, for any MCP client, such as Claude Code, Cursor or Codex. To add it to Claude Code for every project:
+
+```sh
+claude mcp add --scope user heres -- heres mcp
+```
+
+As for the hook, give the full path when `heres` isn't on the PATH Claude Code runs with. Other clients add a stdio server whose command is `heres mcp` in their own config.
+
+A tool works in the repository containing its `repo` argument, a folder. Without one, it works in `CLAUDE_PROJECT_DIR`, which Claude Code sets to the session's project, or else in the folder the client starts the server in. Files are paths relative to the repository's top level.
+
+| Tool | Does |
+|---|---|
+| `open` | Opens Heres on a commit, the uncommitted changes or a range, with a file and lines in its diff, as `heres` and `heres diff` do, or on the repository itself. |
+| `link` | Returns the `heres://open` URLs of up to 100 commits, ranges, files or lines, as `heres link` does, for the agent to cite as links. |
+| `show_notes` | Shows a set of notes in Heres, as `heres notes` does. |
+| `read_selection` | Returns what is selected in the repository's most recently focused window, or in every window, as `heres selection [--all]` does. |
+| `wait_for_selection` | Waits for the next selection you send with ⌘↩ and returns it, as `heres selection --wait` does. |
+| `read_reviews` | Returns the repository's reviews with their comments still without a reply, or every comment, and takes their Sends, as `heres review [--all]` does. |
+| `wait_for_review` | Waits for the next review you send for the repository with ⇧⌘↩ and returns it, as `heres review --wait` does. |
+| `reply_to_review` | Shows replies on a review's comments, as `heres review reply` does. |
+| `take_send` | Takes the selection or review a channel notice names and returns it, as a wait does; see [Push](#push). |
+
+The tools take a place as a note does, and check it as `heres notes` does. Their output is the CLI's, within the same [settings](#settings).
+
+A wait takes only a Send made after it starts, and gives up after its `timeout`, 600 seconds by default. Claude Code moves a call still running after 2 minutes to the background, so a wait doesn't hold up the session; a wait reports progress every minute, so the client doesn't end it as idle. A wait the client cancels takes nothing.
+
+The server also offers the selection as the resource `heres://selection`, as `read_selection` returns it. In Claude Code, `@heres:heres://selection` in a prompt attaches it.
+
+[Settings](#settings) turn off push and each group of tools: the place tools, `open`, `link` and `show_notes`; the selection tools, `read_selection`, `wait_for_selection` and the resource; and the review tools, `read_reviews`, `wait_for_review` and `reply_to_review`. The server lists only the groups left on, and its instructions, which tell the agent when to use each tool, leave out the rest. Its instructions have the agent cite links unprompted only while Links unprompted is on. The server reads these settings when a session starts it, so a change applies to new sessions.
+
+#### Push
+
+The server can also tell a Claude Code session of each selection or review you send, the moment you press ⌘↩ or ⇧⌘↩, without a waiting call or a prompt. It uses Claude Code's channels, a research preview in Claude Code 2.1.80 or later, for interactive sessions only. A server you added yourself is a channel only in a session started with:
+
+```sh
+claude --dangerously-load-development-channels server:heres
+```
+
+The flag finds the server by its name among those added with `claude mcp add` or listed in a project's `.mcp.json`; a server given with `--mcp-config` isn't found. In Team and Enterprise organizations, an admin must turn channels on first.
+
+Each such session working in the worktree of the window you sent from gets a notice naming the Send, and calls `take_send` to read it. The first session to take a Send gets it, and the others are told it was taken. Sessions in the repository's other worktrees aren't notified. Without the flag, a Send reaches the prompt hook, a wait or `read_reviews`, as before. So it does with Push notices turned off in Settings, which leaves out the channel and `take_send`.
+
 ### Agent commits
 
 A commit is an agent commit when its author, or a `Co-authored-by` trailer in its message, matches a known agent or one of your patterns. The log shows the agent icon before its author's name, and hovering the icon names each agent and the identity it matched. The details pane lists them in an Agent row. The Agents toggle, beside the search field, shows only agent commits, combined with any search text; it shows while the log has an agent commit.
@@ -135,7 +179,14 @@ Heres shows its settings at first launch, and Heres ▸ Settings… (⌘,) opens
 - **Size limit**, 25,000 characters by default, or 12,000 or 6,000: the most Heres hands an agent at once, in a read of the selection or reviews, or a Send in a prompt. It costs up to the chosen limit, per read or Send. Lower, the selection keeps its first lines, and reviews drop quoted lines first and never drop comments.
 - **Quoted lines in reviews**, on by default: each review comment carries the diff lines it is on, as you saw them. Its cost grows with the lines quoted, within the size limit. Off, comments carry their line numbers only, and agents read the files, where the lines may have moved.
 
-Heres keeps them in `settings.json` in its Application Support folder, `~/Library/Application Support/io.github.trenchrun.heres`, and the `heres` command reads it on each run. When the file can't be read, `heres selection`, `heres review` and the hook stop with an error naming the setting, and Settings offers Reset to Defaults.
+The MCP server section holds four switches for [`heres mcp`](#mcp-server), each on by default and applying to new sessions:
+
+- **Push notices**: sessions that load the server as a channel hear of each Send from a window of their worktree. It costs the `take_send` tool in each session that loads the server, and a short notice per Send. Off, Sends reach the prompt hook, the waits and the read tools.
+- **Place tools**, **Selection tools** and **Review tools**: each group's tools. Each costs its tools' definitions in each session that loads the server, less when the client defers tool definitions. Off, the group isn't listed, and agents use the `heres` commands.
+
+The server's instructions are in each session that loads it, without the parts of the groups turned off.
+
+Heres keeps them in `settings.json` in its Application Support folder, `~/Library/Application Support/io.github.trenchrun.heres`, and the `heres` command reads it on each run. When the file can't be read, `heres selection`, `heres review`, the hook and the MCP server's reads stop with an error naming the setting, the MCP server lists its tools as by default, and Settings offers Reset to Defaults.
 
 ## Development
 

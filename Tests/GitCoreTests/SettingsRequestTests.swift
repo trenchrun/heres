@@ -22,6 +22,14 @@ private func reply(_ data: [String: JSONValue], _ key: String) -> [String: JSONV
         #expect(try SettingsRequest.decode(kind: "setSettings", params: params) == .update(params))
     }
 
+    @Test func setSettingsDecodesTheMCPServersSwitches() throws {
+        let params: [String: JSONValue] = [
+            "mcpPush": .bool(false), "mcpPlaceTools": .bool(true), "mcpSelectionTools": .bool(false), "mcpReviewTools": .bool(true),
+        ]
+
+        #expect(try SettingsRequest.decode(kind: "setSettings", params: params) == .update(params))
+    }
+
     @Test func resetSettingsDecodesAsReset() throws {
         #expect(try SettingsRequest.decode(kind: "resetSettings", params: [:]) == .reset)
     }
@@ -31,6 +39,8 @@ private func reply(_ data: [String: JSONValue], _ key: String) -> [String: JSONV
         ("setSettings", ["theme": .string("dark")], "theme"),
         ("setSettings", ["links": .string("no")], "links"),
         ("setSettings", ["promptHook": .null], "promptHook"),
+        ("setSettings", ["mcpPush": .string("off")], "mcpPush"),
+        ("setSettings", ["mcpReviewTools": .number(0)], "mcpReviewTools"),
         ("setSettings", ["sizeLimit": .number(7)], "sizeLimit"),
         ("setSettings", ["sizeLimit": .string("6000")], "sizeLimit"),
         ("settings", ["links": .bool(true)], "links"),
@@ -48,7 +58,22 @@ private func reply(_ data: [String: JSONValue], _ key: String) -> [String: JSONV
 
         let values = reply(settings.replyData(skillsFailure: nil), "settings")
 
-        #expect(values == ["links": .bool(false), "promptHook": .bool(true), "sizeLimit": .number(12_000), "quotedLines": .bool(true)])
+        #expect(values == [
+            "links": .bool(false), "promptHook": .bool(true), "sizeLimit": .number(12_000), "quotedLines": .bool(true), "mcpPush": .bool(true),
+            "mcpPlaceTools": .bool(true), "mcpSelectionTools": .bool(true), "mcpReviewTools": .bool(true),
+        ])
+    }
+
+    @Test func theReplyHoldsTheMCPServersSwitches() {
+        var settings = AgentSettings.defaults
+        settings.mcpPush = false
+        settings.mcpSelectionTools = false
+
+        let values = reply(settings.replyData(skillsFailure: nil), "settings")
+
+        #expect([values?["mcpPush"], values?["mcpPlaceTools"], values?["mcpSelectionTools"], values?["mcpReviewTools"]] == [
+            .bool(false), .bool(true), .bool(false), .bool(true),
+        ])
     }
 
     @Test func theReplyHoldsEveryCostFromAgentCosts() {
@@ -57,7 +82,7 @@ private func reply(_ data: [String: JSONValue], _ key: String) -> [String: JSONV
         #expect(costs == [
             "charactersPerToken": .number(4), "linksDescription": .number(300), "linksSkill": .number(2_000), "skillDescription": .number(500),
             "skillCore": .number(4_000), "hookLimit": .number(9_000), "sizeLimits": .array([.number(25_000), .number(12_000), .number(6_000)]),
-            "maxQuotedLines": .number(400),
+            "maxQuotedLines": .number(400), "mcpInstructions": .number(2_000), "mcpToolGroup": .number(7_000), "mcpNotice": .number(400),
         ])
     }
 

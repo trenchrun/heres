@@ -6,42 +6,40 @@ Features agreed on but not planned yet, and the order to run them in alongside t
 
 | # | Feature | State | Why here |
 |---|---|---|---|
-| 1 | `agent-context` | Planned | Cuts what Heres costs agents today, and sets the rules and settings the later entries follow. |
-| 2 | `mcp-server` | Planned | Mirrors the CLI's agent commands, complete since `review-comments` merged, and adds push. After 1: its reads, tool groups and push follow 1's settings, and a Send's notice goes only to the sessions in the window's worktree. |
-| 3 | `agent-provenance` | Planned | Independent of 1 and 2. Before 4, which builds on its worktree read and labels. |
-| 4 | `repo-windows` | Backlog | One window per repository with a current worktree; 5 and 6 build on it. |
-| 5 | `worktree-overview` | Backlog | After 4. Independent of 6. |
-| 6 | `agent-status` | Backlog | After 4, and after 2 so that routing a Send to its worktree's session covers push too. |
-| 7 | `agent-plugin` | Backlog | Packages the skill, `heres hook` with 6's events, and 2's server. |
-| — | `public-release` | Planned | After 1, whose skills, shipped in the app and linked from its Application Support folder, its Homebrew caveats describe: publishes the repo and ships the Homebrew release. Before `agent-plugin`'s marketplace listing. Written before `partial-clone`, `agent-pointing`, `selection-handoff`, `working-tree`, `range-review`, `agent-notes` and `review-comments` merged: check its steps against them first, such as whether its Homebrew caveats show the hook entry beside the skill link. If `agent-provenance` lands first, the runtime git floor is 2.36. |
-| — | `agent-sessions` | Backlog (research) | After `agent-provenance`, whose agent commits it would link to sessions. Investigate before planning. |
+| 1 | `repo-windows` | Backlog | One window per repository with a current worktree; 2 and 3 build on it. |
+| 2 | `worktree-overview` | Backlog | After 1. Independent of 3. |
+| 3 | `agent-status` | Backlog | After 1. Routing a Send to its worktree's session covers `heres mcp`'s push too. |
+| 4 | `agent-plugin` | Backlog | Packages the skills, `heres hook` with 3's events, and `heres mcp`. |
+| — | `public-release` | Planned | Publishes the repo and ships the Homebrew release. Before `agent-plugin`'s marketplace listing. Its Homebrew caveats link `agent-context`'s skills from Heres' Application Support folder. Written before `partial-clone`, `agent-pointing`, `selection-handoff`, `working-tree`, `range-review`, `agent-notes`, `review-comments`, `agent-provenance` and `mcp-server` merged: check its steps against them first, such as whether its caveats show the hook entry and `heres mcp` beside the skill links. The runtime git floor is 2.36 since `agent-provenance`. |
+| — | `agent-sessions` | Backlog (research) | Would link `agent-provenance`'s agent commits to sessions. Investigate before planning. |
 | — | Other candidates | Unplanned | Listed at the end. |
 
 Planned: `feature-plans/<feature-id>/` exists and its steps haven't run.
 
 ## Agent integration
 
-An agent reaches Heres through the `heres` command, which the `heres` skill teaches: it cites commits, files and lines as `heres://` links built with `heres link`, opens a commit, the uncommitted changes or a range (`heres diff`) with a file and lines in the diff (in the background when asked), posts note sets the user steps through (`heres notes`), and reads the selection. Links come unprompted; opens and notes happen only when the user asks, and reads when the user refers to the selection. The user hands the selection over with Edit ▸ Send Selection to Agent (⌘↩): each Send reaches one agent, a waiting `heres selection --wait` or, through the `heres hook` prompt hook added by hand from the README, the next prompt of a session in that repository. The user reviews the agent's work with comments on diff lines and hands them over with Edit ▸ Send Review to Agent (⇧⌘↩), which reaches `heres review --wait`, `heres review` or the hook the same way; the agent answers each comment with `heres review reply`. `agent-context`, planned, makes the reads print the least by default, with `--all` for the rest. It splits the skill into an on-request `heres` and a small `heres-links`, which Heres writes to its Application Support folder at launch. It also adds a Settings window that turns each feature off and states its cost. `mcp-server`, planned, serves these commands as MCP tools and tells Claude Code sessions loaded with it as a channel of each Send in their worktree. `agent-provenance`, planned, marks the commits agents wrote and the branches and detached HEADs checked out in other worktrees. The entries below package the integration and link commits to the sessions that wrote them.
+An agent reaches Heres through the `heres` command or the `heres mcp` server. The on-request `heres` skill teaches the command: it opens a commit, the uncommitted changes or a range (`heres diff`) with a file and lines in the diff (in the background when asked), posts note sets the user steps through (`heres notes`), and reads the selection. The small `heres-links` skill has agents cite commits, files and lines as `heres://` links built with `heres link`, unprompted. Heres writes both skills to its Application Support folder at launch. Opens and notes happen only when the user asks, and reads when the user refers to the selection; reads print the least by default, with `--all` for the rest. The user hands the selection over with Edit ▸ Send Selection to Agent (⌘↩): each Send reaches one agent, a waiting `heres selection --wait` or, through the `heres hook` prompt hook added by hand from the README, the next prompt of a session in that repository. The user reviews the agent's work with comments on diff lines and hands them over with Edit ▸ Send Review to Agent (⇧⌘↩), which reaches `heres review --wait`, `heres review` or the hook the same way; the agent answers each comment with `heres review reply`. `heres mcp` serves the same commands as MCP tools to any client. It also notifies Claude Code sessions that load it as a channel of each Send from a window of their worktree, and `take_send` takes it. Heres' Settings turn each of these off and state what it costs an agent's context, the server's tool groups and push included. Commits agents wrote get an icon and the Agents toggle, and branches and detached HEADs checked out in other worktrees get labels. The entries below package the integration and link commits to the sessions that wrote them.
 
 ### agent-plugin
 
 **Goal.** The agent integration ships as one Claude Code plugin: the skills, the prompt hook, the MCP server, and slash commands such as `/heres-review`.
 
-**Depends on:** `agent-context`, for the skills and settings; `mcp-server`; `agent-status`, for the hook events it adds; `public-release`, for distribution.
+**Depends on:** `agent-status`, for the hook events it adds; `public-release`, for distribution. `agent-context` and `mcp-server`, merged, for the skills, settings and server.
 
 **Known starting points:**
-- After `agent-context`, Heres writes the `heres` and `heres-links` skills into its Application Support folder at each launch. `scripts/install.sh` links them into `~/.claude/skills` and `$CLAUDE_CONFIG_DIR/skills`, and the plugin replaces those links for users.
+- Heres writes the `heres` and `heres-links` skills into its Application Support folder at each launch (`Sources/Heres/AgentSkills.swift`). `scripts/install.sh` links them into `~/.claude/skills` and `$CLAUDE_CONFIG_DIR/skills`, and the plugin replaces those links for users.
 - The prompt hook is added by hand: the README's Prompt hook section shows the `UserPromptSubmit` entry running `heres hook`. The plugin's hook replaces it. Each Send is taken once, so a hand-added entry beside the plugin's delivers nothing twice.
 - `agent-status` adds hook entries for more events, and `heres hook --describe` as an opt-in. The plugin ships the entries; whether it turns the opt-in on is the user's choice.
-- `agent-context`'s links setting adds `disable-model-invocation: true` to the installed `heres-links`, which takes its description out of every session.
+- Turning Links unprompted off adds `disable-model-invocation: true` to the installed `heres-links`, which takes its description out of every session.
   - A plugin's skills sit in Claude Code's plugin cache, which Heres doesn't write.
   - `skillOverrides` doesn't apply to plugin skills (Claude Code 2.1.335's docs).
   - A plugin's skills can be turned off only with the whole plugin.
-- `agent-context`'s settings decide whether the hook delivers, and `mcp-server`'s which tool groups and notices the server serves. So the plugin can ship all three, leaving the choice to Heres' Settings.
+- Heres' Settings decide whether the hook delivers, and which tool groups and notices the server serves. So the plugin can ship all three, leaving the choice to Heres' Settings.
 - The plugin calls the CLI the app bundle ships (`Contents/Helpers/heres`), from PATH.
 - Homebrew installs the app and the CLI; the plugin is added in Claude Code from a marketplace.
 - The server goes in the plugin's `.mcp.json` (or `mcpServers` in `plugin.json`) running `heres mcp`. Its tools are then named `mcp__plugin_<plugin>_<server>__<tool>`, and the channel `source` is `plugin:<plugin>:<server>`.
-- `mcp-server`'s README tells users to add the server by hand (`claude mcp add --scope user heres -- heres mcp`). A hand-added server beside the plugin's runs twice: two sets of tools and two notices for each Send.
+- The README tells users to add the server by hand (`claude mcp add --scope user heres -- heres mcp`). A hand-added server beside the plugin's runs twice: two sets of tools and two notices for each Send.
+- `--dangerously-load-development-channels server:heres` found the server in a project `.mcp.json` in `mcp-server`'s launch run, but not one given with `--mcp-config`. Whether it finds one added with `claude mcp add` wasn't tested.
 - A plugin binds its server as a channel with a `channels` entry in `plugin.json` (`{"server": "<key in mcpServers>"}`). A session turns it on with `--channels plugin:<name>@<marketplace>`. That flag accepts only allowlisted plugins: `claude-plugins-official` by default, or an organization's `allowedChannelPlugins`. Any other plugin needs `--dangerously-load-development-channels plugin:<name>@<marketplace>`, interactively, at each launch. Checked against Claude Code 2.1.335's docs, while channels are a research preview.
 
 **Questions to settle:**
@@ -56,7 +54,7 @@ An agent reaches Heres through the `heres` command, which the `heres` skill teac
 
 **Goal.** Link an agent commit to the session that wrote it.
 
-**Depends on:** `agent-provenance`, for the agent commits and their trailers in the log.
+**Depends on:** `agent-provenance`, merged, for the agent commits and their trailers in the log (`web/js/agents.js`).
 
 **Known starting points:**
 - **Transcripts.** Claude Code keeps them under `~/.claude/projects/`. Their format is internal and changes, and reading them raises privacy questions for a public app.
@@ -73,7 +71,7 @@ An agent reaches Heres through the `heres` command, which the `heres` skill teac
 
 ## Worktrees
 
-Parallel agents each work in a worktree on a branch of their own, and the user needs to see what each worktree does and move between them. Each worktree opens its own window today, keyed by its top level and titled with its folder, unaware of the repository's other worktrees. `agent-provenance`, planned, reads `git worktree list --porcelain -z` with the refs, labels the branches and detached HEADs checked out in other worktrees, and lists the detached HEADs' commits in the All branches log. The entries below make the repository the window's unit, give an overview of its worktrees, and show what the agent in each is doing.
+Parallel agents each work in a worktree on a branch of their own, and the user needs to see what each worktree does and move between them. Each worktree opens its own window today, keyed by its top level and titled with its folder, unaware of the repository's other worktrees. `agent-provenance`, merged, reads `git worktree list --porcelain -z` with the refs, labels the branches and detached HEADs checked out in other worktrees, and lists the detached HEADs' commits in the All branches log. The entries below make the repository the window's unit, give an overview of its worktrees, and show what the agent in each is doing.
 
 **Decided:**
 - One window per repository, with a current worktree to switch between; not a window per worktree grouped as tabs.
@@ -89,7 +87,7 @@ Parallel agents each work in a worktree on a branch of their own, and the user n
 
 **Goal.** One window per repository. The window shows one of its worktrees at a time, switched from the toolbar, and each worktree keeps its own view.
 
-**Depends on:** `agent-provenance`, for the worktree read and labels.
+**Depends on:** `agent-provenance`, merged, for the worktree read and labels.
 
 **Known starting points:**
 - Windows are keyed by their top level (`RepoKey` in `Sources/GitCore/RepoKey.swift`, `windows` in `Sources/Heres/AppDelegate.swift`). `RepoInfo` already carries `commonDir` (`Sources/GitCore/GitClient.swift`), which the hook and `heres review` match windows by.
@@ -99,6 +97,7 @@ Parallel agents each work in a worktree on a branch of their own, and the user n
 - `heres://open`'s `repo` (`Sources/GitCore/OpenTarget.swift`) names a folder; one in another worktree of an open repository switches that window. The CLI's commands act on the current directory's repo. Recents record the top level (`noteNewRecentDocumentURL` in `AppDelegate.swift`).
 - The window's title and subtitle show the folder's name and path (`RepoWindowController.swift`). The toolbar's branch selector is `#scope` in `web/index.html`.
 - The selection state file has one entry per window, its top level as `repo` (`WindowSelection` in `Sources/GitCore/SelectionSnapshot.swift`). A window's Send, review and note set are on what it shows, so on one worktree at a time.
+- `heres mcp` pushes a Send only to the sessions whose top level is the sending window's `repo` (`Sources/heres-cli/MCPChannel.swift`). With a current worktree, that `repo` is the current one.
 
 **Questions to settle:**
 - What a switch does to a review with unsent drafts, a note set and an open range: kept per worktree and restored, or left behind.
@@ -131,12 +130,13 @@ Parallel agents each work in a worktree on a branch of their own, and the user n
 - Where the overview lives: a toolbar popover or a sidebar.
 - Overlap by paths only, or by overlapping hunks.
 - The base of a branch cut from another feature branch.
+- Whether `heres mcp` gains a tool for the overview, in a tool group of its own.
 
 ### agent-status
 
 **Goal.** Each worktree shows what its agent is doing (working, needs the user, done, idle) and, when the user opts in, the task it was given. Sends and reviews reach the session working in their worktree.
 
-**Depends on:** `repo-windows`; `mcp-server`, so that routing covers its push.
+**Depends on:** `repo-windows`. `mcp-server`, merged, whose push the routing covers.
 
 **Known starting points:**
 - `heres hook` takes only `UserPromptSubmit` and rejects other events (`hook_event_name` in `Sources/heres-cli/Hook.swift`). It reads `cwd` and matches windows by common dir. Claude Code's hook input also carries `session_id`, which the hook doesn't read yet.
@@ -145,7 +145,7 @@ Parallel agents each work in a worktree on a branch of their own, and the user n
 - Its switches are settings, as `agent-context`'s are: an `AgentSettings` key, a row in `web/js/settings-model.js` with its cost from `AgentCosts`, and a check in the hook.
 - **Description:** `heres hook --describe` keeps the session's first prompt as its worktree's description. Without the flag, no prompt text is kept.
 - **Scripts:** a command such as `heres status "<text>"` sets the description, for `scripts/run_plan.sh` to report its step. It runs each step as a headless session in the plan's worktree: check that hooks fire in headless sessions.
-- **Routing:** `mcp-server` pushes a Send to the sessions in the window's worktree; the hook and the waits take it in any worktree, the first to ask getting it. With sessions mapped to worktrees, the hook can prefer the session in the Send's worktree too, and push can fall back to the repository when no session works in that worktree.
+- **Routing:** `heres mcp` pushes a Send to the sessions in the window's worktree; the hook and the waits take it in any worktree, the first to ask getting it. With sessions mapped to worktrees, the hook can prefer the session in the Send's worktree too, and push can fall back to the repository when no session works in that worktree.
 - The README's Prompt hook section adds one `UserPromptSubmit` entry; each new event needs its own. `agent-plugin` later ships them.
 
 **Questions to settle:**
@@ -157,7 +157,7 @@ Parallel agents each work in a worktree on a branch of their own, and the user n
 
 ## Decided against
 
-- **An agent panel in the app** (running `claude -p`): it duplicates the session the user already has, adds a runtime dependency, and needs a locked-down tool set to stay read-only. Send and `mcp-server` send to the existing session instead.
+- **An agent panel in the app** (running `claude -p`): it duplicates the session the user already has, adds a runtime dependency, and needs a locked-down tool set to stay read-only. Send and `heres mcp` send to the existing session instead.
 - **Git queries for agents** through the CLI or the MCP server (log, show, a graph export): agents run git themselves.
 
 ## Other candidates

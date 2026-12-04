@@ -87,6 +87,20 @@ import Testing
         }
     }
 
+    @Test func aWaitCancelledBeforeATakeReturnsNilAndLeavesTheSend() async throws {
+        try await withStateFolder { state in
+            try state.write([])
+
+            let window = try await CLI.waitForSend(fileURL: state.file, timeout: .seconds(5), isAppRunning: appRunning { call in
+                if call == 2 { cancelWaitWritingSend(state, [WindowSelection(repo: "/tmp/one", report: current, sent: sentA)]) }
+                return true
+            }, pollInterval: .milliseconds(50))
+
+            #expect(window == nil)
+            #expect(try CLI.takeSend(sentA.id, folder: state.delivered) == true)
+        }
+    }
+
     @Test func aMissingStateFolderIsAnErrorNamingIt() async throws {
         try await withStateFolder { state in
             let missing = state.folder.appendingPathComponent("missing", isDirectory: true)
@@ -158,6 +172,21 @@ import Testing
         }
     }
 
+    @Test func aWaitCancelledBeforeATakeReturnsNilAndLeavesTheSendReview() async throws {
+        let review = try sentReview([reviewComment(1)], carrying: [1])
+        try await withStateFolder { state in
+            try state.write([])
+
+            let entry = try await CLI.waitForReview(fileURL: state.file, commonDir: "/tmp/one/.git", timeout: .seconds(5), isAppRunning: appRunning { call in
+                if call == 2 { cancelWaitWritingSend(state, [WindowSelection(repo: "/tmp/one", commonDir: "/tmp/one/.git", report: current, review: review)]) }
+                return true
+            }, pollInterval: .milliseconds(50))
+
+            #expect(entry == nil)
+            #expect(try CLI.takeSend(#require(review.sent?.id), folder: state.delivered) == true)
+        }
+    }
+
     @Test func anAppThatIsntRunningIsAnError() async throws {
         try await withStateFolder { state in
             await #expect(throws: CLIError("Heres isn't running.")) {
@@ -181,7 +210,12 @@ private func report(commit: String, line: String) -> SelectionReport {
     ])
 }
 
-private func appRunning(_ answer: @escaping @Sendable (Int) -> Bool) -> @Sendable () -> Bool {
+private func cancelWaitWritingSend(_ state: StateFolder, _ windows: [WindowSelection]) {
+    try? state.write(windows)
+    withUnsafeCurrentTask { $0?.cancel() }
+}
+
+func appRunning(_ answer: @escaping @Sendable (Int) -> Bool) -> @Sendable () -> Bool {
     let calls = OSAllocatedUnfairLock(initialState: 0)
     return {
         answer(calls.withLock { count in

@@ -5,10 +5,16 @@ import Testing
 
 private let linksText = "---\nname: heres-links\ndescription: Cite history as links.\n---\n\n# Heres links\n"
 private let hiddenLinksText = "---\nname: heres-links\ndescription: Cite history as links.\ndisable-model-invocation: true\n---\n\n# Heres links\n"
-private let defaultValues: JSONValue = .object(["links": .bool(true), "promptHook": .bool(true), "sizeLimit": .number(25_000), "quotedLines": .bool(true)])
-private let defaultFile: [String: JSONValue] = [
-    "version": .number(1), "links": .bool(true), "promptHook": .bool(true), "sizeLimit": .number(25_000), "quotedLines": .bool(true),
+private let defaultSettings: [String: JSONValue] = [
+    "links": .bool(true), "promptHook": .bool(true), "sizeLimit": .number(25_000), "quotedLines": .bool(true), "mcpPush": .bool(true),
+    "mcpPlaceTools": .bool(true), "mcpSelectionTools": .bool(true), "mcpReviewTools": .bool(true),
 ]
+private let defaultValues: JSONValue = values([:])
+private let defaultFile = defaultSettings.merging(["version": .number(1)]) { $1 }
+
+private func values(_ changes: [String: JSONValue]) -> JSONValue {
+    .object(defaultSettings.merging(changes) { $1 })
+}
 
 private struct Folders {
     let root: URL
@@ -88,7 +94,7 @@ private struct ReplyFailure: Error {
 
         let reply = try data(folders.bridge().0.reply(to: .read))
 
-        #expect(reply["settings"] == .object(["links": .bool(false), "promptHook": .bool(true), "sizeLimit": .number(12_000), "quotedLines": .bool(true)]))
+        #expect(reply["settings"] == values(["links": .bool(false), "sizeLimit": .number(12_000)]))
     }
 
     @Test func readOfABrokenFileFailsNamingTheKeyAndTheFile() throws {
@@ -120,7 +126,7 @@ private struct ReplyFailure: Error {
 
         let reply = try data(folders.bridge().0.reply(to: .update(["sizeLimit": .number(6_000)])))
 
-        #expect(reply["settings"] == .object(["links": .bool(true), "promptHook": .bool(true), "sizeLimit": .number(6_000), "quotedLines": .bool(true)]))
+        #expect(reply["settings"] == values(["sizeLimit": .number(6_000)]))
         #expect(try folders.storedSettings() == defaultFile.merging(["sizeLimit": .number(6_000), "pushNotices": .bool(true)]) { $1 })
     }
 
@@ -144,7 +150,7 @@ private struct ReplyFailure: Error {
 
         let reply = try data(bridge.reply(to: .update(["links": .bool(false)])))
 
-        #expect(reply["settings"] == .object(["links": .bool(false), "promptHook": .bool(true), "sizeLimit": .number(25_000), "quotedLines": .bool(true)]))
+        #expect(reply["settings"] == values(["links": .bool(false)]))
         #expect(try folders.storedSettings()["links"] == .bool(false))
         #expect(try folders.installedLinks() == hiddenLinksText)
     }

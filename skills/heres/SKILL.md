@@ -21,6 +21,7 @@ Before a command's first use in a conversation, read its file in this skill's fo
 | The user asks for a walk-through or notes in Heres | `heres notes` | `notes.md` |
 | The user refers to what they're looking at in Heres, or will send a selection | `heres selection`, `--wait` | `selection.md` |
 | A review: sent with a prompt, referred to, or awaited; replying | `heres review`, `--wait`, `reply` | `reviews.md` |
+| Heres' MCP tools are connected, or a channel notice from Heres arrives | the MCP tools, `take_send` | `mcp.md` |
 
 A prompt's text introduced as sent from Heres is a Send: a selection or a review the user sent, added by Heres' prompt hook. Read `selection.md` or `reviews.md` for its fields.
 
