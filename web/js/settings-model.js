@@ -1,6 +1,17 @@
 /** The Settings page's model: checks the `settings` reply, and builds each setting's row with a level for the most it saves of an agent's context. */
 
-const TOGGLES = ['links', 'promptHook', 'quotedLines', 'mcpPush', 'mcpPlaceTools', 'mcpSelectionTools', 'mcpReviewTools'];
+const TOGGLES = [
+  'links',
+  'promptHook',
+  'quotedLines',
+  'mcpPush',
+  'mcpPlaceTools',
+  'mcpSelectionTools',
+  'mcpReviewTools',
+  'agentStatus',
+  'taskDescriptions',
+  'dockBadge',
+];
 const COUNTS = [
   'charactersPerToken',
   'linksDescription',
@@ -16,6 +27,8 @@ const COUNTS = [
 const MCP_SECTION = 'MCP server (heres mcp)';
 const MCP_TOOLS_COST = 'Costs their definitions in each session that loads the server, less when the client defers them.';
 const MCP_TOOLS_OFF = 'Off: not listed; agents use the heres commands. Applies to new sessions.';
+const AGENT_STATUS_SECTION = 'Agent status (Claude Code hooks)';
+const NO_COST = "Costs nothing in an agent's context.";
 // each level holds savings under `tenths` of the default size limit, the largest Heres hands an agent at once
 const LEVELS = [
   { id: 'low', label: 'Low', tenths: 2 },
@@ -51,7 +64,7 @@ export function savingLevel(characters, costs) {
   return { id, label };
 }
 
-/** The page's rows for reply data: id, section (heading or null), label, kind (toggle or choice), value, options, saving, description, cost, offText. */
+/** The page's rows: id, section (heading or null), label, kind (toggle or choice), value, options, saving or null, description, cost, offText. */
 export function settingRows({ settings, costs }) {
   const limits = costs.sizeLimits;
   return [
@@ -111,13 +124,30 @@ export function settingRows({ settings, costs }) {
       value: settings.mcpPush,
       options: null,
       saving: savingLevel(costs.mcpToolGroup + costs.mcpNotice, costs),
-      description: 'Sessions that load the server as a channel hear of each Send from a window of their worktree.',
+      description: 'Sessions that load the server as a channel hear of each Send from their worktree, or from a worktree no session works in.',
       cost: 'Costs the take_send tool in each session that loads the server, and a short notice per Send.',
       offText: 'Off: no notices; Sends reach the prompt hook, the waits and the read tools. Applies to new sessions.',
     },
     mcpToolsRow('mcpPlaceTools', 'Place tools', settings, costs, 'The open, link and show_notes tools.'),
     mcpToolsRow('mcpSelectionTools', 'Selection tools', settings, costs, 'The read_selection and wait_for_selection tools, and the selection resource.'),
     mcpToolsRow('mcpReviewTools', 'Review tools', settings, costs, 'The read_reviews, wait_for_review and reply_to_review tools.'),
+    agentStatusRow(
+      'agentStatus',
+      'Agent status',
+      settings,
+      "Heres shows what each worktree's Claude Code session is doing, from the hooks in the README, and a Send reaches the session in its worktree first.",
+      NO_COST,
+      'Off: the hook records nothing, and a Send reaches the next prompt in any worktree of the repository.',
+    ),
+    agentStatusRow(
+      'taskDescriptions',
+      'Task descriptions',
+      settings,
+      "Keeps each session's first prompt as its task, in the status's tooltip.",
+      `${NO_COST} Heres keeps the prompt until the session ends.`,
+      'Off: only a task named with HERES_TASK shows.',
+    ),
+    agentStatusRow('dockBadge', 'Dock badge', settings, 'The Dock icon counts the sessions that need you.', NO_COST, 'Off: no badge.'),
   ];
 }
 
@@ -134,6 +164,10 @@ function mcpToolsRow(id, label, settings, costs, description) {
     cost: MCP_TOOLS_COST,
     offText: MCP_TOOLS_OFF,
   };
+}
+
+function agentStatusRow(id, label, settings, description, cost, offText) {
+  return { id, section: AGENT_STATUS_SECTION, label, kind: 'toggle', value: settings[id], options: null, saving: null, description, cost, offText };
 }
 
 function sizeLabel(index, count, saving) {

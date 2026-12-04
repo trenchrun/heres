@@ -6,6 +6,7 @@
 /** @typedef {{ path: string, label: string, current: boolean }} WorktreeOption */
 
 const NO_MARKS = { branches: new Map(), detached: [] };
+const STATE_LABELS = { needsYou: 'needs you', working: 'working', done: 'done', idle: 'idle' };
 
 /** The worktrees other than the window's own (`root`), without bare, prunable or unborn ones. */
 export function worktreeMarks(worktrees, root) {
@@ -19,8 +20,8 @@ export function worktreeMarks(worktrees, root) {
   return { branches, detached };
 }
 
-/** The worktree switcher's options: worktrees except bare and prunable ones, in list order; `hidden` with fewer than two. */
-export function worktreeOptions(worktrees, root) {
+/** The worktree switcher's options: worktrees except bare and prunable ones, in list order, with their agent state; `hidden` with fewer than two. */
+export function worktreeOptions(worktrees, root, statuses = new Map()) {
   const options = worktrees
     .filter((worktree) => !worktree.bare && !worktree.prunable)
     .map(({ path, branch, detached, locked }) => {
@@ -28,6 +29,8 @@ export function worktreeOptions(worktrees, root) {
       if (branch !== null) parts.push(branch.replace(/^refs\/heads\//, ''));
       else if (detached) parts.push('detached');
       if (locked !== null) parts.push('locked');
+      const status = statuses.get(path);
+      if (status !== undefined) parts.push(STATE_LABELS[status.state]);
       return { path, label: parts.join(' · '), current: path === root };
     });
   return { hidden: options.length < 2, options };
@@ -65,6 +68,7 @@ function lockText(locked) {
   return locked === '' ? 'locked' : `locked: ${locked}`;
 }
 
-function folderName(path) {
+/** A worktree's folder name, the last component of its path. */
+export function folderName(path) {
   return path.split('/').filter((part) => part !== '').at(-1) ?? path;
 }

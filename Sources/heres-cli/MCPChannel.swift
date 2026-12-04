@@ -27,28 +27,43 @@ struct ChannelNotice: Equatable {
     }
 }
 
+/// Which Sends a server is notified of: those of its session's worktree, and those of its repository's worktrees without a live session.
+struct ChannelRouting: Equatable {
+    /// The worktree the server's session works in, else the server's root.
+    let worktree: String
+    let commonDir: String
+    /// The worktrees live sessions work in; nil while Agent status is off, which notifies of `worktree`'s Sends only.
+    let liveWorktrees: Set<RepoKey>?
+}
+
 extension CLI {
-    /// The Sends and Send Reviews of the windows of the worktree at `root` made since `since`, neither known nor delivered; adds their ids to `known`.
+    /// The Sends and Send Reviews made since `since` that `routing` notifies of, neither known nor delivered; adds their ids to `known`.
     static func channelNotices(
-        in snapshot: SelectionSnapshot, root: String, since: Date, known: inout Set<UUID>, isDelivered: (UUID) -> Bool
+        in snapshot: SelectionSnapshot, routing: ChannelRouting, since: Date, known: inout Set<UUID>, isDelivered: (UUID) -> Bool
     ) -> [ChannelNotice] {
-        let worktree = RepoKey(root: root)
+        let worktree = RepoKey(root: routing.worktree), repository = RepoKey(root: routing.commonDir)
+        func isRouted(_ window: WindowSelection) -> Bool {
+            let page = RepoKey(root: window.repo)
+            if page == worktree { return true }
+            guard let live = routing.liveWorktrees, let commonDir = window.commonDir else { return false }
+            return RepoKey(root: commonDir) == repository && !live.contains(page)
+        }
         var notices: [ChannelNotice] = []
         func add(_ kind: ChannelNotice.Kind, _ id: UUID, at: Date, repo: String, comments: Int?) {
             guard at >= since, !known.contains(id), !isDelivered(id) else { return }
             known.insert(id)
             notices.append(ChannelNotice(kind: kind, id: id, repo: repo, comments: comments))
         }
-        for window in snapshot.windows where RepoKey(root: window.repo) == worktree {
+        for window in snapshot.windows where isRouted(window) {
             if let sent = window.sent { add(.selection, sent.id, at: sent.at, repo: window.repo, comments: nil) }
             if let sent = window.review?.sent { add(.review, sent.id, at: sent.at, repo: window.repo, comments: sent.comments.count) }
         }
         return notices
     }
 
-    /// Writes a notice for each new Send of the worktree at `root` until cancelled; logs unreadable state files through `log`.
+    /// Writes a notice for each new Send routed to the server at `root` until cancelled; logs unreadable state and settings files through `log`.
     static func watchSends(
-        environment: MCPEnvironment, root: String, notify: @escaping @Sendable (ChannelNotice) async -> Void,
+        environment: MCPEnvironment, root: String, commonDir: String, notify: @escaping @Sendable (ChannelNotice) async -> Void,
         log: @escaping @Sendable (String) -> Void, pollInterval: Duration = .seconds(2)
     ) async {
         // a Send's time has whole seconds, so one made in the second the watch starts counts
@@ -84,17 +99,40 @@ extension CLI {
             source = watch
         }
 
+        func report(_ error: CLIError) {
+            if logged.insert(error.message).inserted { log(error.message) }
+        }
+
+        func routing() -> ChannelRouting {
+            let unrouted = ChannelRouting(worktree: root, commonDir: commonDir, liveWorktrees: nil)
+            let settings: AgentSettings
+            do throws(CLIError) { settings = try readSettings(besides: fileURL) } catch {
+                report(error)
+                return unrouted
+            }
+            guard settings.agentStatus else { return unrouted }
+            let now = Date(), repository = RepoKey(root: commonDir)
+            let live = AgentSession.readAll(in: AgentSession.folder(besides: fileURL)).sessions.filter { session in
+                session.isLive(now: now, isRunning: environment.isRunning)
+            }
+            let own = environment.sessionProcess.flatMap { process in live.filter { $0.process == process }.max { $0.at < $1.at } }
+            return ChannelRouting(
+                worktree: own?.worktree ?? root, commonDir: commonDir,
+                liveWorktrees: Set(live.filter { RepoKey(root: $0.commonDir) == repository }.map { RepoKey(root: $0.worktree) }))
+        }
+
         func check() async {
             watchFolder()
             // a crash leaves the file behind, so it is only read while the app runs
             guard environment.isAppRunning() else { return }
             do throws(CLIError) {
-                let notices = channelNotices(in: try readSnapshot(fileURL: fileURL), root: root, since: since, known: &known) { id in
+                let snapshot = try readSnapshot(fileURL: fileURL)
+                let notices = channelNotices(in: snapshot, routing: routing(), since: since, known: &known) { id in
                     FileManager.default.fileExists(atPath: deliveredMarker(id, folder: delivered).path)
                 }
                 for notice in notices where !Task.isCancelled { await notify(notice) }
             } catch {
-                if logged.insert(error.message).inserted { log(error.message) }
+                report(error)
             }
         }
 

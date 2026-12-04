@@ -26,6 +26,8 @@
             "skillDescription" : 500
           },
           "settings" : {
+            "agentStatus" : true,
+            "dockBadge" : false,
             "links" : true,
             "mcpPlaceTools" : true,
             "mcpPush" : true,
@@ -33,7 +35,8 @@
             "mcpSelectionTools" : true,
             "promptHook" : true,
             "quotedLines" : true,
-            "sizeLimit" : 25000
+            "sizeLimit" : 25000,
+            "taskDescriptions" : false
           },
           "skillsFailure" : null
         },

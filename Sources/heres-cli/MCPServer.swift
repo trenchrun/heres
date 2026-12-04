@@ -119,14 +119,14 @@ actor MCPServer {
         guard isInitialized, isPushing, watcher == nil else { return }
         let environment = environment
         watcher = Task {
-            let root: String
+            let repo: CLI.Repo
             do throws(CLIError) {
-                root = try await CLI.Repo(folder: environment.defaultFolder).root.path
+                repo = try await CLI.Repo(folder: environment.defaultFolder)
             } catch {
                 return environment.log("\(Self.clause(error)), so Sends aren't pushed")
             }
             await CLI.watchSends(
-                environment: environment, root: root,
+                environment: environment, root: repo.root.path, commonDir: repo.client.repo.commonDir,
                 notify: { notice in await self.send(["method": .string("notifications/claude/channel"), "params": notice.params]) },
                 log: environment.log)
         }

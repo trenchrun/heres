@@ -193,7 +193,7 @@ call() {
 	local out="$run_dir/step$n.$calls.json" parsed cost denials
 	echo "run_plan: step $n, session call $calls started at $(date +%H:%M)"
 	# the message goes on stdin, so an answer starting with - isn't read as an option
-	printf '%s' "$1" | (cd "$wt" && claude "${args[@]}") > "$out" 2> "$run_dir/step$n.$calls.err"
+	printf '%s' "$1" | (cd "$wt" && HERES_TASK="$id step $n/$last: $title" claude "${args[@]}") > "$out" 2> "$run_dir/step$n.$calls.err"
 	parsed=$(python3 - "$out" "$body_file" <<'EOF'
 import json, re, sys
 

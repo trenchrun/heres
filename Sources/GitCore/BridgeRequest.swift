@@ -5,7 +5,7 @@ public enum BridgeRequest: Sendable, Equatable {
     case repoInfo, git(GitRequest), prefs, setPrefs(global: [String: JSONValue]?, window: [String: JSONValue]?, repo: [String: JSONValue]?)
     case copyText(String), takeNavigation, showWorktree(path: String)
     case setSelection(SelectionReport), sendSelection(SelectionReport), action(RepoAction)
-    case setReview(Review?, unsent: Int), sendReview(Review, sent: [Int], unsent: Int), takeReplies
+    case setReview(Review?, unsent: Int), sendReview(Review, sent: [Int], unsent: Int), takeReplies, agentStatus
 
     /// The largest `setPrefs` params, in bytes once encoded as JSON.
     public static let prefsLimit = 64 << 10
@@ -85,6 +85,7 @@ public enum BridgeRequest: Sendable, Equatable {
             try Review.checkSent(sent, count: review.comments.count, field: "sent")
             return .sendReview(review, sent: sent, unsent: drafts)
         case "takeReplies": return .takeReplies
+        case "agentStatus": return .agentStatus
         default: throw .invalidRequest(field: "kind", reason: "unknown kind \"\(kind)\"")
         }
     }

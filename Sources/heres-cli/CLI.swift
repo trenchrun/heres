@@ -1,5 +1,6 @@
 import AppKit
 import GitCore
+import ProcessLookup
 
 /// What the command line asks for.
 enum CLICommand: Equatable {
@@ -140,9 +141,11 @@ enum CLI {
         "comment", the comment's number, "text" in the notes' Markdown subset, and "addressed": true when the code changed
         as the comment asks, or false with the answer in "text". A later reply to a comment replaces the earlier one.
 
-        heres hook is a Claude Code UserPromptSubmit hook that reads the hook's input on stdin. It adds a selection or
-        a review sent from Heres for the session's repository to the prompt. The README shows how to set it up.
-        A folder named hook opens as ./hook.
+        heres hook is a Claude Code hook for the events the README lists, reading the hook's input on stdin. It records
+        the session's status for Heres. On UserPromptSubmit, it also adds a selection or review sent from Heres to the
+        prompt: a Send reaches the next prompt in the session working in the worktree it was sent from, and, when no
+        session works there, in any session of the repository. The README shows how to set it up. A folder named hook
+        opens as ./hook.
 
         heres mcp serves the agent commands as Model Context Protocol tools on stdin and stdout, for an MCP client such as
         Claude Code to start. The README shows how to add it. A folder named mcp opens as ./mcp.
@@ -156,7 +159,7 @@ enum CLI {
             command = try parse(arguments)
         } catch {
             printError("heres: \(error.message)\n\(usage)")
-            // exit 2 from a UserPromptSubmit hook blocks the user's prompt
+            // exit 2 from a hook blocks the user's prompt, a tool call or Claude's stop
             return arguments.first == "hook" ? 1 : 2
         }
         switch command {
@@ -254,12 +257,13 @@ enum CLI {
                     throw CLIError("The hook's input couldn't be read: \(error.localizedDescription)")
                 }
                 let settings = try readSettings(besides: SelectionSnapshot.fileURL)
-                let output = try await hookOutput(
+                let result = try await hookOutput(
                     input: input, fileURL: SelectionSnapshot.fileURL, isAppRunning: isAppRunning(), now: Date(), settings: settings,
-                    commonDir: commonDir(of:)
+                    environment: ProcessInfo.processInfo.environment, process: ProcessLookup.sessionProcess(), repo: repo(of:)
                 )
-                if let output { print(output) }
-                return 0
+                if let output = result.output { print(output) }
+                if let failure = result.recordingFailure { printError("heres: \(failure.message)") }
+                return result.output == nil && result.recordingFailure != nil ? 1 : 0
             } catch {
                 printError("heres: \(error.message)")
                 return 1
@@ -746,9 +750,15 @@ enum CLI {
 
     /// The common dir of the repo containing a folder; nil outside a work tree.
     static func commonDir(of folder: URL) async throws(GitError) -> String? {
+        try await repo(of: folder)?.commonDir
+    }
+
+    /// The top level and common dir of the worktree containing a folder; nil outside a work tree.
+    static func repo(of folder: URL) async throws(GitError) -> (root: String, commonDir: String)? {
         let runner = GitRunner(git: try GitLocator.find(), environment: ProcessInfo.processInfo.environment)
         do throws(GitError) {
-            return try await GitClient.open(folder, runner: runner).repo.commonDir
+            let repo = try await GitClient.open(folder, runner: runner).repo
+            return (repo.root, repo.commonDir)
         } catch .notARepository, .bareRepository {
             return nil
         }

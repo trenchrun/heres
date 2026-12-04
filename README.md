@@ -68,9 +68,9 @@ heres review reply [<file> | -]
   ```
 - The notes bar, below the toolbar, shows the set's title and the current note's position, and steps through the notes, as View ▸ Previous Note (⌘[) and Next Note (⌘]) do. Stepping to a note shows it as `heres` or `heres diff` would. Each note on what the window shows appears as a card: under its last line in the diff, at the top of the diff, or under the commit's details or the summary of the changes. Clicking a card makes it the current note.
 - `heres selection` prints what is selected in one window as JSON, diff lines included: the most recently focused window of the current directory's repo, in any of its worktrees, or of any repo when none of its windows is open. `--all` prints every worktree open in a window, the most recently shown first. `uncommitted` is true for a window showing the uncommitted changes, `range` for one showing a range's combined changes, and `note` holds the current note while the window shows what it is on.
-- Edit ▸ Send Selection to Agent (⌘↩) sends the window's selection to an agent waiting with `heres selection --wait`, or with the [prompt hook](#prompt-hook) to your next Claude Code prompt. The wait prints it once, takes no Send made before it started, and gives up after `--timeout` seconds, 600 by default, with exit status 3.
+- Edit ▸ Send Selection to Agent (⌘↩) sends the window's selection to an agent waiting with `heres selection --wait`, or with Heres' [Claude Code hook](#claude-code-hooks) to your next Claude Code prompt. The wait prints it once, takes no Send made before it started, and gives up after `--timeout` seconds, 600 by default, with exit status 3.
 - Edit ▸ Add Comment (⇧⌘K), or Comment in the diff's header, writes a comment on the selected diff lines, all in one hunk, or on the shown file when no lines are selected. A saved comment is a draft, shown as a card beside the lines, until you send it. Cards follow their lines as the working tree changes, and say Outdated when the lines are gone. The review bar, below the notes bar, counts the comments and steps through them, as View ▸ Previous Comment (⌥⌘[) and Next Comment (⌥⌘]) do. A review lasts until you close it or its window; closing a window or quitting Heres with unsent comments asks first.
-- Edit ▸ Send Review to Agent (⇧⌘↩), or Send in the review bar, numbers the drafts and sends them as one review to an agent waiting with `heres review --wait`, or with the [prompt hook](#prompt-hook) to your next Claude Code prompt. `heres review` prints the reviews of the current directory's repo, in any of its worktrees, with each worktree's sent comments that have no reply yet, the most recently shown first, leaving out a review without any, and takes the latest Send of each review it prints so that the hook doesn't add it again. `--all` prints every sent comment with its reply.
+- Edit ▸ Send Review to Agent (⇧⌘↩), or Send in the review bar, numbers the drafts and sends them as one review to an agent waiting with `heres review --wait`, or with Heres' [Claude Code hook](#claude-code-hooks) to your next Claude Code prompt. `heres review` prints the reviews of the current directory's repo, in any of its worktrees, with each worktree's sent comments that have no reply yet, the most recently shown first, leaving out a review without any, and takes the latest Send of each review it prints so that the hook doesn't add it again. `--all` prints every sent comment with its reply.
 - `heres review reply` is how the agent answers: it reads replies to a review's comments as JSON from a file or stdin, each with the comment's number, text and whether the comment was addressed. The review's window shows each reply on its comment's card, marked Addressed or Answered, without coming to the front.
 - `heres selection`, `heres review` and their waits print compact JSON. A long selection leaves out its last lines to stay under the [size limit](#settings), 25,000 characters by default, and sets `truncated`; a long review leaves out its comments' quoted lines.
 - `heres --help` lists the options.
@@ -83,23 +83,39 @@ Reading the uncommitted changes runs your clean filters, as `git status` does. W
 
 Two Claude Code skills come with Heres. `heres-links` has an agent cite commits, files and lines as links that open in Heres whenever it points you at specific history. `heres` loads only when you ask for Heres: to open it on something, to walk you through changes with notes, to read what you've selected or wait for a selection you send, and to fix what your review asks, replying to each comment. It holds a short core, and the agent reads the reference file for the task at hand. Heres writes both skills to `skills/` in its Application Support folder at each launch, and `install.sh` links them into `~/.claude/skills` (and `$CLAUDE_CONFIG_DIR/skills` when set), so the links resolve once Heres has run. Turning off Links unprompted in [Settings](#settings) hides `heres-links` from Claude in new sessions, and agents then link only while `heres` is loaded. After editing a skill in the checkout, run `install.sh` and relaunch Heres.
 
-### Prompt hook
+### Claude Code hooks
 
-With Heres' Claude Code hook, a selection or a review you send reaches the next prompt you submit in a Claude Code session working in that repository, in any of its worktrees, unless an agent waiting with `heres selection --wait` or `heres review --wait`, or `heres review`, took it first. Each Send arrives once, and expires after 30 minutes. A review too long for the prompt arrives without its quoted lines, or as a pointer to `heres review`. Turning off Prompt hook in [Settings](#settings) stops its delivery: `heres hook` adds nothing, and a Send reaches only an agent waiting for it, or `heres review`.
+Heres' Claude Code hooks record each session's status: idle, working, needs you or done, in the worktree it works in, with its task when one is known. Each session has a record in `sessions/` in Heres' Application Support folder until it ends. Recording doesn't need Heres to be running.
 
-To set it up, merge this into `~/.claude/settings.json`, or `$CLAUDE_CONFIG_DIR/settings.json`:
+On `UserPromptSubmit`, the hook also delivers what you send: a selection or a review you send reaches the next prompt you submit in the Claude Code session working in the worktree you sent it from. When no session works there, it reaches the next prompt in any session of the repository. Either way, an agent waiting with `heres selection --wait` or `heres review --wait`, or `heres review`, may take it first. Each Send arrives once, and expires after 30 minutes. A review too long for the prompt arrives without its quoted lines, or as a pointer to `heres review`. Turning off Prompt hook in [Settings](#settings) stops its delivery: `heres hook` adds nothing, and a Send reaches only an agent waiting for it, or `heres review`.
+
+To set them up, merge this into `~/.claude/settings.json`, or `$CLAUDE_CONFIG_DIR/settings.json`:
 
 ```json
 {
   "hooks": {
-    "UserPromptSubmit": [
-      { "hooks": [{ "type": "command", "command": "heres hook" }] }
-    ]
+    "SessionStart": [{ "hooks": [{ "type": "command", "command": "heres hook" }] }],
+    "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "heres hook" }] }],
+    "PreToolUse": [{ "matcher": "AskUserQuestion", "hooks": [{ "type": "command", "command": "heres hook" }] }],
+    "PermissionRequest": [{ "hooks": [{ "type": "command", "command": "heres hook" }] }],
+    "PostToolUse": [{ "hooks": [{ "type": "command", "command": "heres hook" }] }],
+    "PostToolUseFailure": [{ "hooks": [{ "type": "command", "command": "heres hook" }] }],
+    "Notification": [{ "matcher": "idle_prompt", "hooks": [{ "type": "command", "command": "heres hook" }] }],
+    "Stop": [{ "hooks": [{ "type": "command", "command": "heres hook" }] }],
+    "SessionEnd": [{ "hooks": [{ "type": "command", "command": "heres hook" }] }]
   }
 }
 ```
 
-`heres` must be on the PATH Claude Code runs with; otherwise give its full path, such as `~/.local/bin/heres`.
+`heres` must be on the PATH Claude Code runs with; otherwise give its full path, such as `~/.local/bin/heres`. Run `heres hook` as the command itself, or from a shell: Heres finds the session's Claude Code process above the hook, and a wrapper program that isn't a shell hides it.
+
+`HERES_TASK` in the environment `claude` starts with names the session's task, such as `HERES_TASK="Fix the lane colours" claude`.
+
+### Agent status
+
+With the [hooks](#claude-code-hooks) set up, the toolbar shows what the shown worktree's Claude Code session is doing, after the worktree menu: its state and how long it has been in it, such as "Needs you · 4 min", and how many other worktrees need you. Its tooltip gives the session's task, when its state began and its last activity, and the number of sessions when several work in the worktree; the most urgent shows, needs you first, then working, done and idle. The worktree menu's items end with their worktree's state. The status hides while no worktree of the repository has a session.
+
+A session's status goes once its Claude Code process exits, or, when the hook couldn't find the process, 12 hours after its last event; Heres then deletes its record. Claude Code reports no interrupt, so a session you stop with Esc shows working until its next event. With Dock badge on in [Settings](#settings), the Dock icon counts the sessions that need you, in every repository.
 
 ### MCP server
 
@@ -143,7 +159,7 @@ claude --dangerously-load-development-channels server:heres
 
 The flag finds the server by its name among those added with `claude mcp add` or listed in a project's `.mcp.json`; a server given with `--mcp-config` isn't found. In Team and Enterprise organizations, an admin must turn channels on first.
 
-Each such session working in the worktree of the window you sent from gets a notice naming the Send, and calls `take_send` to read it. The first session to take a Send gets it, and the others are told it was taken. Sessions in the repository's other worktrees aren't notified. Without the flag, a Send reaches the prompt hook, a wait or `read_reviews`, as before. So it does with Push notices turned off in Settings, which leaves out the channel and `take_send`.
+Such sessions hear of each Send from the worktree they work in, and of Sends from the repository's worktrees where no session works: each gets a notice naming the Send, and calls `take_send` to read it. The first session to take a Send gets it, and the others are told it was taken. A session follows the worktree it works in, as its hooks record it. Without the flag, a Send reaches the prompt hook, a wait or `read_reviews`, as before. So it does with Push notices turned off in Settings, which leaves out the channel and `take_send`.
 
 ### Agent commits
 
@@ -183,12 +199,18 @@ Heres shows its settings at first launch, and Heres ▸ Settings… (⌘,) opens
 
 The MCP server section holds four switches for [`heres mcp`](#mcp-server), each on by default and applying to new sessions:
 
-- **Push notices**: sessions that load the server as a channel hear of each Send from a window of their worktree. It costs the `take_send` tool in each session that loads the server, and a short notice per Send. Off, Sends reach the prompt hook, the waits and the read tools.
+- **Push notices**: sessions that load the server as a channel hear of each Send from their worktree, or from a worktree no session works in. It costs the `take_send` tool in each session that loads the server, and a short notice per Send. Off, Sends reach the prompt hook, the waits and the read tools.
 - **Place tools**, **Selection tools** and **Review tools**: each group's tools. Each costs its tools' definitions in each session that loads the server, less when the client defers tool definitions. Off, the group isn't listed, and agents use the `heres` commands.
 
 The server's instructions are in each session that loads it, without the parts of the groups turned off.
 
-Heres keeps them in `settings.json` in its Application Support folder, `~/Library/Application Support/io.github.trenchrun.heres`, and the `heres` command reads it on each run. When the file can't be read, `heres selection`, `heres review`, the hook and the MCP server's reads stop with an error naming the setting, the MCP server lists its tools as by default, and Settings offers Reset to Defaults.
+The Agent status section holds three switches for [Agent status](#agent-status), which cost no agent context:
+
+- **Agent status**, on by default: Heres shows each worktree's session, and a Send reaches the session working in its worktree first. Off, the hook records nothing, Heres shows no statuses and deletes the records, and a Send reaches the next prompt in any worktree of the repository.
+- **Task descriptions**, off by default: a session's first prompt is its task, in the status's tooltip, kept until the session ends. Off, only a task named with `HERES_TASK` shows: Heres hides kept prompts at once, and the hook drops each at its session's next event.
+- **Dock badge**, off by default: the Dock icon counts the sessions that need you.
+
+Heres keeps them in `settings.json` in its Application Support folder, `~/Library/Application Support/io.github.trenchrun.heres`, and the `heres` command reads it on each run. When the file can't be read, `heres selection`, `heres review`, the hook and the MCP server's reads stop with an error naming the setting, the MCP server lists its tools as by default, Heres shows no agent statuses, and Settings offers Reset to Defaults.
 
 ## Development
 

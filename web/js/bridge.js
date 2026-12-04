@@ -35,6 +35,11 @@ const SKILLS_FAILURE =
   `Heres couldn't write its Claude Code skills to ${SUPPORT}/skills: ` +
   'You don’t have permission to save the file “SKILL.md” in the folder “heres-links”.';
 const SETTINGS_KINDS = new Set(['settings', 'setSettings', 'resetSettings']);
+// the scripted fixture's worktrees, in which ?sessions gives agent sessions, and the task of the shown worktree's session
+const SCRIPTED_WORKTREES = { shown: '/fixtures/scripted', x: '/fixtures/x', y: '/fixtures/y' };
+const SESSIONS_TASK = 'agent-status step 3/4: Statuses and their settings on the page';
+const SESSION_CASES = ['working', 'needsYou', 'done', 'idle', 'others'];
+const MINUTE_MS = 60_000;
 // the mock agent's replies, alternating over a Send Review's comments
 const AGENT_REPLIES = [
   { text: 'Done: changed as asked.', addressed: true },
@@ -42,10 +47,10 @@ const AGENT_REPLIES = [
 ];
 
 /** Returns a bridge to Swift inside the app, else one replaying fixtures when the URL has `?mock` or `?mock=<set>`. */
-export function createBridge(location, { fetch = globalThis.fetch, actionDelay = ACTION_DELAY, agentDelay = AGENT_DELAY } = {}) {
+export function createBridge(location, { fetch = globalThis.fetch, actionDelay = ACTION_DELAY, agentDelay = AGENT_DELAY, now = Date.now } = {}) {
   const listeners = new Set();
   globalThis.heres = { onEvent: (event) => listeners.forEach((listener) => listener(event)) };
-  const send = transport(location, fetch, { actionDelay, agentDelay });
+  const send = transport(location, fetch, { actionDelay, agentDelay, now });
   return {
     async request(kind, params = {}) {
       const reply = await send(kind, params);
@@ -90,7 +95,7 @@ function transport(location, fetch, delays) {
   return mockTransport(location, set || 'scripted', fetch, delays);
 }
 
-function mockTransport(location, set, fetch, { actionDelay, agentDelay }) {
+function mockTransport(location, set, fetch, { actionDelay, agentDelay, now }) {
   const prefs = mockPrefs(set);
   const query = new URLSearchParams(location.search);
   const actionError = query.get('actionError');
@@ -102,6 +107,7 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay }) {
   const worktreeError = query.has('worktreeError');
   const agent = query.has('agent');
   const settings = mockSettings(location, fetch, query);
+  const agentStatus = mockAgentStatus(query, { agentDelay, now });
   // ?notDownloaded fails every changes request until a download of its hash and parent succeeds
   const downloaded = query.has('notDownloaded') ? new Set() : null;
   let navigation = () => mockNavigation(location, set, fetch);
@@ -128,6 +134,7 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay }) {
       return { ok: true, data: {} };
     }
     if (SETTINGS_KINDS.has(kind)) return settings(kind, params);
+    if (kind === 'agentStatus') return agentStatus();
     if (kind === 'changes' && downloaded?.has(`${params.hash} ${params.parent}`) === false) {
       return failure('contentsNotDownloaded', NOT_DOWNLOADED);
     }
@@ -253,6 +260,45 @@ function mockSettings(location, fetch, query) {
       unreadable = false;
     }
     return reply();
+  };
+}
+
+// ?sessions=<case> replies with sessions in the scripted worktrees, timed before page load; one delay after the first request, x turns to working
+function mockAgentStatus(query, { agentDelay, now }) {
+  const name = query.get('sessions');
+  const second = () => Math.floor(now() / 1000) * 1000;
+  const loaded = second();
+  let changed = null;
+  let scheduled = false;
+  const time = (ms) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z');
+  const session = (worktree, state, sinceAgo, { atAgo = sinceAgo, task = null } = {}) => ({
+    worktree,
+    state,
+    since: time(loaded - sinceAgo),
+    at: time(loaded - atAgo),
+    task,
+  });
+  return () => {
+    if (name === null) return { ok: true, data: { sessions: [] } };
+    if (!SESSION_CASES.includes(name)) return failure('invalidRequest', 'Invalid sessions: expected working, needsYou, done, idle or others.');
+    if (!scheduled) {
+      scheduled = true;
+      setTimeout(() => {
+        changed = second();
+        globalThis.heres.onEvent({ type: 'agentStatus' });
+      }, agentDelay);
+    }
+    const { shown, x, y } = SCRIPTED_WORKTREES;
+    const inX =
+      changed === null ? session(x, 'needsYou', 4 * MINUTE_MS) : { worktree: x, state: 'working', since: time(changed), at: time(changed), task: null };
+    if (name === 'others') return { ok: true, data: { sessions: [inX, session(y, 'needsYou', 2 * MINUTE_MS)] } };
+    const sessions = [
+      session(shown, name, 25 * MINUTE_MS, { atAgo: MINUTE_MS, task: SESSIONS_TASK }),
+      inX,
+      session(y, 'done', 60 * MINUTE_MS),
+      session(y, 'done', 180 * MINUTE_MS),
+    ];
+    return { ok: true, data: { sessions } };
   };
 }
 

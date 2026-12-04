@@ -13,7 +13,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let skills = AgentSkills(
         bundled: Bundle.main.resourceURL!.appendingPathComponent("skills", isDirectory: true), folder: AgentSkills.folder(besides: SelectionSnapshot.fileURL)
     )
-    private lazy var settingsBridge = SettingsBridge(fileURL: Self.settingsFile, skills: skills)
+    private let agentStatus = AgentStatusStore(folder: AgentSession.folder(besides: SelectionSnapshot.fileURL), settingsFile: AppDelegate.settingsFile)
+    private lazy var settingsBridge = SettingsBridge(fileURL: Self.settingsFile, skills: skills, agentStatus: agentStatus)
     private lazy var settingsWindow = SettingsWindowController(bridge: settingsBridge)
     private var openPanel: NSOpenPanel?
     private var opening = 0
@@ -21,6 +22,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillFinishLaunching(_ notification: Notification) {
         selections.reset()
         installSkills()
+        agentStatus.onChange = { [weak self] keys in self?.agentStatusChanged(keys) }
+        agentStatus.start()
         // without window tabs, AppKit adds no tab items to the View and Window menus
         NSWindow.allowsAutomaticWindowTabbing = false
         NSApp.mainMenu = MainMenu.make()
@@ -138,6 +141,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         skills.install(links: links)
     }
 
+    private func agentStatusChanged(_ keys: Set<RepoKey>) {
+        for key in keys { windows[key]?.agentStatusChanged() }
+        NSApp.dockTile.badgeLabel = agentStatus.badgeLabel
+    }
+
     private func open(_ folder: URL) {
         do throws(GitError) {
             open(try OpenTarget(folder: folder, commit: nil, file: nil))
@@ -198,7 +206,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             page = existing.show(client)
             if !background { existing.showWindow(nil) }
         } else {
-            let controller = RepoWindowController(client: client, selections: selections) { [weak self] key in self?.windows[key] = nil }
+            let controller = RepoWindowController(client: client, selections: selections, agentStatus: agentStatus) { [weak self] key in
+                self?.windows[key] = nil
+            }
             windows[key] = controller
             page = controller.show(client)
             controller.open(background: background)

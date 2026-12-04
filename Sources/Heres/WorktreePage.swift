@@ -14,11 +14,11 @@ final class WorktreePage {
 
     /// Builds and loads an opened worktree's page; `onRefsChange` runs after its refresh on each ref change, and `showWorktree` answers its switches.
     init(
-        client: GitClient, selections: SelectionStore, onRefsChange: @escaping @MainActor () -> Void,
+        client: GitClient, selections: SelectionStore, agentStatus: AgentStatusStore, onRefsChange: @escaping @MainActor () -> Void,
         showWorktree: @escaping @MainActor (String) async -> BridgeReply
     ) {
         let repo = client.repo
-        let bridge = Bridge(client: client, selections: selections, showWorktree: showWorktree)
+        let bridge = Bridge(client: client, selections: selections, agentStatus: agentStatus, showWorktree: showWorktree)
         key = RepoKey(root: repo.root)
         self.client = client
         self.bridge = bridge

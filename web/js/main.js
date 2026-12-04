@@ -1,3 +1,4 @@
+import { parseAgentStatus, toolbarStatus, worktreeStatuses } from './agent-status.js';
 import { ignoredPatternsNotice, logAgents, parseAgentPatterns } from './agents.js';
 import { createBridge, latest } from './bridge.js';
 import { createDetailsView } from './details-view.js';
@@ -54,6 +55,7 @@ import { createSyncView } from './sync-view.js';
 import { followUncommitted, toggleState, uncommittedSummary } from './uncommitted.js';
 
 const SHARE_DELAY = 300;
+const STATUS_INTERVAL = 60_000;
 const NO_SELECTION = { commit: null, parent: null, file: null, lines: [], truncated: false, uncommitted: false, range: false, note: null };
 const SENT_NOTICE = 'Selection sent to your agent.';
 const NO_RANGE_CHANGES = 'No changes in this range';
@@ -61,6 +63,7 @@ const NO_NOTES = 'There are no notes from your agent.';
 const NO_COMMENTS = 'There are no comments in your review.';
 const bridge = createBridge(window.location);
 const worktreeSelect = document.querySelector('#worktree');
+const agentStatus = document.querySelector('#agent-status');
 const scopeSelect = document.querySelector('#scope');
 const followHead = document.querySelector('#follow-head');
 const uncommittedToggle = document.querySelector('#uncommitted');
@@ -144,7 +147,10 @@ const state = {
   downloading: null,
   finished: null,
   actionError: null,
-  // the worktree switcher's options and the branch selector's
+  // the listed worktrees, their agent sessions (null when unread) and the read's failure, and the worktree switcher's options and the branch selector's
+  worktrees: [],
+  sessions: null,
+  statusFailure: null,
   worktreeOptions: [],
   options: [],
   selected: null,
@@ -186,6 +192,7 @@ const state = {
   reviewShareFailure: null,
 };
 let shareTimer;
+let statusTimer = null;
 let fileLoads = 0;
 
 // an open range's log lists its commits in place of the branch scope's; All branches adds the other worktrees' detached HEADs
@@ -204,6 +211,7 @@ const fetchHistory = latest(async (scope, range) => {
 const fetchDetails = latest(async (hash) => (hash === null ? null : parseCommit(await bridge.request('commit', { hash }))));
 const fetchChanges = latest(async (hash, parent) => (hash === null ? null : parseChanges(await bridge.request('changes', { hash, parent }))));
 const fetchCounts = latest(async (upstream) => parseAheadBehind(await bridge.request('aheadBehind', { upstream })));
+const fetchAgentStatus = latest(async () => parseAgentStatus(await bridge.request('agentStatus')));
 const sendSelection = latest((report) => bridge.request('setSelection', report));
 const shareReview = latest((params) => bridge.request('setReview', params));
 const fetchUncommitted = latest(async () => {
@@ -264,6 +272,7 @@ async function start() {
     return;
   }
   state.ready = true;
+  loadAgentStatus();
   await takeNavigation();
   // focusing clears a selection outside the log, so it comes before the mode's diff can show a target's lines
   log.focus();
@@ -303,7 +312,8 @@ function showHistory(history) {
   const byHash = new Map(commits.map((commit) => [commit.hash, commit]));
   const raw = { refs: history.refs, log: history.log.log, range: history.range };
   Object.assign(state, { raw, refs: { refs, head }, commits, agents, byHash, truncated, scope: history.scope, loggedRange: history.range });
-  showWorktrees(worktreeOptions(history.worktrees, state.root));
+  state.worktrees = history.worktrees;
+  showAgentStatus();
   showScopes(history.options);
   const emptyText = history.range === null ? undefined : 'No commits in this range';
   log.setData({ commits, agents, graph, refs, head, marks: history.marks, truncated, limit: history.log.limit, emptyText });
@@ -810,6 +820,36 @@ function navigate() {
   log.focus();
   // supersedes the changes request log.select just made, so the changes shown are the ones preferring the file
   if (target.file !== undefined) loadChanges(state.selected, 0, target.file);
+}
+
+async function loadAgentStatus() {
+  try {
+    state.sessions = await fetchAgentStatus();
+    if (state.statusFailure !== null && notice.textContent === state.statusFailure) notice.textContent = '';
+    state.statusFailure = null;
+  } catch (error) {
+    state.sessions = null;
+    state.statusFailure = `The agent statuses couldn't be read: ${error.message}`;
+    notice.textContent = state.statusFailure;
+  }
+  showAgentStatus();
+}
+
+// the switcher's labels end with the worktrees' states; the toolbar's status re-renders each minute while it shows, for its duration
+function showAgentStatus() {
+  const statuses = worktreeStatuses(state.sessions ?? [], state.worktrees);
+  showWorktrees(worktreeOptions(state.worktrees, state.root, statuses));
+  const status = toolbarStatus(statuses, state.root, Date.now());
+  agentStatus.hidden = status.hidden;
+  agentStatus.textContent = status.text;
+  agentStatus.title = status.title;
+  agentStatus.dataset.state = status.state ?? '';
+  if (status.hidden) {
+    clearInterval(statusTimer);
+    statusTimer = null;
+  } else {
+    statusTimer ??= setInterval(showAgentStatus, STATUS_INTERVAL);
+  }
 }
 
 function showWorktrees({ hidden, options }) {
@@ -1453,6 +1493,7 @@ bridge.onEvent((event) => {
   if (event.type === 'command' && event.name === 'nextComment') stepComment(1);
   if (event.type === 'command' && event.name === 'previousComment') stepComment(-1);
   if (event.type === 'replies') takeReplies();
+  if (event.type === 'agentStatus' && state.ready) loadAgentStatus();
 });
 
 diff.clear();

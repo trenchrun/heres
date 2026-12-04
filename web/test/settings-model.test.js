@@ -10,7 +10,7 @@ function withSettings(settings) {
 }
 
 function savings(rows) {
-  return Object.fromEntries(rows.map((row) => [row.id, row.saving.id]));
+  return Object.fromEntries(rows.map((row) => [row.id, row.saving?.id ?? null]));
 }
 
 test('parseSettingsReply accepts the recorded reply', () => {
@@ -35,6 +35,15 @@ test('parseSettingsReply rejects a reply without the MCP server switches, naming
 
   assert.throws(() => parseSettingsReply(data), /parseSettingsReply: expected settings\.mcpPush /);
 });
+
+for (const key of ['agentStatus', 'taskDescriptions', 'dockBadge']) {
+  test(`parseSettingsReply rejects a reply without ${key}, naming settings.${key}`, () => {
+    const data = structuredClone(defaults);
+    delete data.settings[key];
+
+    assert.throws(() => parseSettingsReply(data), new RegExp(`parseSettingsReply: expected settings\\.${key} `));
+  });
+}
 
 test('parseSettingsReply rejects a reply without the MCP server caps, naming costs.mcpInstructions', () => {
   const data = structuredClone(defaults);
@@ -69,9 +78,10 @@ test('savingLevel ranks a saving by its share of the default size limit: under a
   );
 });
 
-test('settingRows gives the four settings in order, then the MCP server rows in their section, with their kinds and values', () => {
-  const rows = settingRows(withSettings({ promptHook: false, sizeLimit: 12000, mcpSelectionTools: false }));
+test('settingRows gives the four settings in order, then the MCP server rows and the Agent status rows in their sections, with their kinds and values', () => {
+  const rows = settingRows(withSettings({ promptHook: false, sizeLimit: 12000, mcpSelectionTools: false, agentStatus: false, dockBadge: true }));
   const mcp = 'MCP server (heres mcp)';
+  const agentStatus = 'Agent status (Claude Code hooks)';
 
   assert.deepEqual(
     rows.map(({ id, kind, value, section }) => ({ id, kind, value, section })),
@@ -84,11 +94,14 @@ test('settingRows gives the four settings in order, then the MCP server rows in 
       { id: 'mcpPlaceTools', kind: 'toggle', value: true, section: mcp },
       { id: 'mcpSelectionTools', kind: 'toggle', value: false, section: mcp },
       { id: 'mcpReviewTools', kind: 'toggle', value: true, section: mcp },
+      { id: 'agentStatus', kind: 'toggle', value: false, section: agentStatus },
+      { id: 'taskDescriptions', kind: 'toggle', value: false, section: agentStatus },
+      { id: 'dockBadge', kind: 'toggle', value: true, section: agentStatus },
     ],
   );
 });
 
-test('each row ranks the most it saves under the default settings', () => {
+test('each row ranks the most it saves under the default settings, and the Agent status rows, which save nothing, have no saving', () => {
   assert.deepEqual(savings(settingRows(defaults)), {
     links: 'low',
     promptHook: 'medium',
@@ -98,6 +111,9 @@ test('each row ranks the most it saves under the default settings', () => {
     mcpPlaceTools: 'medium',
     mcpSelectionTools: 'medium',
     mcpReviewTools: 'medium',
+    agentStatus: null,
+    taskDescriptions: null,
+    dockBadge: null,
   });
 });
 

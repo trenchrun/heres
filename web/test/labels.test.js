@@ -185,3 +185,25 @@ test('worktreeOptions shows an unborn HEAD\'s branch', () => {
 
   assert.equal(worktreeOptions(listed, '/new').options[0].label, 'new · fresh');
 });
+
+test('worktreeOptions ends each label with its worktree\'s agent state, leaving worktrees without a status as they are', () => {
+  const status = (state) => ({ state, since: 0, at: 0, task: null, count: 1 });
+  const statuses = new Map([
+    ['/fixtures/scripted', status('needsYou')],
+    ['/fixtures/agent-detached', status('working')],
+    ['/fixtures/x', status('done')],
+  ]);
+
+  assert.deepEqual(worktreeOptions(worktrees, '/fixtures/scripted', statuses).options.map((option) => option.label), [
+    'scripted · main · needs you',
+    'agent-detached · detached · working',
+    'x · x · locked · done',
+    'y · y',
+  ]);
+});
+
+test('worktreeOptions ends a label with idle', () => {
+  const statuses = new Map([['/fixtures/y', { state: 'idle', since: 0, at: 0, task: null, count: 2 }]]);
+
+  assert.equal(worktreeOptions(worktrees, '/fixtures/scripted', statuses).options.at(-1).label, 'y · y · idle');
+});

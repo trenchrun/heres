@@ -435,6 +435,72 @@ test('mock agent replies without editing the working tree when the set has no ed
   assert.deepEqual(events, ['replies']);
 });
 
+const STATUS_NOW = Date.parse('2026-12-03T14:30:00Z');
+const ago = (minutes) => new Date(STATUS_NOW - minutes * 60_000).toISOString().replace('.000Z', 'Z');
+const mockSession = (worktree, state, sinceAgo, atAgo = sinceAgo, task = null) => ({ worktree, state, since: ago(sinceAgo), at: ago(atAgo), task });
+const MOCK_TASK = 'agent-status step 3/4: Statuses and their settings on the page';
+
+function statusBridge(search) {
+  return createBridge(new URL(search, page), { fetch: readWebFile, agentDelay: 0, now: () => STATUS_NOW });
+}
+
+test('mock agentStatus without sessions replies with no sessions', async () => {
+  assert.deepEqual(await mockBridge().request('agentStatus'), { sessions: [] });
+});
+
+for (const state of ['working', 'needsYou', 'done', 'idle']) {
+  test(`mock sessions=${state} gives the shown worktree that state with a task, x needing you and y done in two sessions`, async () => {
+    const bridge = statusBridge(`?mock&sessions=${state}`);
+    const changed = nextEvent(bridge, 'agentStatus');
+
+    const reply = await bridge.request('agentStatus');
+    await changed;
+
+    assert.deepEqual(reply, {
+      sessions: [
+        mockSession('/fixtures/scripted', state, 25, 1, MOCK_TASK),
+        mockSession('/fixtures/x', 'needsYou', 4),
+        mockSession('/fixtures/y', 'done', 60),
+        mockSession('/fixtures/y', 'done', 180),
+      ],
+    });
+  });
+}
+
+test('mock sessions=others gives no session in the shown worktree, and x and y needing you', async () => {
+  const bridge = statusBridge('?mock&sessions=others');
+  const changed = nextEvent(bridge, 'agentStatus');
+
+  const reply = await bridge.request('agentStatus');
+  await changed;
+
+  assert.deepEqual(reply, { sessions: [mockSession('/fixtures/x', 'needsYou', 4), mockSession('/fixtures/y', 'needsYou', 2)] });
+});
+
+test('mock sessions sends one agentStatus event one delay after the first request, with x then working since the change', async () => {
+  const bridge = statusBridge('?mock&sessions=others');
+  const events = [];
+  bridge.onEvent((event) => events.push(event.type));
+  const changed = nextEvent(bridge, 'agentStatus');
+
+  await bridge.request('agentStatus');
+  await changed;
+  const after = await bridge.request('agentStatus');
+  await new Promise((done) => setTimeout(done, 0));
+
+  assert.deepEqual({ events, after }, {
+    events: ['agentStatus'],
+    after: { sessions: [mockSession('/fixtures/x', 'working', 0), mockSession('/fixtures/y', 'needsYou', 2)] },
+  });
+});
+
+test('mock sessions with an unknown case fails agentStatus, naming sessions', async () => {
+  await assert.rejects(statusBridge('?mock&sessions=asleep').request('agentStatus'), {
+    code: 'invalidRequest',
+    message: 'Invalid sessions: expected working, needsYou, done, idle or others.',
+  });
+});
+
 test('mock fetch and pull succeed with nothing', async () => {
   const bridge = mockBridge();
 

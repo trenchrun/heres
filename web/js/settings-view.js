@@ -64,8 +64,9 @@ export function createSettingsView(root, { first, onChange, onReset }) {
   function showRow(setting, { heading, busy, error, warning }) {
     const parts = rows.get(setting.id) ?? row(setting, heading);
     parts.label.textContent = setting.label;
-    parts.saving.textContent = `${setting.saving.label} savings`;
-    parts.saving.dataset.level = setting.saving.id;
+    parts.saving.hidden = setting.saving === null;
+    parts.saving.textContent = setting.saving === null ? '' : `${setting.saving.label} savings`;
+    parts.saving.dataset.level = setting.saving?.id ?? '';
     if (setting.kind === 'toggle') {
       parts.control.checked = setting.value;
     } else {

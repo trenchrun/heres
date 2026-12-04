@@ -11,7 +11,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     /// An event for the page's `window.heres.onEvent`.
     enum Event {
         case refresh, shown, workingTree, focusSearch, toggleDiffLayout, toggleUncommitted, fetch, pull, navigate, sendSelection, previousNote, nextNote, replies
-        case addComment, sendReview, previousComment, nextComment
+        case addComment, sendReview, previousComment, nextComment, agentStatus
     }
 
     private enum Navigation {
@@ -24,6 +24,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     weak var webView: WKWebView?
     private let client: GitClient
     private let selections: SelectionStore
+    private let agentStatus: AgentStatusStore
     private let defaults: UserDefaults
     private let showWorktree: @MainActor (String) async -> BridgeReply
     private var pendingNavigation: Navigation?
@@ -34,11 +35,12 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
 
     /// Builds the bridge of a client's page; `showWorktree` answers the page's request to show another worktree in its window.
     init(
-        client: GitClient, selections: SelectionStore, defaults: UserDefaults = .standard,
+        client: GitClient, selections: SelectionStore, agentStatus: AgentStatusStore, defaults: UserDefaults = .standard,
         showWorktree: @escaping @MainActor (String) async -> BridgeReply
     ) {
         self.client = client
         self.selections = selections
+        self.agentStatus = agentStatus
         self.defaults = defaults
         self.showWorktree = showWorktree
     }
@@ -79,6 +81,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         case .sendReview: ["type": "command", "name": "sendReview"]
         case .previousComment: ["type": "command", "name": "previousComment"]
         case .nextComment: ["type": "command", "name": "nextComment"]
+        case .agentStatus: ["type": "agentStatus"]
         }
         webView?.callAsyncJavaScript("window.heres?.onEvent(event)", arguments: ["event": payload], in: nil, in: .page, completionHandler: nil)
     }
@@ -180,6 +183,8 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         case .takeReplies:
             defer { pendingReplies = [] }
             return .replies(pendingReplies)
+        case .agentStatus:
+            return .success(agentStatus.replyData(commonDir: client.repo.commonDir))
         }
     }
 

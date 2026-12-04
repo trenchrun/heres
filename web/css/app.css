@@ -153,10 +153,49 @@ select {
   max-width: 16rem;
 }
 
-/* the worktree switcher gives up width with the search field before the toolbar overflows */
+/* the worktree switcher gives up width with the agent status, after the search field, before the toolbar overflows */
 #worktree {
   flex: 0 1 auto;
   min-width: 7rem;
+}
+
+/* the shown worktree's agent status: a dot in its state's look, and the accent for needs you */
+.agent-status {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--fg-dim);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-status::before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 5px;
+  border-radius: 50%;
+  background: var(--fg-dim);
+  vertical-align: 1px;
+}
+
+.agent-status[data-state='needsYou'] {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.agent-status[data-state='needsYou']::before {
+  background: var(--accent);
+}
+
+.agent-status[data-state='working']::before {
+  background: var(--status-added);
+}
+
+.agent-status[data-state='idle']::before {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--fg-dim);
 }
 
 .toggle {
@@ -269,9 +308,11 @@ select {
   color: var(--fg);
 }
 
+/* the search field takes the free width up to its size, so it gives up width first */
 .toolbar input[type='search'] {
-  flex: 0 1 22rem;
+  flex: 1 0 8rem;
   min-width: 8rem;
+  max-width: 22rem;
 }
 
 .notice {

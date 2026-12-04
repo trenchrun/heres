@@ -30,6 +30,12 @@ private func reply(_ data: [String: JSONValue], _ key: String) -> [String: JSONV
         #expect(try SettingsRequest.decode(kind: "setSettings", params: params) == .update(params))
     }
 
+    @Test func setSettingsDecodesTheAgentStatusSwitches() throws {
+        let params: [String: JSONValue] = ["agentStatus": .bool(false), "taskDescriptions": .bool(true), "dockBadge": .bool(true)]
+
+        #expect(try SettingsRequest.decode(kind: "setSettings", params: params) == .update(params))
+    }
+
     @Test func resetSettingsDecodesAsReset() throws {
         #expect(try SettingsRequest.decode(kind: "resetSettings", params: [:]) == .reset)
     }
@@ -41,6 +47,9 @@ private func reply(_ data: [String: JSONValue], _ key: String) -> [String: JSONV
         ("setSettings", ["promptHook": .null], "promptHook"),
         ("setSettings", ["mcpPush": .string("off")], "mcpPush"),
         ("setSettings", ["mcpReviewTools": .number(0)], "mcpReviewTools"),
+        ("setSettings", ["agentStatus": .string("on")], "agentStatus"),
+        ("setSettings", ["taskDescriptions": .number(1)], "taskDescriptions"),
+        ("setSettings", ["dockBadge": .null], "dockBadge"),
         ("setSettings", ["sizeLimit": .number(7)], "sizeLimit"),
         ("setSettings", ["sizeLimit": .string("6000")], "sizeLimit"),
         ("settings", ["links": .bool(true)], "links"),
@@ -60,8 +69,19 @@ private func reply(_ data: [String: JSONValue], _ key: String) -> [String: JSONV
 
         #expect(values == [
             "links": .bool(false), "promptHook": .bool(true), "sizeLimit": .number(12_000), "quotedLines": .bool(true), "mcpPush": .bool(true),
-            "mcpPlaceTools": .bool(true), "mcpSelectionTools": .bool(true), "mcpReviewTools": .bool(true),
+            "mcpPlaceTools": .bool(true), "mcpSelectionTools": .bool(true), "mcpReviewTools": .bool(true), "agentStatus": .bool(true),
+            "taskDescriptions": .bool(false), "dockBadge": .bool(false),
         ])
+    }
+
+    @Test func theReplyHoldsTheAgentStatusSwitches() {
+        var settings = AgentSettings.defaults
+        settings.agentStatus = false
+        settings.taskDescriptions = true
+
+        let values = reply(settings.replyData(skillsFailure: nil), "settings")
+
+        #expect([values?["agentStatus"], values?["taskDescriptions"], values?["dockBadge"]] == [.bool(false), .bool(true), .bool(false)])
     }
 
     @Test func theReplyHoldsTheMCPServersSwitches() {

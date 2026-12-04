@@ -7,10 +7,13 @@ private let linksText = "---\nname: heres-links\ndescription: Cite history as li
 private let hiddenLinksText = "---\nname: heres-links\ndescription: Cite history as links.\ndisable-model-invocation: true\n---\n\n# Heres links\n"
 private let defaultSettings: [String: JSONValue] = [
     "links": .bool(true), "promptHook": .bool(true), "sizeLimit": .number(25_000), "quotedLines": .bool(true), "mcpPush": .bool(true),
-    "mcpPlaceTools": .bool(true), "mcpSelectionTools": .bool(true), "mcpReviewTools": .bool(true),
+    "mcpPlaceTools": .bool(true), "mcpSelectionTools": .bool(true), "mcpReviewTools": .bool(true), "agentStatus": .bool(true),
+    "taskDescriptions": .bool(false), "dockBadge": .bool(false),
 ]
 private let defaultValues: JSONValue = values([:])
 private let defaultFile = defaultSettings.merging(["version": .number(1)]) { $1 }
+private let now = Date(timeIntervalSince1970: 1_796_133_802)
+private let commonDir = "/repos/one/.git"
 
 private func values(_ changes: [String: JSONValue]) -> JSONValue {
     .object(defaultSettings.merging(changes) { $1 })
@@ -22,6 +25,7 @@ private struct Folders {
     var support: URL { root.appendingPathComponent("support", isDirectory: true) }
     var installed: URL { support.appendingPathComponent("skills", isDirectory: true) }
     var settingsFile: URL { support.appendingPathComponent("settings.json", isDirectory: false) }
+    var sessions: URL { support.appendingPathComponent("sessions", isDirectory: true) }
 
     init() throws {
         root = FileManager.default.temporaryDirectory.appendingPathComponent("heres-settings-\(UUID().uuidString)", isDirectory: true)
@@ -30,9 +34,20 @@ private struct Folders {
         try FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
     }
 
-    @MainActor func bridge() -> (SettingsBridge, AgentSkills) {
+    @MainActor func bridge(agentStatus: AgentStatusStore? = nil) -> (SettingsBridge, AgentSkills) {
         let skills = AgentSkills(bundled: bundled, folder: installed)
-        return (SettingsBridge(fileURL: settingsFile, skills: skills), skills)
+        return (SettingsBridge(fileURL: settingsFile, skills: skills, agentStatus: agentStatus ?? store()), skills)
+    }
+
+    @MainActor func store() -> AgentStatusStore {
+        AgentStatusStore(folder: sessions, settingsFile: settingsFile, isRunning: { _ in true }, now: { now })
+    }
+
+    func record(state: AgentSession.State = .working, task: String? = nil, fromPrompt: Bool = false) throws {
+        try AgentSession(
+            id: "a", cwd: "/repos/one", worktree: "/repos/one", commonDir: commonDir, state: state, since: now, at: now,
+            process: SessionProcess(pid: 4_242, started: 1_796_000_000_000_000), task: task, taskFromPrompt: fromPrompt
+        ).write(in: sessions)
     }
 
     func write(_ text: String, to url: URL) throws {
@@ -61,6 +76,18 @@ private func data(_ reply: BridgeReply) throws -> [String: JSONValue] {
 private func string(_ value: JSONValue?) -> String? {
     guard case .string(let string) = value else { return nil }
     return string
+}
+
+@MainActor private func sessions(_ store: AgentStatusStore) -> [JSONValue] {
+    guard case .array(let sessions) = store.replyData(commonDir: commonDir)["sessions"] else { return [] }
+    return sessions
+}
+
+@MainActor private func tasks(_ store: AgentStatusStore) -> [JSONValue?] {
+    sessions(store).map { session in
+        guard case .object(let fields) = session else { return nil }
+        return fields["task"]
+    }
 }
 
 private struct ReplyFailure: Error {
@@ -213,5 +240,55 @@ private struct ReplyFailure: Error {
         _ = folders.bridge().0.reply(to: .reset)
 
         #expect(try folders.storedSettings() == defaultFile)
+    }
+
+    @Test func agentStatusOffRemovesTheSessionsFolderAndEmptiesTheReplies() throws {
+        let folders = try Folders()
+        defer { folders.remove() }
+        try folders.record()
+        let store = folders.store()
+        store.refresh()
+
+        _ = folders.bridge(agentStatus: store).0.reply(to: .update(["agentStatus": .bool(false)]))
+
+        #expect(!FileManager.default.fileExists(atPath: folders.sessions.path))
+        #expect(sessions(store).isEmpty)
+    }
+
+    @Test func aDockBadgeChangeRefreshesTheStatuses() throws {
+        let folders = try Folders()
+        defer { folders.remove() }
+        try folders.record(state: .needsYou)
+        let store = folders.store()
+        store.refresh()
+
+        _ = folders.bridge(agentStatus: store).0.reply(to: .update(["dockBadge": .bool(true)]))
+
+        #expect(store.badgeLabel == "1")
+    }
+
+    @Test func aTaskDescriptionsChangeRefreshesTheStatuses() throws {
+        let folders = try Folders()
+        defer { folders.remove() }
+        try folders.record(task: "Fix the lanes", fromPrompt: true)
+        let store = folders.store()
+        store.refresh()
+
+        _ = folders.bridge(agentStatus: store).0.reply(to: .update(["taskDescriptions": .bool(true)]))
+
+        #expect(tasks(store) == [.string("Fix the lanes")])
+    }
+
+    @Test func resetAppliesTheDefaultsToTheStatuses() throws {
+        let folders = try Folders()
+        defer { folders.remove() }
+        try folders.write(#"{"version": 1, "agentStatus": false}"#, to: folders.settingsFile)
+        try folders.record()
+        let store = folders.store()
+        store.refresh()
+
+        _ = folders.bridge(agentStatus: store).0.reply(to: .reset)
+
+        #expect(sessions(store).count == 1)
     }
 }

@@ -1,21 +1,74 @@
 import Foundation
 import GitCore
+import ProcessLookup
+
+/// One Claude Code hook event `heres hook` takes.
+struct HookEvent: Equatable {
+    enum Kind: Equatable {
+        case sessionStart(source: String), userPromptSubmit(prompt: String), preToolUse(tool: String), permissionRequest
+        case postToolUse, postToolUseFailure, notification(type: String), stop, sessionEnd
+    }
+    let kind: Kind
+    let session: String
+    let cwd: URL
+    /// A subagent's `agent_id`; nil in the main conversation.
+    let agentID: String?
+}
+
+/// The hook's stdout, and a recording failure it reports beside a delivery.
+struct HookResult: Equatable {
+    let output: String?
+    let recordingFailure: CLIError?
+}
 
 extension CLI {
     /// How long a Send waits for a prompt to take it.
     static let sendLifetime: TimeInterval = 30 * 60
+    private static let hookEvents = [
+        "SessionStart", "UserPromptSubmit", "PreToolUse", "PermissionRequest", "PostToolUse", "PostToolUseFailure", "Notification", "Stop", "SessionEnd",
+    ]
+    // how old a record's last event may get before an event that changes nothing else is written
+    private static let statusRefresh: TimeInterval = 60
+    private static let maxTask = 200
 
     private static let hookIntroduction =
         "The user sent this selection from Heres, the Git history viewer, with their prompt, in `heres selection`'s JSON format:"
     private static let reviewIntroduction = "The user sent this review from Heres, the Git history viewer, with their prompt. "
         + "Fix what each comment asks, as the heres skill describes. In `heres review`'s JSON format:"
 
-    /// The hook's stdout for Claude Code's `UserPromptSubmit` input, or nil to print nothing.
+    /// Records the event, then for `UserPromptSubmit` delivers the Sends `takesSend` routes to the session.
     static func hookOutput(
-        input: Data, fileURL: URL, isAppRunning: Bool, now: Date, settings: AgentSettings = .defaults,
-        commonDir: (URL) async throws(GitError) -> String?
+        input: Data, fileURL: URL, isAppRunning: Bool, now: Date, settings: AgentSettings = .defaults, environment: [String: String] = [:],
+        process: SessionProcess? = nil, isRunning: (SessionProcess) -> Bool = ProcessLookup.isRunning,
+        repo: (URL) async throws(GitError) -> (root: String, commonDir: String)?
+    ) async throws(CLIError) -> HookResult {
+        let event = try hookEvent(input)
+        var record: AgentSession?, recordingFailure: CLIError?
+        do throws(CLIError) {
+            record = try await recordStatus(
+                event, folder: AgentSession.folder(besides: fileURL), settings: settings, now: now, environment: environment, process: process, repo: repo)
+        } catch {
+            recordingFailure = error
+        }
+        guard case .userPromptSubmit = event.kind else { return HookResult(output: nil, recordingFailure: recordingFailure) }
+        let output = try await sendsContext(
+            folder: event.cwd, record: record, fileURL: fileURL, isAppRunning: isAppRunning, now: now, settings: settings, isRunning: isRunning,
+            repo: repo)
+        return HookResult(output: output, recordingFailure: recordingFailure)
+    }
+
+    /// Whether a session working in `own` (nil without a record) takes a Send from a page of `page`, given the worktrees live sessions work in.
+    static func takesSend(fromPage page: String, own: String?, liveWorktrees: Set<RepoKey>) -> Bool {
+        guard let own else { return true }
+        let worktree = RepoKey(root: page)
+        return worktree == RepoKey(root: own) || !liveWorktrees.contains(worktree)
+    }
+
+    // the context the prompt gets for the pending Sends routed to the session, its common dir from the record or else from `repo`
+    private static func sendsContext(
+        folder: URL, record: AgentSession?, fileURL: URL, isAppRunning: Bool, now: Date, settings: AgentSettings, isRunning: (SessionProcess) -> Bool,
+        repo: (URL) async throws(GitError) -> (root: String, commonDir: String)?
     ) async throws(CLIError) -> String? {
-        let folder = try hookFolder(input)
         guard settings.promptHook, isAppRunning else { return nil }
         let delivered = SelectionSnapshot.deliveredFolder(besides: fileURL)
         func isPending(_ id: UUID, at: Date) -> Bool {
@@ -27,12 +80,19 @@ extension CLI {
         guard !pending.isEmpty else { return nil }
 
         let sessionDir: String?
-        do throws(GitError) { sessionDir = try await commonDir(folder) } catch { throw CLIError(error) }
+        if let record {
+            sessionDir = record.commonDir
+        } else {
+            do throws(GitError) { sessionDir = try await repo(folder)?.commonDir } catch { throw CLIError(error) }
+        }
         guard let sessionDir else { return nil }
         let session = RepoKey(root: sessionDir)
+        let ofSession = pending.filter { window in window.commonDir.map(RepoKey.init(root:)) == session }
+        guard !ofSession.isEmpty else { return nil }
+        // without a record, as with Agent status off, the session takes Sends from every worktree
+        let live = record == nil ? [] : liveWorktrees(of: session, folder: AgentSession.folder(besides: fileURL), now: now, isRunning: isRunning)
         var sends: [WindowSelection] = [], reviews: [ReviewEntry] = []
-        for window in pending {
-            guard let windowDir = window.commonDir, RepoKey(root: windowDir) == session else { continue }
+        for window in ofSession where takesSend(fromPage: window.repo, own: record?.worktree, liveWorktrees: live) {
             if let sent = window.sent, isPending(sent.id, at: sent.at), try takeSend(sent.id, folder: delivered) {
                 sends.append(WindowSelection(repo: window.repo, report: sent.report))
             }
@@ -54,6 +114,116 @@ extension CLI {
         } catch {
             throw CLIError("The hook's output couldn't be written as JSON: \(error.localizedDescription)")
         }
+    }
+
+    // the worktrees of the repository with `commonDir` that live sessions work in; unreadable records are left out
+    private static func liveWorktrees(of commonDir: RepoKey, folder: URL, now: Date, isRunning: (SessionProcess) -> Bool) -> Set<RepoKey> {
+        Set(AgentSession.readAll(in: folder).sessions
+            .filter { session in RepoKey(root: session.commonDir) == commonDir && session.isLive(now: now, isRunning: isRunning) }
+            .map { RepoKey(root: $0.worktree) })
+    }
+
+    /// Parses Claude Code's hook input; throws naming the field at fault.
+    static func hookEvent(_ input: Data) throws(CLIError) -> HookEvent {
+        func invalid(_ problem: String) -> CLIError {
+            CLIError("heres hook expects Claude Code's hook input on stdin: \(problem)")
+        }
+        guard let fields = try? JSONDecoder().decode([String: JSONValue].self, from: input) else { throw invalid("the input isn't a JSON object") }
+        func string(_ key: String) throws(CLIError) -> String {
+            switch fields[key] {
+            case .string(let value): return value
+            case nil: throw invalid("\(key) is missing")
+            default: throw invalid("\(key) isn't a string")
+            }
+        }
+        let name = try string("hook_event_name")
+        guard hookEvents.contains(name) else {
+            throw invalid("hook_event_name is \"\(name)\", expected one of \(hookEvents.joined(separator: ", "))")
+        }
+        let session = try string("session_id")
+        guard AgentSession.isValidID(session) else { throw invalid("session_id \"\(session)\" isn't 1 to 100 letters, digits, - and _") }
+        let cwd = try string("cwd")
+        guard cwd.hasPrefix("/") else { throw invalid("cwd \"\(cwd)\" isn't an absolute path") }
+        let agentID = fields["agent_id"] == nil ? nil : try string("agent_id")
+        let kind: HookEvent.Kind
+        switch name {
+        case "SessionStart": kind = .sessionStart(source: try string("source"))
+        case "UserPromptSubmit": kind = .userPromptSubmit(prompt: try string("prompt"))
+        case "PreToolUse": kind = .preToolUse(tool: try string("tool_name"))
+        case "PermissionRequest": kind = .permissionRequest
+        case "PostToolUse": kind = .postToolUse
+        case "PostToolUseFailure": kind = .postToolUseFailure
+        case "Notification": kind = .notification(type: try string("notification_type"))
+        case "Stop": kind = .stop
+        default: kind = .sessionEnd
+        }
+        return HookEvent(kind: kind, session: session, cwd: URL(fileURLWithPath: cwd, isDirectory: true), agentID: agentID)
+    }
+
+    /// The state after `kind`, from `current` (nil without a record); nil when the session ends.
+    static func nextState(after kind: HookEvent.Kind, agentID: String?, current: AgentSession.State?) -> AgentSession.State? {
+        switch kind {
+        case .sessionEnd: return nil
+        case .sessionStart(let source): return source == "compact" ? current ?? .idle : .idle
+        case .userPromptSubmit: return .working
+        case .permissionRequest, .preToolUse("AskUserQuestion"): return .needsYou
+        case .preToolUse, .postToolUse, .postToolUseFailure:
+            // a subagent can still run after the main conversation stopped
+            if agentID != nil, let current, current == .idle || current == .done { return current }
+            return .working
+        case .notification(let type): return type == "idle_prompt" && current == .working ? .idle : current ?? .idle
+        case .stop: return .done
+        }
+    }
+
+    /// Records the event in `folder` and returns the session's record; nil when it ended, is outside a work tree, or Agent status is off.
+    static func recordStatus(
+        _ event: HookEvent, folder: URL, settings: AgentSettings, now: Date, environment: [String: String], process: SessionProcess?,
+        repo: (URL) async throws(GitError) -> (root: String, commonDir: String)?
+    ) async throws(CLIError) -> AgentSession? {
+        func removed() throws(CLIError) -> AgentSession? {
+            try reportingGitErrors { () throws(GitError) in try AgentSession.remove(event.session, in: folder) }
+            return nil
+        }
+        guard settings.agentStatus else { return try removed() }
+        // an unreadable record is replaced
+        let stored = try? AgentSession.read(event.session, in: folder)
+        guard let state = nextState(after: event.kind, agentID: event.agentID, current: stored?.state) else { return try removed() }
+
+        let location: (root: String, commonDir: String)
+        if let stored, stored.cwd == event.cwd.path {
+            location = (stored.worktree, stored.commonDir)
+        } else {
+            let found: (root: String, commonDir: String)?
+            do throws(GitError) { found = try await repo(event.cwd) } catch { throw CLIError(error) }
+            guard let found else { return try removed() }
+            location = found
+        }
+
+        var task = stored?.task, taskFromPrompt = stored?.taskFromPrompt ?? false
+        if let named = environment["HERES_TASK"].flatMap(taskLine) {
+            (task, taskFromPrompt) = (named, false)
+        } else if taskFromPrompt, !settings.taskDescriptions {
+            (task, taskFromPrompt) = (nil, false)
+        } else if task == nil, settings.taskDescriptions, case .userPromptSubmit(let prompt) = event.kind, let line = taskLine(prompt) {
+            (task, taskFromPrompt) = (line, true)
+        }
+
+        let record = AgentSession(
+            id: event.session, cwd: event.cwd.path, worktree: location.root, commonDir: location.commonDir, state: state,
+            since: stored.map { $0.state == state ? $0.since : now } ?? now, at: now, process: process, task: task, taskFromPrompt: taskFromPrompt)
+        if var unchanged = stored, now.timeIntervalSince(unchanged.at) < statusRefresh {
+            unchanged.at = now
+            if unchanged == record { return stored }
+        }
+        try reportingGitErrors { () throws(GitError) in try record.write(in: folder) }
+        return record
+    }
+
+    private static func taskLine(_ text: String) -> String? {
+        let lines = text.split(whereSeparator: \.isNewline).lazy.map { $0.trimmingCharacters(in: .whitespaces) }
+        guard let line = lines.first(where: { !$0.isEmpty }) else { return nil }
+        return line.count > maxTask ? line.prefix(maxTask - 1) + "…" : line
     }
 
     // the reviews' part in the first form that fits beside the Sends' part without lines, then the Sends' part in what is left
@@ -83,27 +253,6 @@ extension CLI {
         let sent = reviews.count == 1 ? "a review" : "\(reviews.count) reviews", them = reviews.count == 1 ? "it" : "them"
         return "The user sent \(sent) from Heres with \(comments), too long to include here. "
             + "Run `heres review` in \(reviews[0].repo) to read \(them), then fix what each comment asks, as the heres skill describes."
-    }
-
-    private static func hookFolder(_ input: Data) throws(CLIError) -> URL {
-        func invalid(_ problem: String) -> CLIError {
-            CLIError("heres hook expects Claude Code's UserPromptSubmit hook input on stdin: \(problem)")
-        }
-        guard let fields = try? JSONDecoder().decode([String: JSONValue].self, from: input) else { throw invalid("the input isn't a JSON object") }
-        switch fields["hook_event_name"] {
-        case .string("UserPromptSubmit"): break
-        case .string(let event): throw invalid("hook_event_name is \"\(event)\", expected \"UserPromptSubmit\"")
-        case nil: throw invalid("hook_event_name is missing")
-        default: throw invalid("hook_event_name isn't a string")
-        }
-        let cwd: String
-        switch fields["cwd"] {
-        case .string(let path): cwd = path
-        case nil: throw invalid("cwd is missing")
-        default: throw invalid("cwd isn't a string")
-        }
-        guard cwd.hasPrefix("/") else { throw invalid("cwd \"\(cwd)\" isn't an absolute path") }
-        return URL(fileURLWithPath: cwd, isDirectory: true)
     }
 }
 

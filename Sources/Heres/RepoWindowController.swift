@@ -7,6 +7,7 @@ final class RepoWindowController: NSWindowController, NSWindowDelegate {
     /// The repository: its common dir as a key.
     let key: RepoKey
     private let selections: SelectionStore
+    private let agentStatus: AgentStatusStore
     private let onClose: @MainActor (RepoKey) -> Void
     private let fallbackName: String
     private let content: NSView
@@ -15,11 +16,12 @@ final class RepoWindowController: NSWindowController, NSWindowDelegate {
     private var worktrees: [Worktree] = []
 
     /// Builds the window showing the client's worktree; `onClose` runs once it closes.
-    init(client: GitClient, selections: SelectionStore, onClose: @escaping @MainActor (RepoKey) -> Void) {
+    init(client: GitClient, selections: SelectionStore, agentStatus: AgentStatusStore, onClose: @escaping @MainActor (RepoKey) -> Void) {
         key = RepoKey(root: client.repo.commonDir)
         fallbackName = client.repo.name
         shownKey = RepoKey(root: client.repo.root)
         self.selections = selections
+        self.agentStatus = agentStatus
         self.onClose = onClose
 
         let frame = NSRect(x: 0, y: 0, width: 1200, height: 800)
@@ -101,6 +103,11 @@ final class RepoWindowController: NSWindowController, NSWindowDelegate {
         }
         readWorktrees()
         startWatching(shown, subject: "repository")
+    }
+
+    /// Tells every page, shown or hidden, that the repository's agent statuses changed.
+    func agentStatusChanged() {
+        for page in pages.values { page.send(.agentStatus) }
     }
 
     @objc func refreshRepo(_ sender: Any?) {
@@ -189,7 +196,7 @@ final class RepoWindowController: NSWindowController, NSWindowDelegate {
     @discardableResult
     private func addPage(_ client: GitClient) -> WorktreePage {
         let page = WorktreePage(
-            client: client, selections: selections, onRefsChange: { [weak self] in self?.readWorktrees() },
+            client: client, selections: selections, agentStatus: agentStatus, onRefsChange: { [weak self] in self?.readWorktrees() },
             showWorktree: { [weak self] path in
                 await self?.showWorktree(at: path) ?? .failure(code: "windowClosed", message: "The window was closed.")
             })

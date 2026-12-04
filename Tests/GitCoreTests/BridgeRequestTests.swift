@@ -420,6 +420,10 @@ private func reviewWithLine(_ text: String) -> JSONValue {
         #expect(try BridgeRequest.decode(kind: "takeReplies", params: ["review": .string(reviewID)]) == .takeReplies)
     }
 
+    @Test func agentStatusDecodesWithoutParams() throws {
+        #expect(try BridgeRequest.decode(kind: "agentStatus", params: [:]) == .agentStatus)
+    }
+
     @Test func anUnknownKindNamesTheKind() {
         #expect { try BridgeRequest.decode(kind: "push", params: [:]) } throws: { invalidField($0) == "kind" }
     }

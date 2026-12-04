@@ -17,7 +17,7 @@ private func stored(_ url: URL) throws -> [String: JSONValue] {
 
 private func settings(
     links: Bool = true, promptHook: Bool = true, sizeLimit: Int = 25_000, quotedLines: Bool = true, mcpPush: Bool = true, mcpPlaceTools: Bool = true,
-    mcpSelectionTools: Bool = true, mcpReviewTools: Bool = true
+    mcpSelectionTools: Bool = true, mcpReviewTools: Bool = true, agentStatus: Bool = true, taskDescriptions: Bool = false, dockBadge: Bool = false
 ) -> AgentSettings {
     var settings = AgentSettings.defaults
     settings.links = links
@@ -28,6 +28,9 @@ private func settings(
     settings.mcpPlaceTools = mcpPlaceTools
     settings.mcpSelectionTools = mcpSelectionTools
     settings.mcpReviewTools = mcpReviewTools
+    settings.agentStatus = agentStatus
+    settings.taskDescriptions = taskDescriptions
+    settings.dockBadge = dockBadge
     return settings
 }
 
@@ -52,6 +55,12 @@ private func settings(
         #expect([defaults.mcpPush, defaults.mcpPlaceTools, defaults.mcpSelectionTools, defaults.mcpReviewTools] == [true, true, true, true])
     }
 
+    @Test func agentStatusIsOnAndTaskDescriptionsAndTheDockBadgeAreOffByDefault() {
+        let defaults = AgentSettings.defaults
+
+        #expect([defaults.agentStatus, defaults.taskDescriptions, defaults.dockBadge] == [true, false, false])
+    }
+
     @Test func aFileWithOnlyItsVersionReadsAsTheDefaults() throws {
         try withSettingsFile(#"{"version":1}"#) { url in
             let read = try AgentSettings.read(from: url)
@@ -70,6 +79,9 @@ private func settings(
         (#"{"version":1,"mcpPlaceTools":false}"#, settings(mcpPlaceTools: false)),
         (#"{"version":1,"mcpSelectionTools":false}"#, settings(mcpSelectionTools: false)),
         (#"{"version":1,"mcpReviewTools":false}"#, settings(mcpReviewTools: false)),
+        (#"{"version":1,"agentStatus":false}"#, settings(agentStatus: false)),
+        (#"{"version":1,"taskDescriptions":true}"#, settings(taskDescriptions: true)),
+        (#"{"version":1,"dockBadge":true}"#, settings(dockBadge: true)),
     ])
     func eachKeyOverridesItsDefault(text: String, expected: AgentSettings) throws {
         try withSettingsFile(text) { url in
@@ -100,6 +112,9 @@ private func settings(
         (#"{"version":1,"mcpPlaceTools":0}"#, "mcpPlaceTools", "expected true or false"),
         (#"{"version":1,"mcpSelectionTools":null}"#, "mcpSelectionTools", "expected true or false"),
         (#"{"version":1,"mcpReviewTools":[]}"#, "mcpReviewTools", "expected true or false"),
+        (#"{"version":1,"agentStatus":"on"}"#, "agentStatus", "expected true or false"),
+        (#"{"version":1,"taskDescriptions":1}"#, "taskDescriptions", "expected true or false"),
+        (#"{"version":1,"dockBadge":null}"#, "dockBadge", "expected true or false"),
         (#"{"version":1,"sizeLimit":"6000"}"#, "sizeLimit", "expected a whole number"),
         (#"{"version":1,"sizeLimit":6000.5}"#, "sizeLimit", "expected a whole number"),
         (#"{"version":1,"sizeLimit":7}"#, "sizeLimit", "expected 25000, 12000 or 6000"),
@@ -119,8 +134,9 @@ private func settings(
             let written = try AgentSettings.write(["sizeLimit": .number(12_000)], to: nested)
 
             #expect(written == settings(sizeLimit: 12_000))
-            #expect(try String(contentsOf: nested, encoding: .utf8) == #"{"links":true,"mcpPlaceTools":true,"mcpPush":true,"mcpReviewTools":true,"#
-                + #""mcpSelectionTools":true,"promptHook":true,"quotedLines":true,"sizeLimit":12000,"version":1}"#)
+            #expect(try String(contentsOf: nested, encoding: .utf8) == #"{"agentStatus":true,"dockBadge":false,"links":true,"mcpPlaceTools":true,"#
+                + #""mcpPush":true,"mcpReviewTools":true,"mcpSelectionTools":true,"promptHook":true,"quotedLines":true,"sizeLimit":12000,"#
+                + #""taskDescriptions":false,"version":1}"#)
         }
     }
 
@@ -132,9 +148,23 @@ private func settings(
             #expect(try stored(url) == [
                 "version": .number(1), "links": .bool(false), "promptHook": .bool(true), "sizeLimit": .number(6_000), "quotedLines": .bool(false),
                 "mcpPush": .bool(true), "mcpPlaceTools": .bool(true), "mcpSelectionTools": .bool(true), "mcpReviewTools": .bool(true),
-                "pushNotices": .object(["on": .bool(true)]),
+                "agentStatus": .bool(true), "taskDescriptions": .bool(false), "dockBadge": .bool(false), "pushNotices": .object(["on": .bool(true)]),
             ])
             #expect(try AgentSettings.read(from: url) == written)
+        }
+    }
+
+    @Test(arguments: [
+        (["agentStatus": JSONValue.bool(false)], settings(agentStatus: false)),
+        (["taskDescriptions": .bool(true)], settings(taskDescriptions: true)),
+        (["dockBadge": .bool(true)], settings(dockBadge: true)),
+    ])
+    func eachAgentStatusSwitchIsWrittenAndReadBack(changes: [String: JSONValue], expected: AgentSettings) throws {
+        try withSettingsFile(#"{"version":1}"#) { url in
+            let written = try AgentSettings.write(changes, to: url)
+
+            #expect(written == expected)
+            #expect(try AgentSettings.read(from: url) == expected)
         }
     }
 
@@ -201,8 +231,9 @@ private func settings(
         try withSettingsFile(#"{"version":1,"links":false,"pushNotices":false}"#) { url in
             try AgentSettings.reset(url)
 
-            #expect(try String(contentsOf: url, encoding: .utf8) == #"{"links":true,"mcpPlaceTools":true,"mcpPush":true,"mcpReviewTools":true,"#
-                + #""mcpSelectionTools":true,"promptHook":true,"quotedLines":true,"sizeLimit":25000,"version":1}"#)
+            #expect(try String(contentsOf: url, encoding: .utf8) == #"{"agentStatus":true,"dockBadge":false,"links":true,"mcpPlaceTools":true,"#
+                + #""mcpPush":true,"mcpReviewTools":true,"mcpSelectionTools":true,"promptHook":true,"quotedLines":true,"sizeLimit":25000,"#
+                + #""taskDescriptions":false,"version":1}"#)
         }
     }
 }

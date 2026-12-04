@@ -10,12 +10,13 @@ let package = Package(
     targets: [
         .target(name: "GitCore"),
         .target(name: "RepoBuilder", dependencies: ["GitCore"]),
-        .executableTarget(name: "Heres", dependencies: ["GitCore"]),
-        .executableTarget(name: "heres-cli", dependencies: ["GitCore"]),
+        .target(name: "ProcessLookup", dependencies: ["GitCore"]),
+        .executableTarget(name: "Heres", dependencies: ["GitCore", "ProcessLookup"]),
+        .executableTarget(name: "heres-cli", dependencies: ["GitCore", "ProcessLookup"]),
         .executableTarget(name: "make-fixtures", dependencies: ["GitCore", "RepoBuilder"]),
         .executableTarget(name: "make-icon"),
         .testTarget(name: "GitCoreTests", dependencies: ["GitCore", "RepoBuilder"]),
-        .testTarget(name: "CLITests", dependencies: ["heres-cli", "RepoBuilder"]),
+        .testTarget(name: "CLITests", dependencies: ["heres-cli", "ProcessLookup", "RepoBuilder"]),
         .testTarget(name: "AppTests", dependencies: ["Heres"]),
     ],
     swiftLanguageModes: [.v6]

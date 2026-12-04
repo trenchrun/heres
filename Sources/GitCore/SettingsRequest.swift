@@ -4,7 +4,9 @@ public enum SettingsRequest: Sendable, Equatable {
     case update([String: JSONValue])
     case reset
 
-    private static let toggles: Set = ["links", "promptHook", "quotedLines", "mcpPush", "mcpPlaceTools", "mcpSelectionTools", "mcpReviewTools"]
+    private static let toggles: Set = [
+        "links", "promptHook", "quotedLines", "mcpPush", "mcpPlaceTools", "mcpSelectionTools", "mcpReviewTools", "agentStatus", "taskDescriptions", "dockBadge",
+    ]
 
     /// Decodes a payload's kind and params; throws `invalidRequest` naming the field at fault.
     public static func decode(kind: String, params: [String: JSONValue]) throws(GitError) -> SettingsRequest {
@@ -46,7 +48,8 @@ extension AgentSettings {
             "settings": .object([
                 "links": .bool(links), "promptHook": .bool(promptHook), "sizeLimit": number(sizeLimit), "quotedLines": .bool(quotedLines),
                 "mcpPush": .bool(mcpPush), "mcpPlaceTools": .bool(mcpPlaceTools), "mcpSelectionTools": .bool(mcpSelectionTools),
-                "mcpReviewTools": .bool(mcpReviewTools),
+                "mcpReviewTools": .bool(mcpReviewTools), "agentStatus": .bool(agentStatus), "taskDescriptions": .bool(taskDescriptions),
+                "dockBadge": .bool(dockBadge),
             ]),
             "costs": .object([
                 "charactersPerToken": number(AgentCosts.charactersPerToken), "linksDescription": number(AgentCosts.linksDescription),

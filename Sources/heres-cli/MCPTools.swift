@@ -1,5 +1,6 @@
 import Foundation
 import GitCore
+import ProcessLookup
 
 /// What the server's tools reach outside the process; tests replace it.
 struct MCPEnvironment: Sendable {
@@ -12,10 +13,13 @@ struct MCPEnvironment: Sendable {
     let progressInterval: Duration
     /// `serverInfo.version`.
     let version: String
+    /// The Claude Code process the server runs under.
+    var sessionProcess: SessionProcess? = nil
+    var isRunning: @Sendable (SessionProcess) -> Bool = { ProcessLookup.isRunning($0) }
     /// Writes a line to stderr, after `heres mcp: `.
     var log: @Sendable (_ message: String) -> Void = { message in FileHandle.standardError.write(Data("heres mcp: \(message)\n".utf8)) }
 
-    /// `CLAUDE_PROJECT_DIR` when set and not empty, else the working directory; the real state file, running check and handoff.
+    /// `CLAUDE_PROJECT_DIR` when set and not empty, else the working directory; the real state file, running check, handoff and session process.
     static func live(environment: [String: String], currentDirectory: URL) -> MCPEnvironment {
         let project = environment["CLAUDE_PROJECT_DIR"].flatMap { path in
             path.isEmpty ? nil : URL(fileURLWithPath: path, isDirectory: true, relativeTo: currentDirectory).absoluteURL
@@ -24,7 +28,7 @@ struct MCPEnvironment: Sendable {
         return MCPEnvironment(
             defaultFolder: project ?? currentDirectory, stateFile: SelectionSnapshot.fileURL, isAppRunning: { CLI.isAppRunning() },
             openInApp: { (url, activates) async throws(CLIError) in try await CLI.openInApp(url, activates: activates) }, progressInterval: .seconds(60),
-            version: version ?? "dev")
+            version: version ?? "dev", sessionProcess: ProcessLookup.sessionProcess())
     }
 }
 
