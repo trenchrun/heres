@@ -1,0 +1,30 @@
+tools = ["swift", "node"]
+notification_example = "step 5: review the log view"
+
+[[gates]]
+name = "swift test"
+run = "[ ! -f Package.swift ] || swift test"
+
+[[gates]]
+name = "web tests"
+run = "[ ! -d web/test ] || node --test 'web/test/**/*.test.js'"
+
+[[gates]]
+name = "debug build"
+run = "[ ! -f scripts/build.sh ] || bash scripts/build.sh debug"
+
+[approval]
+option = "--launch"
+approved_by_default = false
+help = "approves the app launches the steps specify; without it each launch is a gate"
+approved = "App launches are approved for the launches the step specifies."
+gated = "App launches are not approved, so each one is a gate."
+
+[review_gates]
+help = "passes the mock-mode reviews the steps specify on the sessions' own checks; the run lists their pages at its end"
+on = "Mock-mode reviews are gates."
+off = "Review gates are off: mock-mode reviews pass on your own checks."
+
+[sessions]
+mcp_servers = ["cmux-cua"]
+plugins = ["swift-lsp@claude-plugins-official"]
