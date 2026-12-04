@@ -56,6 +56,10 @@ test('parseSettingsReply rejects a non-boolean links, naming settings.links', ()
   assert.throws(() => parseSettingsReply(withSettings({ links: 'no' })), /parseSettingsReply: expected settings\.links /);
 });
 
+test('parseSettingsReply rejects a non-boolean mcpWorktreeTools, naming settings.mcpWorktreeTools', () => {
+  assert.throws(() => parseSettingsReply(withSettings({ mcpWorktreeTools: 'on' })), /parseSettingsReply: expected settings\.mcpWorktreeTools /);
+});
+
 test('parseSettingsReply rejects a sizeLimit absent from sizeLimits, naming settings.sizeLimit', () => {
   assert.throws(() => parseSettingsReply(withSettings({ sizeLimit: 7000 })), /parseSettingsReply: expected settings\.sizeLimit /);
 });
@@ -79,7 +83,9 @@ test('savingLevel ranks a saving by its share of the default size limit: under a
 });
 
 test('settingRows gives the four settings in order, then the MCP server rows and the Agent status rows in their sections, with their kinds and values', () => {
-  const rows = settingRows(withSettings({ promptHook: false, sizeLimit: 12000, mcpSelectionTools: false, agentStatus: false, dockBadge: true }));
+  const rows = settingRows(
+    withSettings({ promptHook: false, sizeLimit: 12000, mcpSelectionTools: false, mcpWorktreeTools: false, agentStatus: false, dockBadge: true }),
+  );
   const mcp = 'MCP server (heres mcp)';
   const agentStatus = 'Agent status (Claude Code hooks)';
 
@@ -94,6 +100,7 @@ test('settingRows gives the four settings in order, then the MCP server rows and
       { id: 'mcpPlaceTools', kind: 'toggle', value: true, section: mcp },
       { id: 'mcpSelectionTools', kind: 'toggle', value: false, section: mcp },
       { id: 'mcpReviewTools', kind: 'toggle', value: true, section: mcp },
+      { id: 'mcpWorktreeTools', kind: 'toggle', value: false, section: mcp },
       { id: 'agentStatus', kind: 'toggle', value: false, section: agentStatus },
       { id: 'taskDescriptions', kind: 'toggle', value: false, section: agentStatus },
       { id: 'dockBadge', kind: 'toggle', value: true, section: agentStatus },
@@ -111,6 +118,7 @@ test('each row ranks the most it saves under the default settings, and the Agent
     mcpPlaceTools: 'medium',
     mcpSelectionTools: 'medium',
     mcpReviewTools: 'medium',
+    mcpWorktreeTools: 'medium',
     agentStatus: null,
     taskDescriptions: null,
     dockBadge: null,
@@ -119,20 +127,42 @@ test('each row ranks the most it saves under the default settings, and the Agent
 
 test('the MCP server rows rank their savings by the caps in the reply: a tool group, and a notice for push', () => {
   const ranked = (costs) => savings(settingRows({ ...structuredClone(defaults), costs: { ...defaults.costs, ...costs } }));
-  const mcpRows = ({ mcpPush, mcpPlaceTools, mcpSelectionTools, mcpReviewTools }) => ({ mcpPush, mcpPlaceTools, mcpSelectionTools, mcpReviewTools });
+  const mcpRows = ({ mcpPush, mcpPlaceTools, mcpSelectionTools, mcpReviewTools, mcpWorktreeTools }) => ({
+    mcpPush,
+    mcpPlaceTools,
+    mcpSelectionTools,
+    mcpReviewTools,
+    mcpWorktreeTools,
+  });
 
   assert.deepEqual(mcpRows(ranked({ mcpToolGroup: 4600, mcpNotice: 400 })), {
     mcpPush: 'medium',
     mcpPlaceTools: 'low',
     mcpSelectionTools: 'low',
     mcpReviewTools: 'low',
+    mcpWorktreeTools: 'low',
   });
   assert.deepEqual(mcpRows(ranked({ mcpToolGroup: 12000 })), {
     mcpPush: 'high',
     mcpPlaceTools: 'high',
     mcpSelectionTools: 'high',
     mcpReviewTools: 'high',
+    mcpWorktreeTools: 'high',
   });
+});
+
+test('the worktree tools row names read_worktrees, with the tool groups’ cost and off text', () => {
+  const { label, description, cost, offText } = settingRows(defaults).find((row) => row.id === 'mcpWorktreeTools');
+
+  assert.deepEqual(
+    { label, description, cost, offText },
+    {
+      label: 'Worktree tools',
+      description: 'The read_worktrees tool.',
+      cost: 'Costs their definitions in each session that loads the server, less when the client defers them.',
+      offText: 'Off: not listed; agents use the heres commands. Applies to new sessions.',
+    },
+  );
 });
 
 test('quoted lines save less under a lower size limit', () => {

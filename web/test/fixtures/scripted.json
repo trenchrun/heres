@@ -109,6 +109,22 @@
       "kind" : "blobs",
       "params" : {
         "ids" : [
+          "3f542df8d85f9d94a1d5f4a9db8b1a3865d2db2f",
+          "6262710cd437e5d12300f2d4b91cf0cf2c80ea23"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "3f542df8d85f9d94a1d5f4a9db8b1a3865d2db2f blob 174\n6262710cd437e5d12300f2d4b91cf0cf2c80ea23 blob 187\n",
+          "small" : "3f542df8d85f9d94a1d5f4a9db8b1a3865d2db2f blob 174\nline 1\nline 2\nlet total = a + c\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\n    line 16\nline 17\nline 18\nline 19\nline 20\nline 21\n\n6262710cd437e5d12300f2d4b91cf0cf2c80ea23 blob 187\nline 1\nline 2\nlet total = a + c\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10, edited in z\nline 11\nline 12\nline 13\nline 14\nline 15\n    line 16\nline 17\nline 18\nline 19\nline 20\nline 21\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
           "3f542df8d85f9d94a1d5f4a9db8b1a3865d2db2f"
         ]
       },
@@ -745,6 +761,32 @@
     {
       "kind" : "changes",
       "params" : {
+        "hash" : "c7effeb59648ac211da42051d012c0a2197e9252",
+        "parent" : "f5c3da418d94865a582ac5146add0365ad22eb78"
+      },
+      "reply" : {
+        "data" : {
+          "diffTree" : ":100644 100644 3f542df8d85f9d94a1d5f4a9db8b1a3865d2db2f 6262710cd437e5d12300f2d4b91cf0cf2c80ea23 M\u0000src/app/main.txt\u00001\t1\tsrc/app/main.txt\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "changes",
+      "params" : {
+        "hash" : "c85b346f0516a1ec1b5e3d0b7d6e3792524deb77",
+        "parent" : "dfed4586ee4156f881dd2f8679e91c70e91408e2"
+      },
+      "reply" : {
+        "data" : {
+          "diffTree" : ":100644 100644 af2589265a76c30863a978018e801cc4431f3f6f db0806b9a4644fe79cfc07620121d553e2fe6393 M\u0000models/hull.lfs.bin\u00002\t2\tmodels/hull.lfs.bin\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "changes",
+      "params" : {
         "hash" : "d495febcd767f5786aade16a279547d1a2399d7e",
         "parent" : "c7b46a2516f5568c25a614af1b8d502d3d8b4d91"
       },
@@ -1035,6 +1077,30 @@
       "reply" : {
         "data" : {
           "show" : "c7b46a2516f5568c25a614af1b8d502d3d8b4d91\u00001e2f73638e7827466a30301a2988c9fbde246e77 febaf12d9f043d73cdbfc76f80860e1a948aea25 b6d7e2540e796d0e25826cb8dd8aaa73c63ef316 9736af0334843cee12becad3c7b1c5c2ca0e9d26\u0000Test Author\u0000author@example.com\u00001700000600\u0000Test Committer\u0000committer@example.com\u00001700000600\u0000Octopus merge\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "commit",
+      "params" : {
+        "hash" : "c7effeb59648ac211da42051d012c0a2197e9252"
+      },
+      "reply" : {
+        "data" : {
+          "show" : "c7effeb59648ac211da42051d012c0a2197e9252\u0000f5c3da418d94865a582ac5146add0365ad22eb78\u0000Test Author\u0000author@example.com\u00001700001440\u0000Test Committer\u0000committer@example.com\u00001700001440\u0000Work on z\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "commit",
+      "params" : {
+        "hash" : "c85b346f0516a1ec1b5e3d0b7d6e3792524deb77"
+      },
+      "reply" : {
+        "data" : {
+          "show" : "c85b346f0516a1ec1b5e3d0b7d6e3792524deb77\u0000dfed4586ee4156f881dd2f8679e91c70e91408e2\u0000Test Author\u0000author@example.com\u00001700001500\u0000Test Committer\u0000committer@example.com\u00001700001500\u0000Update the hull\n\n"
         },
         "ok" : true
       }
@@ -1716,6 +1782,34 @@
     {
       "kind" : "fileDiff",
       "params" : {
+        "hash" : "c7effeb59648ac211da42051d012c0a2197e9252",
+        "parent" : "f5c3da418d94865a582ac5146add0365ad22eb78",
+        "path" : "src/app/main.txt"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/src/app/main.txt b/src/app/main.txt\nindex 3f542df..6262710 100644\n--- a/src/app/main.txt\n+++ b/src/app/main.txt\n@@ -7,7 +7,7 @@ line 6\n line 7\n line 8\n line 9\n-line 10\n+line 10, edited in z\n line 11\n line 12\n line 13\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "c85b346f0516a1ec1b5e3d0b7d6e3792524deb77",
+        "parent" : "dfed4586ee4156f881dd2f8679e91c70e91408e2",
+        "path" : "models/hull.lfs.bin"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/models/hull.lfs.bin b/models/hull.lfs.bin\nindex af25892..db0806b 100644\n--- a/models/hull.lfs.bin\n+++ b/models/hull.lfs.bin\n@@ -1,3 +1,3 @@\n version https://git-lfs.github.com/spec/v1\n-oid sha256:1a2b1a2b1a2b1a2b1a2b1a2b1a2b1a2b1a2b1a2b1a2b1a2b1a2b1a2b1a2b1a2b\n-size 12345\n+oid sha256:3c4d3c4d3c4d3c4d3c4d3c4d3c4d3c4d3c4d3c4d3c4d3c4d3c4d3c4d3c4d3c4d\n+size 23456\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
         "hash" : "d495febcd767f5786aade16a279547d1a2399d7e",
         "parent" : "c7b46a2516f5568c25a614af1b8d502d3d8b4d91",
         "path" : "y.txt"
@@ -1908,7 +2002,7 @@
       "reply" : {
         "data" : {
           "limit" : 50000,
-          "log" : "66ac227ec8f8d9990d146cb337db0c4cd3cbfba8\u0000faf3bf63df96e01ecbd5ff4792ff613011c5de09\u0000Test Author\u0000author@example.com\u00001700001380\u0000Detached work\u0000\u000090f7e0162aba2c113d4411f319351168df4939b2\u0000faf3bf63df96e01ecbd5ff4792ff613011c5de09\u0000Test Author\u0000author@example.com\u00001700001320\u0000Empty commit\u0000\u0000faf3bf63df96e01ecbd5ff4792ff613011c5de09\u00000084cdf2baae60df2a067e6486d1b910332ec9c5\u0000Test Author\u0000author@example.com\u00001700001260\u0000Large file\u0000\u00000084cdf2baae60df2a067e6486d1b910332ec9c5\u0000aea0f93374fe47a4efd1670c2b0053e795f7acea\u0000Test Author\u0000author@example.com\u00001700001200\u0000\u0000\u0000aea0f93374fe47a4efd1670c2b0053e795f7acea\u0000f5c3da418d94865a582ac5146add0365ad22eb78\u0000Test Author\u0000author@example.com\u00001700001140\u0000Café ☕\u0000\u0000f5c3da418d94865a582ac5146add0365ad22eb78\u0000f8d12e644275c99265ddde112853bacb8039a442\u0000Test Author\u0000author@example.com\u00001700001080\u0000Delete docs\u0000\u0000f8d12e644275c99265ddde112853bacb8039a442\u0000c3cd145ab8529cfed40e8a18dd4a5bd321abbeb2\u0000Test Author\u0000author@example.com\u00001700001020\u0000Make script executable\u0000\u0000c3cd145ab8529cfed40e8a18dd4a5bd321abbeb2\u0000dfed4586ee4156f881dd2f8679e91c70e91408e2\u0000Test Author\u0000author@example.com\u00001700000960\u0000Update LFS\u0000\u0000dfed4586ee4156f881dd2f8679e91c70e91408e2\u0000c7b46a2516f5568c25a614af1b8d502d3d8b4d91\u0000Test Author\u0000author@example.com\u00001700000900\u0000Binary and LFS\u0000\u0000b33bb77796300582583580192f7c973a36747f01\u0000d495febcd767f5786aade16a279547d1a2399d7e f984303c429e660f94a3bd49964991f2c9356a9b\u0000Test Author\u0000author@example.com\u00001700000840\u0000Merge x into y\u0000\u0000d4e8b692e24c8aff1ace41b7a8fc322dc46593a7\u0000f984303c429e660f94a3bd49964991f2c9356a9b d495febcd767f5786aade16a279547d1a2399d7e\u0000Test Author\u0000author@example.com\u00001700000780\u0000Merge y into x\u0000\u0000d495febcd767f5786aade16a279547d1a2399d7e\u0000c7b46a2516f5568c25a614af1b8d502d3d8b4d91\u0000Test Author\u0000author@example.com\u00001700000720\u0000Work on y\u0000\u0000f984303c429e660f94a3bd49964991f2c9356a9b\u0000c7b46a2516f5568c25a614af1b8d502d3d8b4d91\u0000Test Author\u0000author@example.com\u00001700000660\u0000Work on x\u0000Codex <noreply@openai.com>\u001fJane Doe <jane@example.com>\u0000c7b46a2516f5568c25a614af1b8d502d3d8b4d91\u00001e2f73638e7827466a30301a2988c9fbde246e77 febaf12d9f043d73cdbfc76f80860e1a948aea25 b6d7e2540e796d0e25826cb8dd8aaa73c63ef316 9736af0334843cee12becad3c7b1c5c2ca0e9d26\u0000Test Author\u0000author@example.com\u00001700000600\u0000Octopus merge\u0000\u00009736af0334843cee12becad3c7b1c5c2ca0e9d26\u00001e2f73638e7827466a30301a2988c9fbde246e77\u0000Test Author\u0000author@example.com\u00001700000540\u0000Add d\u0000Corp Bot <bot@corp.example>\u0000b6d7e2540e796d0e25826cb8dd8aaa73c63ef316\u00001e2f73638e7827466a30301a2988c9fbde246e77\u0000Copilot\u0000198982749+Copilot@users.noreply.github.com\u00001700000480\u0000Add c\u0000\u0000febaf12d9f043d73cdbfc76f80860e1a948aea25\u00001e2f73638e7827466a30301a2988c9fbde246e77\u0000Test Author (aider)\u0000author@example.com\u00001700000420\u0000Add b\u0000\u00001e2f73638e7827466a30301a2988c9fbde246e77\u000016c33b17543517e10cdb58d18be3b1380048dcf5 24369fa3340c21c359606841cd62e8429c2148ef\u0000Test Author\u0000author@example.com\u00001700000360\u0000Merge feature/a\u0000\u000024369fa3340c21c359606841cd62e8429c2148ef\u0000bc47947b455d3a48b2d4d75a6ecd457b72218ac7\u0000Test Author\u0000author@example.com\u00001700000300\u0000Copy main\u0000Jane Doe <jane@example.com>\u0000bc47947b455d3a48b2d4d75a6ecd457b72218ac7\u000016c33b17543517e10cdb58d18be3b1380048dcf5\u0000Test Author\u0000author@example.com\u00001700000240\u0000Add feature A\u0000Claude Sonnet 5 <noreply@anthropic.com>\u000016c33b17543517e10cdb58d18be3b1380048dcf5\u0000bbac34cda7de9fa182df9afd22e4a3bec164763f\u0000Test Author\u0000author@example.com\u00001700000180\u0000Rename util\u0000\u0000bbac34cda7de9fa182df9afd22e4a3bec164763f\u0000ad46387ee1c8b9b29d11b5601956abaf3da84ec7\u0000Test Author\u0000author@example.com\u00001700000120\u0000Edit main\u0000\u0000ad46387ee1c8b9b29d11b5601956abaf3da84ec7\u0000\u0000Test Author\u0000author@example.com\u00001700000060\u0000Initial commit\u0000\u0000"
+          "log" : "c85b346f0516a1ec1b5e3d0b7d6e3792524deb77\u0000dfed4586ee4156f881dd2f8679e91c70e91408e2\u0000Test Author\u0000author@example.com\u00001700001500\u0000Update the hull\u0000\u0000c7effeb59648ac211da42051d012c0a2197e9252\u0000f5c3da418d94865a582ac5146add0365ad22eb78\u0000Test Author\u0000author@example.com\u00001700001440\u0000Work on z\u0000\u000066ac227ec8f8d9990d146cb337db0c4cd3cbfba8\u0000faf3bf63df96e01ecbd5ff4792ff613011c5de09\u0000Test Author\u0000author@example.com\u00001700001380\u0000Detached work\u0000\u000090f7e0162aba2c113d4411f319351168df4939b2\u0000faf3bf63df96e01ecbd5ff4792ff613011c5de09\u0000Test Author\u0000author@example.com\u00001700001320\u0000Empty commit\u0000\u0000faf3bf63df96e01ecbd5ff4792ff613011c5de09\u00000084cdf2baae60df2a067e6486d1b910332ec9c5\u0000Test Author\u0000author@example.com\u00001700001260\u0000Large file\u0000\u00000084cdf2baae60df2a067e6486d1b910332ec9c5\u0000aea0f93374fe47a4efd1670c2b0053e795f7acea\u0000Test Author\u0000author@example.com\u00001700001200\u0000\u0000\u0000aea0f93374fe47a4efd1670c2b0053e795f7acea\u0000f5c3da418d94865a582ac5146add0365ad22eb78\u0000Test Author\u0000author@example.com\u00001700001140\u0000Café ☕\u0000\u0000f5c3da418d94865a582ac5146add0365ad22eb78\u0000f8d12e644275c99265ddde112853bacb8039a442\u0000Test Author\u0000author@example.com\u00001700001080\u0000Delete docs\u0000\u0000f8d12e644275c99265ddde112853bacb8039a442\u0000c3cd145ab8529cfed40e8a18dd4a5bd321abbeb2\u0000Test Author\u0000author@example.com\u00001700001020\u0000Make script executable\u0000\u0000c3cd145ab8529cfed40e8a18dd4a5bd321abbeb2\u0000dfed4586ee4156f881dd2f8679e91c70e91408e2\u0000Test Author\u0000author@example.com\u00001700000960\u0000Update LFS\u0000\u0000dfed4586ee4156f881dd2f8679e91c70e91408e2\u0000c7b46a2516f5568c25a614af1b8d502d3d8b4d91\u0000Test Author\u0000author@example.com\u00001700000900\u0000Binary and LFS\u0000\u0000b33bb77796300582583580192f7c973a36747f01\u0000d495febcd767f5786aade16a279547d1a2399d7e f984303c429e660f94a3bd49964991f2c9356a9b\u0000Test Author\u0000author@example.com\u00001700000840\u0000Merge x into y\u0000\u0000d4e8b692e24c8aff1ace41b7a8fc322dc46593a7\u0000f984303c429e660f94a3bd49964991f2c9356a9b d495febcd767f5786aade16a279547d1a2399d7e\u0000Test Author\u0000author@example.com\u00001700000780\u0000Merge y into x\u0000\u0000d495febcd767f5786aade16a279547d1a2399d7e\u0000c7b46a2516f5568c25a614af1b8d502d3d8b4d91\u0000Test Author\u0000author@example.com\u00001700000720\u0000Work on y\u0000\u0000f984303c429e660f94a3bd49964991f2c9356a9b\u0000c7b46a2516f5568c25a614af1b8d502d3d8b4d91\u0000Test Author\u0000author@example.com\u00001700000660\u0000Work on x\u0000Codex <noreply@openai.com>\u001fJane Doe <jane@example.com>\u0000c7b46a2516f5568c25a614af1b8d502d3d8b4d91\u00001e2f73638e7827466a30301a2988c9fbde246e77 febaf12d9f043d73cdbfc76f80860e1a948aea25 b6d7e2540e796d0e25826cb8dd8aaa73c63ef316 9736af0334843cee12becad3c7b1c5c2ca0e9d26\u0000Test Author\u0000author@example.com\u00001700000600\u0000Octopus merge\u0000\u00009736af0334843cee12becad3c7b1c5c2ca0e9d26\u00001e2f73638e7827466a30301a2988c9fbde246e77\u0000Test Author\u0000author@example.com\u00001700000540\u0000Add d\u0000Corp Bot <bot@corp.example>\u0000b6d7e2540e796d0e25826cb8dd8aaa73c63ef316\u00001e2f73638e7827466a30301a2988c9fbde246e77\u0000Copilot\u0000198982749+Copilot@users.noreply.github.com\u00001700000480\u0000Add c\u0000\u0000febaf12d9f043d73cdbfc76f80860e1a948aea25\u00001e2f73638e7827466a30301a2988c9fbde246e77\u0000Test Author (aider)\u0000author@example.com\u00001700000420\u0000Add b\u0000\u00001e2f73638e7827466a30301a2988c9fbde246e77\u000016c33b17543517e10cdb58d18be3b1380048dcf5 24369fa3340c21c359606841cd62e8429c2148ef\u0000Test Author\u0000author@example.com\u00001700000360\u0000Merge feature/a\u0000\u000024369fa3340c21c359606841cd62e8429c2148ef\u0000bc47947b455d3a48b2d4d75a6ecd457b72218ac7\u0000Test Author\u0000author@example.com\u00001700000300\u0000Copy main\u0000Jane Doe <jane@example.com>\u0000bc47947b455d3a48b2d4d75a6ecd457b72218ac7\u000016c33b17543517e10cdb58d18be3b1380048dcf5\u0000Test Author\u0000author@example.com\u00001700000240\u0000Add feature A\u0000Claude Sonnet 5 <noreply@anthropic.com>\u000016c33b17543517e10cdb58d18be3b1380048dcf5\u0000bbac34cda7de9fa182df9afd22e4a3bec164763f\u0000Test Author\u0000author@example.com\u00001700000180\u0000Rename util\u0000\u0000bbac34cda7de9fa182df9afd22e4a3bec164763f\u0000ad46387ee1c8b9b29d11b5601956abaf3da84ec7\u0000Test Author\u0000author@example.com\u00001700000120\u0000Edit main\u0000\u0000ad46387ee1c8b9b29d11b5601956abaf3da84ec7\u0000\u0000Test Author\u0000author@example.com\u00001700000060\u0000Initial commit\u0000\u0000"
         },
         "ok" : true
       }
@@ -1921,7 +2015,7 @@
       "reply" : {
         "data" : {
           "limit" : 50000,
-          "log" : "90f7e0162aba2c113d4411f319351168df4939b2\u0000faf3bf63df96e01ecbd5ff4792ff613011c5de09\u0000Test Author\u0000author@example.com\u00001700001320\u0000Empty commit\u0000\u0000faf3bf63df96e01ecbd5ff4792ff613011c5de09\u00000084cdf2baae60df2a067e6486d1b910332ec9c5\u0000Test Author\u0000author@example.com\u00001700001260\u0000Large file\u0000\u00000084cdf2baae60df2a067e6486d1b910332ec9c5\u0000aea0f93374fe47a4efd1670c2b0053e795f7acea\u0000Test Author\u0000author@example.com\u00001700001200\u0000\u0000\u0000aea0f93374fe47a4efd1670c2b0053e795f7acea\u0000f5c3da418d94865a582ac5146add0365ad22eb78\u0000Test Author\u0000author@example.com\u00001700001140\u0000Café ☕\u0000\u0000f5c3da418d94865a582ac5146add0365ad22eb78\u0000f8d12e644275c99265ddde112853bacb8039a442\u0000Test Author\u0000author@example.com\u00001700001080\u0000Delete docs\u0000\u0000f8d12e644275c99265ddde112853bacb8039a442\u0000c3cd145ab8529cfed40e8a18dd4a5bd321abbeb2\u0000Test Author\u0000author@example.com\u00001700001020\u0000Make script executable\u0000\u0000c3cd145ab8529cfed40e8a18dd4a5bd321abbeb2\u0000dfed4586ee4156f881dd2f8679e91c70e91408e2\u0000Test Author\u0000author@example.com\u00001700000960\u0000Update LFS\u0000\u0000dfed4586ee4156f881dd2f8679e91c70e91408e2\u0000c7b46a2516f5568c25a614af1b8d502d3d8b4d91\u0000Test Author\u0000author@example.com\u00001700000900\u0000Binary and LFS\u0000\u0000b33bb77796300582583580192f7c973a36747f01\u0000d495febcd767f5786aade16a279547d1a2399d7e f984303c429e660f94a3bd49964991f2c9356a9b\u0000Test Author\u0000author@example.com\u00001700000840\u0000Merge x into y\u0000\u0000d4e8b692e24c8aff1ace41b7a8fc322dc46593a7\u0000f984303c429e660f94a3bd49964991f2c9356a9b d495febcd767f5786aade16a279547d1a2399d7e\u0000Test Author\u0000author@example.com\u00001700000780\u0000Merge y into x\u0000\u0000d495febcd767f5786aade16a279547d1a2399d7e\u0000c7b46a2516f5568c25a614af1b8d502d3d8b4d91\u0000Test Author\u0000author@example.com\u00001700000720\u0000Work on y\u0000\u0000f984303c429e660f94a3bd49964991f2c9356a9b\u0000c7b46a2516f5568c25a614af1b8d502d3d8b4d91\u0000Test Author\u0000author@example.com\u00001700000660\u0000Work on x\u0000Codex <noreply@openai.com>\u001fJane Doe <jane@example.com>\u0000c7b46a2516f5568c25a614af1b8d502d3d8b4d91\u00001e2f73638e7827466a30301a2988c9fbde246e77 febaf12d9f043d73cdbfc76f80860e1a948aea25 b6d7e2540e796d0e25826cb8dd8aaa73c63ef316 9736af0334843cee12becad3c7b1c5c2ca0e9d26\u0000Test Author\u0000author@example.com\u00001700000600\u0000Octopus merge\u0000\u00009736af0334843cee12becad3c7b1c5c2ca0e9d26\u00001e2f73638e7827466a30301a2988c9fbde246e77\u0000Test Author\u0000author@example.com\u00001700000540\u0000Add d\u0000Corp Bot <bot@corp.example>\u0000b6d7e2540e796d0e25826cb8dd8aaa73c63ef316\u00001e2f73638e7827466a30301a2988c9fbde246e77\u0000Copilot\u0000198982749+Copilot@users.noreply.github.com\u00001700000480\u0000Add c\u0000\u0000febaf12d9f043d73cdbfc76f80860e1a948aea25\u00001e2f73638e7827466a30301a2988c9fbde246e77\u0000Test Author (aider)\u0000author@example.com\u00001700000420\u0000Add b\u0000\u00001e2f73638e7827466a30301a2988c9fbde246e77\u000016c33b17543517e10cdb58d18be3b1380048dcf5 24369fa3340c21c359606841cd62e8429c2148ef\u0000Test Author\u0000author@example.com\u00001700000360\u0000Merge feature/a\u0000\u000024369fa3340c21c359606841cd62e8429c2148ef\u0000bc47947b455d3a48b2d4d75a6ecd457b72218ac7\u0000Test Author\u0000author@example.com\u00001700000300\u0000Copy main\u0000Jane Doe <jane@example.com>\u0000bc47947b455d3a48b2d4d75a6ecd457b72218ac7\u000016c33b17543517e10cdb58d18be3b1380048dcf5\u0000Test Author\u0000author@example.com\u00001700000240\u0000Add feature A\u0000Claude Sonnet 5 <noreply@anthropic.com>\u000016c33b17543517e10cdb58d18be3b1380048dcf5\u0000bbac34cda7de9fa182df9afd22e4a3bec164763f\u0000Test Author\u0000author@example.com\u00001700000180\u0000Rename util\u0000\u0000bbac34cda7de9fa182df9afd22e4a3bec164763f\u0000ad46387ee1c8b9b29d11b5601956abaf3da84ec7\u0000Test Author\u0000author@example.com\u00001700000120\u0000Edit main\u0000\u0000ad46387ee1c8b9b29d11b5601956abaf3da84ec7\u0000\u0000Test Author\u0000author@example.com\u00001700000060\u0000Initial commit\u0000\u0000"
+          "log" : "c85b346f0516a1ec1b5e3d0b7d6e3792524deb77\u0000dfed4586ee4156f881dd2f8679e91c70e91408e2\u0000Test Author\u0000author@example.com\u00001700001500\u0000Update the hull\u0000\u0000c7effeb59648ac211da42051d012c0a2197e9252\u0000f5c3da418d94865a582ac5146add0365ad22eb78\u0000Test Author\u0000author@example.com\u00001700001440\u0000Work on z\u0000\u000090f7e0162aba2c113d4411f319351168df4939b2\u0000faf3bf63df96e01ecbd5ff4792ff613011c5de09\u0000Test Author\u0000author@example.com\u00001700001320\u0000Empty commit\u0000\u0000faf3bf63df96e01ecbd5ff4792ff613011c5de09\u00000084cdf2baae60df2a067e6486d1b910332ec9c5\u0000Test Author\u0000author@example.com\u00001700001260\u0000Large file\u0000\u00000084cdf2baae60df2a067e6486d1b910332ec9c5\u0000aea0f93374fe47a4efd1670c2b0053e795f7acea\u0000Test Author\u0000author@example.com\u00001700001200\u0000\u0000\u0000aea0f93374fe47a4efd1670c2b0053e795f7acea\u0000f5c3da418d94865a582ac5146add0365ad22eb78\u0000Test Author\u0000author@example.com\u00001700001140\u0000Café ☕\u0000\u0000f5c3da418d94865a582ac5146add0365ad22eb78\u0000f8d12e644275c99265ddde112853bacb8039a442\u0000Test Author\u0000author@example.com\u00001700001080\u0000Delete docs\u0000\u0000f8d12e644275c99265ddde112853bacb8039a442\u0000c3cd145ab8529cfed40e8a18dd4a5bd321abbeb2\u0000Test Author\u0000author@example.com\u00001700001020\u0000Make script executable\u0000\u0000c3cd145ab8529cfed40e8a18dd4a5bd321abbeb2\u0000dfed4586ee4156f881dd2f8679e91c70e91408e2\u0000Test Author\u0000author@example.com\u00001700000960\u0000Update LFS\u0000\u0000dfed4586ee4156f881dd2f8679e91c70e91408e2\u0000c7b46a2516f5568c25a614af1b8d502d3d8b4d91\u0000Test Author\u0000author@example.com\u00001700000900\u0000Binary and LFS\u0000\u0000b33bb77796300582583580192f7c973a36747f01\u0000d495febcd767f5786aade16a279547d1a2399d7e f984303c429e660f94a3bd49964991f2c9356a9b\u0000Test Author\u0000author@example.com\u00001700000840\u0000Merge x into y\u0000\u0000d4e8b692e24c8aff1ace41b7a8fc322dc46593a7\u0000f984303c429e660f94a3bd49964991f2c9356a9b d495febcd767f5786aade16a279547d1a2399d7e\u0000Test Author\u0000author@example.com\u00001700000780\u0000Merge y into x\u0000\u0000d495febcd767f5786aade16a279547d1a2399d7e\u0000c7b46a2516f5568c25a614af1b8d502d3d8b4d91\u0000Test Author\u0000author@example.com\u00001700000720\u0000Work on y\u0000\u0000f984303c429e660f94a3bd49964991f2c9356a9b\u0000c7b46a2516f5568c25a614af1b8d502d3d8b4d91\u0000Test Author\u0000author@example.com\u00001700000660\u0000Work on x\u0000Codex <noreply@openai.com>\u001fJane Doe <jane@example.com>\u0000c7b46a2516f5568c25a614af1b8d502d3d8b4d91\u00001e2f73638e7827466a30301a2988c9fbde246e77 febaf12d9f043d73cdbfc76f80860e1a948aea25 b6d7e2540e796d0e25826cb8dd8aaa73c63ef316 9736af0334843cee12becad3c7b1c5c2ca0e9d26\u0000Test Author\u0000author@example.com\u00001700000600\u0000Octopus merge\u0000\u00009736af0334843cee12becad3c7b1c5c2ca0e9d26\u00001e2f73638e7827466a30301a2988c9fbde246e77\u0000Test Author\u0000author@example.com\u00001700000540\u0000Add d\u0000Corp Bot <bot@corp.example>\u0000b6d7e2540e796d0e25826cb8dd8aaa73c63ef316\u00001e2f73638e7827466a30301a2988c9fbde246e77\u0000Copilot\u0000198982749+Copilot@users.noreply.github.com\u00001700000480\u0000Add c\u0000\u0000febaf12d9f043d73cdbfc76f80860e1a948aea25\u00001e2f73638e7827466a30301a2988c9fbde246e77\u0000Test Author (aider)\u0000author@example.com\u00001700000420\u0000Add b\u0000\u00001e2f73638e7827466a30301a2988c9fbde246e77\u000016c33b17543517e10cdb58d18be3b1380048dcf5 24369fa3340c21c359606841cd62e8429c2148ef\u0000Test Author\u0000author@example.com\u00001700000360\u0000Merge feature/a\u0000\u000024369fa3340c21c359606841cd62e8429c2148ef\u0000bc47947b455d3a48b2d4d75a6ecd457b72218ac7\u0000Test Author\u0000author@example.com\u00001700000300\u0000Copy main\u0000Jane Doe <jane@example.com>\u0000bc47947b455d3a48b2d4d75a6ecd457b72218ac7\u000016c33b17543517e10cdb58d18be3b1380048dcf5\u0000Test Author\u0000author@example.com\u00001700000240\u0000Add feature A\u0000Claude Sonnet 5 <noreply@anthropic.com>\u000016c33b17543517e10cdb58d18be3b1380048dcf5\u0000bbac34cda7de9fa182df9afd22e4a3bec164763f\u0000Test Author\u0000author@example.com\u00001700000180\u0000Rename util\u0000\u0000bbac34cda7de9fa182df9afd22e4a3bec164763f\u0000ad46387ee1c8b9b29d11b5601956abaf3da84ec7\u0000Test Author\u0000author@example.com\u00001700000120\u0000Edit main\u0000\u0000ad46387ee1c8b9b29d11b5601956abaf3da84ec7\u0000\u0000Test Author\u0000author@example.com\u00001700000060\u0000Initial commit\u0000\u0000"
         },
         "ok" : true
       }
@@ -2007,6 +2101,19 @@
     {
       "kind" : "log",
       "params" : {
+        "scope" : "refs/heads/squashed"
+      },
+      "reply" : {
+        "data" : {
+          "limit" : 50000,
+          "log" : "c85b346f0516a1ec1b5e3d0b7d6e3792524deb77\u0000dfed4586ee4156f881dd2f8679e91c70e91408e2\u0000Test Author\u0000author@example.com\u00001700001500\u0000Update the hull\u0000\u0000dfed4586ee4156f881dd2f8679e91c70e91408e2\u0000c7b46a2516f5568c25a614af1b8d502d3d8b4d91\u0000Test Author\u0000author@example.com\u00001700000900\u0000Binary and LFS\u0000\u0000c7b46a2516f5568c25a614af1b8d502d3d8b4d91\u00001e2f73638e7827466a30301a2988c9fbde246e77 febaf12d9f043d73cdbfc76f80860e1a948aea25 b6d7e2540e796d0e25826cb8dd8aaa73c63ef316 9736af0334843cee12becad3c7b1c5c2ca0e9d26\u0000Test Author\u0000author@example.com\u00001700000600\u0000Octopus merge\u0000\u00009736af0334843cee12becad3c7b1c5c2ca0e9d26\u00001e2f73638e7827466a30301a2988c9fbde246e77\u0000Test Author\u0000author@example.com\u00001700000540\u0000Add d\u0000Corp Bot <bot@corp.example>\u0000b6d7e2540e796d0e25826cb8dd8aaa73c63ef316\u00001e2f73638e7827466a30301a2988c9fbde246e77\u0000Copilot\u0000198982749+Copilot@users.noreply.github.com\u00001700000480\u0000Add c\u0000\u0000febaf12d9f043d73cdbfc76f80860e1a948aea25\u00001e2f73638e7827466a30301a2988c9fbde246e77\u0000Test Author (aider)\u0000author@example.com\u00001700000420\u0000Add b\u0000\u00001e2f73638e7827466a30301a2988c9fbde246e77\u000016c33b17543517e10cdb58d18be3b1380048dcf5 24369fa3340c21c359606841cd62e8429c2148ef\u0000Test Author\u0000author@example.com\u00001700000360\u0000Merge feature/a\u0000\u000024369fa3340c21c359606841cd62e8429c2148ef\u0000bc47947b455d3a48b2d4d75a6ecd457b72218ac7\u0000Test Author\u0000author@example.com\u00001700000300\u0000Copy main\u0000Jane Doe <jane@example.com>\u0000bc47947b455d3a48b2d4d75a6ecd457b72218ac7\u000016c33b17543517e10cdb58d18be3b1380048dcf5\u0000Test Author\u0000author@example.com\u00001700000240\u0000Add feature A\u0000Claude Sonnet 5 <noreply@anthropic.com>\u000016c33b17543517e10cdb58d18be3b1380048dcf5\u0000bbac34cda7de9fa182df9afd22e4a3bec164763f\u0000Test Author\u0000author@example.com\u00001700000180\u0000Rename util\u0000\u0000bbac34cda7de9fa182df9afd22e4a3bec164763f\u0000ad46387ee1c8b9b29d11b5601956abaf3da84ec7\u0000Test Author\u0000author@example.com\u00001700000120\u0000Edit main\u0000\u0000ad46387ee1c8b9b29d11b5601956abaf3da84ec7\u0000\u0000Test Author\u0000author@example.com\u00001700000060\u0000Initial commit\u0000\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "log",
+      "params" : {
         "scope" : "refs/heads/x"
       },
       "reply" : {
@@ -2026,6 +2133,19 @@
         "data" : {
           "limit" : 50000,
           "log" : "b33bb77796300582583580192f7c973a36747f01\u0000d495febcd767f5786aade16a279547d1a2399d7e f984303c429e660f94a3bd49964991f2c9356a9b\u0000Test Author\u0000author@example.com\u00001700000840\u0000Merge x into y\u0000\u0000f984303c429e660f94a3bd49964991f2c9356a9b\u0000c7b46a2516f5568c25a614af1b8d502d3d8b4d91\u0000Test Author\u0000author@example.com\u00001700000660\u0000Work on x\u0000Codex <noreply@openai.com>\u001fJane Doe <jane@example.com>\u0000d495febcd767f5786aade16a279547d1a2399d7e\u0000c7b46a2516f5568c25a614af1b8d502d3d8b4d91\u0000Test Author\u0000author@example.com\u00001700000720\u0000Work on y\u0000\u0000c7b46a2516f5568c25a614af1b8d502d3d8b4d91\u00001e2f73638e7827466a30301a2988c9fbde246e77 febaf12d9f043d73cdbfc76f80860e1a948aea25 b6d7e2540e796d0e25826cb8dd8aaa73c63ef316 9736af0334843cee12becad3c7b1c5c2ca0e9d26\u0000Test Author\u0000author@example.com\u00001700000600\u0000Octopus merge\u0000\u00009736af0334843cee12becad3c7b1c5c2ca0e9d26\u00001e2f73638e7827466a30301a2988c9fbde246e77\u0000Test Author\u0000author@example.com\u00001700000540\u0000Add d\u0000Corp Bot <bot@corp.example>\u0000b6d7e2540e796d0e25826cb8dd8aaa73c63ef316\u00001e2f73638e7827466a30301a2988c9fbde246e77\u0000Copilot\u0000198982749+Copilot@users.noreply.github.com\u00001700000480\u0000Add c\u0000\u0000febaf12d9f043d73cdbfc76f80860e1a948aea25\u00001e2f73638e7827466a30301a2988c9fbde246e77\u0000Test Author (aider)\u0000author@example.com\u00001700000420\u0000Add b\u0000\u00001e2f73638e7827466a30301a2988c9fbde246e77\u000016c33b17543517e10cdb58d18be3b1380048dcf5 24369fa3340c21c359606841cd62e8429c2148ef\u0000Test Author\u0000author@example.com\u00001700000360\u0000Merge feature/a\u0000\u000024369fa3340c21c359606841cd62e8429c2148ef\u0000bc47947b455d3a48b2d4d75a6ecd457b72218ac7\u0000Test Author\u0000author@example.com\u00001700000300\u0000Copy main\u0000Jane Doe <jane@example.com>\u0000bc47947b455d3a48b2d4d75a6ecd457b72218ac7\u000016c33b17543517e10cdb58d18be3b1380048dcf5\u0000Test Author\u0000author@example.com\u00001700000240\u0000Add feature A\u0000Claude Sonnet 5 <noreply@anthropic.com>\u000016c33b17543517e10cdb58d18be3b1380048dcf5\u0000bbac34cda7de9fa182df9afd22e4a3bec164763f\u0000Test Author\u0000author@example.com\u00001700000180\u0000Rename util\u0000\u0000bbac34cda7de9fa182df9afd22e4a3bec164763f\u0000ad46387ee1c8b9b29d11b5601956abaf3da84ec7\u0000Test Author\u0000author@example.com\u00001700000120\u0000Edit main\u0000\u0000ad46387ee1c8b9b29d11b5601956abaf3da84ec7\u0000\u0000Test Author\u0000author@example.com\u00001700000060\u0000Initial commit\u0000\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "log",
+      "params" : {
+        "scope" : "refs/heads/z"
+      },
+      "reply" : {
+        "data" : {
+          "limit" : 50000,
+          "log" : "c7effeb59648ac211da42051d012c0a2197e9252\u0000f5c3da418d94865a582ac5146add0365ad22eb78\u0000Test Author\u0000author@example.com\u00001700001440\u0000Work on z\u0000\u0000f5c3da418d94865a582ac5146add0365ad22eb78\u0000f8d12e644275c99265ddde112853bacb8039a442\u0000Test Author\u0000author@example.com\u00001700001080\u0000Delete docs\u0000\u0000f8d12e644275c99265ddde112853bacb8039a442\u0000c3cd145ab8529cfed40e8a18dd4a5bd321abbeb2\u0000Test Author\u0000author@example.com\u00001700001020\u0000Make script executable\u0000\u0000c3cd145ab8529cfed40e8a18dd4a5bd321abbeb2\u0000dfed4586ee4156f881dd2f8679e91c70e91408e2\u0000Test Author\u0000author@example.com\u00001700000960\u0000Update LFS\u0000\u0000dfed4586ee4156f881dd2f8679e91c70e91408e2\u0000c7b46a2516f5568c25a614af1b8d502d3d8b4d91\u0000Test Author\u0000author@example.com\u00001700000900\u0000Binary and LFS\u0000\u0000c7b46a2516f5568c25a614af1b8d502d3d8b4d91\u00001e2f73638e7827466a30301a2988c9fbde246e77 febaf12d9f043d73cdbfc76f80860e1a948aea25 b6d7e2540e796d0e25826cb8dd8aaa73c63ef316 9736af0334843cee12becad3c7b1c5c2ca0e9d26\u0000Test Author\u0000author@example.com\u00001700000600\u0000Octopus merge\u0000\u00009736af0334843cee12becad3c7b1c5c2ca0e9d26\u00001e2f73638e7827466a30301a2988c9fbde246e77\u0000Test Author\u0000author@example.com\u00001700000540\u0000Add d\u0000Corp Bot <bot@corp.example>\u0000b6d7e2540e796d0e25826cb8dd8aaa73c63ef316\u00001e2f73638e7827466a30301a2988c9fbde246e77\u0000Copilot\u0000198982749+Copilot@users.noreply.github.com\u00001700000480\u0000Add c\u0000\u0000febaf12d9f043d73cdbfc76f80860e1a948aea25\u00001e2f73638e7827466a30301a2988c9fbde246e77\u0000Test Author (aider)\u0000author@example.com\u00001700000420\u0000Add b\u0000\u00001e2f73638e7827466a30301a2988c9fbde246e77\u000016c33b17543517e10cdb58d18be3b1380048dcf5 24369fa3340c21c359606841cd62e8429c2148ef\u0000Test Author\u0000author@example.com\u00001700000360\u0000Merge feature/a\u0000\u000024369fa3340c21c359606841cd62e8429c2148ef\u0000bc47947b455d3a48b2d4d75a6ecd457b72218ac7\u0000Test Author\u0000author@example.com\u00001700000300\u0000Copy main\u0000Jane Doe <jane@example.com>\u0000bc47947b455d3a48b2d4d75a6ecd457b72218ac7\u000016c33b17543517e10cdb58d18be3b1380048dcf5\u0000Test Author\u0000author@example.com\u00001700000240\u0000Add feature A\u0000Claude Sonnet 5 <noreply@anthropic.com>\u000016c33b17543517e10cdb58d18be3b1380048dcf5\u0000bbac34cda7de9fa182df9afd22e4a3bec164763f\u0000Test Author\u0000author@example.com\u00001700000180\u0000Rename util\u0000\u0000bbac34cda7de9fa182df9afd22e4a3bec164763f\u0000ad46387ee1c8b9b29d11b5601956abaf3da84ec7\u0000Test Author\u0000author@example.com\u00001700000120\u0000Edit main\u0000\u0000ad46387ee1c8b9b29d11b5601956abaf3da84ec7\u0000\u0000Test Author\u0000author@example.com\u00001700000060\u0000Initial commit\u0000\u0000"
         },
         "ok" : true
       }
@@ -2090,11 +2210,11 @@
       "reply" : {
         "data" : {
           "agentPatterns" : "*@corp.example\u0000",
-          "forEachRef" : "febaf12d9f043d73cdbfc76f80860e1a948aea25\u0000\u0000refs/heads/b\u0000\u0000 \nb6d7e2540e796d0e25826cb8dd8aaa73c63ef316\u0000\u0000refs/heads/c\u0000\u0000 \n9736af0334843cee12becad3c7b1c5c2ca0e9d26\u0000\u0000refs/heads/d\u0000\u0000 \n24369fa3340c21c359606841cd62e8429c2148ef\u0000\u0000refs/heads/feature/a\u0000\u0000 \n90f7e0162aba2c113d4411f319351168df4939b2\u0000\u0000refs/heads/main\u0000\u0000*\nd4e8b692e24c8aff1ace41b7a8fc322dc46593a7\u0000\u0000refs/heads/x\u0000\u0000 \nb33bb77796300582583580192f7c973a36747f01\u0000\u0000refs/heads/y\u0000\u0000 \nf5c3da418d94865a582ac5146add0365ad22eb78\u0000\u0000refs/remotes/origin/HEAD\u0000refs/remotes/origin/main\u0000 \nf5c3da418d94865a582ac5146add0365ad22eb78\u0000\u0000refs/remotes/origin/main\u0000\u0000 \n16c33b17543517e10cdb58d18be3b1380048dcf5\u0000\u0000refs/tags/v0.1\u0000\u0000 \na886a314a992305d8b2e501b98883679b5eb0bb6\u0000f5c3da418d94865a582ac5146add0365ad22eb78\u0000refs/tags/v1.0\u0000\u0000 \n",
+          "forEachRef" : "febaf12d9f043d73cdbfc76f80860e1a948aea25\u0000\u0000refs/heads/b\u0000\u0000 \nb6d7e2540e796d0e25826cb8dd8aaa73c63ef316\u0000\u0000refs/heads/c\u0000\u0000 \n9736af0334843cee12becad3c7b1c5c2ca0e9d26\u0000\u0000refs/heads/d\u0000\u0000 \n24369fa3340c21c359606841cd62e8429c2148ef\u0000\u0000refs/heads/feature/a\u0000\u0000 \n90f7e0162aba2c113d4411f319351168df4939b2\u0000\u0000refs/heads/main\u0000\u0000*\nc85b346f0516a1ec1b5e3d0b7d6e3792524deb77\u0000\u0000refs/heads/squashed\u0000\u0000 \nd4e8b692e24c8aff1ace41b7a8fc322dc46593a7\u0000\u0000refs/heads/x\u0000\u0000 \nb33bb77796300582583580192f7c973a36747f01\u0000\u0000refs/heads/y\u0000\u0000 \nc7effeb59648ac211da42051d012c0a2197e9252\u0000\u0000refs/heads/z\u0000\u0000 \nf5c3da418d94865a582ac5146add0365ad22eb78\u0000\u0000refs/remotes/origin/HEAD\u0000refs/remotes/origin/main\u0000 \nf5c3da418d94865a582ac5146add0365ad22eb78\u0000\u0000refs/remotes/origin/main\u0000\u0000 \n16c33b17543517e10cdb58d18be3b1380048dcf5\u0000\u0000refs/tags/v0.1\u0000\u0000 \na886a314a992305d8b2e501b98883679b5eb0bb6\u0000f5c3da418d94865a582ac5146add0365ad22eb78\u0000refs/tags/v1.0\u0000\u0000 \n",
           "head" : "90f7e0162aba2c113d4411f319351168df4939b2\n",
           "remotes" : "origin\n",
-          "upstreams" : "refs/heads/b\u0000\nrefs/heads/c\u0000\nrefs/heads/d\u0000\nrefs/heads/feature/a\u0000\nrefs/heads/main\u0000refs/remotes/origin/main\nrefs/heads/x\u0000\nrefs/heads/y\u0000\n",
-          "worktrees" : "worktree /fixtures/scripted\u0000HEAD 90f7e0162aba2c113d4411f319351168df4939b2\u0000branch refs/heads/main\u0000\u0000worktree /fixtures/agent-detached\u0000HEAD 66ac227ec8f8d9990d146cb337db0c4cd3cbfba8\u0000detached\u0000\u0000worktree /fixtures/stale\u0000HEAD 90f7e0162aba2c113d4411f319351168df4939b2\u0000detached\u0000prunable gitdir file points to non-existent location\u0000\u0000worktree /fixtures/x\u0000HEAD d4e8b692e24c8aff1ace41b7a8fc322dc46593a7\u0000branch refs/heads/x\u0000locked agent running\u0000\u0000worktree /fixtures/y\u0000HEAD b33bb77796300582583580192f7c973a36747f01\u0000branch refs/heads/y\u0000\u0000"
+          "upstreams" : "refs/heads/b\u0000\nrefs/heads/c\u0000\nrefs/heads/d\u0000\nrefs/heads/feature/a\u0000\nrefs/heads/main\u0000refs/remotes/origin/main\nrefs/heads/squashed\u0000refs/remotes/origin/squashed\nrefs/heads/x\u0000\nrefs/heads/y\u0000\nrefs/heads/z\u0000\n",
+          "worktrees" : "worktree /fixtures/scripted\u0000HEAD 90f7e0162aba2c113d4411f319351168df4939b2\u0000branch refs/heads/main\u0000\u0000worktree /fixtures/agent-detached\u0000HEAD 66ac227ec8f8d9990d146cb337db0c4cd3cbfba8\u0000detached\u0000\u0000worktree /fixtures/squashed\u0000HEAD c85b346f0516a1ec1b5e3d0b7d6e3792524deb77\u0000branch refs/heads/squashed\u0000\u0000worktree /fixtures/stale\u0000HEAD 90f7e0162aba2c113d4411f319351168df4939b2\u0000detached\u0000prunable gitdir file points to non-existent location\u0000\u0000worktree /fixtures/x\u0000HEAD d4e8b692e24c8aff1ace41b7a8fc322dc46593a7\u0000branch refs/heads/x\u0000locked agent running\u0000\u0000worktree /fixtures/y\u0000HEAD b33bb77796300582583580192f7c973a36747f01\u0000branch refs/heads/y\u0000\u0000worktree /fixtures/z\u0000HEAD c7effeb59648ac211da42051d012c0a2197e9252\u0000branch refs/heads/z\u0000\u0000"
         },
         "ok" : true
       }
@@ -2473,6 +2593,476 @@
         "data" : {
           "diff" : "diff --git a/notes/todo.md b/notes/todo.md\nnew file mode 100644\nindex 0000000..2588b17\n--- /dev/null\n+++ b/notes/todo.md\n@@ -0,0 +1,3 @@\n+# To do\n+\n+- Review the uncommitted changes\n",
           "working" : "42\n# To do\n\n- Review the uncommitted changes\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "worktrees",
+      "params" : {
+        "full" : false
+      },
+      "reply" : {
+        "data" : {
+          "overview" : {
+            "base" : {
+              "commit" : "f5c3da418d94865a582ac5146add0365ad22eb78",
+              "name" : "origin/main",
+              "ref" : "refs/remotes/origin/main"
+            },
+            "commonDir" : "/fixtures/scripted/.git",
+            "worktrees" : [
+              {
+                "branch" : "refs/heads/main",
+                "comparison" : null,
+                "description" : null,
+                "error" : null,
+                "head" : "90f7e0162aba2c113d4411f319351168df4939b2",
+                "hints" : [
+
+                ],
+                "lastActivity" : null,
+                "locked" : null,
+                "main" : true,
+                "overlaps" : [
+
+                ],
+                "path" : "/fixtures/scripted",
+                "prunable" : false,
+                "uncommitted" : 16,
+                "upstreamGone" : false
+              },
+              {
+                "branch" : null,
+                "comparison" : null,
+                "description" : null,
+                "error" : null,
+                "head" : "66ac227ec8f8d9990d146cb337db0c4cd3cbfba8",
+                "hints" : [
+
+                ],
+                "lastActivity" : null,
+                "locked" : null,
+                "main" : false,
+                "overlaps" : [
+
+                ],
+                "path" : "/fixtures/agent-detached",
+                "prunable" : false,
+                "uncommitted" : 0,
+                "upstreamGone" : false
+              },
+              {
+                "branch" : "refs/heads/squashed",
+                "comparison" : null,
+                "description" : null,
+                "error" : null,
+                "head" : "c85b346f0516a1ec1b5e3d0b7d6e3792524deb77",
+                "hints" : [
+
+                ],
+                "lastActivity" : null,
+                "locked" : null,
+                "main" : false,
+                "overlaps" : [
+
+                ],
+                "path" : "/fixtures/squashed",
+                "prunable" : false,
+                "uncommitted" : 0,
+                "upstreamGone" : false
+              },
+              {
+                "branch" : null,
+                "comparison" : null,
+                "description" : null,
+                "error" : null,
+                "head" : "90f7e0162aba2c113d4411f319351168df4939b2",
+                "hints" : [
+
+                ],
+                "lastActivity" : null,
+                "locked" : null,
+                "main" : false,
+                "overlaps" : [
+
+                ],
+                "path" : "/fixtures/stale",
+                "prunable" : true,
+                "uncommitted" : null,
+                "upstreamGone" : false
+              },
+              {
+                "branch" : "refs/heads/x",
+                "comparison" : null,
+                "description" : null,
+                "error" : null,
+                "head" : "d4e8b692e24c8aff1ace41b7a8fc322dc46593a7",
+                "hints" : [
+
+                ],
+                "lastActivity" : null,
+                "locked" : "agent running",
+                "main" : false,
+                "overlaps" : [
+
+                ],
+                "path" : "/fixtures/x",
+                "prunable" : false,
+                "uncommitted" : 0,
+                "upstreamGone" : false
+              },
+              {
+                "branch" : "refs/heads/y",
+                "comparison" : null,
+                "description" : null,
+                "error" : null,
+                "head" : "b33bb77796300582583580192f7c973a36747f01",
+                "hints" : [
+
+                ],
+                "lastActivity" : null,
+                "locked" : null,
+                "main" : false,
+                "overlaps" : [
+
+                ],
+                "path" : "/fixtures/y",
+                "prunable" : false,
+                "uncommitted" : 2,
+                "upstreamGone" : false
+              },
+              {
+                "branch" : "refs/heads/z",
+                "comparison" : null,
+                "description" : null,
+                "error" : null,
+                "head" : "c7effeb59648ac211da42051d012c0a2197e9252",
+                "hints" : [
+
+                ],
+                "lastActivity" : null,
+                "locked" : null,
+                "main" : false,
+                "overlaps" : [
+
+                ],
+                "path" : "/fixtures/z",
+                "prunable" : false,
+                "uncommitted" : 0,
+                "upstreamGone" : false
+              }
+            ]
+          }
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "worktrees",
+      "params" : {
+        "full" : true
+      },
+      "reply" : {
+        "data" : {
+          "overview" : {
+            "base" : {
+              "commit" : "f5c3da418d94865a582ac5146add0365ad22eb78",
+              "name" : "origin/main",
+              "ref" : "refs/remotes/origin/main"
+            },
+            "commonDir" : "/fixtures/scripted/.git",
+            "worktrees" : [
+              {
+                "branch" : "refs/heads/main",
+                "comparison" : {
+                  "ahead" : 4,
+                  "behind" : 0,
+                  "files" : 17,
+                  "mergeBase" : "f5c3da418d94865a582ac5146add0365ad22eb78",
+                  "merged" : null,
+                  "paths" : [
+                    "README.md",
+                    "assets/logo.png",
+                    "b.txt",
+                    "big.txt",
+                    "c.txt",
+                    "d.txt",
+                    "données/naïve.txt",
+                    "latest.log",
+                    "logs/run.log",
+                    "models/hull.lfs.bin",
+                    "notes/data.bin",
+                    "notes/empty.txt",
+                    "notes/todo.md",
+                    "src/app/copied.txt",
+                    "src/app/copy.txt",
+                    "src/app/main.txt",
+                    "src/helpers.txt",
+                    "vendor/lib"
+                  ]
+                },
+                "description" : null,
+                "error" : null,
+                "head" : "90f7e0162aba2c113d4411f319351168df4939b2",
+                "hints" : [
+
+                ],
+                "lastActivity" : 1700001320,
+                "locked" : null,
+                "main" : true,
+                "overlaps" : [
+                  {
+                    "path" : "/fixtures/agent-detached",
+                    "paths" : [
+                      "big.txt",
+                      "données/naïve.txt",
+                      "src/helpers.txt"
+                    ]
+                  },
+                  {
+                    "path" : "/fixtures/y",
+                    "paths" : [
+                      "src/app/main.txt"
+                    ]
+                  },
+                  {
+                    "path" : "/fixtures/z",
+                    "paths" : [
+                      "src/app/main.txt"
+                    ]
+                  }
+                ],
+                "path" : "/fixtures/scripted",
+                "prunable" : false,
+                "uncommitted" : 16,
+                "upstreamGone" : false
+              },
+              {
+                "branch" : null,
+                "comparison" : {
+                  "ahead" : 4,
+                  "behind" : 0,
+                  "files" : 4,
+                  "mergeBase" : "f5c3da418d94865a582ac5146add0365ad22eb78",
+                  "merged" : null,
+                  "paths" : [
+                    "big.txt",
+                    "données/naïve.txt",
+                    "scratch.txt",
+                    "src/helpers.txt"
+                  ]
+                },
+                "description" : null,
+                "error" : null,
+                "head" : "66ac227ec8f8d9990d146cb337db0c4cd3cbfba8",
+                "hints" : [
+
+                ],
+                "lastActivity" : 1700001380,
+                "locked" : null,
+                "main" : false,
+                "overlaps" : [
+                  {
+                    "path" : "/fixtures/scripted",
+                    "paths" : [
+                      "big.txt",
+                      "données/naïve.txt",
+                      "src/helpers.txt"
+                    ]
+                  }
+                ],
+                "path" : "/fixtures/agent-detached",
+                "prunable" : false,
+                "uncommitted" : 0,
+                "upstreamGone" : false
+              },
+              {
+                "branch" : "refs/heads/squashed",
+                "comparison" : {
+                  "ahead" : 1,
+                  "behind" : 3,
+                  "files" : 1,
+                  "mergeBase" : "dfed4586ee4156f881dd2f8679e91c70e91408e2",
+                  "merged" : {
+                    "by" : "content",
+                    "commit" : "c3cd145ab8529cfed40e8a18dd4a5bd321abbeb2"
+                  },
+                  "paths" : [
+                    "models/hull.lfs.bin"
+                  ]
+                },
+                "description" : null,
+                "error" : null,
+                "head" : "c85b346f0516a1ec1b5e3d0b7d6e3792524deb77",
+                "hints" : [
+                  {
+                    "command" : "git -C '/fixtures/scripted/.git' worktree remove '/fixtures/squashed'",
+                    "kind" : "remove"
+                  }
+                ],
+                "lastActivity" : 1700001500,
+                "locked" : null,
+                "main" : false,
+                "overlaps" : [
+
+                ],
+                "path" : "/fixtures/squashed",
+                "prunable" : false,
+                "uncommitted" : 0,
+                "upstreamGone" : true
+              },
+              {
+                "branch" : null,
+                "comparison" : null,
+                "description" : null,
+                "error" : null,
+                "head" : "90f7e0162aba2c113d4411f319351168df4939b2",
+                "hints" : [
+                  {
+                    "command" : "git -C '/fixtures/scripted/.git' worktree prune",
+                    "kind" : "prune"
+                  }
+                ],
+                "lastActivity" : null,
+                "locked" : null,
+                "main" : false,
+                "overlaps" : [
+
+                ],
+                "path" : "/fixtures/stale",
+                "prunable" : true,
+                "uncommitted" : null,
+                "upstreamGone" : false
+              },
+              {
+                "branch" : "refs/heads/x",
+                "comparison" : {
+                  "ahead" : 3,
+                  "behind" : 4,
+                  "files" : 2,
+                  "mergeBase" : "c7b46a2516f5568c25a614af1b8d502d3d8b4d91",
+                  "merged" : null,
+                  "paths" : [
+                    "x.txt",
+                    "y.txt"
+                  ]
+                },
+                "description" : null,
+                "error" : null,
+                "head" : "d4e8b692e24c8aff1ace41b7a8fc322dc46593a7",
+                "hints" : [
+
+                ],
+                "lastActivity" : 1700000780,
+                "locked" : "agent running",
+                "main" : false,
+                "overlaps" : [
+                  {
+                    "path" : "/fixtures/y",
+                    "paths" : [
+                      "x.txt",
+                      "y.txt"
+                    ]
+                  }
+                ],
+                "path" : "/fixtures/x",
+                "prunable" : false,
+                "uncommitted" : 0,
+                "upstreamGone" : false
+              },
+              {
+                "branch" : "refs/heads/y",
+                "comparison" : {
+                  "ahead" : 3,
+                  "behind" : 4,
+                  "files" : 4,
+                  "mergeBase" : "c7b46a2516f5568c25a614af1b8d502d3d8b4d91",
+                  "merged" : null,
+                  "paths" : [
+                    "src/app/main.txt",
+                    "x.txt",
+                    "y-notes.md",
+                    "y.txt"
+                  ]
+                },
+                "description" : "Merges x into y and y into x.",
+                "error" : null,
+                "head" : "b33bb77796300582583580192f7c973a36747f01",
+                "hints" : [
+
+                ],
+                "lastActivity" : 1700000840,
+                "locked" : null,
+                "main" : false,
+                "overlaps" : [
+                  {
+                    "path" : "/fixtures/scripted",
+                    "paths" : [
+                      "src/app/main.txt"
+                    ]
+                  },
+                  {
+                    "path" : "/fixtures/x",
+                    "paths" : [
+                      "x.txt",
+                      "y.txt"
+                    ]
+                  },
+                  {
+                    "path" : "/fixtures/z",
+                    "paths" : [
+                      "src/app/main.txt"
+                    ]
+                  }
+                ],
+                "path" : "/fixtures/y",
+                "prunable" : false,
+                "uncommitted" : 2,
+                "upstreamGone" : false
+              },
+              {
+                "branch" : "refs/heads/z",
+                "comparison" : {
+                  "ahead" : 1,
+                  "behind" : 0,
+                  "files" : 1,
+                  "mergeBase" : "f5c3da418d94865a582ac5146add0365ad22eb78",
+                  "merged" : null,
+                  "paths" : [
+                    "src/app/main.txt"
+                  ]
+                },
+                "description" : null,
+                "error" : null,
+                "head" : "c7effeb59648ac211da42051d012c0a2197e9252",
+                "hints" : [
+
+                ],
+                "lastActivity" : 1700001440,
+                "locked" : null,
+                "main" : false,
+                "overlaps" : [
+                  {
+                    "path" : "/fixtures/scripted",
+                    "paths" : [
+                      "src/app/main.txt"
+                    ]
+                  },
+                  {
+                    "path" : "/fixtures/y",
+                    "paths" : [
+                      "src/app/main.txt"
+                    ]
+                  }
+                ],
+                "path" : "/fixtures/z",
+                "prunable" : false,
+                "uncommitted" : 0,
+                "upstreamGone" : false
+              }
+            ]
+          }
         },
         "ok" : true
       }

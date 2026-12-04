@@ -11,7 +11,7 @@ public final class RepoBuilder {
 
     private let git: URL
     private let environment: [String: String]
-    private var commits = 0
+    private let clock: Clock
 
     /// Creates an empty repo on branch `main`, or a bare one.
     public convenience init(bare: Bool = false) throws {
@@ -39,8 +39,22 @@ public final class RepoBuilder {
             "GIT_AUTHOR_NAME": "Test Author", "GIT_AUTHOR_EMAIL": "author@example.com",
             "GIT_COMMITTER_NAME": "Test Committer", "GIT_COMMITTER_EMAIL": "committer@example.com",
         ]) { $1 }
+        clock = Clock()
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         try run(arguments)
+    }
+
+    private init(worktree: URL, of repo: RepoBuilder) {
+        git = repo.git
+        directory = repo.directory
+        root = worktree
+        environment = repo.environment
+        clock = repo.clock
+    }
+
+    /// A builder working in a linked worktree's folder, sharing this one's config, identities and commit dates.
+    public func builder(forWorktree folder: URL) -> RepoBuilder {
+        RepoBuilder(worktree: folder, of: self)
     }
 
     /// Writes a UTF-8 text file at a path relative to the root, creating its folders.
@@ -72,11 +86,10 @@ public final class RepoBuilder {
         try FileManager.default.setAttributes([.posixPermissions: permissions], ofItemAtPath: root.appendingPathComponent(path).path)
     }
 
-    /// Sets a file's modification time to a fixed past date without changing its content, so git sees it as stat-dirty.
-    public func touch(_ path: String) throws {
-        try FileManager.default.setAttributes(
-            [.modificationDate: Date(timeIntervalSince1970: 1_600_000_000)], ofItemAtPath: root.appendingPathComponent(path).path
-        )
+    /// Sets a file's, folder's or symlink's own modification time, a fixed past date by default, without changing its content, so git sees it as stat-dirty.
+    public func touch(_ path: String, at date: Date = Date(timeIntervalSince1970: 1_600_000_000)) throws {
+        let time = timeval(tv_sec: Int(date.timeIntervalSince1970.rounded(.down)), tv_usec: 0)
+        guard lutimes(root.appendingPathComponent(path).path, [time, time]) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
     }
 
     /// Creates a symbolic link at a path relative to the root, pointing at a destination as given, creating its folders.
@@ -120,7 +133,7 @@ public final class RepoBuilder {
     @discardableResult
     public func commit(_ message: String, allowEmpty: Bool = false, author: String? = nil) throws -> String {
         try run(["add", "-A"])
-        commits += 1
+        clock.commits += 1
         try run(
             ["commit", "-q", "-m", message] + (allowEmpty ? ["--allow-empty"] : []) + (message.isEmpty ? ["--allow-empty-message"] : [])
                 + (author.map { ["--author=" + $0] } ?? [])
@@ -177,9 +190,16 @@ public final class RepoBuilder {
     /// Merges branches into the current branch with a merge commit, an octopus merge for several, and returns its hash.
     @discardableResult
     public func merge(_ branches: [String], message: String) throws -> String {
-        commits += 1
+        clock.commits += 1
         try run(["merge", "-q", "--no-ff", "-m", message] + branches)
         return try revParse("HEAD")
+    }
+
+    /// Commits a branch's changes since its merge base as one commit on the current branch, without a second parent, and returns its hash.
+    @discardableResult
+    public func squashMerge(_ branch: String, message: String) throws -> String {
+        try run(["merge", "-q", "--squash", branch])
+        return try commit(message)
     }
 
     /// Creates a lightweight tag, or an annotated one when given a message.
@@ -223,7 +243,7 @@ public final class RepoBuilder {
 
     @discardableResult
     private func run(_ arguments: [String], input: String? = nil) throws -> String {
-        let date = "@\(1_700_000_000 + commits * 60) +0000"
+        let date = "@\(1_700_000_000 + clock.commits * 60) +0000"
         let process = Process()
         process.executableURL = git
         process.arguments = arguments
@@ -249,6 +269,11 @@ public final class RepoBuilder {
         }
         return output
     }
+}
+
+// shared by a repo's builder and its worktrees' builders, so their commits' dates keep advancing
+private final class Clock {
+    var commits = 0
 }
 
 /// A git command the builder ran exited with a non-zero code.

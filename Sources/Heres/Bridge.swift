@@ -26,9 +26,10 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     private let selections: SelectionStore
     private let agentStatus: AgentStatusStore
     private let defaults: UserDefaults
-    private let showWorktree: @MainActor (String) async -> BridgeReply
+    private let showWorktree: @MainActor (String, WorktreeOpen?) async -> BridgeReply
     private var pendingNavigation: Navigation?
     private var pendingReplies: [ReviewReplies] = []
+    private var chosenMenuItem: String?
     private var isClosed = false
     /// The page's count of unsent comments, as its latest `setReview` or `sendReview` gave it.
     private(set) var unsentComments = 0
@@ -36,7 +37,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     /// Builds the bridge of a client's page; `showWorktree` answers the page's request to show another worktree in its window.
     init(
         client: GitClient, selections: SelectionStore, agentStatus: AgentStatusStore, defaults: UserDefaults = .standard,
-        showWorktree: @escaping @MainActor (String) async -> BridgeReply
+        showWorktree: @escaping @MainActor (String, WorktreeOpen?) async -> BridgeReply
     ) {
         self.client = client
         self.selections = selections
@@ -151,8 +152,21 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(text, forType: .string)
             return .success([:])
-        case .showWorktree(let path):
-            return await showWorktree(path)
+        case .showWorktree(let path, let open):
+            return await showWorktree(path, open)
+        case .worktrees(let full):
+            return await BridgeReply.worktrees(full: full, on: client)
+        case .contextMenu(let items, let x, let y):
+            return .success(["chosen": popUpMenu(items, x: x, y: y).map(JSONValue.string) ?? .null])
+        case .revealInFinder(let path):
+            return await revealWorktree(path)
+        case .link(let commit):
+            do throws(GitError) {
+                let target = try OpenTarget(folder: URL(fileURLWithPath: client.repo.root, isDirectory: true), commit: commit, file: nil)
+                return .success(["url": .string(target.url.absoluteString)])
+            } catch {
+                return BridgeReply(error)
+            }
         case .takeNavigation:
             defer { pendingNavigation = nil }
             switch pendingNavigation {
@@ -185,6 +199,47 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             return .replies(pendingReplies)
         case .agentStatus:
             return .success(agentStatus.replyData(commonDir: client.repo.commonDir))
+        }
+    }
+
+    // x and y are CSS pixels from the viewport's top left; popUp returns once the menu closes, after the chosen item's action
+    private func popUpMenu(_ items: [MenuItem], x: Double, y: Double) -> String? {
+        guard let webView else { return nil }
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        for item in items {
+            switch item {
+            case .separator:
+                menu.addItem(.separator())
+            case .item(let id, let title, let enabled):
+                let menuItem = NSMenuItem(title: title, action: #selector(chooseMenuItem(_:)), keyEquivalent: "")
+                menuItem.target = self
+                menuItem.representedObject = id
+                menuItem.isEnabled = enabled
+                menu.addItem(menuItem)
+            }
+        }
+        let zoom = webView.pageZoom
+        let point = NSPoint(x: x * zoom, y: webView.isFlipped ? y * zoom : webView.bounds.height - y * zoom)
+        chosenMenuItem = nil
+        menu.popUp(positioning: nil, at: point, in: webView)
+        return chosenMenuItem
+    }
+
+    @objc private func chooseMenuItem(_ sender: NSMenuItem) {
+        chosenMenuItem = sender.representedObject as? String
+    }
+
+    private func revealWorktree(_ path: String) async -> BridgeReply {
+        let worktree = RepoKey(root: path)
+        do throws(GitError) {
+            guard let listed = try await client.worktrees().first(where: { !$0.isBare && !$0.isPrunable && RepoKey(root: $0.root) == worktree }) else {
+                return BridgeReply(GitError.invalidRequest(field: "path", reason: "isn't a worktree of this repository"))
+            }
+            NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: listed.root, isDirectory: true)])
+            return .success([:])
+        } catch {
+            return BridgeReply(error)
         }
     }
 

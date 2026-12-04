@@ -10,11 +10,13 @@ import { createFilesView } from './files-view.js';
 import { filterCommits, scopeOptions } from './filter.js';
 import { shortHash } from './format.js';
 import { layoutGraph } from './graph.js';
-import { detachedHeads, worktreeMarks, worktreeOptions } from './labels.js';
+import { changesOf, detachedHeads, worktreeMarks, worktreeOptions } from './labels.js';
 import { createLogView } from './log-view.js';
+import { commitMenu, joinMenus, refMenu, worktreeMenu } from './menus.js';
 import { followTarget, navigationStep } from './navigate.js';
 import { isShowing, keepsRange, notesByPane, notesOn, reportedNote } from './notes.js';
 import { createNotesBar } from './notes-view.js';
+import { overviewRows } from './overview.js';
 import { createPanes } from './panes.js';
 import {
   parseAheadBehind,
@@ -28,6 +30,7 @@ import {
   parseUpstreams,
   parseWorking,
   parseWorktrees,
+  statusCount,
 } from './parse.js';
 import { rangeSummary, rangeToggle } from './range.js';
 import {
@@ -53,6 +56,7 @@ import { createReviewBar } from './review-view.js';
 import { actionStates, fetchNotice, pullNotice, trackingState } from './sync.js';
 import { createSyncView } from './sync-view.js';
 import { followUncommitted, toggleState, uncommittedSummary } from './uncommitted.js';
+import { createWorktreesView } from './worktrees-view.js';
 
 const SHARE_DELAY = 300;
 const STATUS_INTERVAL = 60_000;
@@ -62,7 +66,8 @@ const NO_RANGE_CHANGES = 'No changes in this range';
 const NO_NOTES = 'There are no notes from your agent.';
 const NO_COMMENTS = 'There are no comments in your review.';
 const bridge = createBridge(window.location);
-const worktreeSelect = document.querySelector('#worktree');
+const worktreeButton = document.querySelector('#worktree');
+const worktreeLabel = worktreeButton.querySelector('.worktree-label');
 const agentStatus = document.querySelector('#agent-status');
 const scopeSelect = document.querySelector('#scope');
 const followHead = document.querySelector('#follow-head');
@@ -112,7 +117,15 @@ const files = createFilesView(document.querySelector('#files'), {
   onSelectFile: selectFile,
   onSelectParent: (index) => loadChanges(state.selected, index),
 });
-const log = createLogView(document.querySelector('#log'), { onSelect: selectCommit, onChoose: chooseCommit });
+const log = createLogView(document.querySelector('#log'), { onSelect: selectCommit, onChoose: chooseCommit, onContextMenu: showLogMenu });
+const overview = createWorktreesView(document.querySelector('#worktrees'), worktreeButton, {
+  onOpen: loadOverview,
+  onSwitch: (path) => showWorktree({ path }, "The worktree couldn't be shown"),
+  onReview: (path) => showWorktree({ path, open: 'work' }, "The worktree's work couldn't be opened"),
+  onCopy: (text) => bridge.request('copyText', { text }),
+  onRetry: () => loadOverview(),
+  onContextMenu: showOverviewMenu,
+});
 const sync = createSyncView(document.querySelector('#sync'), document.querySelector('#sync-error'), {
   onFetch: () => runAction('fetch'),
   onPull: () => runAction('pull'),
@@ -143,15 +156,20 @@ const state = {
   counts: null,
   countsKey: null,
   countsFailure: null,
+  // the refs reply's worktree list, and the overview the popover shows
+  worktrees: [],
+  overview: null,
+  // the overview of the history load that gives the other worktrees' changes marks, the marks the log shows, and why the overview failed
+  changesOverview: null,
+  changesKey: null,
+  changesFailure: null,
   running: null,
   downloading: null,
   finished: null,
   actionError: null,
-  // the listed worktrees, their agent sessions (null when unread) and the read's failure, and the worktree switcher's options and the branch selector's
-  worktrees: [],
+  // the listed worktrees' agent sessions (null when unread) and the read's failure, and the branch selector's options
   sessions: null,
   statusFailure: null,
-  worktreeOptions: [],
   options: [],
   selected: null,
   details: null,
@@ -196,7 +214,8 @@ let statusTimer = null;
 let fileLoads = 0;
 
 // an open range's log lists its commits in place of the branch scope's; All branches adds the other worktrees' detached HEADs
-const fetchHistory = latest(async (scope, range) => {
+// `full` is the open popover's pending worktrees reply, which then serves the changes marks too
+const fetchHistory = latest(async (scope, range, full) => {
   const refs = await bridge.request('refs');
   const options = scopeOptions(parseRefs(refs).refs);
   const available = options.some((option) => option.value === scope) ? scope : 'all';
@@ -206,17 +225,19 @@ const fetchHistory = latest(async (scope, range) => {
   let params = { scope: available };
   if (range !== null) params = { scope: 'range', base: range.base, head: range.head ?? undefined };
   else if (available === 'all' && heads.length > 0) params = { scope: 'all', heads };
-  return { refs, worktrees, marks, log: await bridge.request('log', params), options, scope: available, range };
+  const [log, changes] = await Promise.all([bridge.request('log', params), otherChanges(worktrees, full)]);
+  return { refs, worktrees, marks, changes, log, options, scope: available, range };
 });
 const fetchDetails = latest(async (hash) => (hash === null ? null : parseCommit(await bridge.request('commit', { hash }))));
 const fetchChanges = latest(async (hash, parent) => (hash === null ? null : parseChanges(await bridge.request('changes', { hash, parent }))));
 const fetchCounts = latest(async (upstream) => parseAheadBehind(await bridge.request('aheadBehind', { upstream })));
+const fetchOverview = latest(async (reply) => (await reply).overview);
 const fetchAgentStatus = latest(async () => parseAgentStatus(await bridge.request('agentStatus')));
 const sendSelection = latest((report) => bridge.request('setSelection', report));
 const shareReview = latest((params) => bridge.request('setReview', params));
 const fetchUncommitted = latest(async () => {
   const reply = await bridge.request('uncommitted');
-  return { ...parseUncommitted(reply), key: [reply.head, reply.status, reply.diffIndex].join('\0') };
+  return { ...parseUncommitted(reply), count: statusCount(reply), key: [reply.head, reply.status, reply.diffIndex].join('\0') };
 });
 // a range's combined changes: between its ends, or from its base to the working tree
 const fetchRange = latest(async ({ base, head }) => {
@@ -236,6 +257,16 @@ const fetchDiff = latest(async (change, { uncommitted, hash, parent }) => {
   ]);
   return shownDiff(change, patch.diff, blobs);
 });
+
+// the overview giving the other worktrees' changes marks, or why it failed; the history loads either way
+async function otherChanges(worktrees, full) {
+  if (worktreeOptions(worktrees, state.root).hidden) return { overview: null, error: null };
+  try {
+    return { overview: (await (full ?? bridge.request('worktrees', { full: false }))).overview, error: null };
+  } catch (error) {
+    return { overview: null, error };
+  }
+}
 
 // `key` holds what the diff shows, so a reload redraws it only when that changed
 async function uncommittedDiff(change, parent) {
@@ -280,13 +311,16 @@ async function start() {
   await load();
 }
 
-async function load() {
+async function load(full = null) {
   try {
-    const history = await fetchHistory(state.scope, state.range);
+    const history = await fetchHistory(state.scope, state.range, full);
     const { raw } = state;
     const same = raw && raw.range === history.range && raw.log === history.log.log;
     const refsChanged = ['forEachRef', 'head', 'agentPatterns', 'worktrees'].some((key) => raw?.refs[key] !== history.refs[key]);
+    state.changesOverview = history.changes.overview;
+    showChangesNotice(history.changes.error);
     if (!same || refsChanged) showHistory(history);
+    else showChanges();
     updateTracking(history.refs);
   } catch (error) {
     Object.assign(state, { raw: null, upstreams: null });
@@ -313,10 +347,13 @@ function showHistory(history) {
   const raw = { refs: history.refs, log: history.log.log, range: history.range };
   Object.assign(state, { raw, refs: { refs, head }, commits, agents, byHash, truncated, scope: history.scope, loggedRange: history.range });
   state.worktrees = history.worktrees;
+  showWorktrees(worktreeOptions(history.worktrees, state.root));
   showAgentStatus();
   showScopes(history.options);
   const emptyText = history.range === null ? undefined : 'No commits in this range';
-  log.setData({ commits, agents, graph, refs, head, marks: history.marks, truncated, limit: history.log.limit, emptyText });
+  const changes = currentChanges();
+  state.changesKey = JSON.stringify(changes);
+  log.setData({ commits, agents, graph, refs, head, marks: history.marks, changes, truncated, limit: history.log.limit, emptyText });
   showAgentsToggle();
   applyFilter();
   showPatternsNotice(ignoredPatternsNotice(ignored));
@@ -835,10 +872,10 @@ async function loadAgentStatus() {
   showAgentStatus();
 }
 
-// the switcher's labels end with the worktrees' states; the toolbar's status re-renders each minute while it shows, for its duration
+// the overview's rows show the worktrees' states; the toolbar's status re-renders each minute while it shows, for its duration
 function showAgentStatus() {
   const statuses = worktreeStatuses(state.sessions ?? [], state.worktrees);
-  showWorktrees(worktreeOptions(state.worktrees, state.root, statuses));
+  if (state.overview !== null) overview.redraw(overviewContent(statuses));
   const status = toolbarStatus(statuses, state.root, Date.now());
   agentStatus.hidden = status.hidden;
   agentStatus.textContent = status.text;
@@ -853,23 +890,116 @@ function showAgentStatus() {
 }
 
 function showWorktrees({ hidden, options }) {
-  worktreeSelect.hidden = hidden;
-  if (JSON.stringify(options) !== JSON.stringify(state.worktreeOptions)) {
-    state.worktreeOptions = options;
-    worktreeSelect.replaceChildren(...options.map((option) => new Option(option.label, option.path)));
-  }
-  worktreeSelect.value = state.root;
-  worktreeSelect.title = state.root;
+  worktreeButton.hidden = hidden;
+  if (hidden) overview.close();
+  worktreeLabel.textContent = options.find((option) => option.current)?.label ?? state.root;
+  worktreeButton.title = state.root;
 }
 
-// the window then shows the other worktree's page, hiding this one with its own worktree selected
-async function switchWorktree() {
-  const path = worktreeSelect.value;
-  worktreeSelect.value = state.root;
+async function loadOverview(reply = bridge.request('worktrees', { full: true })) {
+  overview.showLoading();
   try {
-    await bridge.request('showWorktree', { path });
+    state.overview = await fetchOverview(reply);
+    overview.show(overviewContent(worktreeStatuses(state.sessions ?? [], state.worktrees)));
   } catch (error) {
-    notice.textContent = `The worktree couldn't be shown: ${error.message}`;
+    overview.showError(error.message);
+  }
+}
+
+function overviewContent(statuses) {
+  return overviewRows(state.overview, state.root, Date.now(), { statuses });
+}
+
+// the changes marks: the other worktrees' from the history load's overview, the page's own from its latest uncommitted reply
+function currentChanges() {
+  const own = state.uncommittedError === null && state.uncommitted !== null ? state.uncommitted : { head: null, count: 0 };
+  return changesOf(state.changesOverview, state.root, { head: own.head, count: own.count });
+}
+
+function showChanges() {
+  const changes = currentChanges();
+  const key = JSON.stringify(changes);
+  if (key === state.changesKey) return;
+  state.changesKey = key;
+  log.setChanges(changes);
+  if (state.view === 'commit' && state.details !== null && state.details.hash === log.selected()) showDetails();
+}
+
+function showChangesNotice(error) {
+  const text = error === null ? null : `Other worktrees' changes couldn't be read: ${error.message}`;
+  if (text !== null) notice.textContent = text;
+  else if (state.changesFailure !== null && notice.textContent === state.changesFailure) notice.textContent = '';
+  state.changesFailure = text;
+}
+
+// true once the window shows the worktree, which hides this page unless it's this page's own
+async function showWorktree(params, failure) {
+  try {
+    await bridge.request('showWorktree', params);
+    return true;
+  } catch (error) {
+    notice.textContent = `${failure}: ${error.message}`;
+    return false;
+  }
+}
+
+// a label's menu, a worktree's or a ref's, comes before its row's commit items; the HEAD label has none
+function showLogMenu({ hash, label, x, y }) {
+  const commit = state.byHash.get(hash);
+  if (commit === undefined) return;
+  let labelMenu = null;
+  if (label?.worktreePath != null) labelMenu = labelWorktreeMenu(label);
+  else if (label?.ref != null) labelMenu = refMenu(label);
+  showMenu(labelMenu === null ? commitMenu(commit) : joinMenus(labelMenu, commitMenu(commit)), x, y);
+}
+
+// the worktree's branch from the worktree list, its count from the changes marks, and the base from the history's overview, unknown without one
+function labelWorktreeMenu({ worktreePath: path, count }) {
+  const { branch = null, prunable = false } = state.worktrees.find((worktree) => worktree.path === path) ?? {};
+  const own = state.uncommittedError === null ? (state.uncommitted?.count ?? null) : null;
+  const other = state.changesOverview?.worktrees.find((entry) => entry.path === path)?.uncommitted ?? null;
+  const baseName = state.changesOverview === null ? undefined : (state.changesOverview.base?.name ?? null);
+  return worktreeMenu({ path, branch, prunable }, { root: state.root, baseName, count: count ?? (path === state.root ? own : other) });
+}
+
+function showOverviewMenu({ path, x, y }) {
+  const entry = state.overview?.worktrees.find((worktree) => worktree.path === path);
+  if (entry === undefined) return;
+  const context = { root: state.root, baseName: state.overview.base?.name ?? null, count: entry.uncommitted, hints: entry.hints };
+  showMenu(worktreeMenu(entry, context), x, y);
+}
+
+async function showMenu({ items, actions }, x, y) {
+  let chosen;
+  try {
+    ({ chosen } = await bridge.request('contextMenu', { items, x, y }));
+  } catch (error) {
+    notice.textContent = `The menu couldn't be shown: ${error.message}`;
+    return;
+  }
+  const action = chosen === null ? undefined : actions.get(chosen);
+  if (action !== undefined) runMenuAction(action);
+}
+
+// a switch, or the work or changes it opens, closes the overview once the window shows it, as the overview's own buttons do
+async function runMenuAction(action) {
+  const shows = {
+    switch: "The worktree couldn't be shown",
+    work: "The worktree's work couldn't be opened",
+    uncommitted: "The worktree's uncommitted changes couldn't be opened",
+  };
+  if (action.kind in shows) {
+    const params = action.kind === 'switch' ? { path: action.path } : { path: action.path, open: action.kind };
+    if (await showWorktree(params, shows[action.kind])) overview.close();
+    return;
+  }
+  const failures = { copy: "The text couldn't be copied", link: "The link couldn't be copied", reveal: "The worktree couldn't be shown in Finder" };
+  try {
+    if (action.kind === 'copy') await bridge.request('copyText', { text: action.text });
+    if (action.kind === 'link') await bridge.request('copyText', { text: (await bridge.request('link', { commit: action.commit })).url });
+    if (action.kind === 'reveal') await bridge.request('revealInFinder', { path: action.path });
+  } catch (error) {
+    notice.textContent = `${failures[action.kind]}: ${error.message}`;
   }
 }
 
@@ -1099,6 +1229,7 @@ async function loadUncommitted() {
     state.uncommittedError = error;
   }
   showToggles();
+  showChanges();
   const count = state.uncommitted?.changes.length ?? 0;
   const mode = state.view !== 'commit';
   if (state.uncommittedTarget !== null) showUncommittedTarget();
@@ -1411,12 +1542,12 @@ async function showAgain() {
 }
 
 function reload() {
-  load();
+  const full = overview.isOpen() ? bridge.request('worktrees', { full: true }) : null;
+  load(full);
   loadUncommitted();
   refreshRange();
+  if (full !== null) loadOverview(full);
 }
-
-worktreeSelect.addEventListener('change', switchWorktree);
 
 scopeSelect.addEventListener('change', async () => {
   state.scope = scopeSelect.value;

@@ -16,6 +16,7 @@ enum CLICommand: Equatable {
     case waitForReview(timeout: Int)
     /// nil and "-" read stdin.
     case reviewReply(file: String?)
+    case worktrees(all: Bool)
     case hook
     case mcp
     case help
@@ -83,6 +84,7 @@ enum CLI {
                heres selection [--all | --wait [--timeout <seconds>]]
                heres review [--all | --wait [--timeout <seconds>]]
                heres review reply [<file> | -]
+               heres worktrees [--all]
                heres hook
                heres mcp
         """
@@ -140,6 +142,14 @@ enum CLI {
         with "review", the id heres review prints, and "replies": 1 to 100 replies to distinct comments. Each reply has
         "comment", the comment's number, "text" in the notes' Markdown subset, and "addressed": true when the code changed
         as the comment asks, or false with the answer in "text". A later reply to a comment replaces the earlier one.
+
+        heres worktrees prints the current folder's repository's worktrees as JSON, without Heres: each one's path and branch,
+        its commits ahead of and behind the base branch (origin/HEAD's target, else main, else master), the files changed
+        since their merge base, its uncommitted changes, its last activity and whether it is merged, squash merges included.
+        Its lock, a missing folder, the other worktrees changing the same files and commands that clean it up show when
+        present. --all adds HEAD, the merge base, the merging commit, the branch's description, a gone upstream and every
+        path. To fit the size limit, the longest path lists are shortened first, counted in pathCount or more, then the
+        last worktrees are left out, counted in omitted. A folder named worktrees opens as ./worktrees.
 
         heres hook is a Claude Code hook for the events the README lists, reading the hook's input on stdin. It records
         the session's status for Heres. On UserPromptSubmit, it also adds a selection or review sent from Heres to the
@@ -245,6 +255,16 @@ enum CLI {
                 printError("heres: \(error.message)")
                 return 1
             }
+        case .worktrees(let all):
+            do throws(CLIError) {
+                let settings = try readSettings(besides: SelectionSnapshot.fileURL)
+                let cwd = URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true)
+                print(try await worktrees(in: cwd, all: all, limit: settings.sizeLimit))
+                return 0
+            } catch {
+                printError("heres: \(error.message)")
+                return 1
+            }
         case .mcp:
             let cwd = URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true)
             return await MCPServer.serve(environment: .live(environment: ProcessInfo.processInfo.environment, currentDirectory: cwd))
@@ -292,6 +312,7 @@ enum CLI {
             return .mcp
         }
         if arguments.first == "notes" { return try parseNotes(arguments.dropFirst()) }
+        if arguments.first == "worktrees" { return try parseWorktrees(arguments.dropFirst()) }
         if arguments.first == "diff" { return try parseDiff(arguments.dropFirst(), isLink: false) }
         if arguments.first == "link", arguments.dropFirst().first == "diff" { return try parseDiff(arguments.dropFirst(2), isLink: true) }
         let isLink = arguments.first == "link"
@@ -378,6 +399,22 @@ enum CLI {
             file = argument
         }
         return .reviewReply(file: file)
+    }
+
+    private static func parseWorktrees(_ arguments: ArraySlice<String>) throws(UsageError) -> CLICommand {
+        var all = false
+        for argument in arguments {
+            switch argument {
+            case "-h", "--help":
+                return .help
+            case "--all":
+                if all { throw UsageError(message: "--all is given more than once") }
+                all = true
+            default:
+                throw UsageError(message: "worktrees takes only --all")
+            }
+        }
+        return .worktrees(all: all)
     }
 
     private static func diffRevisions(_ revisions: [String], mergeBase: Bool) throws(UsageError) -> DiffRevisions {
@@ -746,6 +783,16 @@ enum CLI {
     static func reviewCommonDir(folder: URL, isAppRunning: Bool) async throws(CLIError) -> String {
         guard isAppRunning else { throw CLIError("Heres isn't running.") }
         return try await Repo(folder: folder).client.repo.commonDir
+    }
+
+    /// The worktree overview of the repo containing an absolute folder, as `heres worktrees` prints it within `limit`; throws outside a repo.
+    static func worktrees(in folder: URL, all: Bool, limit: Int) async throws(CLIError) -> String {
+        let client = try await Repo(folder: folder).client
+        do throws(GitError) {
+            return worktreesOutput(try await client.worktreeOverview(full: true), all: all, within: limit)
+        } catch {
+            throw CLIError(error)
+        }
     }
 
     /// The common dir of the repo containing a folder; nil outside a work tree.

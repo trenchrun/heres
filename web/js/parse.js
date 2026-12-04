@@ -217,6 +217,11 @@ export function parseUncommitted({ head, status, diffIndex, treeDiff }) {
   return { head: head.trim() || null, changes: [...listed, ...added] };
 }
 
+/** Counts the records in an uncommitted reply's `status` output, as GitCore counts a worktree's uncommitted paths. */
+export function statusCount({ status }) {
+  return nulRecords(status, 'statusCount').length;
+}
+
 /** Reads a diff request's `working` output: the working file's size and LFS pointer, or null when it is absent or not a regular file. */
 export function parseWorking({ working }) {
   if (working === '') return null;

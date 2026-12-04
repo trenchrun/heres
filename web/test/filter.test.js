@@ -85,8 +85,10 @@ test('scopeOptions lists All branches, HEAD, the local branches, then the remote
     { value: 'refs/heads/d', label: 'd', group: 'Local' },
     { value: 'refs/heads/feature/a', label: 'feature/a', group: 'Local' },
     { value: 'refs/heads/main', label: 'main', group: 'Local' },
+    { value: 'refs/heads/squashed', label: 'squashed', group: 'Local' },
     { value: 'refs/heads/x', label: 'x', group: 'Local' },
     { value: 'refs/heads/y', label: 'y', group: 'Local' },
+    { value: 'refs/heads/z', label: 'z', group: 'Local' },
     { value: 'refs/remotes/origin/main', label: 'origin/main', group: 'Remote' },
   ]);
 });

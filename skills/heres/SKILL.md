@@ -1,11 +1,11 @@
 ---
 name: heres
-description: Use the Heres app when the user asks for it, to show a commit, a range of commits such as a branch's work, a file, lines or the uncommitted changes in Heres; walk them through changes with notes in Heres; read what they selected in Heres, as in "this commit" or "these lines"; wait for a selection they will send from Heres; or address a review they send from Heres, or wait for one.
+description: Use the Heres app when the user asks for it, to show a commit, a range of commits such as a branch's work, a file, lines or the uncommitted changes in Heres; walk them through changes with notes in Heres; read what they selected in Heres, as in "this commit" or "these lines"; wait for a selection they will send from Heres; address a review they send from Heres, or wait for one; or compare the repository's worktrees, what each holds, which overlap and which can be removed.
 ---
 
 # Heres
 
-Heres is a macOS viewer for Git history: the commit graph, a commit's changed files and their diffs, a range of commits with their combined changes, and the uncommitted changes. The `heres` command opens it, prints links to it, shows your notes in it, reports what the user selected in it, prints the reviews the user sends from it, and shows your replies.
+Heres is a macOS viewer for Git history: the commit graph, a commit's changed files and their diffs, a range of commits with their combined changes, and the uncommitted changes. The `heres` command opens it, prints links to it, shows your notes in it, reports what the user selected in it, prints the reviews the user sends from it, shows your replies, and compares the repository's worktrees.
 
 ## Links
 
@@ -28,6 +28,10 @@ A prompt's text introduced as sent from Heres is a Send: a selection or a review
 Never open Heres or post notes unprompted, even with `--background`: an open replaces what the window shows, can widen its branch scope and clear its search, and without `--background` takes focus. Links are the unprompted way to point.
 
 `heres --help` lists every option.
+
+## Worktrees
+
+When the user asks about their worktrees, which parallel agents' work overlaps, or what to clean up, run `heres worktrees` in the repository. It prints each worktree's branch, commits ahead of and behind the base branch, files changed, uncommitted count, last activity, merged state, overlaps with other worktrees and cleanup hints, without Heres running. `--all` adds the changed paths, HEAD and merge-base hashes. Hints are commands for the user; run one only when the user asks.
 
 ## Errors
 

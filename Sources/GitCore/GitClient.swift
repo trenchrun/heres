@@ -12,9 +12,9 @@ public struct GitClient: Sendable {
     private static let blobBatch = GitRunner.inputLimit / 65
 
     public let repo: RepoInfo
-    private let runner: GitRunner
+    let runner: GitRunner
     private let root: URL
-    private let emptyTree: String
+    let emptyTree: String
 
     /// Opens the repo containing a folder; throws `notARepository` outside a work tree and `bareRepository` for a bare repo.
     public static func open(_ path: URL, runner: GitRunner) async throws(GitError) -> GitClient {
@@ -145,20 +145,27 @@ public struct GitClient: Sendable {
         return bases
     }
 
-    private func git(_ command: GitCommand) async throws(GitError) -> String {
+    func git(_ command: GitCommand) async throws(GitError) -> String {
         try await runner.run(command, in: root)
     }
 
-    private func working(_ path: RepoPath) throws(GitError) -> String {
+    /// The attributes of the item at a path in a folder, read without following symlinks; nil when absent or reached through anything but folders.
+    static func attributes(of path: RepoPath, in folder: URL) -> [FileAttributeKey: Any]? {
         let components = path.value.split(separator: "/")
-        var file = root.path, attributes: [FileAttributeKey: Any] = [:]
-        // each component is checked without following symlinks, so the read never leaves the work tree
+        var item = folder.path, attributes: [FileAttributeKey: Any]?
+        // each component is checked without following symlinks, so the read never leaves the folder
         for (index, component) in components.enumerated() {
-            file += "/" + component
-            let expected: FileAttributeType = index == components.count - 1 ? .typeRegular : .typeDirectory
-            guard let found = try? FileManager.default.attributesOfItem(atPath: file), found[.type] as? FileAttributeType == expected else { return "" }
+            item += "/" + component
+            guard let found = try? FileManager.default.attributesOfItem(atPath: item) else { return nil }
+            if index < components.count - 1, found[.type] as? FileAttributeType != .typeDirectory { return nil }
             attributes = found
         }
+        return attributes
+    }
+
+    private func working(_ path: RepoPath) throws(GitError) -> String {
+        guard let attributes = Self.attributes(of: path, in: root), attributes[.type] as? FileAttributeType == .typeRegular else { return "" }
+        let file = root.path + "/" + path.value
         guard let size = (attributes[.size] as? NSNumber)?.intValue else {
             throw .failed(exitCode: -1, stderr: "Could not read the size of “\(path.value)” in the working tree.")
         }

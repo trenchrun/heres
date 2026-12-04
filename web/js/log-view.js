@@ -14,7 +14,7 @@ const LANE_COLORS = 8;
 const NAVIGATION_KEYS = new Set(['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End']);
 
 /** Creates the log; `onSelect` gets the selected commit's hash or null, then `onChoose` a row's hash the user picks by click or key, even the selected one. */
-export function createLogView(root, { onSelect = () => {}, onChoose = () => {} } = {}) {
+export function createLogView(root, { onSelect = () => {}, onChoose = () => {}, onContextMenu = () => {} } = {}) {
   root.replaceChildren();
   root.classList.add('log');
   root.style.setProperty('--log-row-height', `${ROW_HEIGHT}px`);
@@ -169,12 +169,13 @@ export function createLogView(root, { onSelect = () => {}, onChoose = () => {} }
     row.style.top = `${position * ROW_HEIGHT}px`;
     const subject = element('div', 'log-subject');
     subject.style.paddingLeft = `${graphWidth(filter === null ? data.lanes[index] : 1)}px`;
-    for (const label of data.labels.get(commit.hash) ?? []) {
+    (data.labels.get(commit.hash) ?? []).forEach((label, position) => {
       const ref = element('span', `ref ref-${label.kind}`, label.text);
       ref.classList.toggle('in-worktree', label.worktree);
       ref.title = label.title;
+      ref.dataset.label = position;
       subject.append(ref);
-    }
+    });
     const text = element('span', commit.subject === '' ? 'log-text empty' : 'log-text', commit.subject || '(no message)');
     subject.append(text);
     subject.title = commit.subject;
@@ -227,9 +228,22 @@ export function createLogView(root, { onSelect = () => {}, onChoose = () => {} }
   }
 
   scroller.addEventListener('scroll', schedule);
+  // a row's right-click or Control-click opens its menu, leaving the focus and the selection as they were
   scroller.addEventListener('click', (event) => {
     const row = event.target.closest('.log-row');
-    if (row) choose(data.commits[Number(row.dataset.index)].hash, 'nearest', true);
+    if (row && !event.ctrlKey) choose(data.commits[Number(row.dataset.index)].hash, 'nearest', true);
+  });
+  scroller.addEventListener('mousedown', (event) => {
+    if ((event.button === 2 || event.ctrlKey) && event.target.closest('.log-row')) event.preventDefault();
+  });
+  scroller.addEventListener('contextmenu', (event) => {
+    const row = event.target.closest('.log-row');
+    if (!row) return;
+    event.preventDefault();
+    const { hash } = data.commits[Number(row.dataset.index)];
+    const ref = event.target.closest('.ref');
+    const label = ref === null ? null : (data.labels.get(hash)?.[Number(ref.dataset.label)] ?? null);
+    onContextMenu({ hash, label, x: event.clientX, y: event.clientY });
   });
   scroller.addEventListener('keydown', (event) => {
     if (!NAVIGATION_KEYS.has(event.key) || event.metaKey || event.altKey || event.ctrlKey) return;
@@ -253,11 +267,12 @@ export function createLogView(root, { onSelect = () => {}, onChoose = () => {} }
       showMessage(text, retry);
     },
     /** Shows a laid-out log, or `emptyText` without commits; keeps the selected commit at its place when still loaded, else selects HEAD or the first. */
-    setData({ commits, agents, graph, refs, head, marks, truncated, limit, emptyText = 'No commits yet' }) {
+    setData({ commits, agents, graph, refs, head, marks, changes = [], truncated, limit, emptyText = 'No commits yet' }) {
       const offset = selectedOffset();
       const previous = selectedHash;
       const byHash = new Map(commits.map((commit, index) => [commit.hash, index]));
-      data = { commits, agents, graph, rows: byHash, labels: refLabels(refs, head, marks), lanes: lanesReached(graph), emptyText };
+      const labels = refLabels(refs, head, marks, changes);
+      data = { commits, agents, graph, refs, head, marks, rows: byHash, labels, lanes: lanesReached(graph), emptyText };
       filter = null;
       now = Date.now();
       banner.hidden = !truncated;
@@ -272,6 +287,14 @@ export function createLogView(root, { onSelect = () => {}, onChoose = () => {} }
       }
       schedule();
       if (selectedHash !== previous) onSelect(selectedHash);
+    },
+    /** Replaces the changes marks and redraws the shown rows' labels, keeping the scroll position and the selection; nothing before `setData`. */
+    setChanges(changes) {
+      if (data === null) return;
+      data.labels = refLabels(data.refs, data.head, data.marks, changes);
+      // rebuilt in the same task, so no frame shows the rows missing
+      clearRows();
+      renderRows();
     },
     /** Shows only the commits at the given indices, without graph lines, or every commit for null. */
     setFilter(indices) {

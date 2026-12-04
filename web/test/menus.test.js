@@ -1,0 +1,202 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { commitMenu, joinMenus, refMenu, worktreeMenu } from '../js/menus.js';
+import { parseLog } from '../js/parse.js';
+import { loadFixtures, recorded } from './helpers.js';
+
+const scripted = loadFixtures();
+const { overview } = recorded(scripted, 'worktrees', { full: true });
+const { commits } = parseLog(recorded(scripted, 'log', { scope: 'all' }));
+const entryOf = (path) => overview.worktrees.find((entry) => entry.path === path);
+const root = '/fixtures/scripted';
+const known = { root, baseName: 'origin/main', count: 2, hints: [] };
+const titles = (menu) => menu.items.map((item) => (item.separator ? '—' : item.title));
+const enabled = (menu, id) => menu.items.find((item) => item.id === id).enabled;
+const actions = (menu) => Object.fromEntries(menu.actions);
+
+test('worktreeMenu for the shown worktree disables Switch to Worktree and lists the rest enabled', () => {
+  assert.deepEqual(worktreeMenu(entryOf(root), { ...known, count: 16 }).items, [
+    { id: 'switch', title: 'Switch to Worktree', enabled: false },
+    { id: 'work', title: 'Review Work Since origin/main', enabled: true },
+    { id: 'uncommitted', title: 'Show Uncommitted Changes', enabled: true },
+    { separator: true },
+    { id: 'copy-path', title: 'Copy Path', enabled: true },
+    { id: 'copy-branch', title: 'Copy Branch Name', enabled: true },
+    { id: 'reveal', title: 'Reveal in Finder', enabled: true },
+  ]);
+});
+
+test('worktreeMenu for another worktree switches to it, opens its work or changes, copies its path and branch, and reveals it', () => {
+  const menu = worktreeMenu(entryOf('/fixtures/y'), known);
+
+  assert.deepEqual(
+    { switchEnabled: enabled(menu, 'switch'), actions: actions(menu) },
+    {
+      switchEnabled: true,
+      actions: {
+        switch: { kind: 'switch', path: '/fixtures/y' },
+        work: { kind: 'work', path: '/fixtures/y' },
+        uncommitted: { kind: 'uncommitted', path: '/fixtures/y' },
+        'copy-path': { kind: 'copy', text: '/fixtures/y' },
+        'copy-branch': { kind: 'copy', text: 'y' },
+        reveal: { kind: 'reveal', path: '/fixtures/y' },
+      },
+    },
+  );
+});
+
+test('worktreeMenu without a base reads Review Work, disabled', () => {
+  const menu = worktreeMenu(entryOf('/fixtures/y'), { ...known, baseName: null });
+
+  assert.deepEqual(menu.items[1], { id: 'work', title: 'Review Work', enabled: false });
+});
+
+test('worktreeMenu while the base is unknown reads Review Work, enabled, for the window to find the base', () => {
+  const menu = worktreeMenu(entryOf('/fixtures/y'), { ...known, baseName: undefined });
+
+  assert.deepEqual(menu.items[1], { id: 'work', title: 'Review Work', enabled: true });
+});
+
+test('worktreeMenu disables Show Uncommitted Changes for a clean worktree, and enables it while the count is unknown', () => {
+  const at = (count) => enabled(worktreeMenu(entryOf('/fixtures/z'), { ...known, count }), 'uncommitted');
+
+  assert.deepEqual([at(0), at(null)], [false, true]);
+});
+
+test('worktreeMenu for a detached worktree has no Copy Branch Name', () => {
+  assert.deepEqual(titles(worktreeMenu(entryOf('/fixtures/agent-detached'), known)), [
+    'Switch to Worktree',
+    'Review Work Since origin/main',
+    'Show Uncommitted Changes',
+    '—',
+    'Copy Path',
+    'Reveal in Finder',
+  ]);
+});
+
+test('worktreeMenu for a prunable worktree holds only Copy Path and its prune command', () => {
+  const stale = entryOf('/fixtures/stale');
+  const menu = worktreeMenu(stale, { ...known, count: null, hints: stale.hints });
+
+  assert.deepEqual(
+    { titles: titles(menu), actions: actions(menu) },
+    {
+      titles: ['Copy Path', '—', 'Copy Prune Command'],
+      actions: {
+        'copy-path': { kind: 'copy', text: '/fixtures/stale' },
+        'copy-prune': { kind: 'copy', text: "git -C '/fixtures/scripted/.git' worktree prune" },
+      },
+    },
+  );
+});
+
+test('worktreeMenu copies each hint\'s command after a separator', () => {
+  const squashed = entryOf('/fixtures/squashed');
+  const unlock = { kind: 'unlock', command: "git -C '/fixtures/scripted/.git' worktree unlock '/fixtures/squashed'" };
+  const menu = worktreeMenu(squashed, { ...known, count: 0, hints: [...squashed.hints, unlock] });
+
+  assert.deepEqual(
+    { titles: titles(menu).slice(-3), remove: menu.actions.get('copy-remove'), unlock: menu.actions.get('copy-unlock') },
+    {
+      titles: ['—', 'Copy Remove Command', 'Copy Unlock Command'],
+      remove: { kind: 'copy', text: "git -C '/fixtures/scripted/.git' worktree remove '/fixtures/squashed'" },
+      unlock: { kind: 'copy', text: unlock.command },
+    },
+  );
+});
+
+test('commitMenu copies the full hash, the subject and the commit\'s link', () => {
+  const commit = commits.find((candidate) => candidate.subject === 'Rename util');
+  const menu = commitMenu(commit);
+
+  assert.deepEqual(
+    { items: menu.items, actions: actions(menu) },
+    {
+      items: [
+        { id: 'copy-hash', title: 'Copy Hash', enabled: true },
+        { id: 'copy-subject', title: 'Copy Subject', enabled: true },
+        { id: 'copy-link', title: 'Copy Link', enabled: true },
+      ],
+      actions: {
+        'copy-hash': { kind: 'copy', text: commit.hash },
+        'copy-subject': { kind: 'copy', text: 'Rename util' },
+        'copy-link': { kind: 'link', commit: commit.hash },
+      },
+    },
+  );
+});
+
+test('commitMenu disables Copy Subject for a commit without a message', () => {
+  const commit = commits.find((candidate) => candidate.subject === '');
+
+  assert.equal(enabled(commitMenu(commit), 'copy-subject'), false);
+});
+
+test('refMenu copies the label\'s name', () => {
+  const menu = refMenu({ ref: 'refs/remotes/origin/main', text: 'origin/main' });
+
+  assert.deepEqual(
+    { items: menu.items, actions: actions(menu) },
+    { items: [{ id: 'copy-name', title: 'Copy Name', enabled: true }], actions: { 'copy-name': { kind: 'copy', text: 'origin/main' } } },
+  );
+});
+
+test('joinMenus puts a separator between the menus and keeps each item\'s action', () => {
+  const commit = commits[0];
+  const menu = joinMenus(refMenu({ ref: 'refs/heads/main', text: 'main' }), commitMenu(commit));
+
+  assert.deepEqual(
+    { titles: titles(menu), actions: actions(menu) },
+    {
+      titles: ['Copy Name', '—', 'Copy Hash', 'Copy Subject', 'Copy Link'],
+      actions: {
+        'copy-name': { kind: 'copy', text: 'main' },
+        'copy-hash': { kind: 'copy', text: commit.hash },
+        'copy-subject': { kind: 'copy', text: commit.subject },
+        'copy-link': { kind: 'link', commit: commit.hash },
+      },
+    },
+  );
+});
+
+test('joinMenus keeps a worktree menu\'s separators and its disabled items', () => {
+  const menu = joinMenus(worktreeMenu(entryOf(root), known), commitMenu(commits[0]));
+
+  assert.deepEqual(
+    { titles: titles(menu), switchEnabled: enabled(menu, 'switch') },
+    {
+      titles: [
+        'Switch to Worktree',
+        'Review Work Since origin/main',
+        'Show Uncommitted Changes',
+        '—',
+        'Copy Path',
+        'Copy Branch Name',
+        'Reveal in Finder',
+        '—',
+        'Copy Hash',
+        'Copy Subject',
+        'Copy Link',
+      ],
+      switchEnabled: false,
+    },
+  );
+});
+
+test('joinMenus gives an id another menu already uses a distinct one, standing for its own action', () => {
+  const [first, second] = commits;
+  const menu = joinMenus(commitMenu(first), commitMenu(second));
+  const ids = menu.items.filter((item) => !item.separator).map((item) => item.id);
+
+  assert.deepEqual(
+    { distinct: new Set(ids).size === ids.length, second: ids.slice(3).map((id) => menu.actions.get(id)) },
+    {
+      distinct: true,
+      second: [
+        { kind: 'copy', text: second.hash },
+        { kind: 'copy', text: second.subject },
+        { kind: 'link', commit: second.hash },
+      ],
+    },
+  );
+});

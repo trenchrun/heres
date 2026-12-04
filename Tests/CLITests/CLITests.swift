@@ -1,5 +1,6 @@
 import Foundation
 import GitCore
+import RepoBuilder
 import Testing
 @testable import heres_cli
 
@@ -479,6 +480,70 @@ import Testing
         #expect(CLI.usage.contains("heres mcp"))
         #expect(CLI.help.contains("heres mcp serves"))
         #expect(CLI.help.contains("A folder named mcp opens as ./mcp."))
+    }
+
+    @Test func worktreesPrintsTheOverviewCompactOrWhole() throws {
+        #expect(try CLI.parse(["worktrees"]) == .worktrees(all: false))
+        #expect(try CLI.parse(["worktrees", "--all"]) == .worktrees(all: true))
+    }
+
+    @Test(arguments: [["worktrees", "-h"], ["worktrees", "--all", "--help"]])
+    func worktreesHelpAsksForTheUsage(arguments: [String]) throws {
+        #expect(try CLI.parse(arguments) == .help)
+    }
+
+    @Test(arguments: [
+        (["worktrees", "--wait"], "worktrees takes only --all"), (["worktrees", "extra"], "worktrees takes only --all"),
+        (["worktrees", "--all", "--all"], "--all is given more than once"),
+    ])
+    func aMisusedWorktreesArgumentIsAUsageErrorExiting2(arguments: [String], message: String) async {
+        #expect(throws: UsageError(message: message)) { try CLI.parse(arguments) }
+        #expect(await CLI.run(arguments) == 2)
+    }
+
+    @Test func aFolderNamedWorktreesOpensWithAPathPrefix() throws {
+        #expect(try CLI.parse(["./worktrees"]) == open("./worktrees"))
+    }
+
+    @Test func theUsageAndHelpDescribeWorktrees() {
+        #expect(CLI.usage.contains("heres worktrees [--all]"))
+        #expect(CLI.help.contains("heres worktrees prints the current folder's repository's worktrees"))
+        #expect(CLI.help.contains("A folder named worktrees opens as ./worktrees."))
+    }
+}
+
+@Suite struct WorktreesCommandTests {
+    @Test func aRunInALinkedWorktreePrintsTheCompactOverviewNamingIt() async throws {
+        let builder = try RepoBuilder()
+        defer { try? builder.remove() }
+        try builder.write("a.txt", "one\n")
+        _ = try builder.commit("Initial commit")
+        let folder = try builder.addWorktree(branch: "feature")
+        try builder.builder(forWorktree: folder).write("b.txt", "two\n")
+        let resolved = try #require(realpath(folder.path, nil))
+        defer { free(resolved) }
+
+        let output = try await CLI.worktrees(in: folder, all: false, limit: AgentSettings.defaults.sizeLimit)
+
+        guard case .object(let printed) = try JSONDecoder().decode(JSONValue.self, from: Data(output.utf8)),
+              case .array(let worktrees)? = printed["worktrees"], worktrees.count == 2, case .object(var linked) = worktrees[1]
+        else { Issue.record("expected two worktrees in \(output)"); return }
+        guard case .string? = linked.removeValue(forKey: "lastActivity") else { Issue.record("expected a lastActivity time in \(output)"); return }
+        #expect(printed["base"] == .string("main"))
+        #expect(linked == [
+            "path": .string(String(cString: resolved)), "branch": .string("feature"), "ahead": .number(0), "behind": .number(0), "files": .number(1),
+            "merged": .bool(true), "uncommitted": .number(1),
+        ])
+    }
+
+    @Test func aRunOutsideARepositoryFailsWithGitsMessage() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("heres-worktrees-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        await #expect(throws: CLIError("\(directory.path) isn't in a Git repository.")) {
+            try await CLI.worktrees(in: directory, all: false, limit: AgentSettings.defaults.sizeLimit)
+        }
     }
 }
 

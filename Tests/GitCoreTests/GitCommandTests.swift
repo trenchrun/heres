@@ -13,6 +13,7 @@ private let logFormat = [
 private let sha1EmptyTree = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 private let commitA = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 private let commitB = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+private let commitC = "cccccccccccccccccccccccccccccccccccccccc"
 private let fetchOptions = ["--prune", "--no-auto-maintenance", "--no-write-fetch-head", "--recurse-submodules=no", "--no-progress"]
 private let lfsOff = ["-c", "filter.lfs.process=", "-c", "filter.lfs.clean=", "-c", "filter.lfs.required=false"]
 
@@ -24,7 +25,9 @@ private func readCommands() throws -> [GitCommand] {
         .commit(hash), .changes(hash, parent: .emptyTree, emptyTree: sha1EmptyTree), .changedPaths(base: hash, head: .emptyTree, emptyTree: sha1EmptyTree),
         .fileDiff(commit: hash, parent: .emptyTree, path: try RepoPath("a.txt"), oldPath: nil, emptyTree: sha1EmptyTree),
         .blobCheck([hash]), .blobContents([hash]), .upstreams, .remotes, .aheadBehind(try RefName("refs/remotes/origin/main")), .uncommittedStatus,
-        .worktrees, .agentPatterns,
+        .worktrees, .agentPatterns, .commitCounts(head: hash, base: other),
+        .mergedCandidates(base: other, mergeBase: hash, paths: [try RepoPath("a.txt")]), .candidateDiffs([other], head: hash, paths: [try RepoPath("a.txt")]),
+        .baseRefs, .branchDescriptions, .upstreamTracks([try RefName("refs/heads/a")]), .headTimes([hash]),
     ] + (try uncommittedDiffCommands())
 }
 
@@ -88,6 +91,8 @@ private func actionCommands() throws -> [GitCommand] {
             .changedPaths(base: hash, head: .emptyTree, emptyTree: sha1EmptyTree), .blobCheck([hash]), .blobContents([hash]), .upstreams, .remotes, .aheadBehind(try RefName("refs/remotes/origin/main")), .uncommittedStatus,
             .worktrees, .uncommittedChanges(base: .emptyTree, emptyTree: sha1EmptyTree),
             .uncommittedFileDiff(base: .emptyTree, path: try RepoPath("a.txt"), oldPath: nil, emptyTree: sha1EmptyTree),
+            .commitCounts(head: hash, base: hash), .mergedCandidates(base: hash, mergeBase: hash, paths: [try RepoPath("a.txt")]),
+            .candidateDiffs([hash], head: hash, paths: [try RepoPath("a.txt")]), .baseRefs, .upstreamTracks([try RefName("refs/heads/a")]), .headTimes([hash]),
         ] + (try actionCommands())
         #expect(commands.allSatisfy { $0.allowedExitCodes == [0] })
     }
@@ -116,6 +121,59 @@ private func actionCommands() throws -> [GitCommand] {
     @Test func aheadBehindCountsBothSidesOfHEADAndTheUpstreamAfterEndOfOptions() throws {
         let command = GitCommand.aheadBehind(try RefName("refs/remotes/origin/main"))
         #expect(command.arguments == global + ["rev-list", "--left-right", "--count", "--end-of-options", "HEAD...refs/remotes/origin/main", "--"])
+    }
+
+    @Test func commitCountsCountBothSidesOfTheHeadAndTheBaseAfterEndOfOptions() throws {
+        let command = GitCommand.commitCounts(head: try CommitHash(commitA), base: try CommitHash(commitB))
+        #expect(command.arguments == global + ["rev-list", "--left-right", "--count", "--end-of-options", "\(commitA)...\(commitB)", "--"])
+    }
+
+    @Test func mergedCandidatesListUpToSixtyFirstParentBaseCommitsSinceTheMergeBaseThatTouchThePaths() throws {
+        let command = GitCommand.mergedCandidates(
+            base: try CommitHash(commitB), mergeBase: try CommitHash(commitA), paths: [try RepoPath("src/a.txt"), try RepoPath("-p")]
+        )
+        #expect(command.arguments == global + [
+            "rev-list", "--first-parent", "--max-count=60", "--end-of-options", commitB, "^" + commitA, "--", "src/a.txt", "-p",
+        ])
+    }
+
+    @Test func candidateDiffsCompareEachCandidateWithTheHeadOverThePathsWithoutRenames() throws {
+        let command = GitCommand.candidateDiffs(
+            [try CommitHash(commitA), try CommitHash(commitB)], head: try CommitHash(commitC), paths: [try RepoPath("src/a.txt"), try RepoPath("-p")]
+        )
+        #expect(command.arguments == global + [
+            "diff-tree", "--stdin", "-r", "-z", "--raw", "--no-renames", "--no-ext-diff", "--", "src/a.txt", "-p",
+        ])
+        #expect(command.input == "\(commitA) \(commitC)\n\(commitB) \(commitC)\n")
+    }
+
+    @Test func sixtyCandidatePairsOfSHA256HashesFitInGitsInput() throws {
+        let hash = try CommitHash(String(repeating: "a", count: 64))
+        let command = GitCommand.candidateDiffs(Array(repeating: hash, count: 60), head: hash, paths: [try RepoPath("a.txt")])
+        #expect((command.input?.utf8.count ?? .max) <= GitRunner.inputLimit)
+    }
+
+    @Test func baseRefsListOriginsHEADMainAndMasterWithTheirSymrefsAndCommits() {
+        #expect(GitCommand.baseRefs.arguments == global + [
+            "for-each-ref", "--format=%(refname)%00%(symref)%00%(objectname)", "refs/remotes/origin/HEAD", "refs/heads/main", "refs/heads/master",
+        ])
+    }
+
+    @Test func branchDescriptionsGetEveryDescriptionKeyAndAllowExitOneForNone() {
+        #expect(GitCommand.branchDescriptions.arguments == global + ["config", "-z", "--get-regexp", "^branch\\..*\\.description$"])
+        #expect(GitCommand.branchDescriptions.allowedExitCodes == [0, 1])
+    }
+
+    @Test func upstreamTracksListEachBranchWithItsUpstreamAndTrack() throws {
+        let command = GitCommand.upstreamTracks([try RefName("refs/heads/a"), try RefName("refs/heads/b.c")])
+        #expect(command.arguments == global + [
+            "for-each-ref", "--format=%(refname)%00%(upstream)%00%(upstream:track,nobracket)", "refs/heads/a", "refs/heads/b.c",
+        ])
+    }
+
+    @Test func headTimesLogEachHeadsCommitTimeWithoutWalkingAfterEndOfOptions() throws {
+        let command = GitCommand.headTimes([try CommitHash(commitA), try CommitHash(commitB)])
+        #expect(command.arguments == global + ["log", "--no-walk=unsorted", "--format=%H%x00%ct", "--end-of-options", commitA, commitB, "--"])
     }
 
     @Test func fetchAllFetchesEveryRemoteWithPruningAndWithoutSideEffects() {

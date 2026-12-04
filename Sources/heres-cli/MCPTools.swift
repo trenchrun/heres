@@ -55,7 +55,7 @@ struct MCPTool: Sendable {
 
 /// A tool's settings group.
 enum MCPToolGroup: String, CaseIterable, Sendable {
-    case places, selection, reviews, push
+    case places, selection, reviews, worktrees, push
 
     /// The groups whose switches `settings` leave on.
     static func listed(by settings: AgentSettings) -> Set<MCPToolGroup> {
@@ -64,6 +64,7 @@ enum MCPToolGroup: String, CaseIterable, Sendable {
             case .places: settings.mcpPlaceTools
             case .selection: settings.mcpSelectionTools
             case .reviews: settings.mcpReviewTools
+            case .worktrees: settings.mcpWorktreeTools
             case .push: settings.mcpPush
             }
         })
@@ -113,8 +114,11 @@ extension MCPTool {
     /// The tools that read reviews sent from Heres, wait for one or reply to its comments.
     static let reviewTools = [readReviews, waitForReview, replyToReview]
 
+    /// The tools that read the repository's worktree overview.
+    static let worktreeTools = [readWorktrees]
+
     /// Every tool, in the order `tools/list` lists them.
-    static let all = placeTools + selectionTools + reviewTools + [takeSend]
+    static let all = placeTools + selectionTools + reviewTools + worktreeTools + [takeSend]
 
     /// The most targets one `link` call takes.
     static let maxLinks = 100
@@ -376,6 +380,33 @@ extension MCPTool {
             }
         })
 
+    /// Returns the repository's worktree overview, as `heres worktrees [--all]` prints it.
+    static let readWorktrees = MCPTool(
+        name: "read_worktrees", title: "Read worktrees from Heres", group: .worktrees,
+        description: """
+            Returns the repository's worktrees as JSON, whether or not Heres is running. Call it when the user asks what their worktrees \
+            hold, which overlap or which can be removed. base is the branch they're compared with: origin/HEAD's target, else main, else master. Each \
+            worktree has path, branch, ahead and behind the base, files changed since the merge base, uncommitted, lastActivity and merged, \
+            squash merges included; locked, prunable (its folder is gone), overlaps (other worktrees changing the same files) and hints show \
+            when present. Hints are commands that clean a worktree up: run one only when the user asks. all adds head, the merge base, the \
+            merging commit, the description, upstreamGone and every path. To fit the size limit, path lists are shortened first, counted in \
+            pathCount or more, then the last worktrees are left out, counted in omitted.
+            """,
+        inputSchema: schema(["repo": repoProperty, "all": boolean("true adds every field and every changed path.")]),
+        annotations: ["readOnlyHint": .bool(true), "openWorldHint": .bool(false)],
+        call: { arguments, context in
+            await run { (_) async throws(CLIError) -> String in
+                let fields = InputFields(values: arguments, prefix: "")
+                let (folder, all) = try decoding { () throws(NotesInputError) in
+                    try fields.rejectUnknownKeys(["repo", "all"], of: "read_worktrees' arguments")
+                    return (try fields.string("repo"), try fields.flag("all"))
+                }
+                let environment = context.environment
+                let settings = try CLI.readSettings(besides: environment.stateFile)
+                return try await CLI.worktrees(in: folderURL(folder, environment), all: all, limit: settings.sizeLimit)
+            }
+        })
+
     /// Takes the Send or Send Review a channel notice names and returns it, as the CLI's waits print it.
     static let takeSend = MCPTool(
         name: "take_send", title: "Take a Send from Heres", group: .push,
@@ -596,6 +627,11 @@ extension CLI {
                 - When the user will review in Heres, tell them to press ⇧⌘↩ to send a review, then call `wait_for_review`. Fix what each comment \
                 asks and reply with `reply_to_review` as each is done. Find working-tree lines by `diffLines`' text, since their numbers are as of \
                 the comment. Don't commit work under review unless asked.
+                """
+            case .worktrees:
+                """
+                - When the user asks what their worktrees hold, which overlap or which can be removed, call `read_worktrees`, and run its hints, \
+                cleanup commands, only when the user asks.
                 """
             case .push:
                 """

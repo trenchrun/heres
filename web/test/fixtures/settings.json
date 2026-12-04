@@ -33,6 +33,7 @@
             "mcpPush" : true,
             "mcpReviewTools" : true,
             "mcpSelectionTools" : true,
+            "mcpWorktreeTools" : true,
             "promptHook" : true,
             "quotedLines" : true,
             "sizeLimit" : 25000,

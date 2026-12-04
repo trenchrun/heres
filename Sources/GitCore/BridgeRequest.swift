@@ -3,7 +3,8 @@ import Foundation
 /// A request from the web UI: a git request or a user action for the window's repo, or an app request, decoded and validated from its payload.
 public enum BridgeRequest: Sendable, Equatable {
     case repoInfo, git(GitRequest), prefs, setPrefs(global: [String: JSONValue]?, window: [String: JSONValue]?, repo: [String: JSONValue]?)
-    case copyText(String), takeNavigation, showWorktree(path: String)
+    case copyText(String), takeNavigation, showWorktree(path: String, open: WorktreeOpen?), worktrees(full: Bool)
+    case contextMenu(items: [MenuItem], x: Double, y: Double), revealInFinder(path: String), link(CommitHash)
     case setSelection(SelectionReport), sendSelection(SelectionReport), action(RepoAction)
     case setReview(Review?, unsent: Int), sendReview(Review, sent: [Int], unsent: Int), takeReplies, agentStatus
 
@@ -15,6 +16,8 @@ public enum BridgeRequest: Sendable, Equatable {
     public static let reviewLimit = 4 << 20
     /// The most hashes the `log` request's `heads` takes.
     public static let logHeadsLimit = 1_000
+    /// The most items a `contextMenu` request's menu holds, separators included.
+    public static let menuItemsLimit = 30
 
     /// Decodes a payload's kind and params, as WebKit delivers them; throws `invalidRequest` naming the field at fault.
     public static func decode(kind: String, params: [String: Any]) throws(GitError) -> BridgeRequest {
@@ -62,10 +65,19 @@ public enum BridgeRequest: Sendable, Equatable {
         case "copyText": return .copyText(try params.string("text"))
         case "takeNavigation": return .takeNavigation
         case "showWorktree":
-            let path = try params.string("path")
-            if path.contains("\u{0}") { throw .invalidRequest(field: "path", reason: "contains NUL") }
-            guard path.hasPrefix("/") else { throw .invalidRequest(field: "path", reason: "expected an absolute folder path") }
-            return .showWorktree(path: path)
+            let path = try params.folder("path")
+            guard params.isPresent("open") else { return .showWorktree(path: path, open: nil) }
+            guard let open = WorktreeOpen(rawValue: try params.string("open")) else {
+                throw .invalidRequest(field: "open", reason: "expected work or uncommitted")
+            }
+            return .showWorktree(path: path, open: open)
+        case "worktrees": return .worktrees(full: try params.bool("full"))
+        case "contextMenu": return .contextMenu(items: try params.menuItems("items"), x: try params.coordinate("x"), y: try params.coordinate("y"))
+        case "revealInFinder": return .revealInFinder(path: try params.folder("path"))
+        case "link":
+            let commit = try params.hash("commit")
+            guard [40, 64].contains(commit.value.utf8.count) else { throw OpenTarget.fullHash("commit") }
+            return .link(commit)
         case "setSelection", "sendSelection":
             guard let encoded = try? JSONEncoder().encode(params.values), encoded.count <= selectionLimit else {
                 throw .invalidRequest(field: "params", reason: "is over 256 KB once encoded")
@@ -98,6 +110,33 @@ public enum BridgeRequest: Sendable, Equatable {
     }
 }
 
+/// What `showWorktree` opens in the worktree it shows: its work since the base, as a range from the merge base, or its uncommitted changes.
+public enum WorktreeOpen: String, Sendable {
+    case work, uncommitted
+}
+
+/// An item of a `contextMenu` request's menu: an action the page knows by its id, or a separator.
+public enum MenuItem: Sendable, Equatable {
+    case item(id: String, title: String, enabled: Bool)
+    case separator
+
+    private static let itemKeys: Set = ["id", "title", "enabled"]
+
+    init(coded params: Params) throws(GitError) {
+        if params.isPresent("separator") {
+            try params.rejectingUnknownKeys(["separator"])
+            guard try params.bool("separator") else { throw .invalidRequest(field: params.field("separator"), reason: "expected true") }
+            self = .separator
+            return
+        }
+        try params.rejectingUnknownKeys(Self.itemKeys)
+        let id = try params.string("id"), title = try params.string("title")
+        guard (1...100).contains(id.count) else { throw .invalidRequest(field: params.field("id"), reason: "expected 1 to 100 characters") }
+        guard (1...200).contains(title.count) else { throw .invalidRequest(field: params.field("title"), reason: "expected 1 to 200 characters") }
+        self = .item(id: id, title: title, enabled: params.isPresent("enabled") ? try params.bool("enabled") : true)
+    }
+}
+
 /// A request's params, read with errors naming the field at fault: the param's name after `prefix`.
 struct Params {
     let values: [String: JSONValue]
@@ -121,6 +160,13 @@ struct Params {
     func hash(_ name: String) throws(GitError) -> CommitHash {
         let raw = try string(name)
         return try Self.naming(field(name)) { () throws(GitError) in try CommitHash(raw) }
+    }
+
+    func folder(_ name: String) throws(GitError) -> String {
+        let path = try string(name)
+        if path.contains("\u{0}") { throw .invalidRequest(field: field(name), reason: "contains NUL") }
+        guard path.hasPrefix("/") else { throw .invalidRequest(field: field(name), reason: "expected an absolute folder path") }
+        return path
     }
 
     func parent(_ name: String) throws(GitError) -> Parent {
@@ -159,6 +205,29 @@ struct Params {
             hashes.append(try Self.naming(field(name)) { () throws(GitError) in try CommitHash(raw) })
         }
         return hashes
+    }
+
+    func menuItems(_ name: String) throws(GitError) -> [MenuItem] {
+        guard isPresent(name) else { throw .invalidRequest(field: field(name), reason: "is missing") }
+        guard case .array(let values) = values[name] else { throw .invalidRequest(field: field(name), reason: "expected an array of menu items") }
+        guard (1...BridgeRequest.menuItemsLimit).contains(values.count) else { throw .invalidRequest(field: field(name), reason: "expected 1 to 30 items") }
+        var items: [MenuItem] = [], ids: Set<String> = []
+        for (index, value) in values.enumerated() {
+            let itemField = field("\(name)[\(index)]")
+            guard case .object(let object) = value else { throw .invalidRequest(field: itemField, reason: "expected an object") }
+            let item = try MenuItem(coded: Params(values: object, prefix: itemField + "."))
+            if case .item(let id, _, _) = item, !ids.insert(id).inserted { throw .invalidRequest(field: itemField + ".id", reason: "is used by another item") }
+            items.append(item)
+        }
+        return items
+    }
+
+    func coordinate(_ name: String) throws(GitError) -> Double {
+        guard isPresent(name) else { throw .invalidRequest(field: field(name), reason: "is missing") }
+        guard case .number(let number) = values[name], number.isFinite, number >= 0 else {
+            throw .invalidRequest(field: field(name), reason: "expected a number of 0 or more")
+        }
+        return number
     }
 
     func optionalObject(_ name: String) throws(GitError) -> [String: JSONValue]? {

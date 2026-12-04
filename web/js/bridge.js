@@ -22,6 +22,8 @@ const SEND_ERROR = 'You don’t have permission to save the file “selection.js
 const TIMEOUT = 'Git took too long and was stopped.';
 // the window's refusal of a path outside its worktree list, which ?worktreeError replies to showWorktree with
 const WORKTREE_ERROR = "Invalid path: isn't a worktree of this repository.";
+// a repository-level read's failure, which ?worktreesError replies to worktrees with
+const WORKTREES_ERROR = 'fatal: bad config line 12 in file /fixtures/scripted/.git/config';
 // the requests on the working tree, which ?agent's edit replays from the set's edited recording
 const WORKING_TREE_KINDS = new Set(['uncommitted', 'uncommittedDiff', 'untrackedDiff', 'blobs']);
 // Heres' Application Support folder, which the mock settings failures name
@@ -105,6 +107,8 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay, now }) {
   const uncommittedError = query.has('uncommittedError');
   const reviewError = query.has('reviewError');
   const worktreeError = query.has('worktreeError');
+  const worktreesError = query.has('worktreesError');
+  const menuChoice = query.get('menu');
   const agent = query.has('agent');
   const settings = mockSettings(location, fetch, query);
   const agentStatus = mockAgentStatus(query, { agentDelay, now });
@@ -156,13 +160,25 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay, now }) {
       return { ok: true, data: { replies: taken } };
     }
     if (kind === 'showWorktree' && worktreeError) return failure('invalidRequest', WORKTREE_ERROR);
+    if (kind === 'worktrees' && worktreesError) return failure('gitFailed', WORKTREES_ERROR);
     if (kind === 'setPrefs') prefs.merge(params);
     // kept for review in the console
     if (kind === 'setSelection') globalThis.heres.lastSelection = structuredClone(params);
     if (kind === 'sendSelection') globalThis.heres.lastSent = structuredClone(params);
     if (kind === 'setReview') globalThis.heres.lastReview = structuredClone(params);
     if (kind === 'sendReview') globalThis.heres.lastReviewSent = structuredClone(params);
-    if (['setPrefs', 'copyText', 'setSelection', 'sendSelection', 'setReview', 'sendReview', 'showWorktree'].includes(kind)) return { ok: true, data: {} };
+    if (kind === 'copyText') globalThis.heres.lastCopied = params.text;
+    if (kind === 'revealInFinder') globalThis.heres.lastRevealed = params.path;
+    if (kind === 'showWorktree') globalThis.heres.lastShownWorktree = structuredClone(params);
+    if (kind === 'contextMenu') globalThis.heres.lastMenu = structuredClone(params);
+    // ?menu=<id> chooses that item of each menu, as a click on it would: only when the menu holds it enabled
+    if (kind === 'contextMenu') {
+      const item = params.items.find((candidate) => candidate.id === menuChoice && candidate.enabled !== false);
+      return { ok: true, data: { chosen: item?.id ?? null } };
+    }
+    if (kind === 'link') return { ok: true, data: { url: `heres://open?repo=/fixtures/${set}&commit=${params.commit}` } };
+    const answered = ['setPrefs', 'copyText', 'setSelection', 'sendSelection', 'setReview', 'sendReview', 'showWorktree', 'revealInFinder'];
+    if (answered.includes(kind)) return { ok: true, data: {} };
     replies ??= loadReplies(location, set, fetch);
     const key = requestKey(kind, params);
     const editedReply = WORKING_TREE_KINDS.has(kind) ? edited?.get(key) : undefined;

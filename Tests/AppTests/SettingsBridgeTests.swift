@@ -7,8 +7,8 @@ private let linksText = "---\nname: heres-links\ndescription: Cite history as li
 private let hiddenLinksText = "---\nname: heres-links\ndescription: Cite history as links.\ndisable-model-invocation: true\n---\n\n# Heres links\n"
 private let defaultSettings: [String: JSONValue] = [
     "links": .bool(true), "promptHook": .bool(true), "sizeLimit": .number(25_000), "quotedLines": .bool(true), "mcpPush": .bool(true),
-    "mcpPlaceTools": .bool(true), "mcpSelectionTools": .bool(true), "mcpReviewTools": .bool(true), "agentStatus": .bool(true),
-    "taskDescriptions": .bool(false), "dockBadge": .bool(false),
+    "mcpPlaceTools": .bool(true), "mcpSelectionTools": .bool(true), "mcpReviewTools": .bool(true), "mcpWorktreeTools": .bool(true),
+    "agentStatus": .bool(true), "taskDescriptions": .bool(false), "dockBadge": .bool(false),
 ]
 private let defaultValues: JSONValue = values([:])
 private let defaultFile = defaultSettings.merging(["version": .number(1)]) { $1 }

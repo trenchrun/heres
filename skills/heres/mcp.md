@@ -12,6 +12,7 @@ When the Heres MCP server's tools are connected, use them in place of the comman
 | `heres review [--all]` | `read_reviews` |
 | `heres review --wait` | `wait_for_review` |
 | `heres review reply` | `reply_to_review` |
+| `heres worktrees [--all]` | `read_worktrees` |
 
 Before a tool's first use, read its command's file in this folder: the arguments mean what the command's options and input do, and the output is the same JSON. The differences:
 

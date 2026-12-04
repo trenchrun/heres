@@ -12,6 +12,7 @@ import {
   parseUpstreams,
   parseWorking,
   parseWorktrees,
+  statusCount,
 } from '../js/parse.js';
 import { loadFixtures, recorded, recordedUncommitted } from './helpers.js';
 
@@ -20,7 +21,7 @@ const { commits } = parseLog(recorded(scripted, 'log', { scope: 'all' }));
 const bySubject = (subject) => commits.find((commit) => commit.subject === subject);
 
 test('parseLog reads every commit of the scripted history', () => {
-  assert.equal(commits.length, 22);
+  assert.equal(commits.length, 24);
 });
 
 test('parseLog reads a root commit with no parents', () => {
@@ -50,14 +51,14 @@ test('parseLog keeps the first limit commits of a longer log and flags it as tru
 
   assert.deepEqual(
     { subjects: parsed.commits.map((commit) => commit.subject), truncated: parsed.truncated },
-    { subjects: ['Empty commit', 'Large file', ''], truncated: true },
+    { subjects: ['Update the hull', 'Work on z', 'Empty commit'], truncated: true },
   );
 });
 
 test('parseLog does not flag a log of exactly limit commits', () => {
   const { log } = recorded(scripted, 'log', { scope: 'all' });
 
-  assert.equal(parseLog({ log, limit: 22 }).truncated, false);
+  assert.equal(parseLog({ log, limit: 24 }).truncated, false);
 });
 
 test('parseLog reads an empty log as no commits', () => {
@@ -174,7 +175,7 @@ test('parseRefs rejects a ref line without 5 fields', () => {
   );
 });
 
-test('parseUpstreams maps main to origin/main and the other branches to null', () => {
+test('parseUpstreams maps main to origin/main, squashed to its gone upstream and the other branches to null', () => {
   const upstreams = parseUpstreams(recorded(scripted, 'refs'));
 
   assert.deepEqual(Object.fromEntries(upstreams), {
@@ -183,8 +184,10 @@ test('parseUpstreams maps main to origin/main and the other branches to null', (
     'refs/heads/d': null,
     'refs/heads/feature/a': null,
     'refs/heads/main': 'refs/remotes/origin/main',
+    'refs/heads/squashed': 'refs/remotes/origin/squashed',
     'refs/heads/x': null,
     'refs/heads/y': null,
+    'refs/heads/z': null,
   });
 });
 
@@ -230,9 +233,11 @@ test('parseWorktrees reads the scripted main worktree, the branch worktrees, the
   assert.deepEqual(parseWorktrees(recorded(scripted, 'refs')), [
     worktree({ path: '/fixtures/scripted', head: bySubject('Empty commit').hash, branch: 'refs/heads/main' }),
     worktree({ path: '/fixtures/agent-detached', head: detachedWork.hash, detached: true }),
+    worktree({ path: '/fixtures/squashed', head: bySubject('Update the hull').hash, branch: 'refs/heads/squashed' }),
     worktree({ path: '/fixtures/stale', head: bySubject('Empty commit').hash, detached: true, prunable: true }),
     worktree({ path: '/fixtures/x', head: bySubject('Merge y into x').hash, branch: 'refs/heads/x', locked: 'agent running' }),
     worktree({ path: '/fixtures/y', head: bySubject('Merge x into y').hash, branch: 'refs/heads/y' }),
+    worktree({ path: '/fixtures/z', head: bySubject('Work on z').hash, branch: 'refs/heads/z' }),
   ]);
 });
 
@@ -740,6 +745,20 @@ test('parseUncommitted rejects a treeDiff that does not end in a NUL', () => {
     () => parseUncommitted({ head: '', status: '', diffIndex: '', treeDiff: 'a.txt\0b.txt' }),
     /^Error: parseUncommitted: expected treeDiff's paths, each followed by a NUL/,
   );
+});
+
+test('statusCount counts the scripted status records as GitCore counted the worktree, a staged move as two paths', () => {
+  const ownEntry = recorded(scripted, 'worktrees', { full: false }).overview.worktrees.find((entry) => entry.path === '/fixtures/scripted');
+
+  assert.deepEqual([statusCount(uncommitted), ownEntry.uncommitted], [16, 16]);
+});
+
+test('statusCount counts no records in an empty status', () => {
+  assert.equal(statusCount({ head: '', status: '', diffIndex: '' }), 0);
+});
+
+test('statusCount rejects a status that does not end in a NUL', () => {
+  assert.throws(() => statusCount({ head: '', status: '? a.txt\0? b.txt', diffIndex: '' }), /^Error: statusCount: expected output ending in a NUL/);
 });
 
 const working = (kind, path, oldPath) => {

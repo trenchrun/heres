@@ -152,6 +152,55 @@ test('mock worktreeError fails showWorktree as a path that isn\'t a worktree of 
   });
 });
 
+test('mock worktreesError fails worktrees as git does', async () => {
+  await assert.rejects(mockBridge('?mock&worktreesError').request('worktrees', { full: true }), {
+    code: 'gitFailed',
+    message: 'fatal: bad config line 12 in file /fixtures/scripted/.git/config',
+  });
+});
+
+test('mock showWorktree keeps its params as heres.lastShownWorktree', async () => {
+  await mockBridge().request('showWorktree', { path: '/fixtures/y', open: 'work' });
+
+  assert.deepEqual(globalThis.heres.lastShownWorktree, { path: '/fixtures/y', open: 'work' });
+});
+
+const menu = {
+  items: [{ id: 'copy-path', title: 'Copy Path', enabled: true }, { separator: true }, { id: 'switch', title: 'Switch to Worktree', enabled: false }],
+  x: 120,
+  y: 48,
+};
+
+test('mock contextMenu keeps the menu as heres.lastMenu and chooses nothing without menu', async () => {
+  const reply = await mockBridge().request('contextMenu', menu);
+
+  assert.deepEqual({ reply, last: globalThis.heres.lastMenu }, { reply: { chosen: null }, last: menu });
+});
+
+test('mock menu=<id> chooses that item when the menu holds it enabled, and nothing otherwise', async () => {
+  const chosen = async (id) => (await mockBridge(`?mock&menu=${id}`).request('contextMenu', menu)).chosen;
+
+  assert.deepEqual([await chosen('copy-path'), await chosen('switch'), await chosen('reveal')], ['copy-path', null, null]);
+});
+
+test('mock link replies with the commit\'s heres://open URL in the set\'s recorded folder', async () => {
+  const reply = await mockBridge().request('link', { commit: commits[0].hash });
+
+  assert.deepEqual(reply, { url: `heres://open?repo=/fixtures/scripted&commit=${commits[0].hash}` });
+});
+
+test('mock revealInFinder replies with nothing and keeps the path as heres.lastRevealed', async () => {
+  const reply = await mockBridge().request('revealInFinder', { path: '/fixtures/y' });
+
+  assert.deepEqual({ reply, last: globalThis.heres.lastRevealed }, { reply: {}, last: '/fixtures/y' });
+});
+
+test('mock copyText replies with nothing and keeps the text as heres.lastCopied', async () => {
+  const reply = await mockBridge().request('copyText', { text: '/fixtures/y' });
+
+  assert.deepEqual({ reply, last: globalThis.heres.lastCopied }, { reply: {}, last: '/fixtures/y' });
+});
+
 test('mock takeNavigation returns the URL\'s commit and file once, then nothing', async () => {
   const bridge = mockBridge('?mock&navigate=16c33b17543517e10cdb58d18be3b1380048dcf5&file=src/util.txt');
 

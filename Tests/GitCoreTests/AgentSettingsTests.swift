@@ -17,7 +17,8 @@ private func stored(_ url: URL) throws -> [String: JSONValue] {
 
 private func settings(
     links: Bool = true, promptHook: Bool = true, sizeLimit: Int = 25_000, quotedLines: Bool = true, mcpPush: Bool = true, mcpPlaceTools: Bool = true,
-    mcpSelectionTools: Bool = true, mcpReviewTools: Bool = true, agentStatus: Bool = true, taskDescriptions: Bool = false, dockBadge: Bool = false
+    mcpSelectionTools: Bool = true, mcpReviewTools: Bool = true, mcpWorktreeTools: Bool = true, agentStatus: Bool = true,
+    taskDescriptions: Bool = false, dockBadge: Bool = false
 ) -> AgentSettings {
     var settings = AgentSettings.defaults
     settings.links = links
@@ -28,6 +29,7 @@ private func settings(
     settings.mcpPlaceTools = mcpPlaceTools
     settings.mcpSelectionTools = mcpSelectionTools
     settings.mcpReviewTools = mcpReviewTools
+    settings.mcpWorktreeTools = mcpWorktreeTools
     settings.agentStatus = agentStatus
     settings.taskDescriptions = taskDescriptions
     settings.dockBadge = dockBadge
@@ -52,7 +54,18 @@ private func settings(
     @Test func theMCPServersSwitchesAreOnByDefault() {
         let defaults = AgentSettings.defaults
 
-        #expect([defaults.mcpPush, defaults.mcpPlaceTools, defaults.mcpSelectionTools, defaults.mcpReviewTools] == [true, true, true, true])
+        #expect([defaults.mcpPush, defaults.mcpPlaceTools, defaults.mcpSelectionTools, defaults.mcpReviewTools, defaults.mcpWorktreeTools]
+            == [true, true, true, true, true])
+    }
+
+    @Test func aFileWrittenBeforeTheWorktreeSwitchReadsWithItOn() throws {
+        let older = #"{"version":1,"links":false,"promptHook":true,"sizeLimit":25000,"quotedLines":true,"mcpPush":true,"mcpPlaceTools":true,"#
+            + #""mcpSelectionTools":true,"mcpReviewTools":false}"#
+        try withSettingsFile(older) { url in
+            let read = try AgentSettings.read(from: url)
+
+            #expect(read == settings(links: false, mcpReviewTools: false, mcpWorktreeTools: true))
+        }
     }
 
     @Test func agentStatusIsOnAndTaskDescriptionsAndTheDockBadgeAreOffByDefault() {
@@ -79,6 +92,7 @@ private func settings(
         (#"{"version":1,"mcpPlaceTools":false}"#, settings(mcpPlaceTools: false)),
         (#"{"version":1,"mcpSelectionTools":false}"#, settings(mcpSelectionTools: false)),
         (#"{"version":1,"mcpReviewTools":false}"#, settings(mcpReviewTools: false)),
+        (#"{"version":1,"mcpWorktreeTools":false}"#, settings(mcpWorktreeTools: false)),
         (#"{"version":1,"agentStatus":false}"#, settings(agentStatus: false)),
         (#"{"version":1,"taskDescriptions":true}"#, settings(taskDescriptions: true)),
         (#"{"version":1,"dockBadge":true}"#, settings(dockBadge: true)),
@@ -112,6 +126,7 @@ private func settings(
         (#"{"version":1,"mcpPlaceTools":0}"#, "mcpPlaceTools", "expected true or false"),
         (#"{"version":1,"mcpSelectionTools":null}"#, "mcpSelectionTools", "expected true or false"),
         (#"{"version":1,"mcpReviewTools":[]}"#, "mcpReviewTools", "expected true or false"),
+        (#"{"version":1,"mcpWorktreeTools":"on"}"#, "mcpWorktreeTools", "expected true or false"),
         (#"{"version":1,"agentStatus":"on"}"#, "agentStatus", "expected true or false"),
         (#"{"version":1,"taskDescriptions":1}"#, "taskDescriptions", "expected true or false"),
         (#"{"version":1,"dockBadge":null}"#, "dockBadge", "expected true or false"),
@@ -135,8 +150,8 @@ private func settings(
 
             #expect(written == settings(sizeLimit: 12_000))
             #expect(try String(contentsOf: nested, encoding: .utf8) == #"{"agentStatus":true,"dockBadge":false,"links":true,"mcpPlaceTools":true,"#
-                + #""mcpPush":true,"mcpReviewTools":true,"mcpSelectionTools":true,"promptHook":true,"quotedLines":true,"sizeLimit":12000,"#
-                + #""taskDescriptions":false,"version":1}"#)
+                + #""mcpPush":true,"mcpReviewTools":true,"mcpSelectionTools":true,"mcpWorktreeTools":true,"promptHook":true,"quotedLines":true,"#
+                + #""sizeLimit":12000,"taskDescriptions":false,"version":1}"#)
         }
     }
 
@@ -148,7 +163,8 @@ private func settings(
             #expect(try stored(url) == [
                 "version": .number(1), "links": .bool(false), "promptHook": .bool(true), "sizeLimit": .number(6_000), "quotedLines": .bool(false),
                 "mcpPush": .bool(true), "mcpPlaceTools": .bool(true), "mcpSelectionTools": .bool(true), "mcpReviewTools": .bool(true),
-                "agentStatus": .bool(true), "taskDescriptions": .bool(false), "dockBadge": .bool(false), "pushNotices": .object(["on": .bool(true)]),
+                "mcpWorktreeTools": .bool(true), "agentStatus": .bool(true), "taskDescriptions": .bool(false), "dockBadge": .bool(false),
+                "pushNotices": .object(["on": .bool(true)]),
             ])
             #expect(try AgentSettings.read(from: url) == written)
         }
@@ -168,16 +184,25 @@ private func settings(
         }
     }
 
-    @Test(arguments: ["mcpPush", "mcpPlaceTools", "mcpSelectionTools", "mcpReviewTools"])
+    @Test(arguments: ["mcpPush", "mcpPlaceTools", "mcpSelectionTools", "mcpReviewTools", "mcpWorktreeTools"])
     func eachMCPSwitchIsWrittenAndReadBack(key: String) throws {
         try withSettingsFile(#"{"version":1}"#) { url in
             let written = try AgentSettings.write([key: .bool(false)], to: url)
 
             let expected = settings(
                 mcpPush: key != "mcpPush", mcpPlaceTools: key != "mcpPlaceTools", mcpSelectionTools: key != "mcpSelectionTools",
-                mcpReviewTools: key != "mcpReviewTools")
+                mcpReviewTools: key != "mcpReviewTools", mcpWorktreeTools: key != "mcpWorktreeTools")
             #expect(written == expected)
             #expect(try AgentSettings.read(from: url) == expected)
+        }
+    }
+
+    @Test func writingTheWorktreeSwitchKeepsAnUnknownStoredKey() throws {
+        try withSettingsFile(#"{"version":1,"pushNotices":false}"#) { url in
+            try AgentSettings.write(["mcpWorktreeTools": .bool(false)], to: url)
+
+            let values = try stored(url)
+            #expect(values["mcpWorktreeTools"] == .bool(false) && values["pushNotices"] == .bool(false))
         }
     }
 
@@ -232,8 +257,8 @@ private func settings(
             try AgentSettings.reset(url)
 
             #expect(try String(contentsOf: url, encoding: .utf8) == #"{"agentStatus":true,"dockBadge":false,"links":true,"mcpPlaceTools":true,"#
-                + #""mcpPush":true,"mcpReviewTools":true,"mcpSelectionTools":true,"promptHook":true,"quotedLines":true,"sizeLimit":25000,"#
-                + #""taskDescriptions":false,"version":1}"#)
+                + #""mcpPush":true,"mcpReviewTools":true,"mcpSelectionTools":true,"mcpWorktreeTools":true,"promptHook":true,"quotedLines":true,"#
+                + #""sizeLimit":25000,"taskDescriptions":false,"version":1}"#)
         }
     }
 }

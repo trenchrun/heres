@@ -6,7 +6,7 @@ public struct AgentSettings: Sendable, Equatable {
     public static let version = 1
     public static let defaults = AgentSettings(
         links: true, promptHook: true, sizeLimit: 25_000, quotedLines: true, mcpPush: true, mcpPlaceTools: true, mcpSelectionTools: true,
-        mcpReviewTools: true, agentStatus: true, taskDescriptions: false, dockBadge: false)
+        mcpReviewTools: true, mcpWorktreeTools: true, agentStatus: true, taskDescriptions: false, dockBadge: false)
 
     public var links: Bool
     public var promptHook: Bool
@@ -16,13 +16,14 @@ public struct AgentSettings: Sendable, Equatable {
     public var mcpPlaceTools: Bool
     public var mcpSelectionTools: Bool
     public var mcpReviewTools: Bool
+    public var mcpWorktreeTools: Bool
     public var agentStatus: Bool
     public var taskDescriptions: Bool
     public var dockBadge: Bool
 
     private static let keys: Set = [
-        "links", "promptHook", "sizeLimit", "quotedLines", "mcpPush", "mcpPlaceTools", "mcpSelectionTools", "mcpReviewTools", "agentStatus", "taskDescriptions",
-        "dockBadge",
+        "links", "promptHook", "sizeLimit", "quotedLines", "mcpPush", "mcpPlaceTools", "mcpSelectionTools", "mcpReviewTools", "mcpWorktreeTools",
+        "agentStatus", "taskDescriptions", "dockBadge",
     ]
 
     /// `settings.json` beside the state file.
@@ -57,8 +58,8 @@ public struct AgentSettings: Sendable, Equatable {
         [
             "version": .number(Double(Self.version)), "links": .bool(links), "promptHook": .bool(promptHook),
             "sizeLimit": .number(Double(sizeLimit)), "quotedLines": .bool(quotedLines), "mcpPush": .bool(mcpPush), "mcpPlaceTools": .bool(mcpPlaceTools),
-            "mcpSelectionTools": .bool(mcpSelectionTools), "mcpReviewTools": .bool(mcpReviewTools), "agentStatus": .bool(agentStatus),
-            "taskDescriptions": .bool(taskDescriptions), "dockBadge": .bool(dockBadge),
+            "mcpSelectionTools": .bool(mcpSelectionTools), "mcpReviewTools": .bool(mcpReviewTools), "mcpWorktreeTools": .bool(mcpWorktreeTools),
+            "agentStatus": .bool(agentStatus), "taskDescriptions": .bool(taskDescriptions), "dockBadge": .bool(dockBadge),
         ]
     }
 
@@ -102,6 +103,7 @@ public struct AgentSettings: Sendable, Equatable {
         settings.mcpPlaceTools = try bool("mcpPlaceTools") ?? settings.mcpPlaceTools
         settings.mcpSelectionTools = try bool("mcpSelectionTools") ?? settings.mcpSelectionTools
         settings.mcpReviewTools = try bool("mcpReviewTools") ?? settings.mcpReviewTools
+        settings.mcpWorktreeTools = try bool("mcpWorktreeTools") ?? settings.mcpWorktreeTools
         settings.agentStatus = try bool("agentStatus") ?? settings.agentStatus
         settings.taskDescriptions = try bool("taskDescriptions") ?? settings.taskDescriptions
         settings.dockBadge = try bool("dockBadge") ?? settings.dockBadge

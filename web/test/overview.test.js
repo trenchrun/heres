@@ -1,0 +1,160 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { overviewRows } from '../js/overview.js';
+import { loadFixtures, recorded } from './helpers.js';
+
+const scripted = loadFixtures();
+const { overview } = recorded(scripted, 'worktrees', { full: true });
+const now = Date.UTC(2023, 10, 14, 23, 0);
+const utc = { locale: 'en-US', timeZone: 'UTC' };
+const rowsFrom = (edited, root = '/fixtures/scripted') => overviewRows(edited, root, now, utc).rows;
+const rowOf = (path, root) => rowsFrom(overview, root).find((row) => row.path === path);
+const editing = (path, changes) => ({
+  ...overview,
+  worktrees: overview.worktrees.map((entry) => (entry.path === path ? { ...entry, ...changes } : entry)),
+});
+
+test('overviewRows names the base the worktrees are compared with', () => {
+  assert.equal(overviewRows(overview, '/fixtures/scripted', now, utc).header, 'Compared with origin/main');
+});
+
+test('overviewRows says no base branch exists when the overview has none', () => {
+  const { header } = overviewRows({ ...overview, base: null }, '/fixtures/scripted', now, utc);
+
+  assert.equal(header, "No base branch: origin/HEAD, main and master don't exist");
+});
+
+test('overviewRows lists a row per worktree in list order, named by folder and branch', () => {
+  const names = rowsFrom(overview).map((row) => `${row.title} ${row.branch}`);
+
+  assert.deepEqual(names, ['scripted main', 'agent-detached detached', 'squashed squashed', 'stale detached', 'x x', 'y y', 'z z']);
+});
+
+test('overviewRows marks the page\'s worktree current and not switchable, and the other live ones switchable', () => {
+  const rows = rowsFrom(overview, '/fixtures/y');
+
+  assert.deepEqual(
+    rows.filter((row) => row.path !== '/fixtures/stale').map((row) => [row.title, row.current, row.switchable]),
+    [
+      ['scripted', false, true],
+      ['agent-detached', false, true],
+      ['squashed', false, true],
+      ['x', false, true],
+      ['y', true, false],
+      ['z', false, true],
+    ],
+  );
+});
+
+test('overviewRows notes a content-merged worktree\'s merging commit and gone upstream, with its remove hint', () => {
+  const row = rowOf('/fixtures/squashed');
+
+  assert.deepEqual([row.notes, row.hints], [
+    ['Its changes are in origin/main (c3cd145a)', 'Upstream gone'],
+    [{ label: 'Copy remove command', command: "git -C '/fixtures/scripted/.git' worktree remove '/fixtures/squashed'" }],
+  ]);
+});
+
+test('overviewRows notes a worktree merged by ancestry as having all its commits in the base', () => {
+  const comparison = { ...overview.worktrees[6].comparison, merged: { by: 'ancestry' } };
+  const row = rowsFrom(editing('/fixtures/z', { comparison, overlaps: [] })).find((entry) => entry.path === '/fixtures/z');
+
+  assert.deepEqual(row.notes, ['All its commits are in origin/main']);
+});
+
+test('overviewRows notes a locked worktree\'s reason before its overlaps', () => {
+  assert.deepEqual(rowOf('/fixtures/x').notes, ['Locked: agent running', 'Shares x.txt, y.txt with y']);
+});
+
+test('overviewRows notes a worktree locked without a reason as Locked', () => {
+  const row = rowsFrom(editing('/fixtures/x', { locked: '', overlaps: [] })).find((entry) => entry.path === '/fixtures/x');
+
+  assert.deepEqual(row.notes, ['Locked']);
+});
+
+test('overviewRows makes a prunable worktree neither switchable nor reviewable, notes its missing folder and gives its prune hint', () => {
+  const row = rowOf('/fixtures/stale');
+
+  assert.deepEqual([row.switchable, row.reviewable, row.notes, row.hints], [
+    false,
+    false,
+    ['Folder missing'],
+    [{ label: 'Copy prune command', command: "git -C '/fixtures/scripted/.git' worktree prune" }],
+  ]);
+});
+
+test('overviewRows notes each overlap on both worktrees, naming the other one and the shared paths', () => {
+  assert.deepEqual([rowOf('/fixtures/y').notes, rowOf('/fixtures/z').notes], [
+    ['Shares src/app/main.txt with scripted', 'Shares x.txt, y.txt with x', 'Shares src/app/main.txt with z'],
+    ['Shares src/app/main.txt with scripted', 'Shares src/app/main.txt with y'],
+  ]);
+});
+
+test('overviewRows names an overlap\'s first 5 shared paths and counts the rest', () => {
+  const paths = ['a.txt', 'b.txt', 'c.txt', 'd.txt', 'e.txt', 'f.txt', 'g.txt'];
+  const row = rowsFrom(editing('/fixtures/x', { overlaps: [{ path: '/fixtures/y', paths }] })).find((entry) => entry.path === '/fixtures/x');
+
+  assert.equal(row.notes.at(-1), 'Shares a.txt, b.txt, c.txt, d.txt, e.txt and 2 more with y');
+});
+
+test('overviewRows shows a dirty worktree\'s counts against the base, its uncommitted count and last activity', () => {
+  assert.equal(rowOf('/fixtures/y').stats, '↑3 ↓4 · 4 files · 2 uncommitted · Today 22:27');
+});
+
+test('overviewRows shows a clean worktree as clean, and one changed file in the singular', () => {
+  assert.equal(rowOf('/fixtures/squashed').stats, '↑1 ↓3 · 1 file · clean · Today 22:38');
+});
+
+test('overviewRows shows only the uncommitted count and activity without a comparison, as for unrelated histories', () => {
+  const comparison = { ahead: 2, behind: 5, mergeBase: null, files: 0, paths: [], merged: null };
+  const row = rowsFrom(editing('/fixtures/z', { comparison, overlaps: [] })).find((entry) => entry.path === '/fixtures/z');
+
+  assert.deepEqual([row.stats, row.reviewable], ['clean · Today 22:37', false]);
+});
+
+test('overviewRows keeps a worktree\'s description and makes it reviewable once it has a merge base', () => {
+  const row = rowOf('/fixtures/y');
+
+  assert.deepEqual([row.description, row.reviewable], ['Merges x into y and y into x.', true]);
+});
+
+test('overviewRows names an unborn HEAD as having no commits yet', () => {
+  const unborn = { head: null, comparison: null, lastActivity: null, overlaps: [] };
+  const row = rowsFrom(editing('/fixtures/z', unborn)).find((entry) => entry.path === '/fixtures/z');
+
+  assert.deepEqual([row.branch, row.stats, row.reviewable], ['no commits yet', 'clean', false]);
+});
+
+test('overviewRows keeps a failed worktree\'s message and leaves it unreviewable', () => {
+  const error = 'fatal: unable to read tree (c7effeb59648ac211da42051d012c0a2197e9252)';
+  const failed = { uncommitted: null, comparison: null, lastActivity: null, overlaps: [], error };
+  const row = rowsFrom(editing('/fixtures/z', failed)).find((entry) => entry.path === '/fixtures/z');
+
+  assert.deepEqual([row.error, row.reviewable, row.switchable], [error, false, true]);
+});
+
+test('overviewRows gives each row its worktree\'s agent state, and none to worktrees without a session', () => {
+  const status = (state) => ({ state, since: 0, at: 0, task: null, count: 1 });
+  const statuses = new Map([
+    ['/fixtures/scripted', status('needsYou')],
+    ['/fixtures/agent-detached', status('working')],
+    ['/fixtures/x', status('done')],
+    ['/fixtures/y', { ...status('idle'), count: 2 }],
+  ]);
+
+  const agents = overviewRows(overview, '/fixtures/scripted', now, { ...utc, statuses }).rows.map(({ path, agent }) => [path, agent]);
+
+  assert.deepEqual(agents, [
+    ['/fixtures/scripted', { state: 'needsYou', text: 'needs you' }],
+    ['/fixtures/agent-detached', { state: 'working', text: 'working' }],
+    ['/fixtures/squashed', null],
+    ['/fixtures/stale', null],
+    ['/fixtures/x', { state: 'done', text: 'done' }],
+    ['/fixtures/y', { state: 'idle', text: 'idle' }],
+    ['/fixtures/z', null],
+  ]);
+});
+
+test('overviewRows gives no row an agent state without statuses', () => {
+  assert.ok(rowsFrom(overview).every((row) => row.agent === null));
+});

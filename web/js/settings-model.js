@@ -8,6 +8,7 @@ const TOGGLES = [
   'mcpPlaceTools',
   'mcpSelectionTools',
   'mcpReviewTools',
+  'mcpWorktreeTools',
   'agentStatus',
   'taskDescriptions',
   'dockBadge',
@@ -131,6 +132,7 @@ export function settingRows({ settings, costs }) {
     mcpToolsRow('mcpPlaceTools', 'Place tools', settings, costs, 'The open, link and show_notes tools.'),
     mcpToolsRow('mcpSelectionTools', 'Selection tools', settings, costs, 'The read_selection and wait_for_selection tools, and the selection resource.'),
     mcpToolsRow('mcpReviewTools', 'Review tools', settings, costs, 'The read_reviews, wait_for_review and reply_to_review tools.'),
+    mcpToolsRow('mcpWorktreeTools', 'Worktree tools', settings, costs, 'The read_worktrees tool.'),
     agentStatusRow(
       'agentStatus',
       'Agent status',

@@ -411,6 +411,65 @@ import Testing
     }
 }
 
+@Suite(ToolsRepo.Scope()) struct MCPWorktreeToolsTests {
+    @Test func readWorktreesReturnsTheCompactOverviewAsHeresWorktreesPrintsIt() async throws {
+        let repo = try ToolsRepo.require()
+
+        let outcome = await call(MCPTool.readWorktrees, [:], repo.environment(Handoffs()))
+
+        #expect(outcome == .result(text: #"{"base":"main","version":1,"worktrees":["#
+            + #"{"ahead":0,"behind":0,"branch":"main","files":0,"lastActivity":"2023-11-14T22:16:20Z","merged":true,"path":"\#(repo.root.path)","#
+            + #""uncommitted":0},{"ahead":1,"behind":1,"branch":"feature","files":1,"lastActivity":"2023-11-14T22:15:20Z","merged":false,"#
+            + #""path":"\#(repo.linked.path)","uncommitted":0}]}"#, isError: false))
+    }
+
+    @Test func readWorktreesWithAllReturnsTheFullForm() async throws {
+        let repo = try ToolsRepo.require()
+
+        let outcome = await call(MCPTool.readWorktrees, ["all": true], repo.environment(Handoffs()))
+
+        guard case .result(let text, false) = outcome, case .object(let printed) = try JSONDecoder().decode(JSONValue.self, from: Data(text.utf8)),
+              case .array(let worktrees)? = printed["worktrees"], worktrees.count == 2, case .object(let linked) = worktrees[1],
+              case .object(let comparison)? = linked["comparison"]
+        else { Issue.record("expected the full overview, got \(outcome)"); return }
+        #expect(printed["commonDir"] == .string(repo.commonDir))
+        #expect(linked["head"] == .string(repo.feature.value))
+        #expect(comparison["mergeBase"] == .string(repo.initial.value) && comparison["paths"] == .array(["b.txt"]))
+    }
+
+    @Test func aRepoOutsideARepositoryIsAnErrorWithTheCLIsMessage() async throws {
+        let repo = try ToolsRepo.require()
+
+        let outcome = await call(MCPTool.readWorktrees, ["repo": .string(repo.directory.path)], repo.environment(Handoffs()))
+
+        #expect(outcome == .result(text: "\(repo.directory.path) isn't in a Git repository.", isError: true))
+    }
+
+    @Test func aBrokenSettingsFileIsAnErrorNamingTheKey() async throws {
+        let repo = try ToolsRepo.require()
+        try await withStateFolder { state in
+            let settings = AgentSettings.fileURL(besides: state.file)
+            try Data(#"{"version":1,"sizeLimit":7}"#.utf8).write(to: settings)
+
+            let outcome = await call(MCPTool.readWorktrees, [:], repo.environment(Handoffs(), state: state))
+
+            #expect(outcome == .result(text: "Invalid sizeLimit in \(settings.path): expected 25000, 12000 or 6000.", isError: true))
+        }
+    }
+
+    @Test(arguments: [
+        (JSONValue.object(["all": "yes"]), "all: expected true or false"),
+        (["colour": "red"], "colour: isn't a key of read_worktrees' arguments, which takes repo and all"),
+    ] as [(JSONValue, String)])
+    func anArgumentMistakeIsNamed(arguments: JSONValue, message: String) async throws {
+        let repo = try ToolsRepo.require()
+
+        let outcome = await call(MCPTool.readWorktrees, arguments, repo.environment(Handoffs()))
+
+        #expect(outcome == .result(text: message, isError: true))
+    }
+}
+
 @Suite struct MCPTakeSendTests {
     @Test func aSelectionIsTakenAndPrintedAsTheWaitPrintsIt() async throws {
         try await withStateFolder { state in
@@ -518,14 +577,15 @@ import Testing
     @Test func eachToolIsInItsGroupInTheServersOrder() {
         #expect(Dictionary(grouping: MCPTool.all, by: \.group).mapValues { $0.map(\.name) } == [
             .places: ["open", "link", "show_notes"], .selection: ["read_selection", "wait_for_selection"],
-            .reviews: ["read_reviews", "wait_for_review", "reply_to_review"], .push: ["take_send"],
+            .reviews: ["read_reviews", "wait_for_review", "reply_to_review"], .worktrees: ["read_worktrees"], .push: ["take_send"],
         ])
     }
 
     @Test(arguments: [
         (AgentSettings.defaults, Set(MCPToolGroup.allCases)),
-        (switches(places: false, push: false), Set([MCPToolGroup.selection, .reviews])),
-        (switches(selection: false, reviews: false), Set([MCPToolGroup.places, .push])),
+        (switches(places: false, push: false), Set([MCPToolGroup.selection, .reviews, .worktrees])),
+        (switches(selection: false, reviews: false), Set([MCPToolGroup.places, .worktrees, .push])),
+        (switches(worktrees: false), Set([MCPToolGroup.places, .selection, .reviews, .push])),
     ] as [(AgentSettings, Set<MCPToolGroup>)])
     func theGroupsListedAreThoseWhoseSwitchesAreOn(settings: AgentSettings, groups: Set<MCPToolGroup>) {
         #expect(MCPToolGroup.listed(by: settings) == groups)
@@ -559,12 +619,13 @@ import Testing
 
 private let instructionMarkers: [MCPToolGroup: [String]] = [
     .places: ["`link`", "`open`", "`show_notes`"], .selection: ["`read_selection`", "`wait_for_selection`"],
-    .reviews: ["`wait_for_review`", "`reply_to_review`"], .push: ["<channel>", "`take_send`"],
+    .reviews: ["`wait_for_review`", "`reply_to_review`"], .worktrees: ["`read_worktrees`"], .push: ["<channel>", "`take_send`"],
 ]
 
-private func switches(places: Bool = true, selection: Bool = true, reviews: Bool = true, push: Bool = true) -> AgentSettings {
+private func switches(places: Bool = true, selection: Bool = true, reviews: Bool = true, worktrees: Bool = true, push: Bool = true) -> AgentSettings {
     var settings = AgentSettings.defaults
-    (settings.mcpPlaceTools, settings.mcpSelectionTools, settings.mcpReviewTools, settings.mcpPush) = (places, selection, reviews, push)
+    (settings.mcpPlaceTools, settings.mcpSelectionTools, settings.mcpReviewTools, settings.mcpWorktreeTools, settings.mcpPush) =
+        (places, selection, reviews, worktrees, push)
     return settings
 }
 
@@ -635,7 +696,7 @@ private actor Handoffs {
 private struct ToolsRepo: Sendable {
     @TaskLocal static var current: ToolsRepo?
 
-    let directory: URL, root: URL
+    let directory: URL, root: URL, linked: URL
     let initial: CommitHash, feature: CommitHash, edit: CommitHash
 
     static func require() throws -> ToolsRepo {
@@ -677,11 +738,13 @@ private struct ToolsRepo: Sendable {
             try builder.checkout("main")
             try builder.write("a.txt", "one\n2\n3\n")
             let edit = try builder.commit("Edit a")
-            let resolved = try #require(realpath(builder.root.path, nil))
-            defer { free(resolved) }
+            let linked = try builder.addWorktree(checkingOut: "feature", folder: "feature")
+            let resolved = try #require(realpath(builder.root.path, nil)), resolvedLinked = try #require(realpath(linked.path, nil))
+            defer { free(resolved); free(resolvedLinked) }
             let directory = URL(fileURLWithPath: builder.directory.path, isDirectory: true)
             let repo = ToolsRepo(
                 directory: directory, root: URL(fileURLWithPath: String(cString: resolved), isDirectory: true),
+                linked: URL(fileURLWithPath: String(cString: resolvedLinked), isDirectory: true),
                 initial: try CommitHash(initial), feature: try CommitHash(feature), edit: try CommitHash(edit))
             try await ToolsRepo.$current.withValue(repo) { try await function() }
         }

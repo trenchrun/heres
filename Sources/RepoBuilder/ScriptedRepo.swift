@@ -146,7 +146,7 @@ public enum ScriptedRepo {
 
     // linked worktrees of each kind beside the repo; only the agent-detached worktree's HEAD reaches "Detached work"
     private static func worktrees(_ repo: RepoBuilder, at large: String) throws {
-        _ = try repo.addWorktree(checkingOut: "y", folder: "y")
+        let y = repo.builder(forWorktree: try repo.addWorktree(checkingOut: "y", folder: "y"))
         try repo.lockWorktree(try repo.addWorktree(checkingOut: "x", folder: "x"), reason: "agent running")
 
         try repo.branch("scratch", at: large)
@@ -158,6 +158,30 @@ public enum ScriptedRepo {
         try repo.deleteBranch("scratch")
 
         try FileManager.default.removeItem(at: try repo.addWorktree(detachedAt: "HEAD", folder: "stale"))
+
+        // the overview's states, committed after the history above so its hashes stay: y and z both change main.txt since origin/main
+        try repo.config("branch.y.description", "Merges x into y and y into x.")
+        var main = try lines(of: "src/app/main.txt", in: y)
+        main[4] = "line 5, edited in y\n"
+        try y.write("src/app/main.txt", main.joined())
+        try y.write("y-notes.md", "# Notes on y\n")
+        for path in ["src/app/main.txt", "y-notes.md"] { try y.touch(path) }
+
+        // from origin/main's commit, so z doesn't track it
+        try repo.branch("z", at: try repo.revParse("refs/remotes/origin/main"))
+        let z = repo.builder(forWorktree: try repo.addWorktree(checkingOut: "z", folder: "z"))
+        main = try lines(of: "src/app/main.txt", in: z)
+        main[9] = "line 10, edited in z\n"
+        try z.write("src/app/main.txt", main.joined())
+        try z.commit("Work on z")
+
+        // squashed's commit writes the LFS pointer as "Update LFS" does, and its upstream branch was deleted
+        try repo.branch("squashed", at: "refs/remotes/origin/main~3")
+        let squashed = repo.builder(forWorktree: try repo.addWorktree(checkingOut: "squashed", folder: "squashed"))
+        try squashed.write("models/hull.lfs.bin", lfsPointer(oid: String(repeating: "3c4d", count: 16), size: 23456))
+        try squashed.commit("Update the hull")
+        try repo.config("branch.squashed.remote", "origin")
+        try repo.config("branch.squashed.merge", "refs/heads/squashed")
     }
 
     // uncommitted changes of each kind after the last commit, which leave the commits and their fixtures as they are
@@ -189,6 +213,14 @@ public enum ScriptedRepo {
         try repo.initRepository(in: "vendor/lib")
         try repo.write(".git/info/exclude", "*.tmp\n")
         try repo.write("build/out.tmp", "ignored\n")
+        // a fixed date on each path status lists, so the overview's last activity records the same on each run
+        let listed = [
+            "src/app/main.txt", "src/helpers.txt", "src/app/copied.txt", "README.md", "assets/logo.png", "models/hull.lfs.bin", "b.txt", "notes/todo.md",
+            "notes/data.bin", "notes/empty.txt", "logs/run.log", "latest.log", "vendor/lib",
+        ]
+        for path in listed { try repo.touch(path) }
+        // restaged so its index entry matches its new date, and diff-index keeps its blob
+        try repo.stage("src/app/copied.txt")
         // last, after the commands that write the index: a refresh of the index would clear it
         try repo.touch("big.txt")
     }

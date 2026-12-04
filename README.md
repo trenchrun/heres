@@ -44,11 +44,15 @@ heres notes [--background] [<file> | -]
 heres selection [--all | --wait [--timeout <seconds>]]
 heres review [--all | --wait [--timeout <seconds>]]
 heres review reply [<file> | -]
+heres worktrees [--all]
 ```
 
 - `heres` opens the repo containing `path`, the current directory by default. You can also open a folder from the app's File menu.
 - Each repo has one window, which shows one of its worktrees at a time and keeps each worktree's view as you left it until the window closes. File ▸ Open, Open Recent, `heres`, `heres diff`, `heres notes`, a `heres://` link and the MCP server's `open` and `show_notes` open the repo's window on the folder's worktree, or switch the open one to it, and bring it to the front.
-- The worktree menu, at the toolbar's left before the branches, switches the window to another of the repo's worktrees, and shows while the repo has more than one. A window's worktrees share its pane sizes; each keeps its own branch choice and Follow HEAD.
+- The worktree button, at the toolbar's left before the branches, shows while the repo has more than one worktree and opens the worktree overview. A window's worktrees share its pane sizes; each keeps its own branch choice and Follow HEAD.
+- The overview compares each worktree with the base branch, the one `origin/HEAD` points at, else `main`, else `master`: commits ahead and behind, the files changed since the merge base, its uncommitted changes, and its last activity. Notes say when its work is in the base, squash merges included, when its upstream is gone, it's locked or its folder is missing, and which other worktrees change the same files. Clicking a row switches the window to that worktree. Review switches and opens its work since the base, uncommitted changes included, as `heres diff --merge-base <base>` does there. Copy copies a command that removes, unlocks or prunes a worktree you're done with, for you to run: Heres changes no worktree. The overview reloads on each refresh while it's open.
+- Each worktree with uncommitted changes gets a label on its HEAD commit, in the log and the details pane, counting the paths `git status` lists there. The shown worktree's label follows its changes live; the other worktrees' labels update when the window comes to the front, the refs change or you press ⌘R.
+- Right-clicking a commit in the log, its labels or a row of the overview shows a menu of actions on it, leaving the selection as it was. A worktree's menu, on its branch label, detached label, changes label or overview row, switches to it, reviews its work since the base, shows its uncommitted changes, copies its path or branch name, reveals it in Finder, and on an overview row copies its remove, unlock or prune command. A commit's menu copies its hash, subject or `heres://` link, and a branch's or tag's copies its name. Text in the details and diff panes keeps the standard menu.
 - `--commit` selects a commit, any revision git understands, and `--file` shows that file's diff in it.
 - `--lines` selects one line or a range, such as `40-58`, in that diff, numbered in the commit; `--side old` numbers them in the parent it's compared with. The window says when some of them aren't in the diff, which shows only changed lines and their context.
 - `--background` updates Heres without bringing it to the front, switching a window that shows another worktree. A repo without a window opens one behind the app you're in.
@@ -72,6 +76,7 @@ heres review reply [<file> | -]
 - Edit ▸ Add Comment (⇧⌘K), or Comment in the diff's header, writes a comment on the selected diff lines, all in one hunk, or on the shown file when no lines are selected. A saved comment is a draft, shown as a card beside the lines, until you send it. Cards follow their lines as the working tree changes, and say Outdated when the lines are gone. The review bar, below the notes bar, counts the comments and steps through them, as View ▸ Previous Comment (⌥⌘[) and Next Comment (⌥⌘]) do. A review lasts until you close it or its window; closing a window or quitting Heres with unsent comments asks first.
 - Edit ▸ Send Review to Agent (⇧⌘↩), or Send in the review bar, numbers the drafts and sends them as one review to an agent waiting with `heres review --wait`, or with Heres' [Claude Code hook](#claude-code-hooks) to your next Claude Code prompt. `heres review` prints the reviews of the current directory's repo, in any of its worktrees, with each worktree's sent comments that have no reply yet, the most recently shown first, leaving out a review without any, and takes the latest Send of each review it prints so that the hook doesn't add it again. `--all` prints every sent comment with its reply.
 - `heres review reply` is how the agent answers: it reads replies to a review's comments as JSON from a file or stdin, each with the comment's number, text and whether the comment was addressed. The review's window shows each reply on its comment's card, marked Addressed or Answered, without coming to the front.
+- `heres worktrees` prints the current directory's repo's worktree overview as compact JSON, computed without the app: each worktree's path, branch, commits ahead of and behind the base, files changed since the merge base, uncommitted count, last activity and whether it's merged, with its lock, missing folder, overlaps with other worktrees and cleanup commands when it has them. `--all` adds HEAD, the merge base, the commit that merged it, the branch's description, a gone upstream and every changed path. To stay under the [size limit](#settings), it shortens the longest path lists first, keeping their counts, then leaves out the last worktrees, counting them.
 - `heres selection`, `heres review` and their waits print compact JSON. A long selection leaves out its last lines to stay under the [size limit](#settings), 25,000 characters by default, and sets `truncated`; a long review leaves out its comments' quoted lines.
 - `heres --help` lists the options.
 
@@ -81,7 +86,7 @@ In a partial clone (`git clone --filter=…`), Heres doesn't download missing co
 
 Reading the uncommitted changes runs your clean filters, as `git status` does. With Git LFS, diffs turn its filter off, and status may store a changed file whose size didn't change in `.git/lfs/objects`. Heres never writes `.git/index`.
 
-Two Claude Code skills come with Heres. `heres-links` has an agent cite commits, files and lines as links that open in Heres whenever it points you at specific history. `heres` loads only when you ask for Heres: to open it on something, to walk you through changes with notes, to read what you've selected or wait for a selection you send, and to fix what your review asks, replying to each comment. It holds a short core, and the agent reads the reference file for the task at hand. Heres writes both skills to `skills/` in its Application Support folder at each launch, and `install.sh` links them into `~/.claude/skills` (and `$CLAUDE_CONFIG_DIR/skills` when set), so the links resolve once Heres has run. Turning off Links unprompted in [Settings](#settings) hides `heres-links` from Claude in new sessions, and agents then link only while `heres` is loaded. After editing a skill in the checkout, run `install.sh` and relaunch Heres.
+Two Claude Code skills come with Heres. `heres-links` has an agent cite commits, files and lines as links that open in Heres whenever it points you at specific history. `heres` loads only when you ask for Heres: to open it on something, to walk you through changes with notes, to read what you've selected or wait for a selection you send, and to fix what your review asks, replying to each comment, and when you ask about your worktrees. It holds a short core, and the agent reads the reference file for the task at hand. Heres writes both skills to `skills/` in its Application Support folder at each launch, and `install.sh` links them into `~/.claude/skills` (and `$CLAUDE_CONFIG_DIR/skills` when set), so the links resolve once Heres has run. Turning off Links unprompted in [Settings](#settings) hides `heres-links` from Claude in new sessions, and agents then link only while `heres` is loaded. After editing a skill in the checkout, run `install.sh` and relaunch Heres.
 
 ### Claude Code hooks
 
@@ -113,7 +118,7 @@ To set them up, merge this into `~/.claude/settings.json`, or `$CLAUDE_CONFIG_DI
 
 ### Agent status
 
-With the [hooks](#claude-code-hooks) set up, the toolbar shows what the shown worktree's Claude Code session is doing, after the worktree menu: its state and how long it has been in it, such as "Needs you · 4 min", and how many other worktrees need you. Its tooltip gives the session's task, when its state began and its last activity, and the number of sessions when several work in the worktree; the most urgent shows, needs you first, then working, done and idle. The worktree menu's items end with their worktree's state. The status hides while no worktree of the repository has a session.
+With the [hooks](#claude-code-hooks) set up, the toolbar shows what the shown worktree's Claude Code session is doing, after the worktree button: its state and how long it has been in it, such as "Needs you · 4 min", and how many other worktrees need you. Its tooltip gives the session's task, when its state began and its last activity, and the number of sessions when several work in the worktree; the most urgent shows, needs you first, then working, done and idle. Each row of the worktree overview shows its worktree's state. The status hides while no worktree of the repository has a session.
 
 A session's status goes once its Claude Code process exits, or, when the hook couldn't find the process, 12 hours after its last event; Heres then deletes its record. Claude Code reports no interrupt, so a session you stop with Esc shows working until its next event. With Dock badge on in [Settings](#settings), the Dock icon counts the sessions that need you, in every repository.
 
@@ -139,6 +144,7 @@ A tool works in the repository containing its `repo` argument, a folder. Without
 | `read_reviews` | Returns the repository's reviews with their comments still without a reply, or every comment, and takes their Sends, as `heres review [--all]` does. |
 | `wait_for_review` | Waits for the next review you send for the repository with ⇧⌘↩ and returns it, as `heres review --wait` does. |
 | `reply_to_review` | Shows replies on a review's comments, as `heres review reply` does. |
+| `read_worktrees` | Returns the repository's worktree overview, compact or with every field, as `heres worktrees [--all]` does. |
 | `take_send` | Takes the selection or review a channel notice names and returns it, as a wait does; see [Push](#push). |
 
 The tools take a place as a note does, and check it as `heres notes` does. Their output is the CLI's, within the same [settings](#settings).
@@ -147,7 +153,7 @@ A wait takes only a Send made after it starts, and gives up after its `timeout`,
 
 The server also offers the selection as the resource `heres://selection`, as `read_selection` returns it. In Claude Code, `@heres:heres://selection` in a prompt attaches it.
 
-[Settings](#settings) turn off push and each group of tools: the place tools, `open`, `link` and `show_notes`; the selection tools, `read_selection`, `wait_for_selection` and the resource; and the review tools, `read_reviews`, `wait_for_review` and `reply_to_review`. The server lists only the groups left on, and its instructions, which tell the agent when to use each tool, leave out the rest. Its instructions have the agent cite links unprompted only while Links unprompted is on. The server reads these settings when a session starts it, so a change applies to new sessions.
+[Settings](#settings) turn off push and each group of tools: the place tools, `open`, `link` and `show_notes`; the selection tools, `read_selection`, `wait_for_selection` and the resource; the review tools, `read_reviews`, `wait_for_review` and `reply_to_review`; and the worktree tools, `read_worktrees`. The server lists only the groups left on, and its instructions, which tell the agent when to use each tool, leave out the rest. Its instructions have the agent cite links unprompted only while Links unprompted is on. The server reads these settings when a session starts it, so a change applies to new sessions.
 
 #### Push
 
@@ -194,13 +200,13 @@ Heres shows its settings at first launch, and Heres ▸ Settings… (⌘,) opens
 
 - **Links unprompted**, on by default: agents cite commits, files and lines as links that open in Heres without being asked. It costs a short description in every session, and the linking skill each time an agent cites history. Off, agents link only when you ask for Heres, from new sessions on.
 - **Prompt hook**, on by default: a selection or review you send reaches your next prompt to an agent in that repository. It costs only what you send, within the size limit. Off, a Send reaches only an agent waiting for one, or `heres review`.
-- **Size limit**, 25,000 characters by default, or 12,000 or 6,000: the most Heres hands an agent at once, in a read of the selection or reviews, or a Send in a prompt. It costs up to the chosen limit, per read or Send. Lower, the selection keeps its first lines, and reviews drop quoted lines first and never drop comments.
+- **Size limit**, 25,000 characters by default, or 12,000 or 6,000: the most Heres hands an agent at once, in a read of the selection, reviews or worktrees, or a Send in a prompt. It costs up to the chosen limit, per read or Send. Lower, the selection keeps its first lines, reviews drop quoted lines first and never drop comments, and the worktree overview shortens its path lists before leaving out worktrees.
 - **Quoted lines in reviews**, on by default: each review comment carries the diff lines it is on, as you saw them. Its cost grows with the lines quoted, within the size limit. Off, comments carry their line numbers only, and agents read the files, where the lines may have moved.
 
-The MCP server section holds four switches for [`heres mcp`](#mcp-server), each on by default and applying to new sessions:
+The MCP server section holds five switches for [`heres mcp`](#mcp-server), each on by default and applying to new sessions:
 
 - **Push notices**: sessions that load the server as a channel hear of each Send from their worktree, or from a worktree no session works in. It costs the `take_send` tool in each session that loads the server, and a short notice per Send. Off, Sends reach the prompt hook, the waits and the read tools.
-- **Place tools**, **Selection tools** and **Review tools**: each group's tools. Each costs its tools' definitions in each session that loads the server, less when the client defers tool definitions. Off, the group isn't listed, and agents use the `heres` commands.
+- **Place tools**, **Selection tools**, **Review tools** and **Worktree tools**: each group's tools. Each costs its tools' definitions in each session that loads the server, less when the client defers tool definitions. Off, the group isn't listed, and agents use the `heres` commands.
 
 The server's instructions are in each session that loads it, without the parts of the groups turned off.
 
@@ -210,7 +216,7 @@ The Agent status section holds three switches for [Agent status](#agent-status),
 - **Task descriptions**, off by default: a session's first prompt is its task, in the status's tooltip, kept until the session ends. Off, only a task named with `HERES_TASK` shows: Heres hides kept prompts at once, and the hook drops each at its session's next event.
 - **Dock badge**, off by default: the Dock icon counts the sessions that need you.
 
-Heres keeps them in `settings.json` in its Application Support folder, `~/Library/Application Support/io.github.trenchrun.heres`, and the `heres` command reads it on each run. When the file can't be read, `heres selection`, `heres review`, the hook and the MCP server's reads stop with an error naming the setting, the MCP server lists its tools as by default, Heres shows no agent statuses, and Settings offers Reset to Defaults.
+Heres keeps them in `settings.json` in its Application Support folder, `~/Library/Application Support/io.github.trenchrun.heres`, and the `heres` command reads it on each run. When the file can't be read, `heres selection`, `heres review`, `heres worktrees`, the hook and the MCP server's reads stop with an error naming the setting, the MCP server lists its tools as by default, Heres shows no agent statuses, and Settings offers Reset to Defaults.
 
 ## Development
 

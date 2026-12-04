@@ -25,6 +25,7 @@ private func reply(_ data: [String: JSONValue], _ key: String) -> [String: JSONV
     @Test func setSettingsDecodesTheMCPServersSwitches() throws {
         let params: [String: JSONValue] = [
             "mcpPush": .bool(false), "mcpPlaceTools": .bool(true), "mcpSelectionTools": .bool(false), "mcpReviewTools": .bool(true),
+            "mcpWorktreeTools": .bool(false),
         ]
 
         #expect(try SettingsRequest.decode(kind: "setSettings", params: params) == .update(params))
@@ -47,6 +48,7 @@ private func reply(_ data: [String: JSONValue], _ key: String) -> [String: JSONV
         ("setSettings", ["promptHook": .null], "promptHook"),
         ("setSettings", ["mcpPush": .string("off")], "mcpPush"),
         ("setSettings", ["mcpReviewTools": .number(0)], "mcpReviewTools"),
+        ("setSettings", ["mcpWorktreeTools": .string("on")], "mcpWorktreeTools"),
         ("setSettings", ["agentStatus": .string("on")], "agentStatus"),
         ("setSettings", ["taskDescriptions": .number(1)], "taskDescriptions"),
         ("setSettings", ["dockBadge": .null], "dockBadge"),
@@ -69,8 +71,8 @@ private func reply(_ data: [String: JSONValue], _ key: String) -> [String: JSONV
 
         #expect(values == [
             "links": .bool(false), "promptHook": .bool(true), "sizeLimit": .number(12_000), "quotedLines": .bool(true), "mcpPush": .bool(true),
-            "mcpPlaceTools": .bool(true), "mcpSelectionTools": .bool(true), "mcpReviewTools": .bool(true), "agentStatus": .bool(true),
-            "taskDescriptions": .bool(false), "dockBadge": .bool(false),
+            "mcpPlaceTools": .bool(true), "mcpSelectionTools": .bool(true), "mcpReviewTools": .bool(true), "mcpWorktreeTools": .bool(true),
+            "agentStatus": .bool(true), "taskDescriptions": .bool(false), "dockBadge": .bool(false),
         ])
     }
 
@@ -88,11 +90,12 @@ private func reply(_ data: [String: JSONValue], _ key: String) -> [String: JSONV
         var settings = AgentSettings.defaults
         settings.mcpPush = false
         settings.mcpSelectionTools = false
+        settings.mcpWorktreeTools = false
 
         let values = reply(settings.replyData(skillsFailure: nil), "settings")
 
-        #expect([values?["mcpPush"], values?["mcpPlaceTools"], values?["mcpSelectionTools"], values?["mcpReviewTools"]] == [
-            .bool(false), .bool(true), .bool(false), .bool(true),
+        #expect([values?["mcpPush"], values?["mcpPlaceTools"], values?["mcpSelectionTools"], values?["mcpReviewTools"], values?["mcpWorktreeTools"]] == [
+            .bool(false), .bool(true), .bool(false), .bool(true), .bool(false),
         ])
     }
 

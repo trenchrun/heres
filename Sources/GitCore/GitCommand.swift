@@ -20,6 +20,9 @@ public struct GitCommand: Sendable, Hashable {
     /// How long an action command may run before it is killed.
     public static let actionTimeout = Duration.seconds(300)
 
+    // sixty pairs of 64-digit hashes take 7,800 bytes of candidateDiffs' stdin, within GitRunner.inputLimit
+    static let mergedCandidateLimit = 60
+
     private static let fetchOptions = ["--prune", "--no-auto-maintenance", "--no-write-fetch-head", "--recurse-submodules=no", "--no-progress"]
     // git reads an empty filter command as no filter; required=false keeps a user's filter.lfs.required=true from failing the read
     private static let lfsFilterOff = ["-c", "filter.lfs.process=", "-c", "filter.lfs.clean=", "-c", "filter.lfs.required=false"]
@@ -164,9 +167,47 @@ public struct GitCommand: Sendable, Hashable {
     /// Prints each `heres.agent` value from every config file git reads, each followed by NUL, or nothing with exit code 1 when it is unset.
     public static let agentPatterns = GitCommand(.config, ["-z", "--get-all", "heres.agent"], allowedExitCodes: [0, 1])
 
+    /// Lists origin/HEAD, main and master, those that exist, as their ref, symref target and commit, NUL-separated, one ref per line.
+    public static let baseRefs = GitCommand(.forEachRef, [
+        "--format=%(refname)%00%(symref)%00%(objectname)", "refs/remotes/origin/HEAD", "refs/heads/main", "refs/heads/master",
+    ])
+
+    /// Prints each branch description's key and value, separated by a newline and followed by NUL, or nothing with exit code 1 when none is set.
+    public static let branchDescriptions = GitCommand(.config, ["-z", "--get-regexp", "^branch\\..*\\.description$"], allowedExitCodes: [0, 1])
+
+    /// Lists each branch's ref, upstream ref and tracking state (`gone` for a missing upstream), NUL-separated, one branch per line.
+    public static func upstreamTracks(_ branches: [RefName]) -> GitCommand {
+        GitCommand(.forEachRef, ["--format=%(refname)%00%(upstream)%00%(upstream:track,nobracket)"] + branches.map(\.value))
+    }
+
+    /// Prints each commit's hash and commit time in seconds, NUL-separated, one commit per line.
+    public static func headTimes(_ heads: [CommitHash]) -> GitCommand {
+        GitCommand(.log, ["--no-walk=unsorted", "--format=%H%x00%ct", "--end-of-options"] + heads.map(\.value) + ["--"])
+    }
+
     /// Prints the number of commits only HEAD has and only the upstream has, tab-separated.
     public static func aheadBehind(_ upstream: RefName) -> GitCommand {
         GitCommand(.revList, ["--left-right", "--count", "--end-of-options", "HEAD..." + upstream.value, "--"])
+    }
+
+    /// Prints the number of commits only `head` has and only `base` has, tab-separated.
+    public static func commitCounts(head: CommitHash, base: CommitHash) -> GitCommand {
+        GitCommand(.revList, ["--left-right", "--count", "--end-of-options", head.value + "..." + base.value, "--"])
+    }
+
+    /// Lists up to 60 first-parent commits of `base` since `mergeBase` that touch the paths, newest first, one full hash per line.
+    public static func mergedCandidates(base: CommitHash, mergeBase: CommitHash, paths: [RepoPath]) -> GitCommand {
+        GitCommand(.revList, [
+            "--first-parent", "--max-count=\(mergedCandidateLimit)", "--end-of-options", base.value, "^" + mergeBase.value, "--",
+        ] + paths.map(\.value))
+    }
+
+    /// Compares each candidate with `head` over the paths; each one that differs prints its hash, NUL, then its raw entries, each followed by its path.
+    public static func candidateDiffs(_ candidates: [CommitHash], head: CommitHash, paths: [RepoPath]) -> GitCommand {
+        GitCommand(
+            .diffTree, ["--stdin", "-r", "-z", "--raw", "--no-renames", "--no-ext-diff", "--"] + paths.map(\.value),
+            input: candidates.map { "\($0.value) \(head.value)\n" }.joined()
+        )
     }
 
     /// Writes: fetches every remote, pruning remote branches deleted on their remote and following tags.

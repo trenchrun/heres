@@ -9,7 +9,8 @@
 </head>
 <body>
   <header class="toolbar">
-    <select id="worktree" aria-label="Worktree" hidden></select>
+    <button id="worktree" class="worktree-button" type="button" popovertarget="worktrees" hidden><span class="worktree-label"></span></button>
+    <div id="worktrees" popover></div>
     <span id="agent-status" class="agent-status" hidden></span>
     <select id="scope" aria-label="Branches"></select>
     <div id="range" class="range" hidden>

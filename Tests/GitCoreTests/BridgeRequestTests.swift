@@ -47,6 +47,14 @@ private func reviewWithLine(_ text: String) -> JSONValue {
     ])])])
 }
 
+private func menuItem(id: String = "a", title: String = "A", extra: [String: JSONValue] = [:]) -> JSONValue {
+    .object(["id": .string(id), "title": .string(title)].merging(extra) { $1 })
+}
+
+private func menuParams(items: JSONValue = .array([menuItem()])) -> [String: JSONValue] {
+    ["items": items, "x": .number(1), "y": .number(1)]
+}
+
 @Suite struct BridgeRequestTests {
     @Test func repoInfoDecodes() throws {
         #expect(try BridgeRequest.decode(kind: "repoInfo", params: [:]) == .repoInfo)
@@ -194,11 +202,57 @@ private func reviewWithLine(_ text: String) -> JSONValue {
 
     @Test func showWorktreeDecodesAnAbsolutePath() throws {
         #expect(try BridgeRequest.decode(kind: "showWorktree", params: ["path": "/work/repo/.claude/worktrees/a"])
-            == .showWorktree(path: "/work/repo/.claude/worktrees/a"))
+            == .showWorktree(path: "/work/repo/.claude/worktrees/a", open: nil))
+    }
+
+    @Test(arguments: [("work", WorktreeOpen.work), ("uncommitted", .uncommitted)])
+    func showWorktreeDecodesWhatToOpen(raw: String, open: WorktreeOpen) throws {
+        #expect(try BridgeRequest.decode(kind: "showWorktree", params: ["path": "/work/a", "open": raw]) == .showWorktree(path: "/work/a", open: open))
+    }
+
+    @Test func showWorktreeTakesANullOpenAsNone() throws {
+        #expect(try BridgeRequest.decode(kind: "showWorktree", params: ["path": .string("/work/a"), "open": .null]) == .showWorktree(path: "/work/a", open: nil))
+    }
+
+    @Test func worktreesDecodesFull() throws {
+        #expect(try BridgeRequest.decode(kind: "worktrees", params: ["full": true]) == .worktrees(full: true))
+        #expect(try BridgeRequest.decode(kind: "worktrees", params: ["full": false]) == .worktrees(full: false))
     }
 
     @Test func copyTextDecodes() throws {
         #expect(try BridgeRequest.decode(kind: "copyText", params: ["text": hashA]) == .copyText(hashA))
+    }
+
+    @Test func contextMenuDecodesItsItemsAndPoint() throws {
+        let items: [[String: Any]] = [
+            ["id": "copy-hash", "title": "Copy Hash"], ["separator": true], ["id": "switch", "title": "Switch to Worktree", "enabled": false],
+            ["id": "reveal", "title": "Reveal in Finder", "enabled": NSNull()],
+        ]
+
+        #expect(try BridgeRequest.decode(kind: "contextMenu", params: ["items": items, "x": 12.5, "y": 0]) == .contextMenu(
+            items: [
+                .item(id: "copy-hash", title: "Copy Hash", enabled: true), .separator, .item(id: "switch", title: "Switch to Worktree", enabled: false),
+                .item(id: "reveal", title: "Reveal in Finder", enabled: true),
+            ],
+            x: 12.5, y: 0))
+    }
+
+    @Test func contextMenuTakes30ItemsWith100CharacterIdsAnd200CharacterTitles() throws {
+        let items = (10..<40).map { ["id": String(repeating: "i", count: 98) + String($0), "title": String(repeating: "é", count: 200)] }
+
+        let request = try BridgeRequest.decode(kind: "contextMenu", params: ["items": items, "x": 1, "y": 2])
+
+        guard case .contextMenu(let decoded, _, _) = request else { Issue.record("expected contextMenu, got \(request)"); return }
+        #expect(decoded.count == 30)
+    }
+
+    @Test func revealInFinderDecodesAnAbsolutePath() throws {
+        #expect(try BridgeRequest.decode(kind: "revealInFinder", params: ["path": "/work/repo/.claude/worktrees/a"])
+            == .revealInFinder(path: "/work/repo/.claude/worktrees/a"))
+    }
+
+    @Test func linkDecodesAFullHash() throws {
+        #expect(try BridgeRequest.decode(kind: "link", params: ["commit": hashA]) == .link(try CommitHash(hashA)))
     }
 
     @Test func takeNavigationDecodesIgnoringItsParams() throws {
@@ -460,6 +514,76 @@ private func reviewWithLine(_ text: String) -> JSONValue {
         let params: [String: JSONValue] = path.map { ["path": $0] } ?? [:]
 
         #expect { try BridgeRequest.decode(kind: "showWorktree", params: params) } throws: { invalidField($0) == "path" }
+    }
+
+    @Test(arguments: [JSONValue.string("range"), .string("Work"), .number(1)])
+    func anUnknownWorktreeOpenNamesOpen(open: JSONValue) {
+        #expect { try BridgeRequest.decode(kind: "showWorktree", params: ["path": .string("/work/a"), "open": open]) } throws: { invalidField($0) == "open" }
+    }
+
+    @Test(arguments: [nil, JSONValue.number(7), .string("relative/path"), .string("/work/a\u{0}b")])
+    func anInvalidRevealPathNamesThePath(path: JSONValue?) {
+        let params: [String: JSONValue] = path.map { ["path": $0] } ?? [:]
+
+        #expect { try BridgeRequest.decode(kind: "revealInFinder", params: params) } throws: { invalidField($0) == "path" }
+    }
+
+    @Test(arguments: [nil, JSONValue.string(String(hashA.prefix(7))), .string("HEAD"), .number(1)])
+    func aMissingShortOrNonHashLinkCommitNamesTheCommit(commit: JSONValue?) {
+        let params: [String: JSONValue] = commit.map { ["commit": $0] } ?? [:]
+
+        #expect { try BridgeRequest.decode(kind: "link", params: params) } throws: { invalidField($0) == "commit" }
+    }
+
+    @Test(arguments: [0, 31])
+    func aContextMenuWithoutItemsOrWithMoreThan30NamesTheItems(count: Int) {
+        let items = (0..<count).map { menuItem(id: "item-\($0)") }
+
+        #expect { try BridgeRequest.decode(kind: "contextMenu", params: menuParams(items: .array(items))) } throws: { invalidField($0) == "items" }
+    }
+
+    @Test(arguments: [nil, menuItem(id: "a")])
+    func missingOrNonArrayItemsNameTheItems(items: JSONValue?) {
+        var params = menuParams()
+        params["items"] = items
+
+        #expect { try BridgeRequest.decode(kind: "contextMenu", params: params) } throws: { invalidField($0) == "items" }
+    }
+
+    @Test func aNonObjectItemNamesTheItem() {
+        #expect { try BridgeRequest.decode(kind: "contextMenu", params: menuParams(items: .array([.string("a")]))) } throws: { invalidField($0) == "items[0]" }
+    }
+
+    @Test func aContextMenuWithADuplicateIdNamesTheSecond() {
+        let items: JSONValue = .array([menuItem(id: "copy"), .object(["separator": .bool(true)]), menuItem(id: "copy")])
+
+        #expect { try BridgeRequest.decode(kind: "contextMenu", params: menuParams(items: items)) } throws: { invalidField($0) == "items[2].id" }
+    }
+
+    @Test(arguments: [
+        (menuItem(title: ""), "items[0].title"), (menuItem(title: String(repeating: "t", count: 201)), "items[0].title"),
+        (.object(["id": .string("a")]), "items[0].title"), (menuItem(id: ""), "items[0].id"), (menuItem(id: String(repeating: "i", count: 101)), "items[0].id"),
+        (.object(["title": .string("A")]), "items[0].id"), (menuItem(extra: ["enabled": .string("yes")]), "items[0].enabled"),
+        (menuItem(extra: ["action": .string("copy")]), "items[0].action"), (.object(["separator": .bool(true), "id": .string("a")]), "items[0].id"),
+        (.object(["separator": .bool(false)]), "items[0].separator"),
+    ])
+    func anInvalidMenuItemNamesItsField(item: JSONValue, field: String) {
+        #expect { try BridgeRequest.decode(kind: "contextMenu", params: menuParams(items: .array([item]))) } throws: { invalidField($0) == field }
+    }
+
+    @Test(arguments: [("x", nil), ("y", nil), ("x", JSONValue.number(-1)), ("y", .number(-0.5)), ("x", .string("10"))])
+    func aMissingNegativeOrNonNumericCoordinateNamesIt(field: String, value: JSONValue?) {
+        var params = menuParams()
+        params[field] = value
+
+        #expect { try BridgeRequest.decode(kind: "contextMenu", params: params) } throws: { invalidField($0) == field }
+    }
+
+    @Test(arguments: [nil, JSONValue.string("true"), .number(1)])
+    func aMissingOrNonBooleanFullNamesFull(full: JSONValue?) {
+        let params: [String: JSONValue] = full.map { ["full": $0] } ?? [:]
+
+        #expect { try BridgeRequest.decode(kind: "worktrees", params: params) } throws: { invalidField($0) == "full" }
     }
 
     @Test func aWrongTypedPrefsObjectNamesTheField() {

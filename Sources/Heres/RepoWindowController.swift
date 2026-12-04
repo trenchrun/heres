@@ -197,8 +197,8 @@ final class RepoWindowController: NSWindowController, NSWindowDelegate {
     private func addPage(_ client: GitClient) -> WorktreePage {
         let page = WorktreePage(
             client: client, selections: selections, agentStatus: agentStatus, onRefsChange: { [weak self] in self?.readWorktrees() },
-            showWorktree: { [weak self] path in
-                await self?.showWorktree(at: path) ?? .failure(code: "windowClosed", message: "The window was closed.")
+            showWorktree: { [weak self] path, open in
+                await self?.showWorktree(at: path, open: open) ?? .failure(code: "windowClosed", message: "The window was closed.")
             })
         page.otherWorktrees = otherWorktrees(than: page.key)
         page.webView.frame = content.bounds
@@ -208,20 +208,30 @@ final class RepoWindowController: NSWindowController, NSWindowDelegate {
         return page
     }
 
-    private func showWorktree(at path: String) async -> BridgeReply {
+    // the work's merge base is read before switching, so a failure to read it leaves the window as it was
+    private func showWorktree(at path: String, open: WorktreeOpen?) async -> BridgeReply {
         let unlisted = BridgeReply(GitError.invalidRequest(field: "path", reason: "isn't a worktree of this repository"))
         let worktree = RepoKey(root: path)
         do throws(GitError) {
             let listed = try await listedWorktrees()
             guard listed.contains(where: { !$0.isBare && !$0.isPrunable && RepoKey(root: $0.root) == worktree }) else { return unlisted }
+            let client: GitClient
             if let page = pages[worktree] {
-                _ = show(page.client)
-                return .success([:])
+                client = page.client
+            } else {
+                let runner = GitRunner(git: try GitLocator.find(), environment: ProcessInfo.processInfo.environment)
+                client = try await GitClient.open(URL(fileURLWithPath: path, isDirectory: true), runner: runner)
+                guard RepoKey(root: client.repo.commonDir) == key else { return unlisted }
             }
-            let runner = GitRunner(git: try GitLocator.find(), environment: ProcessInfo.processInfo.environment)
-            let client = try await GitClient.open(URL(fileURLWithPath: path, isDirectory: true), runner: runner)
-            guard RepoKey(root: client.repo.commonDir) == key else { return unlisted }
-            _ = show(client)
+            let folder = URL(fileURLWithPath: client.repo.root, isDirectory: true)
+            let target: OpenTarget?
+            switch open {
+            case .work: target = try OpenTarget(folder: folder, commit: nil, uncommitted: true, base: try await client.workBase(), file: nil)
+            case .uncommitted: target = try OpenTarget(folder: folder, commit: nil, uncommitted: true, file: nil)
+            case nil: target = nil
+            }
+            let page = show(client)
+            if let target { page.navigate(to: target) }
             return .success([:])
         } catch {
             return BridgeReply(error)

@@ -73,7 +73,7 @@ final class Recorder {
     private var entries: [String: Entry] = [:]
     private(set) var failures: [String] = []
 
-    /// Records from a client, writing each real folder path in `paths` as its mapped path in the `refs` reply's worktrees output.
+    /// Records from a client, writing each real folder path in `paths` as its mapped path in the `refs` reply's worktrees output and the `worktrees` reply.
     init(client: GitClient, name: String, paths: [String: String] = [:]) {
         self.client = client
         self.name = name
@@ -94,10 +94,13 @@ final class Recorder {
             reply = .success(data)
         case .git(.refs):
             reply = recordingPaths(await BridgeReply.run(.refs, on: client))
+        case .worktrees(let full):
+            let overview = await BridgeReply.worktrees(full: full, on: client)
+            if case .success(let data) = overview { reply = .success(data.mapValues(recordingPaths(in:))) } else { reply = overview }
         case .git(let request):
             reply = await BridgeReply.run(request, on: client)
-        case .prefs, .setPrefs, .copyText, .takeNavigation, .showWorktree, .setSelection, .sendSelection, .setReview, .sendReview, .takeReplies,
-             .agentStatus:
+        case .prefs, .setPrefs, .copyText, .takeNavigation, .showWorktree, .setSelection, .sendSelection, .setReview, .sendReview, .takeReplies, .contextMenu,
+             .revealInFinder, .link, .agentStatus:
             throw ToolError(description: "\(kind) is answered by the bridge itself and isn't recorded.")
         case .action:
             throw ToolError(description: "\(kind) is an action that writes to the repo and isn't recorded.")
@@ -124,6 +127,16 @@ final class Recorder {
         }
         data["worktrees"] = .string(lines.joined(separator: "\0"))
         return .success(data)
+    }
+
+    private func recordingPaths(in value: JSONValue) -> JSONValue {
+        switch value {
+        // the longest real path comes first, so the repo's own folder wins over the folder holding it
+        case .string(let text): .string(paths.reduce(text) { $0.replacingOccurrences(of: $1.real, with: $1.recorded) })
+        case .array(let items): .array(items.map(recordingPaths(in:)))
+        case .object(let object): .object(object.mapValues(recordingPaths(in:)))
+        case .null, .bool, .number: value
+        }
     }
 
     private static func canonical(_ params: [String: JSONValue]) throws -> String {
@@ -258,6 +271,7 @@ func recordScripted() async throws {
     try await recorder.record("repoInfo")
     let refs = try refEntries(try await recorder.record("refs"))
     try await recorder.record("aheadBehind", ["upstream": .string("refs/remotes/origin/main")])
+    for full in [false, true] { try await recorder.record("worktrees", ["full": .bool(full)]) }
     let log = try await recorder.record("log", ["scope": .string("all")])
     // the page adds the other worktrees' detached HEADs to the All branches log
     let detachedHead = JSONValue.string(try repo.revParse("worktrees/agent-detached/HEAD"))

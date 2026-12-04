@@ -475,6 +475,7 @@ private func frame(_ input: String) -> [FramedLine] {
         ("mcpPlaceTools", MCPToolGroup.places, ["open", "link", "show_notes"]),
         ("mcpSelectionTools", .selection, ["read_selection", "wait_for_selection"]),
         ("mcpReviewTools", .reviews, ["read_reviews", "wait_for_review", "reply_to_review"]),
+        ("mcpWorktreeTools", .worktrees, ["read_worktrees"]),
         ("mcpPush", .push, ["take_send"]),
     ])
     func eachSwitchOffUnlistsItsToolsAndInstructionsAndRefusesTheirCalls(key: String, group: MCPToolGroup, names: [String]) async throws {
@@ -573,7 +574,8 @@ private func frame(_ input: String) -> [FramedLine] {
 }
 
 private let allToolNames = [
-    "open", "link", "show_notes", "read_selection", "wait_for_selection", "read_reviews", "wait_for_review", "reply_to_review", "take_send",
+    "open", "link", "show_notes", "read_selection", "wait_for_selection", "read_reviews", "wait_for_review", "reply_to_review", "read_worktrees",
+    "take_send",
 ]
 
 private func toolNames(_ tools: JSONValue?) -> [String]? {
