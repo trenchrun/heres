@@ -6,7 +6,10 @@ private let global = [
     "-c", "i18n.logOutputEncoding=UTF-8", "-c", "diff.noprefix=false", "-c", "diff.mnemonicPrefix=false",
     "-c", "diff.suppressBlankEmpty=false", "-c", "diff.interHunkContext=0", "-c", "core.fsmonitor=false",
 ]
-private let logFormat = ["log", "--topo-order", "--max-count=50001", "-z", "--format=%H%x00%P%x00%aN%x00%aE%x00%at%x00%s"]
+private let logFormat = [
+    "log", "--topo-order", "--max-count=50001", "-z",
+    "--format=%H%x00%P%x00%aN%x00%aE%x00%at%x00%s%x00%(trailers:key=Co-authored-by,valueonly,unfold,separator=%x1f)",
+]
 private let sha1EmptyTree = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 private let commitA = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 private let commitB = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
@@ -17,10 +20,11 @@ private func readCommands() throws -> [GitCommand] {
     let hash = try CommitHash(commitA), other = try CommitHash(commitB)
     return [
         .isBareRepository, .repoInfo, .anyCommit, .refs, .head, .resolveCommit(try Revision("HEAD")), .mergeBases(hash, other),
-        .log(.all, headResolves: true), .log(.range(base: hash, head: nil), headResolves: true), .commit(hash),
-        .changes(hash, parent: .emptyTree, emptyTree: sha1EmptyTree), .changedPaths(base: hash, head: .emptyTree, emptyTree: sha1EmptyTree),
+        .log(.all(heads: []), headResolves: true), .log(.all(heads: [other]), headResolves: true), .log(.range(base: hash, head: nil), headResolves: true),
+        .commit(hash), .changes(hash, parent: .emptyTree, emptyTree: sha1EmptyTree), .changedPaths(base: hash, head: .emptyTree, emptyTree: sha1EmptyTree),
         .fileDiff(commit: hash, parent: .emptyTree, path: try RepoPath("a.txt"), oldPath: nil, emptyTree: sha1EmptyTree),
         .blobCheck([hash]), .blobContents([hash]), .upstreams, .remotes, .aheadBehind(try RefName("refs/remotes/origin/main")), .uncommittedStatus,
+        .worktrees, .agentPatterns,
     ] + (try uncommittedDiffCommands())
 }
 
@@ -79,13 +83,22 @@ private func actionCommands() throws -> [GitCommand] {
     @Test func otherCommandsAllowOnlyExitZero() throws {
         let hash = try CommitHash(commitA)
         let commands: [GitCommand] = [
-            .isBareRepository, .repoInfo, .anyCommit, .refs, .log(.all, headResolves: true), .log(.range(base: hash, head: nil), headResolves: true),
-            .commit(hash), .changes(hash, parent: .emptyTree, emptyTree: sha1EmptyTree),
+            .isBareRepository, .repoInfo, .anyCommit, .refs, .log(.all(heads: []), headResolves: true),
+            .log(.range(base: hash, head: nil), headResolves: true), .commit(hash), .changes(hash, parent: .emptyTree, emptyTree: sha1EmptyTree),
             .changedPaths(base: hash, head: .emptyTree, emptyTree: sha1EmptyTree), .blobCheck([hash]), .blobContents([hash]), .upstreams, .remotes, .aheadBehind(try RefName("refs/remotes/origin/main")), .uncommittedStatus,
-            .uncommittedChanges(base: .emptyTree, emptyTree: sha1EmptyTree),
+            .worktrees, .uncommittedChanges(base: .emptyTree, emptyTree: sha1EmptyTree),
             .uncommittedFileDiff(base: .emptyTree, path: try RepoPath("a.txt"), oldPath: nil, emptyTree: sha1EmptyTree),
         ] + (try actionCommands())
         #expect(commands.allSatisfy { $0.allowedExitCodes == [0] })
+    }
+
+    @Test func worktreesListEveryWorktreeAsNULTerminatedLines() {
+        #expect(GitCommand.worktrees.arguments == global + ["worktree", "list", "--porcelain", "-z"])
+    }
+
+    @Test func agentPatternsGetEveryHeresAgentValueAndAllowExitOneForAnUnsetKey() {
+        #expect(GitCommand.agentPatterns.arguments == global + ["config", "-z", "--get-all", "heres.agent"])
+        #expect(GitCommand.agentPatterns.allowedExitCodes == [0, 1])
     }
 
     @Test func untrackedFileDiffAllowsExitOneForTheDifference() throws {
@@ -139,11 +152,22 @@ private func actionCommands() throws -> [GitCommand] {
     }
 
     @Test func logOfAllListsBranchesRemotesTagsAndAResolvingHEAD() {
-        #expect(GitCommand.log(.all, headResolves: true).arguments == global + logFormat + ["--branches", "--remotes", "--tags", "HEAD", "--"])
+        let command = GitCommand.log(.all(heads: []), headResolves: true)
+        #expect(command.arguments == global + logFormat + ["--branches", "--remotes", "--tags", "HEAD", "--"])
     }
 
     @Test func logOfAllLeavesOutAnUnbornHEAD() {
-        #expect(GitCommand.log(.all, headResolves: false).arguments == global + logFormat + ["--branches", "--remotes", "--tags", "--"])
+        #expect(GitCommand.log(.all(heads: []), headResolves: false).arguments == global + logFormat + ["--branches", "--remotes", "--tags", "--"])
+    }
+
+    @Test func logOfAllPutsTheHeadsAfterHEADAndEndOfOptions() throws {
+        let command = GitCommand.log(.all(heads: [try CommitHash(commitA), try CommitHash(commitB)]), headResolves: true)
+        #expect(command.arguments == global + logFormat + ["--branches", "--remotes", "--tags", "HEAD", "--end-of-options", commitA, commitB, "--"])
+    }
+
+    @Test func logOfAllPutsTheHeadsAfterEndOfOptionsWithoutAnUnbornHEAD() throws {
+        let command = GitCommand.log(.all(heads: [try CommitHash(commitA)]), headResolves: false)
+        #expect(command.arguments == global + logFormat + ["--branches", "--remotes", "--tags", "--end-of-options", commitA, "--"])
     }
 
     @Test func logOfHeadListsHEAD() {

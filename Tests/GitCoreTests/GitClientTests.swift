@@ -92,18 +92,127 @@ import RepoBuilder
         defer { try? builder.remove() }
         let client = try await GitClient.open(builder.root, runner: makeRunner(home: builder.directory))
 
+        var outputs = try await client.run(.refs).outputs
+        let worktrees = outputs.removeValue(forKey: "worktrees") ?? ""
+
+        #expect(outputs == ["forEachRef": "", "head": "", "upstreams": "", "remotes": "", "agentPatterns": ""])
+        #expect(worktreeRecords(worktrees) == [
+            ["worktree " + canonicalFolder(builder.root.path), "HEAD " + String(repeating: "0", count: 40), "branch refs/heads/main"],
+        ])
+    }
+
+    @Test func refsListTheMainWorktreeFirstThenEachLinkedOneWithItsHeadLockAndPrunability() async throws {
+        let builder = try RepoBuilder()
+        defer { try? builder.remove() }
+        try builder.write("README.md", "# Demo\n")
+        let initial = try builder.commit("Initial commit")
+        try builder.branch("side")
+        try builder.write("README.md", "# Demo\n\nMore.\n")
+        let head = try builder.commit("Edit readme")
+        let side = try builder.addWorktree(checkingOut: "side", folder: "side")
+        let detached = try builder.addWorktree(detachedAt: initial, folder: "detached")
+        let locked = try builder.addWorktree(detachedAt: "HEAD", folder: "locked")
+        try builder.lockWorktree(locked, reason: "on a USB disk")
+        let gone = try builder.addWorktree(detachedAt: "HEAD", folder: "gone")
+        try FileManager.default.removeItem(at: gone)
+        let client = try await GitClient.open(builder.root, runner: makeRunner(home: builder.directory))
+
+        let records = worktreeRecords(try await client.run(.refs).outputs["worktrees"] ?? "")
+
+        #expect(records.first == ["worktree " + canonicalFolder(builder.root.path), "HEAD " + head, "branch refs/heads/main"])
+        #expect(Set(records.dropFirst()) == [
+            ["worktree " + canonicalFolder(side.path), "HEAD " + initial, "branch refs/heads/side"],
+            ["worktree " + canonicalFolder(detached.path), "HEAD " + initial, "detached"],
+            ["worktree " + canonicalFolder(locked.path), "HEAD " + head, "detached", "locked on a USB disk"],
+            ["worktree " + canonicalFolder(gone.path), "HEAD " + head, "detached", "prunable gitdir file points to non-existent location"],
+        ])
+    }
+
+    @Test func refsHoldEachHeresAgentValueFollowedByNUL() async throws {
+        let builder = try RepoBuilder()
+        defer { try? builder.remove() }
+        try builder.addConfig("heres.agent", "*@agents.example.com")
+        try builder.addConfig("heres.agent", "Corp Bot*")
+        let client = try await GitClient.open(builder.root, runner: makeRunner(home: builder.directory))
+
         let outputs = try await client.run(.refs).outputs
 
-        #expect(outputs == ["forEachRef": "", "head": "", "upstreams": "", "remotes": ""])
+        #expect(outputs["agentPatterns"] == "*@agents.example.com\u{0}Corp Bot*\u{0}")
+    }
+
+    @Test func refsLeaveTheGitDirAndAPrunableWorktreeUnchanged() async throws {
+        let builder = try RepoBuilder()
+        defer { try? builder.remove() }
+        try builder.write("README.md", "# Demo\n")
+        try builder.commit("Initial commit")
+        try FileManager.default.removeItem(at: try builder.addWorktree(detachedAt: "HEAD", folder: "gone"))
+        try builder.addConfig("heres.agent", "bot@example.com")
+        let gitDir = builder.root.appendingPathComponent(".git")
+        let before = try snapshot(gitDir)
+        let client = try await GitClient.open(builder.root, runner: makeRunner(home: builder.directory))
+
+        _ = try await client.run(.refs)
+
+        #expect(try snapshot(gitDir) == before)
+        #expect(FileManager.default.fileExists(atPath: gitDir.appendingPathComponent("worktrees/gone/gitdir").path))
     }
 
     @Test func logOfAllHoldsTheMergeAndTheCommitCap() async throws {
         let shared = try SharedRepo.require()
 
-        let response = try await shared.client.run(.log(.all))
+        let response = try await shared.client.run(.log(.all(heads: [])))
 
         #expect(response.outputs["log"]?.contains(shared.merge.value + "\u{0}") == true)
         #expect(response.limit == 50_000)
+    }
+
+    @Test func logOfAllHoldsTheCommitsOnlyTheHeadsReach() async throws {
+        let builder = try RepoBuilder()
+        defer { try? builder.remove() }
+        try builder.write("README.md", "# Demo\n")
+        let initial = try builder.commit("Initial commit")
+        try builder.checkout(initial)
+        try builder.write("agent.txt", "work\n")
+        let detachedWork = try builder.commit("Detached work")
+        try builder.checkout("main")
+        _ = try builder.addWorktree(detachedAt: detachedWork, folder: "agent")
+        let client = try await GitClient.open(builder.root, runner: makeRunner(home: builder.directory))
+
+        let withHeads = try await client.run(.log(.all(heads: [CommitHash(detachedWork)]))).outputs["log"] ?? ""
+        let withoutHeads = try await client.run(.log(.all(heads: []))).outputs["log"] ?? ""
+
+        #expect(logHashes(withHeads) == [detachedWork, initial])
+        #expect(logHashes(withoutHeads) == [initial])
+    }
+
+    @Test func logHoldsEachCommitsCoAuthorsInTrailerOrderWithFoldedValuesUnfolded() async throws {
+        let builder = try RepoBuilder()
+        defer { try? builder.remove() }
+        let pair = try builder.commit(
+            "Pair on parsing\n\nBody.\n\nCo-authored-by: Claude Sonnet 5 <noreply@anthropic.com>\nco-authored-by: Ada <ada@example.com>",
+            allowEmpty: true
+        )
+        let folded = try builder.commit("Fold a trailer\n\nCo-authored-by: Claude\n  Sonnet 5 <noreply@anthropic.com>", allowEmpty: true)
+        let client = try await GitClient.open(builder.root, runner: makeRunner(home: builder.directory))
+
+        let coauthors = logCoauthors(try await client.run(.log(.head)).outputs["log"] ?? "")
+
+        #expect(coauthors == [
+            folded: "Claude Sonnet 5 <noreply@anthropic.com>",
+            pair: "Claude Sonnet 5 <noreply@anthropic.com>\u{1F}Ada <ada@example.com>",
+        ])
+    }
+
+    @Test func logHoldsNoCoAuthorsOutsideTheTrailerBlock() async throws {
+        let builder = try RepoBuilder()
+        defer { try? builder.remove() }
+        let followed = try builder.commit("Not a trailer\n\nCo-authored-by: Ada <ada@example.com>\n\nMore text after it.", allowEmpty: true)
+        let subject = try builder.commit("Co-authored-by: Ada <ada@example.com>", allowEmpty: true)
+        let client = try await GitClient.open(builder.root, runner: makeRunner(home: builder.directory))
+
+        let coauthors = logCoauthors(try await client.run(.log(.head)).outputs["log"] ?? "")
+
+        #expect(coauthors == [followed: "", subject: ""])
     }
 
     @Test func logOfARefHoldsOnlyItsHistory() async throws {
@@ -599,7 +708,23 @@ private func lfsRepo() throws -> (RepoBuilder, marker: URL) {
 
 private func logHashes(_ log: String) -> [String] {
     let fields = log.split(separator: "\u{0}", omittingEmptySubsequences: false).dropLast()
-    return stride(from: fields.startIndex, to: fields.endIndex, by: 6).map { String(fields[$0]) }
+    return stride(from: fields.startIndex, to: fields.endIndex, by: 7).map { String(fields[$0]) }
+}
+
+private func logCoauthors(_ log: String) -> [String: String] {
+    let fields = log.split(separator: "\u{0}", omittingEmptySubsequences: false).dropLast()
+    return Dictionary(uniqueKeysWithValues: stride(from: fields.startIndex, to: fields.endIndex, by: 7).map { (String(fields[$0]), String(fields[$0 + 6])) })
+}
+
+private func worktreeRecords(_ worktrees: String) -> [[String]] {
+    worktrees.components(separatedBy: "\u{0}\u{0}").dropLast().map { record in
+        record.split(separator: "\u{0}").map { $0.hasPrefix("worktree ") ? "worktree " + canonicalFolder(String($0.dropFirst(9))) : String($0) }
+    }
+}
+
+private func canonicalFolder(_ path: String) -> String {
+    let url = URL(fileURLWithPath: path)
+    return url.deletingLastPathComponent().resolvingSymlinksInPath().appendingPathComponent(url.lastPathComponent).path
 }
 
 private func rawEntries(_ diffIndex: String) -> [String] {
@@ -616,6 +741,13 @@ private func rawEntries(_ diffIndex: String) -> [String] {
 
 private struct FileState: Equatable {
     let bytes: Data, modified: Date?
+}
+
+private func snapshot(_ directory: URL) throws -> [String: Date?] {
+    let items = FileManager.default.enumerator(at: directory, includingPropertiesForKeys: [.contentModificationDateKey])?.compactMap { $0 as? URL } ?? []
+    var dates: [String: Date?] = [:]
+    for item in [directory] + items { dates[item.path] = try item.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate }
+    return dates
 }
 
 private func fileState(_ url: URL) throws -> FileState {

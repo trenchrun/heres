@@ -20,6 +20,10 @@
     <button id="uncommitted" class="uncommitted-toggle" type="button" aria-pressed="false">
       Uncommitted<span class="uncommitted-badge" hidden></span><span class="uncommitted-warning" hidden>⚠</span>
     </button>
+    <button id="agents" class="agents-toggle" type="button" aria-pressed="false" hidden
+            title="Show only the commits an AI coding agent authored or co-authored">
+      <span class="agent-icon"></span>Agents
+    </button>
     <input id="search" type="search" placeholder="Filter by subject, author or hash" aria-label="Filter commits"
            autocomplete="off" spellcheck="false">
     <span id="notice" class="notice" role="status"></span>

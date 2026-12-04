@@ -18,6 +18,8 @@
   --ref-tag-bg: #f3d68a;
   --ref-tag-fg: #5c4300;
   --ref-head: #c47f00;
+  --ref-worktree: #0d7f84;
+  --ref-worktree-bg: #e1f3f3;
   --ref-on-fill: #ffffff;
   --status-added: #2b8a3e;
   --status-modified: #2f6fd6;
@@ -76,6 +78,8 @@
     --ref-tag-bg: #8a6d1f;
     --ref-tag-fg: #fff3cf;
     --ref-head: #e0a22e;
+    --ref-worktree: #3fc6cc;
+    --ref-worktree-bg: #193b3d;
     --ref-on-fill: #1e1e20;
     --status-added: #4cc36a;
     --status-modified: #6aa5ff;
@@ -162,7 +166,8 @@ select {
 }
 
 .uncommitted-toggle,
-.range-toggle {
+.range-toggle,
+.agents-toggle {
   display: flex;
   flex: none;
   align-items: center;
@@ -176,7 +181,8 @@ select {
 }
 
 .uncommitted-toggle[aria-pressed='true'],
-.range-toggle[aria-pressed='true'] {
+.range-toggle[aria-pressed='true'],
+.agents-toggle[aria-pressed='true'] {
   border-color: var(--accent);
   background: var(--selection);
 }
@@ -200,8 +206,23 @@ select {
 
 .uncommitted-badge[hidden],
 .uncommitted-warning[hidden],
-.range-badge[hidden] {
+.range-badge[hidden],
+.agents-toggle[hidden] {
   display: none;
+}
+
+/* the agent icon, drawn in the text colour; empty, so its bottom edge is its baseline and sits on the text's */
+.agent-icon {
+  display: inline-block;
+  flex: none;
+  width: 12px;
+  height: 12px;
+  background-color: currentColor;
+  mask: url('../icons/agent.svg') center / contain no-repeat;
+}
+
+.agents-toggle {
+  align-items: baseline;
 }
 
 .range {
@@ -981,6 +1002,17 @@ select {
   color: var(--fg-dim);
 }
 
+.log-row .log-author.with-agent {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+}
+
+.log-author-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .log-row .log-hash {
   color: var(--fg-dim);
   font: var(--mono);
@@ -1064,6 +1096,26 @@ select {
   font-weight: 600;
 }
 
+.ref-worktree {
+  border-color: var(--ref-worktree);
+  border-radius: 2px;
+  background: var(--ref-worktree-bg);
+  color: var(--ref-worktree);
+}
+
+/* the worktree mark: a branch checked out in another worktree, or another worktree's detached HEAD */
+.ref-worktree::before,
+.ref.in-worktree::before {
+  content: '';
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 3px;
+  vertical-align: -1px;
+  background-color: currentColor;
+  mask: url('../icons/worktree.svg') center / contain no-repeat;
+}
+
 /* details */
 
 .details {
@@ -1123,6 +1175,14 @@ select {
   min-width: 0;
   margin: 0;
   overflow-wrap: anywhere;
+}
+
+.details-meta .details-agents {
+  display: block;
+}
+
+.details-agent .agent-icon {
+  margin-right: 5px;
 }
 
 .details-date,

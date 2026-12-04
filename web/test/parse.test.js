@@ -11,6 +11,7 @@ import {
   parseUncommitted,
   parseUpstreams,
   parseWorking,
+  parseWorktrees,
 } from '../js/parse.js';
 import { loadFixtures, recorded, recordedUncommitted } from './helpers.js';
 
@@ -63,20 +64,59 @@ test('parseLog reads an empty log as no commits', () => {
   assert.deepEqual(parseLog({ log: '', limit: 50000 }), { commits: [], truncated: false });
 });
 
-test('parseLog rejects a field count that is not a multiple of 6', () => {
-  const log = ['a1b2', '', 'Name', 'name@example.com', '1700000000', 'Subject', 'extra', ''].join('\0');
+test('parseLog reads no co-authors, one, and several in trailer order', () => {
+  const log = [
+    ['a1b2', '', 'Name', 'name@example.com', '1700000000', 'Alone', ''],
+    ['c3d4', 'a1b2', 'Name', 'name@example.com', '1700000060', 'Pair', 'Claude Sonnet 5 <noreply@anthropic.com>'],
+    ['e5f6', 'c3d4', 'Name', 'name@example.com', '1700000120', 'Mob', 'Ada <ada@example.com>\x1fCopilot <1+copilot@users.noreply.github.com>'],
+  ].flat().join('\0') + '\0';
 
-  assert.throws(() => parseLog({ log, limit: 10 }), /^Error: parseLog: expected groups of 6 NUL-separated fields/);
+  const { commits: parsed } = parseLog({ log, limit: 10 });
+
+  assert.deepEqual(parsed.map((commit) => commit.coauthors), [
+    [],
+    [{ name: 'Claude Sonnet 5', email: 'noreply@anthropic.com' }],
+    [{ name: 'Ada', email: 'ada@example.com' }, { name: 'Copilot', email: '1+copilot@users.noreply.github.com' }],
+  ]);
+});
+
+test('parseLog reads a co-author without an email as a name, and an email as the text in the last <>', () => {
+  const log = ['a1b2', '', 'Name', 'name@example.com', '1700000000', 'Odd', 'aider (gpt-5)\x1fBot <v2> <bot@example.com>\x1f<anon@example.com>', ''];
+
+  const { commits: [commit] } = parseLog({ log: log.join('\0'), limit: 10 });
+
+  assert.deepEqual(commit.coauthors, [
+    { name: 'aider (gpt-5)', email: '' },
+    { name: 'Bot <v2>', email: 'bot@example.com' },
+    { name: '', email: 'anon@example.com' },
+  ]);
+});
+
+test('parseLog reads the scripted commits\' Co-authored-by trailers in any case, in trailer order, and no co-authors on the others', () => {
+  const withCoauthors = Object.fromEntries(commits.filter((commit) => commit.coauthors.length > 0).map((commit) => [commit.subject, commit.coauthors]));
+
+  assert.deepEqual(withCoauthors, {
+    'Work on x': [{ name: 'Codex', email: 'noreply@openai.com' }, { name: 'Jane Doe', email: 'jane@example.com' }],
+    'Add d': [{ name: 'Corp Bot', email: 'bot@corp.example' }],
+    'Copy main': [{ name: 'Jane Doe', email: 'jane@example.com' }],
+    'Add feature A': [{ name: 'Claude Sonnet 5', email: 'noreply@anthropic.com' }],
+  });
+});
+
+test('parseLog rejects a field count that is not a multiple of 7', () => {
+  const log = ['a1b2', '', 'Name', 'name@example.com', '1700000000', 'Subject', '', 'extra', ''].join('\0');
+
+  assert.throws(() => parseLog({ log, limit: 10 }), /^Error: parseLog: expected groups of 7 NUL-separated fields/);
 });
 
 test('parseLog rejects output that does not end in a NUL', () => {
-  const log = ['a1b2', '', 'Name', 'name@example.com', '1700000000', 'Subject'].join('\0');
+  const log = ['a1b2', '', 'Name', 'name@example.com', '1700000000', 'Subject', 'Ada <ada@example.com>'].join('\0');
 
   assert.throws(() => parseLog({ log, limit: 10 }), /^Error: parseLog: expected output ending in a NUL/);
 });
 
 test('parseLog rejects a time that is not a number of seconds', () => {
-  const log = ['a1b2', '', 'Name', 'name@example.com', 'yesterday', 'Subject', ''].join('\0');
+  const log = ['a1b2', '', 'Name', 'name@example.com', 'yesterday', 'Subject', '', ''].join('\0');
 
   assert.throws(() => parseLog({ log, limit: 10 }), /^Error: parseLog: expected a Unix time in seconds, got "yesterday"/);
 });
@@ -180,6 +220,69 @@ test('parseRemotes reads a repo without remotes as none', () => {
 
 test('parseRemotes rejects an empty remote name', () => {
   assert.throws(() => parseRemotes({ remotes: 'origin\n\n' }), /^Error: parseRemotes: expected a remote name on each line, got ""/);
+});
+
+const worktree = (fields) => ({ head: null, branch: null, detached: false, bare: false, locked: null, prunable: false, ...fields });
+const withHeads = scripted.requests.find((entry) => entry.kind === 'log' && entry.params.heads !== undefined).reply.data;
+const detachedWork = parseLog(withHeads).commits.find((commit) => commit.subject === 'Detached work');
+
+test('parseWorktrees reads the scripted main worktree, the branch worktrees, the detached one and the stale one', () => {
+  assert.deepEqual(parseWorktrees(recorded(scripted, 'refs')), [
+    worktree({ path: '/fixtures/scripted', head: bySubject('Empty commit').hash, branch: 'refs/heads/main' }),
+    worktree({ path: '/fixtures/agent-detached', head: detachedWork.hash, detached: true }),
+    worktree({ path: '/fixtures/stale', head: bySubject('Empty commit').hash, detached: true, prunable: true }),
+    worktree({ path: '/fixtures/x', head: bySubject('Merge y into x').hash, branch: 'refs/heads/x', locked: 'agent running' }),
+    worktree({ path: '/fixtures/y', head: bySubject('Merge x into y').hash, branch: 'refs/heads/y' }),
+  ]);
+});
+
+test('parseWorktrees reads locked without a reason as an empty reason', () => {
+  const [parsed] = parseWorktrees({ worktrees: `worktree /w\0HEAD ${'a'.repeat(40)}\0detached\0locked\0\0` });
+
+  assert.equal(parsed.locked, '');
+});
+
+test('parseWorktrees reads a bare entry without a HEAD', () => {
+  assert.deepEqual(parseWorktrees({ worktrees: 'worktree /repo.git\0bare\0\0' }), [worktree({ path: '/repo.git', bare: true })]);
+});
+
+test('parseWorktrees reads an unborn HEAD of 40 or 64 zeros as no HEAD', () => {
+  const worktrees = ['0'.repeat(40), '0'.repeat(64)].map((zeros) => `worktree /w\0HEAD ${zeros}\0branch refs/heads/new\0\0`).join('');
+
+  assert.deepEqual(parseWorktrees({ worktrees }).map((parsed) => parsed.head), [null, null]);
+});
+
+test('parseWorktrees reads a 64-digit hash', () => {
+  const [parsed] = parseWorktrees({ worktrees: `worktree /w\0HEAD ${'b'.repeat(64)}\0detached\0\0` });
+
+  assert.equal(parsed.head, 'b'.repeat(64));
+});
+
+test('parseWorktrees ignores an attribute it does not know', () => {
+  const [parsed] = parseWorktrees({ worktrees: `worktree /w\0HEAD ${'a'.repeat(40)}\0branch refs/heads/w\0sparse cone\0\0` });
+
+  assert.deepEqual(parsed, worktree({ path: '/w', head: 'a'.repeat(40), branch: 'refs/heads/w' }));
+});
+
+test('parseWorktrees rejects output that does not end in a NUL', () => {
+  assert.throws(() => parseWorktrees({ worktrees: 'worktree /w\0bare' }), /^Error: parseWorktrees: expected output ending in a NUL/);
+});
+
+test('parseWorktrees rejects a record that does not start with its worktree path', () => {
+  assert.throws(
+    () => parseWorktrees({ worktrees: `worktree /w\0bare\0\0HEAD ${'a'.repeat(40)}\0\0` }),
+    /^Error: parseWorktrees: expected a record starting with "worktree <path>", got "HEAD a{40}"/,
+  );
+});
+
+test('parseWorktrees rejects a HEAD that is not a 40- or 64-digit hash', () => {
+  for (const head of ['a1b2c3d4', 'g'.repeat(40), 'a'.repeat(41)]) {
+    assert.throws(
+      () => parseWorktrees({ worktrees: `worktree /w\0HEAD ${head}\0detached\0\0` }),
+      /^Error: parseWorktrees: expected HEAD's hash of 40 or 64 hexadecimal digits, got /,
+      head,
+    );
+  }
 });
 
 test('parseAheadBehind reads main as 4 ahead of and 0 behind origin/main', () => {

@@ -2,7 +2,8 @@
 
 /** @typedef {{ name: string, short: string, kind: 'branch'|'remote'|'tag', hash: string, current: boolean }} Ref */
 /** @typedef {{ hash: string|null, ref: string|null }} Head */
-/** @typedef {{ hash: string, parents: string[], author: string, email: string, time: number, subject: string }} Commit */
+/** @typedef {{ hash: string, parents: string[], author: string, email: string, time: number, subject: string,
+               coauthors: { name: string, email: string }[] }} Commit */
 /** @typedef {{ hash: string, parents: string[], author: string, authorEmail: string, authorTime: number,
                committer: string, committerEmail: string, committerTime: number, message: string }} CommitDetails */
 /** @typedef {{ status: 'A'|'M'|'D'|'R'|'C'|'T', path: string, oldPath: string|null, similarity: number|null,
@@ -10,17 +11,24 @@
 /** @typedef {Omit<Change, 'newMode'|'oldBlob'|'newBlob'> & { newMode: string|null, oldBlob: string|null, newBlob: string|null,
                untracked: boolean, conflicted: boolean, repository: boolean }} UncommittedChange */
 /** @typedef {{ id: string, type: string, size: number, lfs: { oid: string, size: number }|null }} BlobInfo */
+/** @typedef {{ path: string, head: string|null, branch: string|null, detached: boolean, bare: boolean,
+               locked: string|null, prunable: boolean }} Worktree */
 
 const REF_KINDS = [
   ['refs/heads/', 'branch'],
   ['refs/remotes/', 'remote'],
   ['refs/tags/', 'tag'],
 ];
-const LOG_FIELDS = 6;
+const LOG_FIELDS = 7;
+const COAUTHOR_SEPARATOR = '\x1f';
+const NAME_AND_EMAIL = /^(.*)<([^<]*)>$/s;
 const RAW_ENTRY = /^:(\d{6}) (\d{6}) ([0-9a-f]{4,64}) ([0-9a-f]{4,64}) (\S)(\d*)$/;
 const NUMSTAT_ENTRY = /^(\d+|-)\t(\d+|-)\t(.*)$/s;
 const STATUSES = new Set(['A', 'M', 'D', 'R', 'C', 'T']);
 const FULL_HASH_LINE = /^(?:[0-9a-f]{40}|[0-9a-f]{64})\n$/;
+const FULL_HASH = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+const UNBORN_HASH = /^(?:0{40}|0{64})$/;
+const WORKTREE_PREFIX = 'worktree ';
 const TRACKED_RECORD = /^1 \S\S \S{4} \d{6} \d{6} \d{6} [0-9a-f]+ [0-9a-f]+ (.+)$/s;
 const CONFLICTED_RECORD = /^u \S\S \S{4} \d{6} \d{6} \d{6} \d{6} [0-9a-f]+ [0-9a-f]+ [0-9a-f]+ (.+)$/s;
 const UNTRACKED_RECORD = /^\? (.+)$/s;
@@ -64,6 +72,40 @@ export function parseRemotes({ remotes }) {
   return names;
 }
 
+/** Reads `worktree list --porcelain -z` output. */
+export function parseWorktrees({ worktrees }) {
+  const list = [];
+  let current = null;
+  for (const line of nulRecords(worktrees, 'parseWorktrees')) {
+    if (current === null) {
+      if (!line.startsWith(WORKTREE_PREFIX)) {
+        throw malformed('parseWorktrees', `a record starting with "worktree <path>", got ${JSON.stringify(line)}`);
+      }
+      current = { path: line.slice(WORKTREE_PREFIX.length), head: null, branch: null, detached: false, bare: false, locked: null, prunable: false };
+      list.push(current);
+      continue;
+    }
+    const space = line.indexOf(' ');
+    const [attribute, value] = space === -1 ? [line, null] : [line.slice(0, space), line.slice(space + 1)];
+    // an empty line ends the record; git may add attributes this doesn't know
+    if (line === '') current = null;
+    else if (attribute === 'HEAD') current.head = worktreeHead(value);
+    else if (attribute === 'branch') current.branch = value;
+    else if (attribute === 'detached') current.detached = true;
+    else if (attribute === 'bare') current.bare = true;
+    else if (attribute === 'locked') current.locked = value ?? '';
+    else if (attribute === 'prunable') current.prunable = true;
+  }
+  return list;
+}
+
+function worktreeHead(value) {
+  if (!FULL_HASH.test(value ?? '')) {
+    throw malformed('parseWorktrees', `HEAD's hash of 40 or 64 hexadecimal digits, got ${JSON.stringify(value ?? '')}`);
+  }
+  return UNBORN_HASH.test(value) ? null : value;
+}
+
 /** Reads how many commits HEAD has that its upstream lacks, and the reverse. */
 export function parseAheadBehind({ counts }) {
   const match = /^(\d+)\t(\d+)\n$/.exec(counts);
@@ -89,9 +131,18 @@ export function parseLog({ log, limit }) {
       email: fields[at + 3],
       time: unixTime(fields[at + 4], 'parseLog'),
       subject: fields[at + 5],
+      coauthors: coauthorList(fields[at + 6]),
     };
   }
   return { commits, truncated: total > limit };
+}
+
+function coauthorList(text) {
+  if (text === '') return [];
+  return text.split(COAUTHOR_SEPARATOR).map((value) => {
+    const match = NAME_AND_EMAIL.exec(value);
+    return match ? { name: match[1].trim(), email: match[2] } : { name: value, email: '' };
+  });
 }
 
 /** Reads a commit's parents, author, committer and full message. */

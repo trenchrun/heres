@@ -12,6 +12,8 @@ public enum BridgeRequest: Sendable, Equatable {
     public static let selectionLimit = 256 << 10
     /// The largest `setReview` and `sendReview` params, in bytes once encoded as JSON.
     public static let reviewLimit = 4 << 20
+    /// The most hashes the `log` request's `heads` takes.
+    public static let logHeadsLimit = 1_000
 
     /// Decodes a payload's kind and params, as WebKit delivers them; throws `invalidRequest` naming the field at fault.
     public static func decode(kind: String, params: [String: Any]) throws(GitError) -> BridgeRequest {
@@ -121,7 +123,10 @@ struct Params {
     func scope(_ name: String) throws(GitError) -> LogScope {
         let raw = try string(name)
         switch raw {
-        case "all": return .all
+        case "all":
+            let heads = isPresent("heads") ? try hashes("heads") : []
+            guard heads.count <= BridgeRequest.logHeadsLimit else { throw .invalidRequest(field: field("heads"), reason: "has more than 1,000 hashes") }
+            return .all(heads: heads)
         case "head": return .head
         case "range": return .range(base: try hash("base"), head: isPresent("head") ? try hash("head") : nil)
         default: return .ref(try Self.naming(field(name)) { () throws(GitError) in try RefName(raw) })

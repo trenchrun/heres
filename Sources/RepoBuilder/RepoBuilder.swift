@@ -116,12 +116,15 @@ public final class RepoBuilder {
         try write(path, "<<<<<<< ours\n\(ours)=======\n\(theirs)>>>>>>> theirs\n")
     }
 
-    /// Stages every change in the work tree, commits it and returns the commit's hash; `allowEmpty` permits a commit without changes.
+    /// Stages every change, commits it, by `author` (`Name <email>`) when given, and returns its hash; `allowEmpty` permits a commit without changes.
     @discardableResult
-    public func commit(_ message: String, allowEmpty: Bool = false) throws -> String {
+    public func commit(_ message: String, allowEmpty: Bool = false, author: String? = nil) throws -> String {
         try run(["add", "-A"])
         commits += 1
-        try run(["commit", "-q", "-m", message] + (allowEmpty ? ["--allow-empty"] : []) + (message.isEmpty ? ["--allow-empty-message"] : []))
+        try run(
+            ["commit", "-q", "-m", message] + (allowEmpty ? ["--allow-empty"] : []) + (message.isEmpty ? ["--allow-empty-message"] : [])
+                + (author.map { ["--author=" + $0] } ?? [])
+        )
         return try revParse("HEAD")
     }
 
@@ -152,6 +155,25 @@ public final class RepoBuilder {
         return folder
     }
 
+    /// Adds a linked worktree on an existing branch, in a named folder beside the repo, and returns its top level.
+    public func addWorktree(checkingOut branch: String, folder name: String) throws -> URL {
+        let folder = directory.appendingPathComponent(name, isDirectory: true)
+        try run(["worktree", "add", "-q", folder.path, branch])
+        return folder
+    }
+
+    /// Adds a linked worktree on a detached HEAD at a revision, in a named folder beside the repo, and returns its top level.
+    public func addWorktree(detachedAt revision: String, folder name: String) throws -> URL {
+        let folder = directory.appendingPathComponent(name, isDirectory: true)
+        try run(["worktree", "add", "-q", "--detach", folder.path, revision])
+        return folder
+    }
+
+    /// Locks a linked worktree, with a reason or without one.
+    public func lockWorktree(_ folder: URL, reason: String?) throws {
+        try run(["worktree", "lock"] + (reason.map { ["--reason", $0] } ?? []) + [folder.path])
+    }
+
     /// Merges branches into the current branch with a merge commit, an octopus merge for several, and returns its hash.
     @discardableResult
     public func merge(_ branches: [String], message: String) throws -> String {
@@ -178,6 +200,11 @@ public final class RepoBuilder {
     /// Sets a key in the repo's own config.
     public func config(_ key: String, _ value: String) throws {
         try run(["config", key, value])
+    }
+
+    /// Adds a value to a multi-valued key in the repo's own config.
+    public func addConfig(_ key: String, _ value: String) throws {
+        try run(["config", "--add", key, value])
     }
 
     /// Returns the object id a revision names, such as `HEAD~1` or `HEAD:README.md`.

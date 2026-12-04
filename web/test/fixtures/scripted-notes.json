@@ -61,7 +61,7 @@
     },
     {
       "base" : "16c33b17543517e10cdb58d18be3b1380048dcf5",
-      "commit" : "35ed2a33fc79326a025f16bac3cb12d1437b2042",
+      "commit" : "90f7e0162aba2c113d4411f319351168df4939b2",
       "file" : "src/app/main.txt",
       "lines" : {
         "end" : 21,
@@ -71,12 +71,12 @@
       "text" : "Across the range, main.txt gains one line:\n\n```text\nline 21\n```"
     },
     {
-      "commit" : "82c2db6adf8f88a59666d207d103e75eaf059e4c",
+      "commit" : "24369fa3340c21c359606841cd62e8429c2148ef",
       "file" : "src/app/copy.txt",
       "text" : "A note on a file without lines shows at the top of its diff, and the range stays open."
     },
     {
-      "commit" : "7442ee09fefd084b467e54cd40f0f9f73351da7a",
+      "commit" : "dfed4586ee4156f881dd2f8679e91c70e91408e2",
       "file" : "assets/logo.png",
       "lines" : {
         "end" : 1,
@@ -86,7 +86,7 @@
       "text" : "The logo is binary, so its diff shows no rows and this card goes to the top."
     },
     {
-      "commit" : "45486abc73c936c67f27c5337e4f2fa1736820bb",
+      "commit" : "faf3bf63df96e01ecbd5ff4792ff613011c5de09",
       "file" : "big.txt",
       "lines" : {
         "end" : 2002,

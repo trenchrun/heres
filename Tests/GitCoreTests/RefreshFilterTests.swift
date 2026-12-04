@@ -16,6 +16,16 @@ import GitCore
         #expect(!RefreshFilter.shouldRefresh(eventPath: "\(dir)/\(relative)", gitDirs: Self.gitDirs))
     }
 
+    @Test(arguments: ["worktrees/wt/HEAD", "worktrees/wt/locked"])
+    func refreshesForAnotherWorktreesHeadOrLock(relative: String) {
+        #expect(RefreshFilter.shouldRefresh(eventPath: "\(Self.commonDir)/\(relative)", gitDirs: [Self.commonDir]))
+    }
+
+    @Test(arguments: ["worktrees/wt/HEAD.lock", "worktrees/wt/index", "worktrees/wt/logs/HEAD", "worktrees/wt/gitdir", "worktrees/a/b/HEAD"])
+    func ignoresAnotherWorktreesOtherFiles(relative: String) {
+        #expect(!RefreshFilter.shouldRefresh(eventPath: "\(Self.commonDir)/\(relative)", gitDirs: [Self.commonDir]))
+    }
+
     @Test(arguments: ["/work/repo/HEAD", "/work/repo/src/refs/heads/main", "/work/repo/.git-old/HEAD", "/work/repo/.git"])
     func ignoresPathsOutsideBothDirs(path: String) {
         #expect(!RefreshFilter.shouldRefresh(eventPath: path, gitDirs: Self.gitDirs))

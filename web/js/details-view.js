@@ -1,5 +1,6 @@
 /** The selected commit's details: its message, author and committer, hash, parents and refs; or a summary of the uncommitted changes or a range's. */
 
+import { agentLine } from './agents.js';
 import { formatDate, shortHash } from './format.js';
 import { noteLabel } from './notes.js';
 import { noteCard } from './notes-view.js';
@@ -129,8 +130,8 @@ export function createDetailsView(root, { onSelectParent = () => {}, onCopy = as
     showError(text) {
       showMessage(text, true);
     },
-    /** Shows a commit's details with its ref labels; `isLoaded` tells which parents the log can select. */
-    setCommit(commit, { labels = [], isLoaded = () => false } = {}) {
+    /** Shows a commit's details with its ref labels and agents; `isLoaded` tells which parents the log can select. */
+    setCommit(commit, { labels = [], agents = [], isLoaded = () => false } = {}) {
       const content = element('div', 'details-content');
       const { subject, body } = splitMessage(commit.message);
       const message = element('div', 'details-message');
@@ -142,12 +143,14 @@ export function createDetailsView(root, { onSelectParent = () => {}, onCopy = as
       const sameCommitter =
         commit.committer === commit.author && commit.committerEmail === commit.authorEmail && commit.committerTime === commit.authorTime;
       if (!sameCommitter) meta.append(element('dt', '', 'Committer'), person(commit.committer, commit.committerEmail, commit.committerTime));
+      if (agents.length > 0) meta.append(element('dt', '', agents.length > 1 ? 'Agents' : 'Agent'), agentsValue(agents));
       meta.append(element('dt', '', 'Hash'), hashValue(commit.hash));
       meta.append(element('dt', '', commit.parents.length > 1 ? 'Parents' : 'Parent'), parentsValue(commit.parents, isLoaded));
       if (labels.length > 0) {
         const refs = element('dd', 'details-refs');
         for (const label of labels) {
           const ref = element('span', `ref ref-${label.kind}`, label.text);
+          ref.classList.toggle('in-worktree', label.worktree);
           ref.title = label.title;
           refs.append(ref);
         }
@@ -216,6 +219,16 @@ export function createDetailsView(root, { onSelectParent = () => {}, onCopy = as
       return card !== undefined;
     },
   };
+}
+
+function agentsValue(agents) {
+  const value = element('dd', 'details-agents');
+  for (const agent of agents) {
+    const line = element('div', 'details-agent');
+    line.append(element('span', 'agent-icon'), agentLine(agent));
+    value.append(line);
+  }
+  return value;
 }
 
 function splitMessage(message) {

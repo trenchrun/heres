@@ -65,20 +65,27 @@ public enum ScriptedRepo {
         try repo.branch("feature/a")
         try repo.checkout("feature/a")
         try repo.write("docs/a.md", "# Feature A\n\nWhat feature A does.\n")
-        try repo.commit("Add feature A")
+        try repo.commit("Add feature A\n\nDocuments feature A.\n\nCo-Authored-By: Claude Sonnet 5 <noreply@anthropic.com>")
         // git detects a copy only when its source also changes in the commit (without --find-copies-harder)
         try repo.write("src/app/copy.txt", main.joined())
         main.append("line 21\n")
         try repo.write("src/app/main.txt", main.joined())
-        try repo.commit("Copy main")
+        try repo.commit("Copy main\n\nCopies main.txt and adds a line.\n\nCo-authored-by: Jane Doe <jane@example.com>")
         try repo.checkout("main")
         try repo.merge(["feature/a"], message: "Merge feature/a")
 
-        for name in ["b", "c", "d"] {
+        // agent commits by an author name (Aider), an author email (Copilot), and a co-author the heres.agent pattern matches
+        try repo.config("heres.agent", "*@corp.example")
+        let octopus: [(name: String, message: String, author: String?)] = [
+            ("b", "Add b", "Test Author (aider) <author@example.com>"),
+            ("c", "Add c", "Copilot <198982749+Copilot@users.noreply.github.com>"),
+            ("d", "Add d\n\nAdds d.txt.\n\nCo-authored-by: Corp Bot <bot@corp.example>", nil),
+        ]
+        for (name, message, author) in octopus {
             try repo.branch(name, at: "main")
             try repo.checkout(name)
             try repo.write("\(name).txt", "\(name)\n")
-            try repo.commit("Add \(name)")
+            try repo.commit(message, author: author)
         }
         try repo.checkout("main")
         try repo.merge(["b", "c", "d"], message: "Octopus merge")
@@ -87,7 +94,9 @@ public enum ScriptedRepo {
         try repo.branch("y")
         try repo.checkout("x")
         try repo.write("x.txt", "x\n")
-        let x = try repo.commit("Work on x")
+        let x = try repo.commit(
+            "Work on x\n\nAdds x.txt.\n\nCo-authored-by: Codex <noreply@openai.com>\nCo-authored-by: Jane Doe <jane@example.com>"
+        )
         try repo.checkout("y")
         try repo.write("y.txt", "y\n")
         try repo.commit("Work on y")
@@ -127,11 +136,28 @@ public enum ScriptedRepo {
         try repo.commit("")
 
         try repo.write("big.txt", (1...4000).map { "Line \($0)\n" }.joined())
-        try repo.commit("Large file")
+        let large = try repo.commit("Large file")
 
         try repo.commit("Empty commit", allowEmpty: true)
 
+        try worktrees(repo, at: large)
         try dirty(repo, main: main, helpers: helpers)
+    }
+
+    // linked worktrees of each kind beside the repo; only the agent-detached worktree's HEAD reaches "Detached work"
+    private static func worktrees(_ repo: RepoBuilder, at large: String) throws {
+        _ = try repo.addWorktree(checkingOut: "y", folder: "y")
+        try repo.lockWorktree(try repo.addWorktree(checkingOut: "x", folder: "x"), reason: "agent running")
+
+        try repo.branch("scratch", at: large)
+        try repo.checkout("scratch")
+        try repo.write("scratch.txt", "scratch\n")
+        let detached = try repo.commit("Detached work")
+        try repo.checkout("main")
+        _ = try repo.addWorktree(detachedAt: detached, folder: "agent-detached")
+        try repo.deleteBranch("scratch")
+
+        try FileManager.default.removeItem(at: try repo.addWorktree(detachedAt: "HEAD", folder: "stale"))
     }
 
     // uncommitted changes of each kind after the last commit, which leave the commits and their fixtures as they are

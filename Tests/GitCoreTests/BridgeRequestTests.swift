@@ -57,7 +57,7 @@ private func reviewWithLine(_ text: String) -> JSONValue {
     }
 
     @Test func logDecodesEachScope() throws {
-        #expect(try BridgeRequest.decode(kind: "log", params: ["scope": "all"]) == .git(.log(.all)))
+        #expect(try BridgeRequest.decode(kind: "log", params: ["scope": "all"]) == .git(.log(.all(heads: []))))
         #expect(try BridgeRequest.decode(kind: "log", params: ["scope": "head"]) == .git(.log(.head)))
         #expect(try BridgeRequest.decode(kind: "log", params: ["scope": "refs/remotes/origin/main"])
             == .git(.log(.ref(RefName("refs/remotes/origin/main")))))
@@ -75,7 +75,29 @@ private func reviewWithLine(_ text: String) -> JSONValue {
     }
 
     @Test func logReadsBaseAndHeadOnlyForARange() throws {
-        #expect(try BridgeRequest.decode(kind: "log", params: ["scope": "all", "base": "HEAD", "head": 42]) == .git(.log(.all)))
+        #expect(try BridgeRequest.decode(kind: "log", params: ["scope": "all", "base": "HEAD", "head": 42]) == .git(.log(.all(heads: []))))
+    }
+
+    @Test func logOfAllDecodesItsHeads() throws {
+        #expect(try BridgeRequest.decode(kind: "log", params: ["scope": "all", "heads": [hashA, hashB]])
+            == .git(.log(.all(heads: [CommitHash(hashA), CommitHash(hashB)]))))
+    }
+
+    @Test func logOfAllReadsNullHeadsAsNone() throws {
+        #expect(try BridgeRequest.decode(kind: "log", params: ["scope": "all", "heads": NSNull()]) == .git(.log(.all(heads: []))))
+    }
+
+    @Test func logOfAllTakesUpTo1000Heads() throws {
+        #expect(BridgeRequest.logHeadsLimit == 1_000)
+        #expect(try BridgeRequest.decode(kind: "log", params: ["scope": "all", "heads": Array(repeating: hashA, count: 1_000)])
+            == .git(.log(.all(heads: Array(repeating: CommitHash(hashA), count: 1_000)))))
+    }
+
+    @Test func logReadsHeadsOnlyForAll() throws {
+        #expect(try BridgeRequest.decode(kind: "log", params: ["scope": "head", "heads": "x"]) == .git(.log(.head)))
+        #expect(try BridgeRequest.decode(kind: "log", params: ["scope": "refs/heads/main", "heads": 7]) == .git(.log(.ref(RefName("refs/heads/main")))))
+        #expect(try BridgeRequest.decode(kind: "log", params: ["scope": "range", "base": hashA, "heads": ["HEAD"]])
+            == .git(.log(.range(base: CommitHash(hashA), head: nil))))
     }
 
     @Test func commitDecodes() throws {
@@ -431,6 +453,17 @@ private func reviewWithLine(_ text: String) -> JSONValue {
         params[field] = field == "ids" ? ["HEAD"] : "HEAD"
 
         #expect { try BridgeRequest.decode(kind: kind, params: params) } throws: { invalidField($0) == field }
+    }
+
+    @Test(arguments: [JSONValue.string(hashA), .array([.string(hashA), .number(7)]), .array([.string(hashA), .string("HEAD")])])
+    func invalidHeadsOfAllNameTheHeads(heads: JSONValue) {
+        #expect { try BridgeRequest.decode(kind: "log", params: ["scope": .string("all"), "heads": heads]) } throws: { invalidField($0) == "heads" }
+    }
+
+    @Test func moreThan1000HeadsAreRejected() {
+        #expect(throws: GitError.invalidRequest(field: "heads", reason: "has more than 1,000 hashes")) {
+            try BridgeRequest.decode(kind: "log", params: ["scope": "all", "heads": Array(repeating: hashA, count: 1_001)])
+        }
     }
 
     @Test func aRangeWithoutABaseNamesTheBase() {

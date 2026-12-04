@@ -69,12 +69,15 @@ final class Recorder {
 
     private let client: GitClient
     private let name: String
+    private let paths: [(real: String, recorded: String)]
     private var entries: [String: Entry] = [:]
     private(set) var failures: [String] = []
 
-    init(client: GitClient, name: String) {
+    /// Records from a client, writing each real folder path in `paths` as its mapped path in the `refs` reply's worktrees output.
+    init(client: GitClient, name: String, paths: [String: String] = [:]) {
         self.client = client
         self.name = name
+        self.paths = paths.sorted { $0.key.count > $1.key.count }.map { (real: $0.key, recorded: $0.value) }
     }
 
     /// Decodes a request as the bridge does, runs it and records its reply; returns the reply's data, or nil when it failed.
@@ -89,6 +92,8 @@ final class Recorder {
             guard case .success(var data) = BridgeReply.repoInfo(client.repo) else { preconditionFailure("repo info always succeeds") }
             data["root"] = .string("/fixtures/\(name)")
             reply = .success(data)
+        case .git(.refs):
+            reply = recordingPaths(await BridgeReply.run(.refs, on: client))
         case .git(let request):
             reply = await BridgeReply.run(request, on: client)
         case .prefs, .setPrefs, .copyText, .takeNavigation, .setSelection, .sendSelection, .setReview, .sendReview, .takeReplies:
@@ -105,6 +110,19 @@ final class Recorder {
     func write(to file: URL) throws {
         let requests = entries.sorted { $0.key < $1.key }.map(\.value)
         try writeFixture(FixtureFile(version: 1, name: name, requests: requests), to: file)
+    }
+
+    private func recordingPaths(_ reply: BridgeReply) -> BridgeReply {
+        guard case .success(var data) = reply, case .string(let worktrees) = data["worktrees"] else { return reply }
+        let lines = worktrees.split(separator: "\0", omittingEmptySubsequences: false).map { line in
+            guard line.hasPrefix("worktree ") else { return String(line) }
+            let path = String(line.dropFirst("worktree ".count))
+            // the longest real path comes first, so the repo's own folder wins over the folder holding it
+            guard let match = paths.first(where: { path == $0.real || path.hasPrefix($0.real + "/") }) else { return String(line) }
+            return "worktree " + match.recorded + path.dropFirst(match.real.count)
+        }
+        data["worktrees"] = .string(lines.joined(separator: "\0"))
+        return .success(data)
     }
 
     private static func canonical(_ params: [String: JSONValue]) throws -> String {
@@ -170,9 +188,9 @@ func headUpstream(_ data: [String: JSONValue]) throws -> String? {
 func commits(_ data: [String: JSONValue]?) throws -> [(hash: String, parents: [String], subject: String)] {
     guard case .string(let output) = data?["log"] else { throw ToolError(description: "The log reply has no log output.") }
     var fields = output.split(separator: "\0", omittingEmptySubsequences: false)
-    if fields.count % 6 == 1, fields.last == "" { fields.removeLast() }
-    guard fields.count % 6 == 0 else { throw ToolError(description: "Unexpected log output: expected groups of 6 fields.") }
-    return stride(from: 0, to: fields.count, by: 6).map { (at: Int) -> (hash: String, parents: [String], subject: String) in
+    if fields.count % 7 == 1, fields.last == "" { fields.removeLast() }
+    guard fields.count % 7 == 0 else { throw ToolError(description: "Unexpected log output: expected groups of 7 fields.") }
+    return stride(from: 0, to: fields.count, by: 7).map { (at: Int) -> (hash: String, parents: [String], subject: String) in
         (hash: String(fields[at]), parents: fields[at + 1].split(separator: " ").map(String.init), subject: String(fields[at + 5]))
     }
 }
@@ -230,16 +248,23 @@ func recordScripted() async throws {
     defer { try? repo.remove() }
     let environment = ProcessInfo.processInfo.environment.merging(["HOME": repo.directory.path, "XDG_CONFIG_HOME": repo.directory.path]) { $1 }
     let client = try await GitClient.open(repo.root, runner: GitRunner(git: try GitLocator.find(), environment: environment))
-    let recorder = Recorder(client: client, name: "scripted")
+    // git prints worktree paths as real paths, like the top level it reports; linked worktrees sit beside the repo
+    let root = URL(fileURLWithPath: client.repo.root)
+    let recorder = Recorder(
+        client: client, name: "scripted", paths: [root.path: "/fixtures/scripted", root.deletingLastPathComponent().path: "/fixtures"]
+    )
 
     try await recorder.record("repoInfo")
     let refs = try refEntries(try await recorder.record("refs"))
     try await recorder.record("aheadBehind", ["upstream": .string("refs/remotes/origin/main")])
     let log = try await recorder.record("log", ["scope": .string("all")])
+    // the page adds the other worktrees' detached HEADs to the All branches log
+    let detachedHead = JSONValue.string(try repo.revParse("worktrees/agent-detached/HEAD"))
+    let withHeads = try await recorder.record("log", ["scope": .string("all"), "heads": .array([detachedHead])])
     try await recorder.record("log", ["scope": .string("head")])
     for ref in refs { try await recorder.record("log", ["scope": .string(ref.name)]) }
     let all = try commits(log)
-    for commit in all { try await recordCommit(commit, with: recorder) }
+    for commit in try commits(withHeads) { try await recordCommit(commit, with: recorder) }
     try await recordUncommitted(with: recorder)
 
     func hash(of subject: String) throws -> String {
@@ -342,7 +367,7 @@ func writeFixture(_ value: some Encodable, to file: URL) throws {
 func recordRepo(_ source: URL, commits count: Int, name: String?) async throws {
     let client = try await GitClient.open(source, runner: GitRunner(git: try GitLocator.find(), environment: ProcessInfo.processInfo.environment))
     let name = name ?? client.repo.name
-    let recorder = Recorder(client: client, name: name)
+    let recorder = Recorder(client: client, name: name, paths: [client.repo.root: "/fixtures/\(name)"])
 
     try await recorder.record("repoInfo")
     if let refs = try await recorder.record("refs"), let upstream = try headUpstream(refs) {

@@ -1,3 +1,4 @@
+import { ignoredPatternsNotice, logAgents, parseAgentPatterns } from './agents.js';
 import { createBridge, latest } from './bridge.js';
 import { createDetailsView } from './details-view.js';
 import { blobIds, classify, uncommittedBlobIds } from './diff-model.js';
@@ -8,6 +9,7 @@ import { createFilesView } from './files-view.js';
 import { filterCommits, scopeOptions } from './filter.js';
 import { shortHash } from './format.js';
 import { layoutGraph } from './graph.js';
+import { detachedHeads, worktreeMarks } from './labels.js';
 import { createLogView } from './log-view.js';
 import { followTarget, navigationStep } from './navigate.js';
 import { isShowing, keepsRange, notesByPane, notesOn, reportedNote } from './notes.js';
@@ -24,6 +26,7 @@ import {
   parseUncommitted,
   parseUpstreams,
   parseWorking,
+  parseWorktrees,
 } from './parse.js';
 import { rangeSummary, rangeToggle } from './range.js';
 import {
@@ -67,6 +70,7 @@ const rangeButton = document.querySelector('#range-toggle');
 const rangeLabel = rangeButton.querySelector('.range-label');
 const rangeBadge = rangeButton.querySelector('.range-badge');
 const rangeClose = document.querySelector('#range-close');
+const agentsToggle = document.querySelector('#agents');
 const search = document.querySelector('#search');
 const notice = document.querySelector('#notice');
 const panes = createPanes(document.querySelector('.panes'), { onChange: saveSplits });
@@ -116,9 +120,16 @@ const sync = createSyncView(document.querySelector('#sync'), document.querySelec
 
 const state = {
   ready: false,
+  // the repo's top level, which tells the window's own worktree from the others
+  root: null,
   scope: 'all',
   raw: null,
   commits: [],
+  // each commit's agents, in the log's order, and whether the Agents toggle keeps only agent commits
+  agents: [],
+  agentsOnly: false,
+  // the notice naming the ignored heres.agent values, shown after the load that read them
+  patternsNotice: '',
   truncated: false,
   byHash: new Map(),
   head: null,
@@ -174,13 +185,17 @@ const state = {
 let shareTimer;
 let fileLoads = 0;
 
-// an open range's log lists its commits in place of the branch scope's
+// an open range's log lists its commits in place of the branch scope's; All branches adds the other worktrees' detached HEADs
 const fetchHistory = latest(async (scope, range) => {
   const refs = await bridge.request('refs');
   const options = scopeOptions(parseRefs(refs).refs);
   const available = options.some((option) => option.value === scope) ? scope : 'all';
-  const params = range === null ? { scope: available } : { scope: 'range', base: range.base, head: range.head ?? undefined };
-  return { refs, log: await bridge.request('log', params), options, scope: available, range };
+  const marks = worktreeMarks(parseWorktrees(refs), state.root);
+  const heads = detachedHeads(marks);
+  let params = { scope: available };
+  if (range !== null) params = { scope: 'range', base: range.base, head: range.head ?? undefined };
+  else if (available === 'all' && heads.length > 0) params = { scope: 'all', heads };
+  return { refs, marks, log: await bridge.request('log', params), options, scope: available, range };
 });
 const fetchDetails = latest(async (hash) => (hash === null ? null : parseCommit(await bridge.request('commit', { hash }))));
 const fetchChanges = latest(async (hash, parent) => (hash === null ? null : parseChanges(await bridge.request('changes', { hash, parent }))));
@@ -235,6 +250,7 @@ async function start() {
   try {
     const [info, prefs] = await Promise.all([bridge.request('repoInfo'), bridge.request('prefs')]);
     document.title = info.name;
+    state.root = info.root;
     if (typeof prefs.repo.scope === 'string') state.scope = prefs.repo.scope;
     followHead.checked = prefs.repo.followHead === true;
     diff.setLayout(prefs.global.diffLayout === 'split' ? 'split' : 'unified');
@@ -256,7 +272,8 @@ async function load() {
     const history = await fetchHistory(state.scope, state.range);
     const { raw } = state;
     const same = raw && raw.range === history.range && raw.log === history.log.log;
-    if (!same || raw.refs.forEachRef !== history.refs.forEachRef || raw.refs.head !== history.refs.head) showHistory(history);
+    const refsChanged = ['forEachRef', 'head', 'agentPatterns', 'worktrees'].some((key) => raw?.refs[key] !== history.refs[key]);
+    if (!same || refsChanged) showHistory(history);
     updateTracking(history.refs);
   } catch (error) {
     Object.assign(state, { raw: null, upstreams: null });
@@ -276,14 +293,18 @@ async function load() {
 function showHistory(history) {
   const { refs, head } = parseRefs(history.refs);
   const { commits, truncated } = parseLog(history.log);
+  const { patterns, ignored } = parseAgentPatterns(history.refs);
+  const agents = logAgents(commits, patterns);
   const graph = layoutGraph(commits);
   const byHash = new Map(commits.map((commit) => [commit.hash, commit]));
   const raw = { refs: history.refs, log: history.log.log, range: history.range };
-  Object.assign(state, { raw, refs: { refs, head }, commits, byHash, truncated, scope: history.scope, loggedRange: history.range });
+  Object.assign(state, { raw, refs: { refs, head }, commits, agents, byHash, truncated, scope: history.scope, loggedRange: history.range });
   showScopes(history.options);
   const emptyText = history.range === null ? undefined : 'No commits in this range';
-  log.setData({ commits, graph, refs, head, truncated, limit: history.log.limit, emptyText });
+  log.setData({ commits, agents, graph, refs, head, marks: history.marks, truncated, limit: history.log.limit, emptyText });
+  showAgentsToggle();
   applyFilter();
+  showPatternsNotice(ignoredPatternsNotice(ignored));
   // the selection survived the reload, but its refs and which parents are loaded may have changed
   if (state.view === 'commit' && state.details !== null && state.details.hash === log.selected()) showDetails();
   // the branch in the mode's summary, the refs naming the range's ends and its commit count may have changed
@@ -778,7 +799,7 @@ function navigate() {
     notice.textContent = `Commit ${shortHash(target.commit)} isn't in the loaded history: no branch or tag reaches it, or it's past the commit limit.`;
     return;
   }
-  if (step.clearFilter) clearSearch();
+  if (step.clearFilter) clearFiltersHiding(target.commit);
   if (state.view !== 'commit') leaveView(target.commit);
   else log.select(target.commit);
   log.focus();
@@ -803,7 +824,8 @@ function showScopes(options) {
 }
 
 function applyFilter() {
-  log.setFilter(search.value.trim() === '' ? null : filterCommits(state.commits, search.value));
+  const filtered = search.value.trim() !== '' || state.agentsOnly;
+  log.setFilter(filtered ? filterCommits(state.commits, search.value, state.agentsOnly ? state.agents : null) : null);
 }
 
 function clearSearch() {
@@ -811,12 +833,47 @@ function clearSearch() {
   applyFilter();
 }
 
+function showAgentsToggle() {
+  agentsToggle.hidden = !state.agentsOnly && !state.agents.some((agents) => agents.length > 0);
+  agentsToggle.setAttribute('aria-pressed', String(state.agentsOnly));
+}
+
+function toggleAgents() {
+  state.agentsOnly = !state.agentsOnly;
+  showAgentsToggle();
+  applyFilter();
+}
+
+function showPatternsNotice(text) {
+  if (text !== '') notice.textContent = text;
+  else if (state.patternsNotice !== '' && notice.textContent === state.patternsNotice) notice.textContent = '';
+  state.patternsNotice = text;
+}
+
+function filtersHiding(hash) {
+  return {
+    search: search.value.trim() !== '' && filterCommits([state.byHash.get(hash)], search.value).length === 0,
+    agents: state.agentsOnly && log.agents(hash).length === 0,
+  };
+}
+
 function isFilteredOut(hash) {
-  return search.value.trim() !== '' && filterCommits([state.byHash.get(hash)], search.value).length === 0;
+  const hiding = filtersHiding(hash);
+  return hiding.search || hiding.agents;
+}
+
+function clearFiltersHiding(hash) {
+  const hiding = filtersHiding(hash);
+  if (hiding.search) search.value = '';
+  if (hiding.agents) {
+    state.agentsOnly = false;
+    showAgentsToggle();
+  }
+  applyFilter();
 }
 
 function showCommit(hash) {
-  if (isFilteredOut(hash)) clearSearch();
+  if (isFilteredOut(hash)) clearFiltersHiding(hash);
   log.select(hash);
 }
 
@@ -844,7 +901,8 @@ async function loadDetails(hash) {
 }
 
 function showDetails() {
-  details.setCommit(state.details, { labels: log.labels(state.details.hash), isLoaded: (hash) => state.byHash.has(hash) });
+  const { hash } = state.details;
+  details.setCommit(state.details, { labels: log.labels(hash), agents: log.agents(hash), isLoaded: (parent) => state.byHash.has(parent) });
 }
 
 async function loadChanges(commit, index, preferred = null) {
@@ -1288,8 +1346,9 @@ followHead.addEventListener('change', async () => {
 });
 
 // the toggles and the range's close button take no focus, so the log keeps it
-for (const button of [uncommittedToggle, rangeButton, rangeClose]) button.addEventListener('mousedown', (event) => event.preventDefault());
+for (const button of [uncommittedToggle, rangeButton, rangeClose, agentsToggle]) button.addEventListener('mousedown', (event) => event.preventDefault());
 uncommittedToggle.addEventListener('click', toggleMode);
+agentsToggle.addEventListener('click', toggleAgents);
 rangeButton.addEventListener('click', toggleRange);
 rangeClose.addEventListener('click', () => {
   closeRange();

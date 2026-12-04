@@ -5,10 +5,18 @@ import { parseRefs } from '../js/parse.js';
 import { loadFixtures, recorded } from './helpers.js';
 
 const commits = [
-  { hash: 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678', author: 'Ada Lovelace', email: 'ada@example.com', subject: 'Add the engine' },
-  { hash: 'ffee0011223344556677889900aabbccddeeff00', author: 'Grace Hopper', email: 'grace@navy.example', subject: 'Fix the compiler' },
-  { hash: '0123456789abcdef0123456789abcdef01234567', author: 'Alan Turing', email: 'alan@example.org', subject: 'Café ☕ for the machine' },
+  { hash: 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678', author: 'Ada Lovelace', email: 'ada@example.com', subject: 'Add the engine', coauthors: [] },
+  {
+    hash: 'ffee0011223344556677889900aabbccddeeff00',
+    author: 'Grace Hopper',
+    email: 'grace@navy.example',
+    subject: 'Fix the compiler',
+    coauthors: [{ name: 'Mary Jackson', email: 'mary@example.net' }, { name: 'Katherine Johnson', email: 'katherine@nasa.example' }],
+  },
+  { hash: '0123456789abcdef0123456789abcdef01234567', author: 'Alan Turing', email: 'alan@example.org', subject: 'Café ☕ for the machine', coauthors: [] },
 ];
+const agent = { name: 'Claude', role: 'co-author', identity: 'Claude Sonnet 5 <noreply@anthropic.com>' };
+const agents = [[agent], [], [agent]];
 
 test('filterCommits matches the subject ignoring case', () => {
   assert.deepEqual(filterCommits(commits, 'fix THE'), [1]);
@@ -40,6 +48,30 @@ test('filterCommits does not match a hex query inside a hash', () => {
 
 test('filterCommits matches every commit for a blank query', () => {
   assert.deepEqual(filterCommits(commits, '  '), [0, 1, 2]);
+});
+
+test('filterCommits matches a co-author\'s name ignoring case', () => {
+  assert.deepEqual(filterCommits(commits, 'JOHNSON'), [1]);
+});
+
+test('filterCommits matches a co-author\'s email ignoring case', () => {
+  assert.deepEqual(filterCommits(commits, 'Example.NET'), [1]);
+});
+
+test('filterCommits keeps every agent commit for a blank query with agents', () => {
+  assert.deepEqual(filterCommits(commits, '', agents), [0, 2]);
+});
+
+test('filterCommits keeps only the agent commits that match the query with agents', () => {
+  assert.deepEqual([filterCommits(commits, 'the', agents), filterCommits(commits, 'turing', agents), filterCommits(commits, 'hopper', agents)], [
+    [0, 2],
+    [2],
+    [],
+  ]);
+});
+
+test('filterCommits keeps commits without agents when agents is null', () => {
+  assert.deepEqual(filterCommits(commits, 'the', null), [0, 1, 2]);
 });
 
 test('scopeOptions lists All branches, HEAD, the local branches, then the remote branches, without tags', () => {

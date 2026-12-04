@@ -6,23 +6,27 @@ const SCOPE_GROUPS = [
   ['remote', 'Remote'],
 ];
 
-/** Returns the indices of the commits whose subject, author or email contains the query, ignoring case, or whose hash it prefixes. */
-export function filterCommits(commits, query) {
+/** Returns the indices of the commits whose subject, names or emails contain the query, ignoring case, or whose hash it prefixes; `agents` keeps agent ones. */
+export function filterCommits(commits, query, agents = null) {
   const needle = query.trim().toLowerCase();
-  if (needle === '') return commits.map((_, index) => index);
+  if (needle === '' && agents === null) return commits.map((_, index) => index);
   const hashPrefix = HASH_PREFIX.test(needle);
   const indices = [];
   commits.forEach((commit, index) => {
-    if (
-      commit.subject.toLowerCase().includes(needle) ||
-      commit.author.toLowerCase().includes(needle) ||
-      commit.email.toLowerCase().includes(needle) ||
-      (hashPrefix && commit.hash.startsWith(needle))
-    ) {
-      indices.push(index);
-    }
+    if (agents !== null && agents[index].length === 0) return;
+    if (needle === '' || matches(commit, needle, hashPrefix)) indices.push(index);
   });
   return indices;
+}
+
+function matches(commit, needle, hashPrefix) {
+  return (
+    commit.subject.toLowerCase().includes(needle) ||
+    commit.author.toLowerCase().includes(needle) ||
+    commit.email.toLowerCase().includes(needle) ||
+    commit.coauthors.some(({ name, email }) => name.toLowerCase().includes(needle) || email.toLowerCase().includes(needle)) ||
+    (hashPrefix && commit.hash.startsWith(needle))
+  );
 }
 
 /** Lists the log scopes in display order: all branches, HEAD, then the local and remote branches, each sorted by name. */

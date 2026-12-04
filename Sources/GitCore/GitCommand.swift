@@ -4,7 +4,7 @@ public struct GitCommand: Sendable, Hashable {
     /// The git subcommands the app may run.
     public enum Subcommand: String, Sendable {
         case revParse = "rev-parse", revList = "rev-list", forEachRef = "for-each-ref", log, diffTree = "diff-tree", diffIndex = "diff-index", diff
-        case catFile = "cat-file", remote, fetch, merge, status, mergeBase = "merge-base"
+        case catFile = "cat-file", remote, fetch, merge, status, mergeBase = "merge-base", worktree, config
     }
 
     /// Options before every subcommand, overriding the user config that changes output.
@@ -75,16 +75,18 @@ public struct GitCommand: Sendable, Hashable {
         GitCommand(.mergeBase, ["--all", "--end-of-options", a.value, b.value], allowedExitCodes: [0, 1])
     }
 
-    /// Lists a scope's commits in topological order as NUL-separated fields; the all scope adds HEAD when it resolves.
+    /// Lists a scope's commits in topological order as NUL-separated fields, the co-authors last; the all scope adds HEAD when it resolves.
     public static func log(_ scope: LogScope, headResolves: Bool) -> GitCommand {
         let revisions: [String]
         switch scope {
-        case .all: revisions = ["--branches", "--remotes", "--tags"] + (headResolves ? ["HEAD"] : [])
+        case .all(let heads):
+            revisions = ["--branches", "--remotes", "--tags"] + (headResolves ? ["HEAD"] : [])
+                + (heads.isEmpty ? [] : ["--end-of-options"] + heads.map(\.value))
         case .head: revisions = ["HEAD"]
         case .ref(let ref): revisions = ["--end-of-options", ref.value]
         case .range(let base, let head): revisions = ["--end-of-options", head?.value ?? "HEAD", "^" + base.value]
         }
-        let format = "--format=%H%x00%P%x00%aN%x00%aE%x00%at%x00%s"
+        let format = "--format=%H%x00%P%x00%aN%x00%aE%x00%at%x00%s%x00%(trailers:key=Co-authored-by,valueonly,unfold,separator=%x1f)"
         return GitCommand(.log, ["--topo-order", "--max-count=\(logLimit + 1)", "-z", format] + revisions + ["--"])
     }
 
@@ -155,6 +157,12 @@ public struct GitCommand: Sendable, Hashable {
 
     /// Lists the remotes' names, one per line.
     public static let remotes = GitCommand(.remote, [])
+
+    /// Lists every worktree as attribute lines, each ending with NUL, and an empty line after each worktree.
+    public static let worktrees = GitCommand(.worktree, ["list", "--porcelain", "-z"])
+
+    /// Prints each `heres.agent` value from every config file git reads, each followed by NUL, or nothing with exit code 1 when it is unset.
+    public static let agentPatterns = GitCommand(.config, ["-z", "--get-all", "heres.agent"], allowedExitCodes: [0, 1])
 
     /// Prints the number of commits only HEAD has and only the upstream has, tab-separated.
     public static func aheadBehind(_ upstream: RefName) -> GitCommand {

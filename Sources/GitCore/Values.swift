@@ -110,7 +110,9 @@ public enum Parent: Sendable, Hashable {
 
 /// The commits a log lists: all branches, remotes and tags; HEAD only; one ref; or a range.
 public enum LogScope: Sendable, Hashable {
-    case all, head, ref(RefName)
+    /// Branches, remote branches, tags and HEAD, and the commits `heads` reach: other worktrees' detached HEADs.
+    case all(heads: [CommitHash])
+    case head, ref(RefName)
     /// The commits `head`, or HEAD for nil, has and `base` hasn't.
     case range(base: CommitHash, head: CommitHash?)
 }

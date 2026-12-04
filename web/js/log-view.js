@@ -1,6 +1,8 @@
 /** The commit list: virtualized rows with ref labels, the graph drawn on one canvas, and the selection. */
 
+import { agentTitle } from './agents.js';
 import { formatDate, shortHash } from './format.js';
+import { refLabels } from './labels.js';
 
 const ROW_HEIGHT = 22;
 const LANE_WIDTH = 14;
@@ -169,14 +171,14 @@ export function createLogView(root, { onSelect = () => {}, onChoose = () => {} }
     subject.style.paddingLeft = `${graphWidth(filter === null ? data.lanes[index] : 1)}px`;
     for (const label of data.labels.get(commit.hash) ?? []) {
       const ref = element('span', `ref ref-${label.kind}`, label.text);
+      ref.classList.toggle('in-worktree', label.worktree);
       ref.title = label.title;
       subject.append(ref);
     }
     const text = element('span', commit.subject === '' ? 'log-text empty' : 'log-text', commit.subject || '(no message)');
     subject.append(text);
     subject.title = commit.subject;
-    const author = element('div', 'log-author', commit.author);
-    author.title = `${commit.author} <${commit.email}>`;
+    const author = authorCell(commit, data.agents[index]);
     const hash = element('div', 'log-hash', shortHash(commit.hash));
     hash.title = commit.hash;
     row.append(subject, author, element('div', 'log-date', formatDate(commit.time, now)), hash);
@@ -251,11 +253,11 @@ export function createLogView(root, { onSelect = () => {}, onChoose = () => {} }
       showMessage(text, retry);
     },
     /** Shows a laid-out log, or `emptyText` without commits; keeps the selected commit at its place when still loaded, else selects HEAD or the first. */
-    setData({ commits, graph, refs, head, truncated, limit, emptyText = 'No commits yet' }) {
+    setData({ commits, agents, graph, refs, head, marks, truncated, limit, emptyText = 'No commits yet' }) {
       const offset = selectedOffset();
       const previous = selectedHash;
       const byHash = new Map(commits.map((commit, index) => [commit.hash, index]));
-      data = { commits, graph, rows: byHash, labels: refLabels(refs, head), lanes: lanesReached(graph), emptyText };
+      data = { commits, agents, graph, rows: byHash, labels: refLabels(refs, head, marks), lanes: lanesReached(graph), emptyText };
       filter = null;
       now = Date.now();
       banner.hidden = !truncated;
@@ -295,6 +297,11 @@ export function createLogView(root, { onSelect = () => {}, onChoose = () => {} }
     labels(hash) {
       return data?.labels.get(hash) ?? [];
     },
+    /** Returns the agents of a loaded commit, or none. */
+    agents(hash) {
+      const index = data?.rows.get(hash);
+      return index === undefined ? [] : data.agents[index];
+    },
     /** Moves the keyboard focus to the list. */
     focus() {
       scroller.focus();
@@ -306,15 +313,18 @@ export function createLogView(root, { onSelect = () => {}, onChoose = () => {} }
   };
 }
 
-function refLabels(refs, head) {
-  const labels = new Map();
-  const add = (hash, label) => labels.set(hash, [...(labels.get(hash) ?? []), label]);
-  if (head.hash !== null && head.ref === null) add(head.hash, { kind: 'head', text: 'HEAD', title: 'HEAD (detached)' });
-  for (const ref of refs) if (ref.current) add(ref.hash, { kind: 'current', text: ref.short, title: `${ref.name} (HEAD)` });
-  for (const [kind, labelKind] of [['branch', 'local'], ['remote', 'remote'], ['tag', 'tag']]) {
-    for (const ref of refs) if (ref.kind === kind && !ref.current) add(ref.hash, { kind: labelKind, text: ref.short, title: ref.name });
+function authorCell(commit, agents) {
+  const cell = element('div', 'log-author');
+  cell.title = `${commit.author} <${commit.email}>`;
+  if (agents.length === 0) {
+    cell.textContent = commit.author;
+    return cell;
   }
-  return labels;
+  const icon = element('span', 'agent-icon');
+  icon.title = agentTitle(agents);
+  cell.classList.add('with-agent');
+  cell.append(icon, element('span', 'log-author-name', commit.author));
+  return cell;
 }
 
 function lanesReached({ nodes, edges, tails }) {

@@ -142,7 +142,7 @@ import RepoBuilder
             let head = try CommitHash(clone.revParse("HEAD")), parent = try CommitHash(clone.revParse("HEAD~1"))
             let readme = try CommitHash(clone.revParse("HEAD:README.md")), upstream = try RefName("refs/remotes/origin/main")
             let requests: [GitRequest] = [
-                .refs, .log(.all), .log(.head), .log(.ref(upstream)), .commit(head), .changes(head, .commit(parent)),
+                .refs, .log(.all(heads: [])), .log(.head), .log(.ref(upstream)), .commit(head), .changes(head, .commit(parent)),
                 .fileDiff(commit: head, parent: .commit(parent), path: try RepoPath("src/b.txt"), oldPath: nil), .blobs([readme]),
                 .aheadBehind(upstream),
             ]

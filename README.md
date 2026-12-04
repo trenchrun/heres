@@ -15,13 +15,15 @@ From Latin *hērēs*, heir: every commit inherits from the ones before it.
 - Lists each commit's changed files as a tree.
 - Shows their diffs, unified or side by side, with word-level changes highlighted.
 - Shows the uncommitted changes (staged, unstaged and untracked, against HEAD) in a mode of their own, refreshed live as files change.
+- Marks the commits an AI coding agent authored or co-authored with an agent icon, and filters the log to them with the Agents toggle.
+- Labels the branches and detached HEADs checked out in other worktrees, where parallel agents often work, and lists the commits only those detached HEADs reach in the All branches log.
 - Refreshes live as the repo changes.
 - Writes to a repo only when you click a button or use a menu command: Fetch (remote-tracking refs, tags and objects), a fast-forward-only Pull of the checked-out branch, and, in a partial clone, Download of a commit's missing file contents.
 - Comes with a command and Claude Code skills: open a commit or lines from the terminal, let an agent cite history as links that open in Heres, walk you through changes with notes in Heres, read what you've selected, and take your review of its changes.
 
 ## Build from source
 
-Requirements: macOS 14 or later, and Command Line Tools 16 or later or Xcode 16 or later.
+Requirements: macOS 14 or later, and Command Line Tools 16 or later or Xcode 16 or later. At runtime, Heres needs git 2.36 or later, Homebrew's when installed, else Apple's; Apple's git from Command Line Tools 16 or Xcode 16 qualifies.
 
 ```
 scripts/build.sh release
@@ -96,6 +98,33 @@ To set it up, merge this into `~/.claude/settings.json`, or `$CLAUDE_CONFIG_DIR/
 ```
 
 `heres` must be on the PATH Claude Code runs with; otherwise give its full path, such as `~/.local/bin/heres`.
+
+### Agent commits
+
+A commit is an agent commit when its author, or a `Co-authored-by` trailer in its message, matches a known agent or one of your patterns. The log shows the agent icon before its author's name, and hovering the icon names each agent and the identity it matched. The details pane lists them in an Agent row. The Agents toggle, beside the search field, shows only agent commits, combined with any search text; it shows while the log has an agent commit.
+
+Heres knows these agents, ignoring case:
+
+| Agent | Matches |
+|---|---|
+| Claude | email `noreply@anthropic.com` |
+| Codex | email `noreply@openai.com` |
+| Copilot | name `copilot-swe-agent[bot]`, or an email ending in `+copilot@users.noreply.github.com` |
+| Cursor | name `Cursor Agent`, or name `Cursor` with an email ending in `@cursor.com` |
+| Aider | an author name ending in ` (aider)`, or a co-author name starting with `aider (` |
+| Jules | name `google-labs-jules[bot]`, or an email containing `google-labs-jules[bot]@` |
+| Devin | name `devin-ai-integration[bot]`, or an email containing `devin-ai-integration[bot]@` |
+
+Each rule applies to the author and to the co-authors, unless it names one of them.
+
+The multi-valued git config key `heres.agent` adds agents, from any config file git reads for the repo. A value containing `@` matches the email, and any other value the name. `*` matches any run of characters, the value must match the whole email or name, and case is ignored. Such an agent is named after the matched identity's name, or its email when the name is empty. A value that would match everyone, such as `*`, is ignored, and the toolbar says so.
+
+```sh
+git config --global --add heres.agent '*@agents.corp.example'
+git config --add heres.agent 'Corp Bot*'
+```
+
+A change to `heres.agent` shows after ⌘R, or after the next change to the repo's refs.
 
 ### Settings
 
