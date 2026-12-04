@@ -9,7 +9,7 @@ import { createFilesView } from './files-view.js';
 import { filterCommits, scopeOptions } from './filter.js';
 import { shortHash } from './format.js';
 import { layoutGraph } from './graph.js';
-import { detachedHeads, worktreeMarks } from './labels.js';
+import { detachedHeads, worktreeMarks, worktreeOptions } from './labels.js';
 import { createLogView } from './log-view.js';
 import { followTarget, navigationStep } from './navigate.js';
 import { isShowing, keepsRange, notesByPane, notesOn, reportedNote } from './notes.js';
@@ -60,6 +60,7 @@ const NO_RANGE_CHANGES = 'No changes in this range';
 const NO_NOTES = 'There are no notes from your agent.';
 const NO_COMMENTS = 'There are no comments in your review.';
 const bridge = createBridge(window.location);
+const worktreeSelect = document.querySelector('#worktree');
 const scopeSelect = document.querySelector('#scope');
 const followHead = document.querySelector('#follow-head');
 const uncommittedToggle = document.querySelector('#uncommitted');
@@ -143,6 +144,8 @@ const state = {
   downloading: null,
   finished: null,
   actionError: null,
+  // the worktree switcher's options and the branch selector's
+  worktreeOptions: [],
   options: [],
   selected: null,
   details: null,
@@ -190,12 +193,13 @@ const fetchHistory = latest(async (scope, range) => {
   const refs = await bridge.request('refs');
   const options = scopeOptions(parseRefs(refs).refs);
   const available = options.some((option) => option.value === scope) ? scope : 'all';
-  const marks = worktreeMarks(parseWorktrees(refs), state.root);
+  const worktrees = parseWorktrees(refs);
+  const marks = worktreeMarks(worktrees, state.root);
   const heads = detachedHeads(marks);
   let params = { scope: available };
   if (range !== null) params = { scope: 'range', base: range.base, head: range.head ?? undefined };
   else if (available === 'all' && heads.length > 0) params = { scope: 'all', heads };
-  return { refs, marks, log: await bridge.request('log', params), options, scope: available, range };
+  return { refs, worktrees, marks, log: await bridge.request('log', params), options, scope: available, range };
 });
 const fetchDetails = latest(async (hash) => (hash === null ? null : parseCommit(await bridge.request('commit', { hash }))));
 const fetchChanges = latest(async (hash, parent) => (hash === null ? null : parseChanges(await bridge.request('changes', { hash, parent }))));
@@ -254,7 +258,7 @@ async function start() {
     if (typeof prefs.repo.scope === 'string') state.scope = prefs.repo.scope;
     followHead.checked = prefs.repo.followHead === true;
     diff.setLayout(prefs.global.diffLayout === 'split' ? 'split' : 'unified');
-    panes.set(prefs.repo.splits);
+    panes.set(storedSplits(prefs));
   } catch (error) {
     log.showError(error.message, start);
     return;
@@ -299,6 +303,7 @@ function showHistory(history) {
   const byHash = new Map(commits.map((commit) => [commit.hash, commit]));
   const raw = { refs: history.refs, log: history.log.log, range: history.range };
   Object.assign(state, { raw, refs: { refs, head }, commits, agents, byHash, truncated, scope: history.scope, loggedRange: history.range });
+  showWorktrees(worktreeOptions(history.worktrees, state.root));
   showScopes(history.options);
   const emptyText = history.range === null ? undefined : 'No commits in this range';
   log.setData({ commits, agents, graph, refs, head, marks: history.marks, truncated, limit: history.log.limit, emptyText });
@@ -805,6 +810,27 @@ function navigate() {
   log.focus();
   // supersedes the changes request log.select just made, so the changes shown are the ones preferring the file
   if (target.file !== undefined) loadChanges(state.selected, 0, target.file);
+}
+
+function showWorktrees({ hidden, options }) {
+  worktreeSelect.hidden = hidden;
+  if (JSON.stringify(options) !== JSON.stringify(state.worktreeOptions)) {
+    state.worktreeOptions = options;
+    worktreeSelect.replaceChildren(...options.map((option) => new Option(option.label, option.path)));
+  }
+  worktreeSelect.value = state.root;
+  worktreeSelect.title = state.root;
+}
+
+// the window then shows the other worktree's page, hiding this one with its own worktree selected
+async function switchWorktree() {
+  const path = worktreeSelect.value;
+  worktreeSelect.value = state.root;
+  try {
+    await bridge.request('showWorktree', { path });
+  } catch (error) {
+    notice.textContent = `The worktree couldn't be shown: ${error.message}`;
+  }
 }
 
 function showScopes(options) {
@@ -1315,9 +1341,14 @@ async function saveScope() {
   }
 }
 
+// the window's pane sizes, else the ones this worktree stored before a window's worktrees shared them
+function storedSplits(prefs) {
+  return prefs.window.splits ?? prefs.repo.splits;
+}
+
 async function saveSplits(splits) {
   try {
-    await bridge.request('setPrefs', { repo: { splits } });
+    await bridge.request('setPrefs', { window: { splits } });
     notice.textContent = '';
   } catch (error) {
     notice.textContent = `The pane sizes couldn't be saved: ${error.message}`;
@@ -1328,6 +1359,24 @@ function focusSearch() {
   search.focus();
   search.select();
 }
+
+// a page shown again takes the pane sizes another worktree's page may have changed, then reloads as on refresh
+async function showAgain() {
+  try {
+    panes.set(storedSplits(await bridge.request('prefs')));
+  } catch (error) {
+    notice.textContent = `The pane sizes couldn't be read: ${error.message}`;
+  }
+  reload();
+}
+
+function reload() {
+  load();
+  loadUncommitted();
+  refreshRange();
+}
+
+worktreeSelect.addEventListener('change', switchWorktree);
 
 scopeSelect.addEventListener('change', async () => {
   state.scope = scopeSelect.value;
@@ -1385,12 +1434,9 @@ document.addEventListener('keydown', (event) => {
 });
 
 bridge.onEvent((event) => {
-  if (event.type === 'refresh' && state.ready) {
-    load();
-    loadUncommitted();
-    refreshRange();
-  }
-  if (event.type === 'worktree' && state.ready) {
+  if (event.type === 'refresh' && state.ready) reload();
+  if (event.type === 'shown' && state.ready) showAgain();
+  if (event.type === 'workingTree' && state.ready) {
     loadUncommitted();
     refreshRange();
   }

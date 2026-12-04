@@ -70,11 +70,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        let unsent = windows.values.filter { $0.unsentComments > 0 }.sorted { $0.name < $1.name }
+        let unsent = windows.values.flatMap(\.unsentPages).sorted { $0.name < $1.name }
         guard !unsent.isEmpty else { return .terminateNow }
         let alert = NSAlert()
         alert.messageText = "Quit Heres and discard unsent comments?"
-        alert.informativeText = unsent.map { "\($0.name): \(RepoWindowController.unsentPhrase($0.unsentComments))" }.joined(separator: "\n")
+        alert.informativeText = unsent.map { "\($0.name): \(RepoWindowController.unsentPhrase($0.count))" }.joined(separator: "\n")
         alert.addButton(withTitle: "Quit")
         alert.addButton(withTitle: "Cancel")
         NSApp.activate()
@@ -163,11 +163,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             defer { opening -= 1 }
             do throws(GitError) {
                 let runner = GitRunner(git: try GitLocator.find(), environment: ProcessInfo.processInfo.environment)
-                let controller = show(try await GitClient.open(target.folder, runner: runner), background: target.background)
+                let page = show(try await GitClient.open(target.folder, runner: runner), background: target.background)
                 if let notes {
-                    controller.showNotes(notes)
+                    page.showNotes(notes)
                 } else if target.commit != nil || target.uncommitted {
-                    controller.navigate(to: target)
+                    page.navigate(to: target)
                 }
             } catch {
                 showFailure("Heres can't open “\(target.folder.lastPathComponent)”.", error)
@@ -183,27 +183,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             showFailure("Heres can't show your agent's replies.", error)
             return
         }
-        guard let controller = windows[RepoKey(root: folder.path)] else {
+        let worktree = RepoKey(root: folder.path)
+        guard let page = windows.values.lazy.compactMap({ $0.page(for: worktree) }).first else {
             showFailure("Heres can't show your agent's replies.", message: "The review's window is closed.")
             return
         }
-        controller.showReplies(replies)
+        page.showReplies(replies)
     }
 
-    private func show(_ client: GitClient, background: Bool) -> RepoWindowController {
-        let key = RepoKey(root: client.repo.root)
-        let controller: RepoWindowController
+    private func show(_ client: GitClient, background: Bool) -> WorktreePage {
+        let key = RepoKey(root: client.repo.commonDir)
+        let page: WorktreePage
         if let existing = windows[key] {
-            controller = existing
-            if !background { controller.showWindow(nil) }
+            page = existing.show(client)
+            if !background { existing.showWindow(nil) }
         } else {
-            controller = RepoWindowController(client: client, selections: selections) { [weak self] key in self?.windows[key] = nil }
+            let controller = RepoWindowController(client: client, selections: selections) { [weak self] key in self?.windows[key] = nil }
             windows[key] = controller
+            page = controller.show(client)
             controller.open(background: background)
         }
         if !background { NSApp.activate() }
         NSDocumentController.shared.noteNewRecentDocumentURL(URL(fileURLWithPath: client.repo.root, isDirectory: true))
-        return controller
+        return page
     }
 
     private func showFailure(_ title: String, _ error: GitError) {

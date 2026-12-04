@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { detachedHeads, refLabels, worktreeMarks } from '../js/labels.js';
+import { detachedHeads, refLabels, worktreeMarks, worktreeOptions } from '../js/labels.js';
 import { parseLog, parseRefs, parseWorktrees } from '../js/parse.js';
 import { loadFixtures, recorded } from './helpers.js';
 
@@ -146,4 +146,42 @@ test('refLabels labels the window\'s detached HEAD before the branches at its co
     { kind: 'head', text: 'HEAD', title: 'HEAD (detached)', worktree: false },
     { kind: 'local', text: 'main', title: 'refs/heads/main', worktree: false },
   ]);
+});
+
+test('worktreeOptions lists the scripted worktrees but the stale one, in list order, with the page\'s own current', () => {
+  assert.deepEqual(worktreeOptions(worktrees, '/fixtures/scripted'), {
+    hidden: false,
+    options: [
+      { path: '/fixtures/scripted', label: 'scripted · main', current: true },
+      { path: '/fixtures/agent-detached', label: 'agent-detached · detached', current: false },
+      { path: '/fixtures/x', label: 'x · x · locked', current: false },
+      { path: '/fixtures/y', label: 'y · y', current: false },
+    ],
+  });
+});
+
+test('worktreeOptions from a linked worktree makes it the current option', () => {
+  const current = worktreeOptions(worktrees, '/fixtures/y').options.filter((option) => option.current);
+
+  assert.deepEqual(current.map((option) => option.label), ['y · y']);
+});
+
+test('worktreeOptions hides the switcher of a bare main entry with one linked worktree', () => {
+  const other = { detached: false, locked: null, prunable: false };
+  const listed = [
+    { ...other, path: '/repo.git', head: null, branch: null, bare: true },
+    { ...other, path: '/work', head: 'a'.repeat(40), branch: 'refs/heads/main', bare: false },
+  ];
+
+  assert.deepEqual(worktreeOptions(listed, '/work'), { hidden: true, options: [{ path: '/work', label: 'work · main', current: true }] });
+});
+
+test('worktreeOptions hides the switcher of a single worktree', () => {
+  assert.equal(worktreeOptions(worktrees.slice(0, 1), '/fixtures/scripted').hidden, true);
+});
+
+test('worktreeOptions shows an unborn HEAD\'s branch', () => {
+  const listed = [{ path: '/new', head: null, branch: 'refs/heads/fresh', detached: false, bare: false, locked: null, prunable: false }];
+
+  assert.equal(worktreeOptions(listed, '/new').options[0].label, 'new · fresh');
 });

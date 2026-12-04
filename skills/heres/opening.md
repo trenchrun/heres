@@ -1,6 +1,6 @@
 # Opening Heres
 
-Run these only when the user asks to see something in Heres. Each brings Heres to the front on the target; `--background` updates Heres without bringing it to the front, for a user who asked it to follow along without interrupting them. An open replaces what the window shows, and can widen its branch scope and clear its search.
+Run these only when the user asks to see something in Heres. Each brings Heres to the front on the target; `--background` updates Heres without bringing it to the front, for a user who asked it to follow along without interrupting them. An open switches the repo's window to the worktree it runs in, replaces what it shows there, and can widen its branch scope and clear its search.
 
 ## A commit, a file or lines
 

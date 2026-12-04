@@ -177,13 +177,24 @@ private func reviewWithLine(_ text: String) -> JSONValue {
         ])
 
         #expect(request == .setPrefs(
-            global: ["diffLayout": .string("split")],
+            global: ["diffLayout": .string("split")], window: nil,
             repo: ["splits": .object(["log": .number(0.5), "top": .number(0.25)]), "pinned": .bool(true), "scope": .null]
         ))
     }
 
     @Test func setPrefsDecodesWithoutEitherObject() throws {
-        #expect(try BridgeRequest.decode(kind: "setPrefs", params: ["repo": ["scope": "all"]]) == .setPrefs(global: nil, repo: ["scope": .string("all")]))
+        #expect(try BridgeRequest.decode(kind: "setPrefs", params: ["repo": ["scope": "all"]])
+            == .setPrefs(global: nil, window: nil, repo: ["scope": .string("all")]))
+    }
+
+    @Test func setPrefsDecodesWindow() throws {
+        #expect(try BridgeRequest.decode(kind: "setPrefs", params: ["window": ["splits": ["log": 0.5, "top": 0.25]]])
+            == .setPrefs(global: nil, window: ["splits": .object(["log": .number(0.5), "top": .number(0.25)])], repo: nil))
+    }
+
+    @Test func showWorktreeDecodesAnAbsolutePath() throws {
+        #expect(try BridgeRequest.decode(kind: "showWorktree", params: ["path": "/work/repo/.claude/worktrees/a"])
+            == .showWorktree(path: "/work/repo/.claude/worktrees/a"))
     }
 
     @Test func copyTextDecodes() throws {
@@ -440,6 +451,13 @@ private func reviewWithLine(_ text: String) -> JSONValue {
         #expect { try BridgeRequest.decode(kind: "blobs", params: ["ids": [hashA, 7]]) } throws: { invalidField($0) == "ids" }
     }
 
+    @Test(arguments: [nil, JSONValue.number(7), .string("relative/path"), .string("/work/a\u{0}b")])
+    func anInvalidWorktreePathNamesThePath(path: JSONValue?) {
+        let params: [String: JSONValue] = path.map { ["path": $0] } ?? [:]
+
+        #expect { try BridgeRequest.decode(kind: "showWorktree", params: params) } throws: { invalidField($0) == "path" }
+    }
+
     @Test func aWrongTypedPrefsObjectNamesTheField() {
         #expect { try BridgeRequest.decode(kind: "setPrefs", params: ["global": "split"]) } throws: { invalidField($0) == "global" }
     }
@@ -514,6 +532,7 @@ private func reviewWithLine(_ text: String) -> JSONValue {
         // {"global":{"note":"…"}} adds 22 bytes around the string
         let note = String(repeating: "x", count: (64 << 10) - 22)
 
-        #expect(try BridgeRequest.decode(kind: "setPrefs", params: ["global": ["note": note]]) == .setPrefs(global: ["note": .string(note)], repo: nil))
+        #expect(try BridgeRequest.decode(kind: "setPrefs", params: ["global": ["note": note]])
+            == .setPrefs(global: ["note": .string(note)], window: nil, repo: nil))
     }
 }

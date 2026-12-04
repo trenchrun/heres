@@ -6,23 +6,25 @@ import GitCore
 @MainActor
 final class RepoWatcher {
     private static let debounce = Duration.milliseconds(300)
-    private static let worktreeInterval = Duration.seconds(2)
+    private static let workingTreeInterval = Duration.seconds(2)
 
     let root: String
     let gitDirs: [String]
+    /// The other worktrees' top levels; events under those inside `root` don't count as working-tree changes.
+    var otherWorktrees: [String] = []
     private let onRefsChange: @MainActor () -> Void
-    private let onWorktreeChange: @MainActor () -> Void
+    private let onWorkingTreeChange: @MainActor () -> Void
     private var stream: FSEventStreamRef?
     private var pendingRefs: Task<Void, Never>?
-    private var pendingWorktree: Task<Void, Never>?
-    private var worktreeDeadline: ContinuousClock.Instant?
+    private var pendingWorkingTree: Task<Void, Never>?
+    private var workingTreeDeadline: ContinuousClock.Instant?
 
     /// Calls back 300 ms after the last change of each kind, and at least every 2 seconds while working tree changes continue.
-    init(root: String, gitDirs: [String], onRefsChange: @escaping @MainActor () -> Void, onWorktreeChange: @escaping @MainActor () -> Void) {
+    init(root: String, gitDirs: [String], onRefsChange: @escaping @MainActor () -> Void, onWorkingTreeChange: @escaping @MainActor () -> Void) {
         self.root = root
         self.gitDirs = gitDirs
         self.onRefsChange = onRefsChange
-        self.onWorktreeChange = onWorktreeChange
+        self.onWorkingTreeChange = onWorkingTreeChange
     }
 
     /// Starts the FSEvents stream; false when FSEvents refuses to watch the folders.
@@ -49,10 +51,10 @@ final class RepoWatcher {
 
     func stop() {
         pendingRefs?.cancel()
-        pendingWorktree?.cancel()
+        pendingWorkingTree?.cancel()
         pendingRefs = nil
-        pendingWorktree = nil
-        worktreeDeadline = nil
+        pendingWorkingTree = nil
+        workingTreeDeadline = nil
         guard let stream else { return }
         FSEventStreamStop(stream)
         FSEventStreamInvalidate(stream)
@@ -68,13 +70,13 @@ final class RepoWatcher {
             pendingRefs?.cancel()
             pendingRefs = callBack(at: now + Self.debounce) { $0.onRefsChange() }
         }
-        if dropped || paths.contains(where: { RefreshFilter.isWorktreeChange(eventPath: $0, root: root, gitDirs: gitDirs) }) {
-            let deadline = worktreeDeadline ?? now + Self.worktreeInterval
-            worktreeDeadline = deadline
-            pendingWorktree?.cancel()
-            pendingWorktree = callBack(at: min(now + Self.debounce, deadline)) { watcher in
-                watcher.worktreeDeadline = nil
-                watcher.onWorktreeChange()
+        if dropped || paths.contains(where: { RefreshFilter.isWorkingTreeChange(eventPath: $0, root: root, gitDirs: gitDirs, others: otherWorktrees) }) {
+            let deadline = workingTreeDeadline ?? now + Self.workingTreeInterval
+            workingTreeDeadline = deadline
+            pendingWorkingTree?.cancel()
+            pendingWorkingTree = callBack(at: min(now + Self.debounce, deadline)) { watcher in
+                watcher.workingTreeDeadline = nil
+                watcher.onWorkingTreeChange()
             }
         }
     }

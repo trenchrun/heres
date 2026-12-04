@@ -2,9 +2,9 @@
 
 ## Reading it
 
-Run `heres selection`. It prints `{"version": 1, "windows": [...]}` with one window: the most recently focused window of the current directory's repo, in any of its worktrees, or of any repo when none of its windows is open. Its `repo` says which; check it before acting on the selection. When the user names a window in another repo, run `heres selection --all`: it lists every open window, the most recently focused first. Each window has:
+Run `heres selection`. It prints `{"version": 1, "windows": [...]}` with one entry: the most recently focused window of the current directory's repo, in any of its worktrees, or of any repo when none of its windows is open. Its `repo` says which; check it before acting on the selection. When the user names another worktree or repo, run `heres selection --all`: it lists every worktree open in a window, the most recently shown first. Each entry has:
 
-- `repo`: the repo's top level.
+- `repo`: its worktree's top level.
 - `commit`: the selected commit's full hash, or null.
 - `uncommitted`: true when the user is looking at the uncommitted changes or a range to the working tree. `commit` is then null, `parent` is the commit they're compared with: HEAD, a range's base, or `"empty"` before the first commit; `lines` number `old` in it and `new` in the working tree.
 - `range`: true when the user is looking at a range's combined changes. `parent` is then the base, and `commit` the head, or null with `uncommitted` true for a range to the working tree.
@@ -24,6 +24,6 @@ When the user has set up Heres' prompt hook, a selection they sent with ⌘↩ a
 When the user will pick something in Heres for you, as in "wait while I select the lines", run `heres selection --wait`.
 
 - Before running it, tell the user to press ⌘↩ (Edit ▸ Send Selection to Agent) when ready.
-- It prints `{"version": 1, "windows": [...]}` with the one window that sent, with the same fields, as they were when the user pressed Send.
+- It prints `{"version": 1, "windows": [...]}` with the entry that was sent, with the same fields, as they were when the user pressed Send.
 - It can take minutes. Run it in the background when the shell tool reports back when the command ends, as Claude Code's `run_in_background` does.
 - `--timeout <seconds>` sets when it gives up, from 1 to 3600 seconds; the default is 600.

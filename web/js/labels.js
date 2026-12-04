@@ -1,8 +1,9 @@
-/** The ref labels the log and the details pane show on commits, with the marks of branches and detached HEADs in other worktrees. */
+/** The ref labels the log and the details pane show on commits, with the marks of other worktrees, and the worktree switcher's labels. */
 
 /** @typedef {{ branches: Map<string, { path: string, locked: string|null }>,
                detached: { hash: string, path: string, locked: string|null }[] }} WorktreeMarks */
 /** @typedef {{ kind: 'head'|'current'|'local'|'remote'|'tag'|'worktree', text: string, title: string, worktree: boolean }} Label */
+/** @typedef {{ path: string, label: string, current: boolean }} WorktreeOption */
 
 const NO_MARKS = { branches: new Map(), detached: [] };
 
@@ -16,6 +17,20 @@ export function worktreeMarks(worktrees, root) {
     else if (isDetached) detached.push({ hash: head, path, locked });
   }
   return { branches, detached };
+}
+
+/** The worktree switcher's options: worktrees except bare and prunable ones, in list order; `hidden` with fewer than two. */
+export function worktreeOptions(worktrees, root) {
+  const options = worktrees
+    .filter((worktree) => !worktree.bare && !worktree.prunable)
+    .map(({ path, branch, detached, locked }) => {
+      const parts = [folderName(path)];
+      if (branch !== null) parts.push(branch.replace(/^refs\/heads\//, ''));
+      else if (detached) parts.push('detached');
+      if (locked !== null) parts.push('locked');
+      return { path, label: parts.join(' · '), current: path === root };
+    });
+  return { hidden: options.length < 2, options };
 }
 
 /** The other worktrees' detached HEADs, deduplicated, in list order, for the All branches log. */

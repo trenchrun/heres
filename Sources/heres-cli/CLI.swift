@@ -119,15 +119,15 @@ enum CLI {
 
         heres selection prints the commit, file and diff lines selected in one window as JSON: the most recently focused
         window of the current folder's repository, in any of its worktrees, or of any repository when none of its
-        windows is open. --all prints every open window, the most recently focused first. A folder named selection
-        opens as ./selection.
+        windows is open. --all prints every worktree open in a window, the most recently shown first. A folder named
+        selection opens as ./selection.
 
         heres selection --wait waits for the next selection sent from Heres with Edit ▸ Send Selection to Agent (⌘↩)
         and prints it. It gives up after --timeout seconds, 600 by default, with exit status 3.
 
         heres review prints the reviews sent from Heres with Edit ▸ Send Review to Agent (⇧⌘↩) for the current folder's
-        repository, in any of its worktrees, as JSON: each window's sent comments still without a reply, the most
-        recently focused window first, leaving out a review without any. --all prints every sent comment with its reply.
+        repository, in any of its worktrees, as JSON: each worktree's sent comments still without a reply, the most
+        recently shown first, leaving out a review without any. --all prints every sent comment with its reply.
         It takes the latest Send of each review it prints, so the prompt hook doesn't add it again.
         A folder named review opens as ./review.
 

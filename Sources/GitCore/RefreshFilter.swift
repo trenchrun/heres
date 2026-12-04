@@ -14,11 +14,13 @@ public enum RefreshFilter {
         }
     }
 
-    /// True for a path under the work tree's root outside the git dirs, or a git dir's `index`.
-    public static func isWorktreeChange(eventPath: String, root: String, gitDirs: [String]) -> Bool {
+    /// True for a path under `root` outside the git dirs and outside any of `others` inside `root`, or for a git dir's `index`.
+    public static func isWorkingTreeChange(eventPath: String, root: String, gitDirs: [String], others: [String] = []) -> Bool {
         if gitDirs.contains(where: { eventPath == folder($0) + "index" }) { return true }
-        guard eventPath.hasPrefix(folder(root)) else { return false }
-        return !gitDirs.contains { eventPath == $0 || eventPath.hasPrefix(folder($0)) }
+        let rootFolder = folder(root)
+        guard eventPath.hasPrefix(rootFolder) else { return false }
+        let excluded = gitDirs + others.filter { $0.hasPrefix(rootFolder) }
+        return !excluded.contains { eventPath == $0 || eventPath.hasPrefix(folder($0)) }
     }
 
     private static func isWorktreeFile(_ relative: Substring) -> Bool {

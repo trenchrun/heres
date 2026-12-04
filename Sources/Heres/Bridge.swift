@@ -2,7 +2,7 @@ import AppKit
 import GitCore
 import WebKit
 
-/// Answers the page's bridge requests for one window's repo, keeps its preferences, and sends it events.
+/// Answers a worktree page's bridge requests, keeps its preferences, and sends it events.
 @MainActor
 final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     /// The page reaches the bridge as `window.webkit.messageHandlers.heres`.
@@ -10,7 +10,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
 
     /// An event for the page's `window.heres.onEvent`.
     enum Event {
-        case refresh, worktree, focusSearch, toggleDiffLayout, toggleUncommitted, fetch, pull, navigate, sendSelection, previousNote, nextNote, replies
+        case refresh, shown, workingTree, focusSearch, toggleDiffLayout, toggleUncommitted, fetch, pull, navigate, sendSelection, previousNote, nextNote, replies
         case addComment, sendReview, previousComment, nextComment
     }
 
@@ -25,16 +25,22 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     private let client: GitClient
     private let selections: SelectionStore
     private let defaults: UserDefaults
+    private let showWorktree: @MainActor (String) async -> BridgeReply
     private var pendingNavigation: Navigation?
     private var pendingReplies: [ReviewReplies] = []
     private var isClosed = false
     /// The page's count of unsent comments, as its latest `setReview` or `sendReview` gave it.
     private(set) var unsentComments = 0
 
-    init(client: GitClient, selections: SelectionStore, defaults: UserDefaults = .standard) {
+    /// Builds the bridge of a client's page; `showWorktree` answers the page's request to show another worktree in its window.
+    init(
+        client: GitClient, selections: SelectionStore, defaults: UserDefaults = .standard,
+        showWorktree: @escaping @MainActor (String) async -> BridgeReply
+    ) {
         self.client = client
         self.selections = selections
         self.defaults = defaults
+        self.showWorktree = showWorktree
     }
 
     func userContentController(
@@ -57,7 +63,8 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     func send(_ event: Event) {
         let payload: [String: Any] = switch event {
         case .refresh: ["type": "refresh"]
-        case .worktree: ["type": "worktree"]
+        case .shown: ["type": "shown"]
+        case .workingTree: ["type": "workingTree"]
         case .focusSearch: ["type": "command", "name": "focusSearch"]
         case .toggleDiffLayout: ["type": "command", "name": "toggleDiffLayout"]
         case .toggleUncommitted: ["type": "command", "name": "toggleUncommitted"]
@@ -94,7 +101,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         send(.replies)
     }
 
-    /// Stops storing the page's selection reports and reviews, once its window has closed.
+    /// Stops storing the page's selection reports and reviews, once the page has closed.
     func close() {
         isClosed = true
     }
@@ -122,7 +129,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             }
         case .prefs:
             var data: [String: JSONValue] = [:]
-            for (name, key) in ["global": Self.globalPrefsKey, "repo": Self.repoPrefsKey(client.repo.root)] {
+            for (name, key) in ["global": Self.globalPrefsKey, "window": windowPrefsKey, "repo": Self.repoPrefsKey(client.repo.root)] {
                 do {
                     data[name] = .object(try prefs(key))
                 } catch {
@@ -130,16 +137,19 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
                 }
             }
             return .success(data)
-        case .setPrefs(let global, let repo):
-            if let repo {
-                let reply = merge(repo, into: Self.repoPrefsKey(client.repo.root))
+        case .setPrefs(let global, let window, let repo):
+            for (changes, key) in [(repo, Self.repoPrefsKey(client.repo.root)), (window, windowPrefsKey), (global, Self.globalPrefsKey)] {
+                guard let changes else { continue }
+                let reply = merge(changes, into: key)
                 guard case .success = reply else { return reply }
             }
-            return global.map { merge($0, into: Self.globalPrefsKey) } ?? .success([:])
+            return .success([:])
         case .copyText(let text):
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(text, forType: .string)
             return .success([:])
+        case .showWorktree(let path):
+            return await showWorktree(path)
         case .takeNavigation:
             defer { pendingNavigation = nil }
             switch pendingNavigation {
@@ -148,7 +158,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             case nil: return .success([:])
             }
         case .setSelection(let report), .sendSelection(let report):
-            // a report the page sent as its window closed would bring the window's entry back
+            // a report the page sent as it closed would bring its entry back
             guard !isClosed else { return .success([:]) }
             let key = RepoKey(root: client.repo.root)
             do {
@@ -174,7 +184,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     }
 
     private func storeReview(unsent: Int, _ store: (RepoKey, String) throws -> Void) -> BridgeReply {
-        // a review the page sent as its window closed would bring the window's entry back
+        // a review the page sent as it closed would bring its entry back
         guard !isClosed else { return .success([:]) }
         unsentComments = unsent
         do {
@@ -204,6 +214,10 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
 
     private static func repoPrefsKey(_ root: String) -> String {
         "prefs.repo.\(root)"
+    }
+
+    private var windowPrefsKey: String {
+        "prefs.window.\(RepoKey(root: client.repo.commonDir).path)"
     }
 
     private static func prefsFailure(_ key: String, _ error: any Error) -> BridgeReply {

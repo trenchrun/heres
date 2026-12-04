@@ -2,7 +2,8 @@ import Foundation
 
 /// A request from the web UI: a git request or a user action for the window's repo, or an app request, decoded and validated from its payload.
 public enum BridgeRequest: Sendable, Equatable {
-    case repoInfo, git(GitRequest), prefs, setPrefs(global: [String: JSONValue]?, repo: [String: JSONValue]?), copyText(String), takeNavigation
+    case repoInfo, git(GitRequest), prefs, setPrefs(global: [String: JSONValue]?, window: [String: JSONValue]?, repo: [String: JSONValue]?)
+    case copyText(String), takeNavigation, showWorktree(path: String)
     case setSelection(SelectionReport), sendSelection(SelectionReport), action(RepoAction)
     case setReview(Review?, unsent: Int), sendReview(Review, sent: [Int], unsent: Int), takeReplies
 
@@ -57,9 +58,14 @@ public enum BridgeRequest: Sendable, Equatable {
             guard let encoded = try? JSONEncoder().encode(params.values), encoded.count <= prefsLimit else {
                 throw .invalidRequest(field: "params", reason: "is over 64 KB once encoded")
             }
-            return .setPrefs(global: try params.optionalObject("global"), repo: try params.optionalObject("repo"))
+            return .setPrefs(global: try params.optionalObject("global"), window: try params.optionalObject("window"), repo: try params.optionalObject("repo"))
         case "copyText": return .copyText(try params.string("text"))
         case "takeNavigation": return .takeNavigation
+        case "showWorktree":
+            let path = try params.string("path")
+            if path.contains("\u{0}") { throw .invalidRequest(field: "path", reason: "contains NUL") }
+            guard path.hasPrefix("/") else { throw .invalidRequest(field: "path", reason: "expected an absolute folder path") }
+            return .showWorktree(path: path)
         case "setSelection", "sendSelection":
             guard let encoded = try? JSONEncoder().encode(params.values), encoded.count <= selectionLimit else {
                 throw .invalidRequest(field: "params", reason: "is over 256 KB once encoded")

@@ -20,8 +20,10 @@ const NOT_DOWNLOADED = "This partial clone doesn't have these files' contents ye
 const SEND_ERROR = 'You don’t have permission to save the file “selection.json” in the folder “io.github.trenchrun.heres”.';
 // BridgeReply's message for a git command past the runner's timeout, which ?uncommittedError replies to uncommitted with
 const TIMEOUT = 'Git took too long and was stopped.';
+// the window's refusal of a path outside its worktree list, which ?worktreeError replies to showWorktree with
+const WORKTREE_ERROR = "Invalid path: isn't a worktree of this repository.";
 // the requests on the working tree, which ?agent's edit replays from the set's edited recording
-const WORKTREE_KINDS = new Set(['uncommitted', 'uncommittedDiff', 'untrackedDiff', 'blobs']);
+const WORKING_TREE_KINDS = new Set(['uncommitted', 'uncommittedDiff', 'untrackedDiff', 'blobs']);
 // Heres' Application Support folder, which the mock settings failures name
 const SUPPORT = '/Users/you/Library/Application Support/io.github.trenchrun.heres';
 // the Settings page's failures: ?settingsError's unreadable file, ?saveError's failed write and ?skillsFailure's failed skills install
@@ -97,6 +99,7 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay }) {
   const clean = query.has('clean');
   const uncommittedError = query.has('uncommittedError');
   const reviewError = query.has('reviewError');
+  const worktreeError = query.has('worktreeError');
   const agent = query.has('agent');
   const settings = mockSettings(location, fetch, query);
   // ?notDownloaded fails every changes request until a download of its hash and parent succeeds
@@ -111,7 +114,7 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay }) {
     const recording = await findReplies(location, `${set}-edited`, fetch);
     if (recording !== null) {
       edited = recording;
-      globalThis.heres.onEvent({ type: 'worktree' });
+      globalThis.heres.onEvent({ type: 'workingTree' });
     }
     await new Promise((done) => setTimeout(done, agentDelay));
     agentReplies.push({ review: review.id, replies: sent.map((comment, index) => ({ comment, ...AGENT_REPLIES[index % AGENT_REPLIES.length] })) });
@@ -145,16 +148,17 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay }) {
       agentReplies = [];
       return { ok: true, data: { replies: taken } };
     }
+    if (kind === 'showWorktree' && worktreeError) return failure('invalidRequest', WORKTREE_ERROR);
     if (kind === 'setPrefs') prefs.merge(params);
     // kept for review in the console
     if (kind === 'setSelection') globalThis.heres.lastSelection = structuredClone(params);
     if (kind === 'sendSelection') globalThis.heres.lastSent = structuredClone(params);
     if (kind === 'setReview') globalThis.heres.lastReview = structuredClone(params);
     if (kind === 'sendReview') globalThis.heres.lastReviewSent = structuredClone(params);
-    if (['setPrefs', 'copyText', 'setSelection', 'sendSelection', 'setReview', 'sendReview'].includes(kind)) return { ok: true, data: {} };
+    if (['setPrefs', 'copyText', 'setSelection', 'sendSelection', 'setReview', 'sendReview', 'showWorktree'].includes(kind)) return { ok: true, data: {} };
     replies ??= loadReplies(location, set, fetch);
     const key = requestKey(kind, params);
-    const editedReply = WORKTREE_KINDS.has(kind) ? edited?.get(key) : undefined;
+    const editedReply = WORKING_TREE_KINDS.has(kind) ? edited?.get(key) : undefined;
     const reply = editedReply ?? (await replies).get(key) ?? failure('notRecorded', `No recorded reply for ${key}.`);
     // ?clean keeps the recorded HEAD and drops every change against it; changes against a base replay as recorded
     if (kind === 'uncommitted' && clean && params.base == null && reply.ok) {
@@ -256,11 +260,13 @@ function mockSettings(location, fetch, query) {
 function mockPrefs(set) {
   const key = `heres.mock.${set}.prefs`;
   const storage = globalThis.sessionStorage;
-  const prefs = JSON.parse(storage?.getItem(key) ?? 'null') ?? { global: {}, repo: {} };
+  // prefs stored before the window scope existed lack it
+  const prefs = { global: {}, window: {}, repo: {}, ...JSON.parse(storage?.getItem(key) ?? 'null') };
   return {
     read: () => structuredClone(prefs),
-    merge({ global, repo }) {
+    merge({ global, window, repo }) {
       Object.assign(prefs.global, global);
+      Object.assign(prefs.window, window);
       Object.assign(prefs.repo, repo);
       storage?.setItem(key, JSON.stringify(prefs));
     },

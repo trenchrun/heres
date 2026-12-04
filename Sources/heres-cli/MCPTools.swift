@@ -223,14 +223,14 @@ extension MCPTool {
         description: """
             Returns what the user selected in Heres, as JSON. Call it when the user refers to what they see in Heres, such as "this commit" or \
             "these lines". It gives the repository's most recently focused window, or another repository's when none of its windows is open: \
-            check its repo before acting. all lists every window, the most recently focused first, for a window the user names in another \
-            repository. Each window has repo, the top level; commit, a full hash or null; uncommitted, true for the uncommitted changes or a \
-            range to the working tree; range, true for a range's combined changes; parent, what is compared with: a hash, "empty" or null; \
-            file, the diff's path, and oldPath before a rename, or null; note, the note the user is on, or null; lines, the selected diff lines, \
-            each with kind (" ", "-" or "+"), old and new line numbers and text; and truncated, true when lines were left out. For more context, \
-            or when truncated, read it with git in repo, such as git diff <parent> <commit> -- <path>.
+            check its repo before acting. all lists every worktree open in a window, the most recently shown first, for one the user names \
+            in another worktree or repository. Each entry has repo, its worktree's top level; commit, a full hash or null; uncommitted, true \
+            for the uncommitted changes or a range to the working tree; range, true for a range's combined changes; parent, what is compared \
+            with: a hash, "empty" or null; file, the diff's path, and oldPath before a rename, or null; note, the note the user is on, or null; \
+            lines, the selected diff lines, each with kind (" ", "-" or "+"), old and new line numbers and text; and truncated, true when lines \
+            were left out. For more context, or when truncated, read it with git in repo, such as git diff <parent> <commit> -- <path>.
             """,
-        inputSchema: schema(["repo": repoProperty, "all": boolean("true lists every open window, the most recently focused first.")]),
+        inputSchema: schema(["repo": repoProperty, "all": boolean("true lists every worktree open in a window, the most recently shown first.")]),
         annotations: ["readOnlyHint": .bool(true), "openWorldHint": .bool(false)],
         call: { arguments, context in
             await run { (_) async throws(CLIError) -> String in
@@ -280,7 +280,7 @@ extension MCPTool {
     static let readReviews = MCPTool(
         name: "read_reviews", title: "Read reviews from Heres", group: .reviews,
         description: """
-            Returns the reviews the user sent from Heres for the repository, as JSON: each window's review, the most recently focused first, \
+            Returns the reviews the user sent from Heres for the repository, as JSON: each worktree's review, the most recently shown first, \
             with its comments still without a reply; all adds the replied ones. Call it when the user refers to their review in Heres. It takes \
             each returned review's latest Send, so that Send doesn't arrive again with a prompt. Each review has repo, review (its id) and \
             comments, each with number, from 1; commit, uncommitted and base, what it is on; file, relative to the top level; lines, with side, \

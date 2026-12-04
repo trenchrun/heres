@@ -128,6 +128,29 @@ import RepoBuilder
         ])
     }
 
+    @Test func worktreesListTheMainOneFirstThenTheLinkedOnesByPathWithOnlyTheGoneOnePrunable() async throws {
+        let builder = try RepoBuilder()
+        defer { try? builder.remove() }
+        try builder.write("README.md", "# Demo\n")
+        let initial = try builder.commit("Initial commit")
+        try builder.branch("side")
+        let side = try builder.addWorktree(checkingOut: "side", folder: "side")
+        let detached = try builder.addWorktree(detachedAt: initial, folder: "detached")
+        let locked = try builder.addWorktree(detachedAt: "HEAD", folder: "locked")
+        try builder.lockWorktree(locked, reason: "on a USB disk")
+        let gone = try builder.addWorktree(detachedAt: "HEAD", folder: "gone")
+        try FileManager.default.removeItem(at: gone)
+        let client = try await GitClient.open(builder.root, runner: makeRunner(home: builder.directory))
+
+        let worktrees = try await client.worktrees().map { Worktree(root: canonicalFolder($0.root), isBare: $0.isBare, isPrunable: $0.isPrunable) }
+
+        #expect(worktrees == [
+            Worktree(root: canonicalFolder(builder.root.path)), Worktree(root: canonicalFolder(detached.path)),
+            Worktree(root: canonicalFolder(gone.path), isPrunable: true), Worktree(root: canonicalFolder(locked.path)),
+            Worktree(root: canonicalFolder(side.path)),
+        ])
+    }
+
     @Test func refsHoldEachHeresAgentValueFollowedByNUL() async throws {
         let builder = try RepoBuilder()
         defer { try? builder.remove() }

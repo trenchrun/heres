@@ -129,7 +129,27 @@ test('mock setPrefs merges top-level keys into the prefs it returns', async () =
   await bridge.request('setPrefs', { global: { diffLayout: 'split' } });
   await bridge.request('setPrefs', { global: { other: 1 }, repo: { scope: 'all' } });
 
-  assert.deepEqual(await bridge.request('prefs', {}), { global: { diffLayout: 'split', other: 1 }, repo: { scope: 'all' } });
+  assert.deepEqual(await bridge.request('prefs', {}), { global: { diffLayout: 'split', other: 1 }, window: {}, repo: { scope: 'all' } });
+});
+
+test('mock setPrefs merges window\'s top-level keys, which prefs returns', async () => {
+  const bridge = mockBridge();
+
+  await bridge.request('setPrefs', { window: { splits: { log: 0.5, top: 0.5 }, other: 1 } });
+  await bridge.request('setPrefs', { window: { splits: { log: 0.4, top: 0.6 } } });
+
+  assert.deepEqual((await bridge.request('prefs', {})).window, { splits: { log: 0.4, top: 0.6 }, other: 1 });
+});
+
+test('mock showWorktree replies with nothing', async () => {
+  assert.deepEqual(await mockBridge().request('showWorktree', { path: '/fixtures/y' }), {});
+});
+
+test('mock worktreeError fails showWorktree as a path that isn\'t a worktree of the repository', async () => {
+  await assert.rejects(mockBridge('?mock&worktreeError').request('showWorktree', { path: '/fixtures/y' }), {
+    code: 'invalidRequest',
+    message: "Invalid path: isn't a worktree of this repository.",
+  });
 });
 
 test('mock takeNavigation returns the URL\'s commit and file once, then nothing', async () => {
@@ -359,18 +379,18 @@ test('mock agent edits the working tree one delay after a Send Review, then repl
   const bridge = mockBridge('?mock&agent');
   const events = [];
   bridge.onEvent((event) => events.push(event.type));
-  const worktree = nextEvent(bridge, 'worktree');
+  const workingTree = nextEvent(bridge, 'workingTree');
   const replied = nextEvent(bridge, 'replies');
   const before = await bridge.request('uncommitted');
 
   await bridge.request('sendReview', sentReview);
-  await worktree;
+  await workingTree;
   const after = await bridge.request('uncommitted');
   await replied;
   const taken = [await bridge.request('takeReplies'), await bridge.request('takeReplies')];
 
   assert.deepEqual({ events, uncommitted: [before, after], taken }, {
-    events: ['worktree', 'replies'],
+    events: ['workingTree', 'replies'],
     uncommitted: [recorded(scripted, 'uncommitted'), recorded(edited, 'uncommitted')],
     taken: [
       {
@@ -396,7 +416,7 @@ test('mock agent\'s edit keeps replaying the first recording for a working-tree 
   const params = { ids: [change.oldBlob, change.newBlob] };
 
   await bridge.request('sendReview', sentReview);
-  await nextEvent(bridge, 'worktree');
+  await nextEvent(bridge, 'workingTree');
   const reply = await bridge.request('blobs', params);
   await replied;
 

@@ -1,41 +1,38 @@
 import AppKit
 import GitCore
 
-/// Owns one repo's window and the web UI in it.
+/// Owns one repository's window: a page per worktree it has shown, one shown at a time.
 @MainActor
 final class RepoWindowController: NSWindowController, NSWindowDelegate {
+    /// The repository: its common dir as a key.
     let key: RepoKey
-    let name: String
-    private let bridge: Bridge
     private let selections: SelectionStore
-    private let watcher: RepoWatcher
     private let onClose: @MainActor (RepoKey) -> Void
+    private let fallbackName: String
+    private let content: NSView
+    private var pages: [RepoKey: WorktreePage] = [:]
+    private var shownKey: RepoKey
+    private var worktrees: [Worktree] = []
 
-    /// Builds the window for an opened repo, reporting its selection to `selections`; `onClose` runs once it closes.
+    /// Builds the window showing the client's worktree; `onClose` runs once it closes.
     init(client: GitClient, selections: SelectionStore, onClose: @escaping @MainActor (RepoKey) -> Void) {
-        let repo = client.repo
-        let bridge = Bridge(client: client, selections: selections)
-        key = RepoKey(root: repo.root)
-        name = repo.name
-        self.bridge = bridge
+        key = RepoKey(root: client.repo.commonDir)
+        fallbackName = client.repo.name
+        shownKey = RepoKey(root: client.repo.root)
         self.selections = selections
-        watcher = RepoWatcher(
-            root: repo.root, gitDirs: repo.gitDir == repo.commonDir ? [repo.gitDir] : [repo.gitDir, repo.commonDir],
-            onRefsChange: { bridge.send(.refresh) }, onWorktreeChange: { bridge.send(.worktree) })
         self.onClose = onClose
 
+        let frame = NSRect(x: 0, y: 0, width: 1200, height: 800)
+        content = NSView(frame: frame)
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 1200, height: 800),
+            contentRect: frame,
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered,
             defer: false
         )
-        window.title = repo.name
-        window.subtitle = (repo.root as NSString).abbreviatingWithTildeInPath
+        window.title = fallbackName
         window.isReleasedWhenClosed = false
-        let webView = WebView.make(webRoot: Bundle.main.resourceURL!.appendingPathComponent("web", isDirectory: true), page: "index.html", handler: bridge)
-        bridge.webView = webView
-        window.contentView = webView
+        window.contentView = content
         super.init(window: window)
         shouldCascadeWindows = false
         window.delegate = self
@@ -43,6 +40,8 @@ final class RepoWindowController: NSWindowController, NSWindowDelegate {
         let autosaveName = "repo \(key.path)"
         if !window.setFrameUsingName(autosaveName) { window.center() }
         windowFrameAutosaveName = autosaveName
+        addPage(client)
+        setSubtitle()
     }
 
     @available(*, unavailable)
@@ -50,9 +49,9 @@ final class RepoWindowController: NSWindowController, NSWindowDelegate {
         fatalError("RepoWindowController is created in code")
     }
 
-    /// The page's count of unsent comments: drafts, and a new comment's editor holding text.
-    var unsentComments: Int {
-        bridge.unsentComments
+    private var shown: WorktreePage {
+        // the shown page is never closed before the window
+        pages[shownKey]!
     }
 
     /// "1 unsent comment" or "<count> unsent comments".
@@ -60,7 +59,36 @@ final class RepoWindowController: NSWindowController, NSWindowDelegate {
         count == 1 ? "1 unsent comment" : "\(count) unsent comments"
     }
 
-    /// Shows the window and starts watching the repo, saying so on the window when that fails; in the background, without making it key.
+    /// The pages with unsent comments, by name, for the quit alert.
+    var unsentPages: [(name: String, count: Int)] {
+        pages.values.filter { $0.unsentComments > 0 }.map { (name(of: $0), $0.unsentComments) }.sorted { $0.name < $1.name }
+    }
+
+    /// The page of a worktree the window holds, shown or hidden.
+    func page(for worktree: RepoKey) -> WorktreePage? {
+        pages[worktree]
+    }
+
+    /// Makes the client's worktree the shown one, reusing its page or adding one, and returns the page; doesn't order the window.
+    func show(_ client: GitClient) -> WorktreePage {
+        let worktree = RepoKey(root: client.repo.root)
+        guard worktree != shownKey else { return shown }
+        shown.stopWatching()
+        shown.webView.isHidden = true
+        let existing = pages[worktree]
+        let page = existing ?? addPage(client)
+        shownKey = worktree
+        page.webView.isHidden = false
+        window?.makeFirstResponder(page.webView)
+        startWatching(page, subject: "worktree")
+        setSubtitle()
+        if window?.isKeyWindow == true { selections.focus(worktree) }
+        if existing != nil { page.send(.shown) }
+        readWorktrees()
+        return page
+    }
+
+    /// Shows the window and starts watching the shown worktree, saying so on the window when that fails; in the background, without making it key.
     func open(background: Bool) {
         if !background {
             showWindow(nil)
@@ -71,88 +99,72 @@ final class RepoWindowController: NSWindowController, NSWindowDelegate {
             // an inactive app's window goes in front of its other windows but stays behind the active app's
             window?.orderFront(nil)
         }
-        guard !watcher.start(), let window else { return }
-        let alert = NSAlert()
-        alert.messageText = "Automatic refresh is off for this repository."
-        alert.informativeText = "FSEvents couldn't watch \(ListFormatter.localizedString(byJoining: [watcher.root] + watcher.gitDirs)). Refresh with ⌘R."
-        alert.beginSheetModal(for: window)
-    }
-
-    /// Shows a target's commit or uncommitted changes in the page, with the file's diff and lines in it when given.
-    func navigate(to target: OpenTarget) {
-        bridge.queueNavigation(target)
-    }
-
-    /// Shows a note set in the page, on its first note, replacing the set it shows.
-    func showNotes(_ set: NoteSet) {
-        bridge.queueNotes(set)
-    }
-
-    /// Hands an agent's replies to the page, without showing the window.
-    func showReplies(_ replies: ReviewReplies) {
-        bridge.queueReplies(replies)
+        readWorktrees()
+        startWatching(shown, subject: "repository")
     }
 
     @objc func refreshRepo(_ sender: Any?) {
-        bridge.send(.refresh)
+        shown.send(.refresh)
     }
 
     @objc func focusSearch(_ sender: Any?) {
-        bridge.send(.focusSearch)
+        shown.send(.focusSearch)
     }
 
     @objc func toggleDiffLayout(_ sender: Any?) {
-        bridge.send(.toggleDiffLayout)
+        shown.send(.toggleDiffLayout)
     }
 
     @objc func toggleUncommitted(_ sender: Any?) {
-        bridge.send(.toggleUncommitted)
+        shown.send(.toggleUncommitted)
     }
 
     @objc func previousNote(_ sender: Any?) {
-        bridge.send(.previousNote)
+        shown.send(.previousNote)
     }
 
     @objc func nextNote(_ sender: Any?) {
-        bridge.send(.nextNote)
+        shown.send(.nextNote)
     }
 
     @objc func fetchRemotes(_ sender: Any?) {
-        bridge.send(.fetch)
+        shown.send(.fetch)
     }
 
     @objc func pullBranch(_ sender: Any?) {
-        bridge.send(.pull)
+        shown.send(.pull)
     }
 
-    /// Asks the page to send its selection to agents.
+    /// Asks the shown page to send its selection to agents.
     @objc func sendSelection(_ sender: Any?) {
-        bridge.send(.sendSelection)
+        shown.send(.sendSelection)
     }
 
     @objc func addComment(_ sender: Any?) {
-        bridge.send(.addComment)
+        shown.send(.addComment)
     }
 
-    /// Asks the page to send its review's drafts to agents.
+    /// Asks the shown page to send its review's drafts to agents.
     @objc func sendReview(_ sender: Any?) {
-        bridge.send(.sendReview)
+        shown.send(.sendReview)
     }
 
     @objc func previousComment(_ sender: Any?) {
-        bridge.send(.previousComment)
+        shown.send(.previousComment)
     }
 
     @objc func nextComment(_ sender: Any?) {
-        bridge.send(.nextComment)
+        shown.send(.nextComment)
     }
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
-        let count = bridge.unsentComments
+        let unsent = unsentPages
+        let count = unsent.reduce(0) { $0 + $1.count }
         guard count > 0 else { return true }
         guard sender.attachedSheet == nil else { return false }
         let alert = NSAlert()
         alert.messageText = "Close this window and discard \(Self.unsentPhrase(count))?"
+        if unsent.count > 1 { alert.informativeText = unsent.map { "\($0.name): \(Self.unsentPhrase($0.count))" }.joined(separator: "\n") }
         alert.addButton(withTitle: "Discard and Close")
         alert.addButton(withTitle: "Cancel")
         alert.beginSheetModal(for: sender) { response in
@@ -164,14 +176,108 @@ final class RepoWindowController: NSWindowController, NSWindowDelegate {
     }
 
     func windowDidBecomeKey(_ notification: Notification) {
-        selections.focus(key)
-        bridge.send(.refresh)
+        selections.focus(shownKey)
+        shown.send(.refresh)
+        readWorktrees()
     }
 
     func windowWillClose(_ notification: Notification) {
-        watcher.stop()
-        bridge.close()
-        selections.remove(key)
+        for page in pages.values { page.close() }
         onClose(key)
+    }
+
+    @discardableResult
+    private func addPage(_ client: GitClient) -> WorktreePage {
+        let page = WorktreePage(
+            client: client, selections: selections, onRefsChange: { [weak self] in self?.readWorktrees() },
+            showWorktree: { [weak self] path in
+                await self?.showWorktree(at: path) ?? .failure(code: "windowClosed", message: "The window was closed.")
+            })
+        page.otherWorktrees = otherWorktrees(than: page.key)
+        page.webView.frame = content.bounds
+        page.webView.autoresizingMask = [.width, .height]
+        content.addSubview(page.webView)
+        pages[page.key] = page
+        return page
+    }
+
+    private func showWorktree(at path: String) async -> BridgeReply {
+        let unlisted = BridgeReply(GitError.invalidRequest(field: "path", reason: "isn't a worktree of this repository"))
+        let worktree = RepoKey(root: path)
+        do throws(GitError) {
+            let listed = try await listedWorktrees()
+            guard listed.contains(where: { !$0.isBare && !$0.isPrunable && RepoKey(root: $0.root) == worktree }) else { return unlisted }
+            if let page = pages[worktree] {
+                _ = show(page.client)
+                return .success([:])
+            }
+            let runner = GitRunner(git: try GitLocator.find(), environment: ProcessInfo.processInfo.environment)
+            let client = try await GitClient.open(URL(fileURLWithPath: path, isDirectory: true), runner: runner)
+            guard RepoKey(root: client.repo.commonDir) == key else { return unlisted }
+            _ = show(client)
+            return .success([:])
+        } catch {
+            return BridgeReply(error)
+        }
+    }
+
+    // git can't run in a removed worktree's folder, so a shown worktree that was removed leaves the list to another page's client
+    private func listedWorktrees() async throws(GitError) -> [Worktree] {
+        do throws(GitError) {
+            return try await shown.client.worktrees()
+        } catch {
+            for page in pages.values where page.key != shownKey {
+                if let list = try? await page.client.worktrees() { return list }
+            }
+            throw error
+        }
+    }
+
+    private func startWatching(_ page: WorktreePage, subject: String) {
+        guard !page.startWatching(), let window else { return }
+        let alert = NSAlert()
+        alert.messageText = "Automatic refresh is off for this \(subject)."
+        alert.informativeText = "FSEvents couldn't watch \(ListFormatter.localizedString(byJoining: page.watchedFolders)). Refresh with ⌘R."
+        alert.beginSheetModal(for: window)
+    }
+
+    private func setSubtitle() {
+        window?.subtitle = (shown.client.repo.root as NSString).abbreviatingWithTildeInPath
+    }
+
+    private func otherWorktrees(than page: RepoKey) -> [String] {
+        worktrees.map(\.root).filter { RepoKey(root: $0) != page }
+    }
+
+    private func name(of page: WorktreePage) -> String {
+        let repository = Worktree.repositoryName(worktrees, fallback: fallbackName)
+        // only the main worktree's git dir is the common dir
+        guard page.client.repo.gitDir != page.client.repo.commonDir else { return repository }
+        return "\(repository) · \(page.client.repo.name)"
+    }
+
+    private func readWorktrees() {
+        let client = shown.client
+        Task {
+            do throws(GitError) {
+                apply(try await client.worktrees())
+            } catch {
+                if case .failure(_, let message) = BridgeReply(error) { NSLog("Heres couldn't list the worktrees of %@: %@", client.repo.root, message) }
+            }
+        }
+    }
+
+    private func apply(_ list: [Worktree]) {
+        worktrees = list
+        window?.title = Worktree.repositoryName(list, fallback: fallbackName)
+        for page in pages.values {
+            page.otherWorktrees = otherWorktrees(than: page.key)
+        }
+        let hidden = pages.filter { $0.key != shownKey }.mapValues(\.unsentComments)
+        for key in WorktreePage.stale(hidden, listed: list) {
+            guard let page = pages.removeValue(forKey: key) else { continue }
+            page.close()
+            page.webView.removeFromSuperview()
+        }
     }
 }

@@ -96,7 +96,7 @@ final class Recorder {
             reply = recordingPaths(await BridgeReply.run(.refs, on: client))
         case .git(let request):
             reply = await BridgeReply.run(request, on: client)
-        case .prefs, .setPrefs, .copyText, .takeNavigation, .setSelection, .sendSelection, .setReview, .sendReview, .takeReplies:
+        case .prefs, .setPrefs, .copyText, .takeNavigation, .showWorktree, .setSelection, .sendSelection, .setReview, .sendReview, .takeReplies:
             throw ToolError(description: "\(kind) is answered by the bridge itself and isn't recorded.")
         case .action:
             throw ToolError(description: "\(kind) is an action that writes to the repo and isn't recorded.")

@@ -133,7 +133,7 @@ import Testing
     @Test func theUsageAndHelpDescribeSelection() {
         #expect(CLI.usage.contains("heres selection [--all | --wait [--timeout <seconds>]]"))
         #expect(CLI.help.contains("heres selection prints the commit, file and diff lines selected in one window"))
-        #expect(CLI.help.contains("--all prints every open window"))
+        #expect(CLI.help.contains("--all prints every worktree open in a window, the most recently shown first."))
     }
 
     @Test(arguments: [["selection", "repo"], ["selection", "--help"], ["selection", "selection"]])

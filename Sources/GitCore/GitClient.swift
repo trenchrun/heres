@@ -127,6 +127,11 @@ public struct GitClient: Sendable {
         return output.isEmpty ? nil : try Self.fullHash(output)
     }
 
+    /// The repo's worktrees, as `worktree list` gives them.
+    public func worktrees() async throws(GitError) -> [Worktree] {
+        try Worktree.list(parsing: try await git(.worktrees))
+    }
+
     /// Returns the merge bases of two commits, best first, or none for unrelated histories.
     public func mergeBases(_ a: CommitHash, _ b: CommitHash) async throws(GitError) -> [CommitHash] {
         let malformed = GitError.failed(exitCode: 0, stderr: "Unexpected output from git merge-base: expected full commit hashes, one per line")

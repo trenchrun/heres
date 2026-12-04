@@ -153,6 +153,12 @@ select {
   max-width: 16rem;
 }
 
+/* the worktree switcher gives up width with the search field before the toolbar overflows */
+#worktree {
+  flex: 0 1 auto;
+  min-width: 7rem;
+}
+
 .toggle {
   display: flex;
   flex: none;
