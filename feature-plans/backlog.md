@@ -6,7 +6,7 @@ Features agreed on but not planned yet, and the order to run them in alongside t
 
 | # | Feature | State | Why here |
 |---|---|---|---|
-| 1 | `repo-windows` | Backlog | One window per repository with a current worktree; 2 and 3 build on it. |
+| 1 | `repo-windows` | Planned | One window per repository with a current worktree; 2 and 3 build on it. |
 | 2 | `worktree-overview` | Backlog | After 1. Independent of 3. |
 | 3 | `agent-status` | Backlog | After 1. Routing a Send to its worktree's session covers `heres mcp`'s push too. |
 | 4 | `agent-plugin` | Backlog | Packages the skills, `heres hook` with 3's events, and `heres mcp`. |
