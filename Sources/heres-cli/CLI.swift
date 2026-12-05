@@ -19,6 +19,7 @@ enum CLICommand: Equatable {
     case worktrees(all: Bool)
     case hook
     case mcp
+    case pluginPath
     case help
 }
 
@@ -87,6 +88,7 @@ enum CLI {
                heres worktrees [--all]
                heres hook
                heres mcp
+               heres plugin path
         """
     static let help = """
         \(usage)
@@ -159,6 +161,9 @@ enum CLI {
 
         heres mcp serves the agent commands as Model Context Protocol tools on stdin and stdout, for an MCP client such as
         Claude Code to start. The README shows how to add it. A folder named mcp opens as ./mcp.
+
+        heres plugin path prints the folder of the Claude Code plugin in the Heres.app this command belongs to, for Claude
+        Code's marketplace to install. A folder named plugin opens as ./plugin.
 
         """
 
@@ -268,6 +273,14 @@ enum CLI {
         case .mcp:
             let cwd = URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true)
             return await MCPServer.serve(environment: .live(environment: ProcessInfo.processInfo.environment, currentDirectory: cwd))
+        case .pluginPath:
+            do throws(CLIError) {
+                print(try pluginFolder(app: enclosingApp()).path)
+                return 0
+            } catch {
+                printError("heres: \(error.message)")
+                return 1
+            }
         case .hook:
             do throws(CLIError) {
                 let input: Data
@@ -310,6 +323,11 @@ enum CLI {
             if arguments.contains("-h") || arguments.contains("--help") { return .help }
             guard arguments.count == 1 else { throw UsageError(message: "mcp takes no arguments") }
             return .mcp
+        }
+        if arguments.first == "plugin" {
+            if arguments.contains("-h") || arguments.contains("--help") { return .help }
+            guard arguments.dropFirst().elementsEqual(["path"]) else { throw UsageError(message: "plugin takes one subcommand, path") }
+            return .pluginPath
         }
         if arguments.first == "notes" { return try parseNotes(arguments.dropFirst()) }
         if arguments.first == "worktrees" { return try parseWorktrees(arguments.dropFirst()) }
@@ -834,6 +852,15 @@ enum CLI {
               Bundle(url: app)?.bundleIdentifier == AppIdentity.bundleID
         else { return nil }
         return app
+    }
+
+    /// `<app>/Contents/Resources/plugin`; throws when `app` is nil or the folder has no `.claude-plugin/plugin.json`.
+    static func pluginFolder(app: URL?) throws(CLIError) -> URL {
+        guard let app else { throw CLIError("heres plugin path works only for the heres command inside Heres.app, not one built with swift run.") }
+        let folder = app.appendingPathComponent("Contents/Resources/plugin", isDirectory: true)
+        let manifest = folder.appendingPathComponent(".claude-plugin/plugin.json", isDirectory: false)
+        guard FileManager.default.fileExists(atPath: manifest.path) else { throw CLIError("Heres.app has no Claude Code plugin: \(manifest.path) is missing.") }
+        return folder
     }
 
     private static func findApp() throws(CLIError) -> URL {

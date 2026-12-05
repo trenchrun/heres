@@ -165,6 +165,28 @@ test('the worktree tools row names read_worktrees, with the tool groups’ cost 
   );
 });
 
+test('the place tools row’s off text says plugin sessions then link only on request, and the other tool groups keep the shared text', () => {
+  const offTexts = Object.fromEntries(settingRows(defaults).map((row) => [row.id, row.offText]));
+  const shared = 'Off: not listed; agents use the heres commands. Applies to new sessions.';
+
+  assert.match(offTexts.mcpPlaceTools, /^Off: not listed; agents use the heres commands, and plugin sessions link only when you ask for Heres\./);
+  assert.match(offTexts.mcpPlaceTools, /Applies to new sessions\.$/);
+  assert.deepEqual([offTexts.mcpSelectionTools, offTexts.mcpReviewTools, offTexts.mcpWorktreeTools], [shared, shared, shared]);
+});
+
+test('the links row’s cost names the linking skill’s description and the MCP server’s instructions line in plugin sessions', () => {
+  const { cost } = settingRows(defaults).find((row) => row.id === 'links');
+
+  assert.match(cost, /the linking skill's/);
+  assert.match(cost, /a line of the MCP server's instructions in plugin sessions/);
+});
+
+test('the agent status row names the plugin’s hooks and those set up by hand as the statuses’ source', () => {
+  const { description } = settingRows(defaults).find((row) => row.id === 'agentStatus');
+
+  assert.match(description, /the Claude Code plugin's hooks, or those set up by hand from the README/);
+});
+
 test('quoted lines save less under a lower size limit', () => {
   assert.deepEqual(
     [25000, 12000, 6000].map((sizeLimit) => savings(settingRows(withSettings({ sizeLimit }))).quotedLines),

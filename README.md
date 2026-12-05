@@ -19,7 +19,7 @@ From Latin *hērēs*, heir: every commit inherits from the ones before it.
 - Labels the branches and detached HEADs checked out in other worktrees, where parallel agents often work, and lists the commits only those detached HEADs reach in the All branches log.
 - Refreshes live as the repo changes.
 - Writes to a repo only when you click a button or use a menu command: Fetch (remote-tracking refs, tags and objects), a fast-forward-only Pull of the checked-out branch, in a partial clone Download of a commit's missing file contents, Remove, from the worktree overview, which deletes a worktree's folder, git-ignored files included, and Clean Up, which removes worktrees and deletes local branches you've ticked. Opening a repository's window also fetches once.
-- Comes with a command and Claude Code skills: open a commit or lines from the terminal, let an agent cite history as links that open in Heres, walk you through changes with notes in Heres, read what you've selected, and take your review of its changes.
+- Comes with a command and a Claude Code plugin: open a commit or lines from the terminal, let an agent cite history as links that open in Heres, walk you through changes with notes in Heres, read what you've selected, and take your review of its changes.
 
 ## Build from source
 
@@ -30,7 +30,7 @@ scripts/build.sh release
 scripts/install.sh
 ```
 
-`build.sh` builds `build/Heres.app`. `install.sh` builds it, copies it to `~/Applications`, links the `heres` command into `~/.local/bin` and links the Claude Code skills.
+`build.sh` builds `build/Heres.app`. `install.sh` builds it, copies it to `~/Applications`, links the `heres` command into `~/.local/bin`, and prints how to add the [Claude Code plugin](#claude-code-plugin) from the checkout.
 
 ## Usage
 
@@ -45,6 +45,7 @@ heres selection [--all | --wait [--timeout <seconds>]]
 heres review [--all | --wait [--timeout <seconds>]]
 heres review reply [<file> | -]
 heres worktrees [--all]
+heres plugin path
 ```
 
 - `heres` opens the repo containing `path`, the current directory by default. You can also open a folder from the app's File menu.
@@ -80,6 +81,7 @@ heres worktrees [--all]
 - `heres review reply` is how the agent answers: it reads replies to a review's comments as JSON from a file or stdin, each with the comment's number, text and whether the comment was addressed. The review's window shows each reply on its comment's card, marked Addressed or Answered, without coming to the front.
 - `heres worktrees` prints the current directory's repo's worktree overview as compact JSON, computed without the app: each worktree's path, branch, commits ahead of and behind the base, files changed since the merge base, uncommitted count, last activity and whether it's merged, with its lock, missing folder, overlaps with other worktrees and cleanup commands when it has them. `--all` adds HEAD, the merge base, the commit that merged it, the branch's description, a gone upstream and every changed path. To stay under the [size limit](#settings), it shortens the longest path lists first, keeping their counts, then leaves out the last worktrees, counting them.
 - `heres selection`, `heres review` and their waits print compact JSON. A long selection leaves out its last lines to stay under the [size limit](#settings), 25,000 characters by default, and sets `truncated`; a long review leaves out its comments' quoted lines.
+- `heres plugin path` prints the folder of the Claude Code plugin in the installed Heres.app, which the [marketplace](#claude-code-plugin) installs from.
 - `heres --help` lists the options.
 
 The footer shows how far the checked-out branch is ahead of and behind its upstream. Fetch (⇧⌘F) fetches all remotes; Pull (⇧⌘P) fetches, then fast-forwards the checked-out branch, and never creates a merge commit, rebases or overwrites local changes. Like `git pull`, it may then run git's automatic maintenance (`gc --auto`).
@@ -90,7 +92,84 @@ In a partial clone (`git clone --filter=…`), Heres doesn't download missing co
 
 Reading the uncommitted changes runs your clean filters, as `git status` does. With Git LFS, diffs turn its filter off, and status may store a changed file whose size didn't change in `.git/lfs/objects`. Heres never writes `.git/index`.
 
-Two Claude Code skills come with Heres. `heres-links` has an agent cite commits, files and lines as links that open in Heres whenever it points you at specific history. `heres` loads only when you ask for Heres: to open it on something, to walk you through changes with notes, to read what you've selected or wait for a selection you send, and to fix what your review asks, replying to each comment, and when you ask about your worktrees. It holds a short core, and the agent reads the reference file for the task at hand. Heres writes both skills to `skills/` in its Application Support folder at each launch, and `install.sh` links them into `~/.claude/skills` (and `$CLAUDE_CONFIG_DIR/skills` when set), so the links resolve once Heres has run. Turning off Links unprompted in [Settings](#settings) hides `heres-links` from Claude in new sessions, and agents then link only while `heres` is loaded. After editing a skill in the checkout, run `install.sh` and relaunch Heres.
+Two Claude Code skills come with Heres. `heres` loads only when you ask for Heres: to open it on something, to walk you through changes with notes, to read what you've selected or wait for a selection you send, and to fix what your review asks, replying to each comment, and when you ask about your worktrees. It holds a short core, and the agent reads the reference file for the task at hand. The [plugin](#claude-code-plugin) carries `heres`. `heres-links` has an agent cite commits, files and lines as links that open in Heres whenever it points you at specific history; it serves the [hand-added route](#without-the-plugin). In plugin sessions, unprompted links come from the MCP server's instructions instead, and follow Links unprompted in [Settings](#settings) while Place tools is on. Heres writes both skills to `skills/` in its Application Support folder at each launch. Turning off Links unprompted hides `heres-links` from Claude in new sessions, and agents then link only while `heres` is loaded. After editing a skill in the checkout, run `install.sh`: plugin sessions get it from the next session, and the linked skills once Heres relaunches.
+
+### Claude Code plugin
+
+The `heres` plugin connects Claude Code to Heres. In Claude Code, run:
+
+```
+/plugin marketplace add trenchrun/heres
+/plugin install heres@heres
+```
+
+From a shell, `claude plugin install heres --marketplace trenchrun/heres` does both. Claude Code asks once to accept the command `heres plugin path`, which prints the plugin's folder in the installed Heres, and installs a copy of that folder. `heres` must be on the PATH Claude Code runs with.
+
+The plugin holds:
+
+- the `heres` skill, `/heres:heres`, which loads when you ask for Heres;
+- four commands:
+
+  | Command | Does |
+  |---|---|
+  | `/heres:review [focus]` | Reads your review's comments still without a reply, or asks you to press ⇧⌘↩ and waits for the review. Fixes what each comment asks and replies to each as it's done, without committing unless you ask. |
+  | `/heres:walkthrough [what]` | Walks you through changes with notes in Heres: the branch's work since its base, uncommitted changes included, or what you name. |
+  | `/heres:worktrees` | Summarizes the worktree overview: what each worktree holds, which overlap and which can be cleaned up. It runs a cleanup command only when you ask. |
+  | `/heres:this <request>` | Does the request with what you've selected in Heres, or explains the selection. |
+
+- the [hooks](#claude-code-hooks) that record agent status and deliver Sends;
+- the [MCP server](#mcp-server), listed in `/mcp` as `plugin:heres:heres`, with tools named `mcp__plugin_heres_heres__<tool>`. `@plugin:heres:heres:heres://selection` in a prompt attaches the selection.
+
+Updates follow Heres itself: after `brew upgrade heres` or `install.sh`, Claude Code installs the new copy in the next session.
+
+For [push](#push), start Claude Code with `claude --dangerously-load-development-channels plugin:heres@heres`. Notices arrive as `<channel source="plugin:heres:heres">`.
+
+#### Migrating from the hand-added setup
+
+1. Remove Heres' hook entries from `settings.json`.
+2. Run `claude mcp remove heres --scope <scope>`, with the scope you added the server in.
+3. Remove the skill links `~/.claude/skills/heres` and `~/.claude/skills/heres-links`, as `install.sh` does.
+
+Until then, the hooks run twice, each Send still arriving once, and the `heres` skill is listed twice. A hand-added server with the same command makes Claude Code skip the plugin's.
+
+#### Uninstalling
+
+Before removing Heres, run `claude plugin uninstall heres@heres` and `claude plugin marketplace remove heres`. Without `heres` on the PATH, each of the plugin's hook events reports an error.
+
+### Without the plugin
+
+For organizations that block third-party marketplaces or command sources, or to set things up by hand:
+
+- Link the skills, which resolve once Heres has run, into `~/.claude/skills`, or `$CLAUDE_CONFIG_DIR/skills`:
+  ```sh
+  ln -s "$HOME/Library/Application Support/io.github.trenchrun.heres/skills/heres" ~/.claude/skills/heres
+  ln -s "$HOME/Library/Application Support/io.github.trenchrun.heres/skills/heres-links" ~/.claude/skills/heres-links
+  ```
+- Merge the hooks into `~/.claude/settings.json`, or `$CLAUDE_CONFIG_DIR/settings.json`:
+
+  ```json
+  {
+    "hooks": {
+      "SessionStart": [{ "hooks": [{ "type": "command", "command": "heres hook" }] }],
+      "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "heres hook" }] }],
+      "PreToolUse": [{ "matcher": "AskUserQuestion", "hooks": [{ "type": "command", "command": "heres hook" }] }],
+      "PermissionRequest": [{ "hooks": [{ "type": "command", "command": "heres hook" }] }],
+      "PostToolUse": [{ "hooks": [{ "type": "command", "command": "heres hook" }] }],
+      "PostToolUseFailure": [{ "hooks": [{ "type": "command", "command": "heres hook" }] }],
+      "Notification": [{ "matcher": "idle_prompt", "hooks": [{ "type": "command", "command": "heres hook" }] }],
+      "Stop": [{ "hooks": [{ "type": "command", "command": "heres hook" }] }],
+      "SessionEnd": [{ "hooks": [{ "type": "command", "command": "heres hook" }] }]
+    }
+  }
+  ```
+
+  Run `heres hook` as the command itself, or from a shell: Heres finds the session's Claude Code process above the hook, and a wrapper program that isn't a shell hides it.
+- Add the MCP server for every project:
+  ```sh
+  claude mcp add --scope user heres -- heres mcp
+  ```
+
+`heres` must be on the PATH Claude Code runs with; otherwise give its full path, such as `~/.local/bin/heres`, in the hooks and the server.
 
 ### Claude Code hooks
 
@@ -98,43 +177,19 @@ Heres' Claude Code hooks record each session's status: idle, working, needs you 
 
 On `UserPromptSubmit`, the hook also delivers what you send: a selection or a review you send reaches the next prompt you submit in the Claude Code session working in the worktree you sent it from. When no session works there, it reaches the next prompt in any session of the repository. Either way, an agent waiting with `heres selection --wait` or `heres review --wait`, or `heres review`, may take it first. Each Send arrives once, and expires after 30 minutes. A review too long for the prompt arrives without its quoted lines, or as a pointer to `heres review`. Turning off Prompt hook in [Settings](#settings) stops its delivery: `heres hook` adds nothing, and a Send reaches only an agent waiting for it, or `heres review`.
 
-To set them up, merge this into `~/.claude/settings.json`, or `$CLAUDE_CONFIG_DIR/settings.json`:
-
-```json
-{
-  "hooks": {
-    "SessionStart": [{ "hooks": [{ "type": "command", "command": "heres hook" }] }],
-    "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "heres hook" }] }],
-    "PreToolUse": [{ "matcher": "AskUserQuestion", "hooks": [{ "type": "command", "command": "heres hook" }] }],
-    "PermissionRequest": [{ "hooks": [{ "type": "command", "command": "heres hook" }] }],
-    "PostToolUse": [{ "hooks": [{ "type": "command", "command": "heres hook" }] }],
-    "PostToolUseFailure": [{ "hooks": [{ "type": "command", "command": "heres hook" }] }],
-    "Notification": [{ "matcher": "idle_prompt", "hooks": [{ "type": "command", "command": "heres hook" }] }],
-    "Stop": [{ "hooks": [{ "type": "command", "command": "heres hook" }] }],
-    "SessionEnd": [{ "hooks": [{ "type": "command", "command": "heres hook" }] }]
-  }
-}
-```
-
-`heres` must be on the PATH Claude Code runs with; otherwise give its full path, such as `~/.local/bin/heres`. Run `heres hook` as the command itself, or from a shell: Heres finds the session's Claude Code process above the hook, and a wrapper program that isn't a shell hides it.
+The [plugin](#claude-code-plugin) adds the hooks, and [Without the plugin](#without-the-plugin) shows them for `settings.json`.
 
 `HERES_TASK` in the environment `claude` starts with names the session's task, such as `HERES_TASK="Fix the lane colours" claude`.
 
 ### Agent status
 
-With the [hooks](#claude-code-hooks) set up, the toolbar shows what the shown worktree's Claude Code session is doing, after the worktree button: its state and how long it has been in it, such as "Needs you · 4 min", and how many other worktrees need you. Its tooltip gives the session's task, when its state began and its last activity, and the number of sessions when several work in the worktree; the most urgent shows, needs you first, then working, done and idle. Each row of the worktree overview shows its worktree's state. The status hides while no worktree of the repository has a session.
+With the [plugin](#claude-code-plugin), or the [hooks](#without-the-plugin) set up by hand, the toolbar shows what the shown worktree's Claude Code session is doing, after the worktree button: its state and how long it has been in it, such as "Needs you · 4 min", and how many other worktrees need you. Its tooltip gives the session's task, when its state began and its last activity, and the number of sessions when several work in the worktree; the most urgent shows, needs you first, then working, done and idle. Each row of the worktree overview shows its worktree's state. The status hides while no worktree of the repository has a session.
 
 A session's status goes once its Claude Code process exits, or, when the hook couldn't find the process, 12 hours after its last event; Heres then deletes its record. Claude Code reports no interrupt, so a session you stop with Esc shows working until its next event. With Dock badge on in [Settings](#settings), the Dock icon counts the sessions that need you, in every repository.
 
 ### MCP server
 
-`heres mcp` serves Heres' agent commands as Model Context Protocol tools over stdio, for any MCP client, such as Claude Code, Cursor or Codex. To add it to Claude Code for every project:
-
-```sh
-claude mcp add --scope user heres -- heres mcp
-```
-
-As for the hook, give the full path when `heres` isn't on the PATH Claude Code runs with. Other clients add a stdio server whose command is `heres mcp` in their own config.
+`heres mcp` serves Heres' agent commands as Model Context Protocol tools over stdio, for any MCP client, such as Claude Code, Cursor or Codex. The [plugin](#claude-code-plugin) adds it to Claude Code, or [add it by hand](#without-the-plugin). Other clients add a stdio server whose command is `heres mcp` in their own config, with the full path when `heres` isn't on their PATH.
 
 A tool works in the repository containing its `repo` argument, a folder. Without one, it works in `CLAUDE_PROJECT_DIR`, which Claude Code sets to the session's project, or else in the folder the client starts the server in. Files are paths relative to the repository's top level.
 
@@ -155,19 +210,20 @@ The tools take a place as a note does, and check it as `heres notes` does. Their
 
 A wait takes only a Send made after it starts, and gives up after its `timeout`, 600 seconds by default. Claude Code moves a call still running after 2 minutes to the background, so a wait doesn't hold up the session; a wait reports progress every minute, so the client doesn't end it as idle. A wait the client cancels takes nothing.
 
-The server also offers the selection as the resource `heres://selection`, as `read_selection` returns it. In Claude Code, `@heres:heres://selection` in a prompt attaches it.
+The server also offers the selection as the resource `heres://selection`, as `read_selection` returns it. In Claude Code, `@heres:heres://selection` in a prompt attaches it from a hand-added server, and `@plugin:heres:heres:heres://selection` from the plugin's.
 
 [Settings](#settings) turn off push and each group of tools: the place tools, `open`, `link` and `show_notes`; the selection tools, `read_selection`, `wait_for_selection` and the resource; the review tools, `read_reviews`, `wait_for_review` and `reply_to_review`; and the worktree tools, `read_worktrees`. The server lists only the groups left on, and its instructions, which tell the agent when to use each tool, leave out the rest. Its instructions have the agent cite links unprompted only while Links unprompted is on. The server reads these settings when a session starts it, so a change applies to new sessions.
 
 #### Push
 
-The server can also tell a Claude Code session of each selection or review you send, the moment you press ⌘↩ or ⇧⌘↩, without a waiting call or a prompt. It uses Claude Code's channels, a research preview in Claude Code 2.1.80 or later, for interactive sessions only. A server you added yourself is a channel only in a session started with:
+The server can also tell a Claude Code session of each selection or review you send, the moment you press ⌘↩ or ⇧⌘↩, without a waiting call or a prompt. It uses Claude Code's channels, a research preview in Claude Code 2.1.80 or later, for interactive sessions only. The plugin's server is a channel only in a session started with the first flag below, and a server you added yourself only with the second:
 
 ```sh
+claude --dangerously-load-development-channels plugin:heres@heres
 claude --dangerously-load-development-channels server:heres
 ```
 
-The flag finds the server by its name among those added with `claude mcp add` or listed in a project's `.mcp.json`; a server given with `--mcp-config` isn't found. In Team and Enterprise organizations, an admin must turn channels on first.
+Notices arrive as `<channel source="plugin:heres:heres">` from the plugin's server, and as `<channel source="heres">` from a hand-added one. `server:` finds the server by its name among those added with `claude mcp add` or listed in a project's `.mcp.json`; a server given with `--mcp-config` isn't found. In Team and Enterprise organizations, an admin must turn channels on first.
 
 Such sessions hear of each Send from the worktree they work in, and of Sends from the repository's worktrees where no session works: each gets a notice naming the Send, and calls `take_send` to read it. The first session to take a Send gets it, and the others are told it was taken. A session follows the worktree it works in, as its hooks record it. Without the flag, a Send reaches the prompt hook, a wait or `read_reviews`, as before. So it does with Push notices turned off in Settings, which leaves out the channel and `take_send`.
 
@@ -202,7 +258,7 @@ A change to `heres.agent` shows after ⌘R, or after the next change to the repo
 
 Heres shows its settings at first launch, and Heres ▸ Settings… (⌘,) opens them again. They choose what Heres adds to an agent's context, and each change applies as you make it. Each setting shows how much of an agent's context it frees, at most, when turned off or lowered.
 
-- **Links unprompted**, on by default: agents cite commits, files and lines as links that open in Heres without being asked. It costs a short description in every session, and the linking skill each time an agent cites history. Off, agents link only when you ask for Heres, from new sessions on.
+- **Links unprompted**, on by default: agents cite commits, files and lines as links that open in Heres without being asked. It costs a short description in every session, the linking skill's or a line of the MCP server's instructions in plugin sessions, and the linking skill each time an agent cites history. Off, agents link only when you ask for Heres, from new sessions on.
 - **Prompt hook**, on by default: a selection or review you send reaches your next prompt to an agent in that repository. It costs only what you send, within the size limit. Off, a Send reaches only an agent waiting for one, or `heres review`.
 - **Size limit**, 25,000 characters by default, or 12,000 or 6,000: the most Heres hands an agent at once, in a read of the selection, reviews or worktrees, or a Send in a prompt. It costs up to the chosen limit, per read or Send. Lower, the selection keeps its first lines, reviews drop quoted lines first and never drop comments, and the worktree overview shortens its path lists before leaving out worktrees.
 - **Quoted lines in reviews**, on by default: each review comment carries the diff lines it is on, as you saw them. Its cost grows with the lines quoted, within the size limit. Off, comments carry their line numbers only, and agents read the files, where the lines may have moved.
@@ -210,7 +266,7 @@ Heres shows its settings at first launch, and Heres ▸ Settings… (⌘,) opens
 The MCP server section holds five switches for [`heres mcp`](#mcp-server), each on by default and applying to new sessions:
 
 - **Push notices**: sessions that load the server as a channel hear of each Send from their worktree, or from a worktree no session works in. It costs the `take_send` tool in each session that loads the server, and a short notice per Send. Off, Sends reach the prompt hook, the waits and the read tools.
-- **Place tools**, **Selection tools**, **Review tools** and **Worktree tools**: each group's tools. Each costs its tools' definitions in each session that loads the server, less when the client defers tool definitions. Off, the group isn't listed, and agents use the `heres` commands.
+- **Place tools**, **Selection tools**, **Review tools** and **Worktree tools**: each group's tools. Each costs its tools' definitions in each session that loads the server, less when the client defers tool definitions. Off, the group isn't listed, and agents use the `heres` commands. With Place tools off, plugin sessions link only when you ask for Heres.
 
 The server's instructions are in each session that loads it, without the parts of the groups turned off.
 
@@ -228,6 +284,7 @@ Heres keeps them in `settings.json` in its Application Support folder, `~/Librar
 - `scripts/dev.sh` serves the web UI in a browser on recorded fixtures, without building the app.
 - `swift run make-fixtures` re-records those fixtures after a change to the git commands.
 - `swift run make-fixtures --from <repo>` records a real repo into `web/dev-fixtures/` (not committed), shown with `?mock=<name>`.
+- `claude --plugin-dir build/Heres.app/Contents/Resources/plugin` loads the built plugin for one session. Not beside an installed `heres` plugin: two plugins of the same name register one set of hooks.
 
 A Swift shell runs a fixed set of git commands and hosts the web UI (`web/`) in a WKWebView; the UI parses git's output, lays out the graph and renders the views. `CLAUDE.md` describes the architecture and its rules, and `feature-plans/` holds the implementation plans.
 

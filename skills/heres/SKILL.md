@@ -9,7 +9,7 @@ Heres is a Git client for macOS: the commit graph, a commit's changed files and 
 
 ## Links
 
-Cite the commits, files and lines you point the user at as `[label](url)`, never inside backticks, with the URL that `heres link [--commit <rev>] [--file <path>] [--lines <n>[-<m>]] [--side old|new]` prints, or `heres link diff <a>...<b> [--file <path>] [--lines <n>[-<m>]] [--side old|new]` for a range between two commits. Uncommitted lines get no links: cite them as plain text, such as `src/app.js:40-58`. The `heres-links` skill has the full guidance, unless the user turned it off.
+Cite the commits, files and lines you point the user at as `[label](url)`, never inside backticks, with the URL that `heres link [--commit <rev>] [--file <path>] [--lines <n>[-<m>]] [--side old|new]` prints, or `heres link diff <a>...<b> [--file <path>] [--lines <n>[-<m>]] [--side old|new]` for a range between two commits. Uncommitted lines get no links: cite them as plain text, such as `src/app.js:40-58`. The rest of the guidance is in the `heres-links` skill or, with Heres' MCP server connected, in its instructions, unless the user turned it off.
 
 ## Commands
 

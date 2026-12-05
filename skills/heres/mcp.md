@@ -23,7 +23,7 @@ Before a tool's first use, read its command's file in this folder: the arguments
 
 ## A channel notice from Heres
 
-In a Claude Code session that loaded Heres as a channel, the user's Send (⌘↩) or Send Review (⇧⌘↩) arrives as a `<channel source="heres">` message when it comes from the worktree the session works in, or from a worktree of the repository where no session works. It names the Send by its `kind`, `selection` or `review`, and its `id`, without what was sent.
+In a Claude Code session that loaded Heres as a channel, the user's Send (⌘↩) or Send Review (⇧⌘↩) arrives as a `<channel>` message, with `source="heres"` from a server added by hand or `source="plugin:heres:heres"` from the plugin's, when it comes from the worktree the session works in, or from a worktree of the repository where no session works. It names the Send by its `kind`, `selection` or `review`, and its `id`, without what was sent.
 
 1. Call `take_send` with its `id` right away.
 2. When it says another session, a wait or a prompt already took the Send, do nothing more.

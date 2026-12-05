@@ -1,0 +1,15 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "heres",
+  "description": "The Claude Code plugin of Heres, the macOS Git client.",
+  "owner": { "name": "Max Toskhoparan" },
+  "plugins": [
+    {
+      "name": "heres",
+      "description": "Connects Claude Code to Heres, the macOS Git client, from the Heres.app installed on this Mac.",
+      "homepage": "https://github.com/trenchrun/heres",
+      "category": "development",
+      "source": { "source": "command", "command": "heres plugin path" }
+    }
+  ]
+}

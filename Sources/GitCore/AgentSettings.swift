@@ -141,6 +141,8 @@ public enum AgentCosts {
     public static let skillDescription = 500
     public static let skillCore = 4_000
     public static let skillReference = 4_000
+    /// The most bytes of each slash command's SKILL.md in the plugin.
+    public static let pluginCommand = 1_500
     /// The most characters of the MCP server's instructions, with every group on.
     public static let mcpInstructions = 2_000
     /// The most characters of each MCP tool group's definitions, as `tools/list` encodes them.

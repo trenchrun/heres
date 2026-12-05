@@ -24,7 +24,8 @@ struct HookResult: Equatable {
 extension CLI {
     /// How long a Send waits for a prompt to take it.
     static let sendLifetime: TimeInterval = 30 * 60
-    private static let hookEvents = [
+    /// The Claude Code hook events `heres hook` takes.
+    static let hookEvents = [
         "SessionStart", "UserPromptSubmit", "PreToolUse", "PermissionRequest", "PostToolUse", "PostToolUseFailure", "Notification", "Stop", "SessionEnd",
     ]
     // how old a record's last event may get before an event that changes nothing else is written

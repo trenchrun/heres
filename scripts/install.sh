@@ -1,8 +1,7 @@
 #!/bin/bash
 
-# Builds the release app and installs it in ~/Applications, replacing any previous copy, links its heres command
-# into ~/.local/bin, and links the heres and heres-links skills, which Heres writes to its Application Support folder, into
-# ~/.claude/skills and $CLAUDE_CONFIG_DIR/skills.
+# Builds the release app, installs it in ~/Applications and links its heres command into ~/.local/bin, removes the skill
+# links install.sh used to make, and prints how to add the Claude Code plugin from this checkout.
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -23,34 +22,38 @@ fi
 ln -sfn "$dest/Heres.app/Contents/Helpers/heres" "$links/heres"
 echo "Linked $links/heres"
 
+# the old skill links pointed at the skills Heres writes to its Application Support folder
 bundle_id=$(plutil -extract CFBundleIdentifier raw -o - "$root/resources/Info.plist")
 skills="$HOME/Library/Application Support/$bundle_id/skills"
-names=(heres heres-links)
 configs=("$HOME/.claude")
 if [[ -n "${CLAUDE_CONFIG_DIR:-}" ]]; then
 	configs+=("$CLAUDE_CONFIG_DIR")
 fi
-linked=""
+seen=""
 for config in "${configs[@]}"; do
-	if [[ ! -d "$config" ]]; then
-		echo "Skipped the skill links: $config doesn't exist"
-		continue
-	fi
+	[[ -d "$config" ]] || continue
 	resolved=$(cd "$config" && pwd -P)
-	if [[ "$linked" == *"|$resolved|"* ]]; then
+	if [[ "$seen" == *"|$resolved|"* ]]; then
 		continue
 	fi
-	linked+="|$resolved|"
-	mkdir -p "$config/skills"
-	for name in "${names[@]}"; do
-		if [[ -e "$config/skills/$name" && ! -L "$config/skills/$name" ]]; then
-			echo "$config/skills/$name exists and isn't a link; not replacing it" >&2
-			exit 1
+	seen+="|$resolved|"
+	for name in heres heres-links; do
+		link="$config/skills/$name"
+		if [[ -L "$link" && "$(readlink "$link")" == "$skills/$name" ]]; then
+			rm "$link"
+			echo "Removed the skill link $link"
+		elif [[ -e "$link" || -L "$link" ]]; then
+			echo "Left $link: install.sh didn't make it"
 		fi
 	done
-	for name in "${names[@]}"; do
-		ln -sfn "$skills/$name" "$config/skills/$name"
-		echo "Linked $config/skills/$name to $skills/$name"
-	done
 done
-echo "The skill links resolve once Heres has run: it writes the skills at each launch."
+
+cat <<EOF
+
+To add the Claude Code plugin from this checkout:
+  claude plugin marketplace add "$root"
+  claude plugin install heres@heres
+Each later install.sh reaches the plugin from the next Claude Code session.
+Hooks or a heres MCP server added by hand run beside the plugin's; the README's migration removes them:
+  $root/README.md#migrating-from-the-hand-added-setup
+EOF

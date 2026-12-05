@@ -476,6 +476,30 @@ import Testing
         #expect(try CLI.parse(["./mcp"]) == open("./mcp"))
     }
 
+    @Test func pluginPathPrintsThePluginFolder() throws {
+        #expect(try CLI.parse(["plugin", "path"]) == .pluginPath)
+    }
+
+    @Test(arguments: [["plugin", "-h"], ["plugin", "--help"], ["plugin", "path", "--help"]])
+    func pluginHelpAsksForTheUsage(arguments: [String]) throws {
+        #expect(try CLI.parse(arguments) == .help)
+    }
+
+    @Test(arguments: [["plugin"], ["plugin", "x"], ["plugin", "path", "extra"]])
+    func pluginWithoutPathAloneIsAUsageError(arguments: [String]) {
+        #expect(throws: UsageError(message: "plugin takes one subcommand, path")) { try CLI.parse(arguments) }
+    }
+
+    @Test func aFolderNamedPluginOpensWithAPathPrefix() throws {
+        #expect(try CLI.parse(["./plugin"]) == open("./plugin"))
+    }
+
+    @Test func theUsageAndHelpDescribePluginPath() {
+        #expect(CLI.usage.contains("heres plugin path"))
+        #expect(CLI.help.contains("heres plugin path prints"))
+        #expect(CLI.help.contains("A folder named plugin opens as ./plugin."))
+    }
+
     @Test func theUsageAndHelpDescribeMcp() {
         #expect(CLI.usage.contains("heres mcp"))
         #expect(CLI.help.contains("heres mcp serves"))

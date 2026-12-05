@@ -78,7 +78,7 @@ export function settingRows({ settings, costs }) {
       options: null,
       saving: savingLevel(costs.linksDescription + costs.linksSkill, costs),
       description: 'Agents cite commits, files and lines as links that open in Heres, without being asked.',
-      cost: 'Costs a short description in every session, and the linking skill each time an agent cites history.',
+      cost: "Costs a short description in every session, the linking skill's or a line of the MCP server's instructions in plugin sessions, and the linking skill each time an agent cites history.",
       offText: 'Off: agents link only when you ask for Heres. Applies to new sessions.',
     },
     {
@@ -129,7 +129,14 @@ export function settingRows({ settings, costs }) {
       cost: 'Costs the take_send tool in each session that loads the server, and a short notice per Send.',
       offText: 'Off: no notices; Sends reach the prompt hook, the waits and the read tools. Applies to new sessions.',
     },
-    mcpToolsRow('mcpPlaceTools', 'Place tools', settings, costs, 'The open, link and show_notes tools.'),
+    mcpToolsRow(
+      'mcpPlaceTools',
+      'Place tools',
+      settings,
+      costs,
+      'The open, link and show_notes tools.',
+      'Off: not listed; agents use the heres commands, and plugin sessions link only when you ask for Heres. Applies to new sessions.',
+    ),
     mcpToolsRow('mcpSelectionTools', 'Selection tools', settings, costs, 'The read_selection and wait_for_selection tools, and the selection resource.'),
     mcpToolsRow('mcpReviewTools', 'Review tools', settings, costs, 'The read_reviews, wait_for_review and reply_to_review tools.'),
     mcpToolsRow('mcpWorktreeTools', 'Worktree tools', settings, costs, 'The read_worktrees tool.'),
@@ -137,7 +144,7 @@ export function settingRows({ settings, costs }) {
       'agentStatus',
       'Agent status',
       settings,
-      "Heres shows what each worktree's Claude Code session is doing, from the hooks in the README, and a Send reaches the session in its worktree first.",
+      "Heres shows what each worktree's Claude Code session is doing, from the Claude Code plugin's hooks, or those set up by hand from the README, and a Send reaches the session in its worktree first.",
       NO_COST,
       'Off: the hook records nothing, and a Send reaches the next prompt in any worktree of the repository.',
     ),
@@ -153,7 +160,7 @@ export function settingRows({ settings, costs }) {
   ];
 }
 
-function mcpToolsRow(id, label, settings, costs, description) {
+function mcpToolsRow(id, label, settings, costs, description, offText = MCP_TOOLS_OFF) {
   return {
     id,
     section: MCP_SECTION,
@@ -164,7 +171,7 @@ function mcpToolsRow(id, label, settings, costs, description) {
     saving: savingLevel(costs.mcpToolGroup, costs),
     description,
     cost: MCP_TOOLS_COST,
-    offText: MCP_TOOLS_OFF,
+    offText,
   };
 }
 
