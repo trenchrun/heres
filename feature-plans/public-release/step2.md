@@ -1,103 +1,107 @@
-# Step 2: Release pipeline and Homebrew tap
+# Step 2: CI and contributor files
 
 ## Goal
 
-`brew install trenchrun/tap/heres` installs Heres with no build tools and no Gatekeeper prompt. A version tag builds, tests and publishes the release archive, and `--HEAD` builds from source as the fallback. The first release ships.
+Every push and pull request to `main` builds and tests Heres on macOS, and that check is what step 3's ruleset requires. A contributor finds written rules before opening anything: what's welcome, how to report a bug or a vulnerability, what a pull request needs, how people behave, and who decides.
 
-**Run attended:** pushing the tag and creating the tap repo are outward actions the user confirms.
+**Before starting:** the user gives the contact address for conduct reports, or chooses GitHub's "Report content" instead.
 
 ## Files affected
 
-In this repo:
-- `scripts/package.sh` (new): builds the release app, checks it and packages the release archive with its checksum.
-- `scripts/build.sh`: an optional `--disable-sandbox` argument, passed through to `swift build`.
-- `.github/workflows/release.yml` (new): the tag-triggered release.
-- `.gitignore`: `dist/`.
-- `README.md`: the Install section.
-- `CLAUDE.md`, as approved with the plan:
-  - `scripts/package.sh` and the release command in Commands.
-  - The project paragraph says it's distributed through the Homebrew tap, ad-hoc signed and not notarized.
-
-In the new public repo `trenchrun/homebrew-tap`:
-- `Formula/heres.rb` (new): the formula.
-- `README.md` (new): the one-line install.
+- `.github/workflows/ci.yml` (new).
+- `.github/dependabot.yml` (new).
+- `.github/CODEOWNERS` (new).
+- `.github/ISSUE_TEMPLATE/bug_report.yml`, `feature_request.yml`, `question.yml`, `config.yml` (new).
+- `.github/pull_request_template.md` (new).
+- `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md` (new), at the repo root.
+- `README.md`: the Documentation list links `CONTRIBUTING.md` and `SECURITY.md`.
+- `CLAUDE.md`, as approved with the plan.
 
 ## Change surface
 
-**`scripts/build.sh [debug|release] [--disable-sandbox]`.** `--disable-sandbox` goes to every `swift build` call. Homebrew's source builds need it, because SwiftPM's sandbox can't run inside Homebrew's. Without it, nothing changes.
+**`ci.yml`:**
+- Name `CI`, one job with id and name `test`, the check name step 3 requires.
+- Triggers: `push` to `main`, `pull_request` to `main`.
+- `permissions: contents: read`.
+- `concurrency`: one run per ref, cancelling an older one on pull requests.
+- Runs on `macos-15`, with `sudo xcode-select -s /Applications/Xcode_16.4.app`, and a 30-minute timeout.
+- Steps, in order:
+  1. checkout;
+  2. setup-node with Node 24;
+  3. `swift test`;
+  4. `node --test 'web/test/**/*.test.js'`;
+  5. `scripts/build.sh release`.
+- Actions are pinned to full commit SHAs with the version in a trailing comment. The SHAs are looked up when the step runs, with `gh api repos/<owner>/<action>/git/ref/tags/<tag>`.
+- If a test needs something a runner lacks, such as a window server, it is reported and the user decides. It is never skipped.
 
-**`scripts/package.sh`** takes no arguments. It reads the version from `CFBundleShortVersionString` in `resources/Info.plist`.
-- It runs `scripts/build.sh release`. Then it fails with a message unless each of these holds:
-  - `codesign --verify --deep --strict` passes on the app;
-  - `Contents/Helpers/heres` exists and is signed;
-  - `lipo -archs` on both executables prints `arm64`;
-  - their minimum macOS (`LC_BUILD_VERSION` minos) is 14.0.
-- It writes `dist/heres-<version>-arm64.tar.gz`. The archive holds one top-level folder, `heres-<version>/`, containing `Heres.app`, `LICENSE` and `README.md`. The skills ship inside the app, in `Contents/Resources/skills`. It has no AppleDouble or extended-attribute entries (`tar --no-mac-metadata`).
-- It writes `dist/heres-<version>-arm64.tar.gz.sha256` in `shasum -a 256` format.
-- It prints the archive path, its sha256, and the download URL the formula will use: `https://github.com/trenchrun/heres/releases/download/v<version>/heres-<version>-arm64.tar.gz`.
+**`dependabot.yml`:** the `github-actions` ecosystem only, weekly, grouped into one pull request. The project has no other dependencies.
 
-**`release.yml`:**
-- Trigger: pushing a tag matching `v*`. Permissions: `contents: write`.
-- Runs on `macos-15`, with `sudo xcode-select -s /Applications/Xcode_16.4.app`.
-- Steps, in order. Any failure stops the run, so no release is created:
-  1. `actions/checkout@v4`.
-  2. `actions/setup-node@v4` with Node 24.
-  3. The tag must equal `v` followed by `CFBundleShortVersionString`.
-  4. `swift test`.
-  5. `node --test 'web/test/**/*.test.js'`.
-  6. `scripts/package.sh`.
-  7. `gh release create <tag> dist/*`, titled "Heres <version>", authenticated with `GH_TOKEN` set to the workflow token. The notes give the archive's URL and sha256, ready to paste into the formula.
+**`CODEOWNERS`:** `* @trenchrun`. It requests the maintainer's review on every pull request. The ruleset doesn't make that review required.
 
-**`Formula/heres.rb`:**
-- **Metadata:**
-  - `desc "Lightweight Git client"`
-  - `homepage "https://github.com/trenchrun/heres"`
-  - `url`: the release archive.
-  - `sha256`
-  - `license "MIT"`
-  - `head "https://github.com/trenchrun/heres.git", branch: "main"`
-- **Requirements:** `depends_on arch: :arm64` and `depends_on macos: :sonoma`.
-- **Install:**
-  - Stable installs from the archive.
-  - `--HEAD` first checks for a Swift 6 toolchain: Command Line Tools 16 or later, or Xcode 16 or later. Otherwise it stops with a message pointing to `softwareupdate --list`. Then it runs `scripts/build.sh release --disable-sandbox`.
-  - Both install the same layout:
-    - `Heres.app` in `prefix`;
-    - `bin/heres` as a symlink to `prefix/"Heres.app/Contents/Helpers/heres"`. The CLI finds its app by resolving that link.
-- **Caveats** cover:
-  - Running `heres [path]` in a repo.
-  - Where the app is (`opt_prefix/Heres.app`).
-  - How to make it show in Spotlight and Launchpad. Check in this step which works: the app where Homebrew puts it, or a link in `~/Applications`.
-  - Linking the skills. Heres writes `heres` and `heres-links` into `~/Library/Application Support/io.github.trenchrun.heres/skills/` at each launch. They are linked with `ln -s` into `~/.claude/skills/heres` and `~/.claude/skills/heres-links`, and resolve once Heres has run.
-  - That the app isn't notarized and opens normally when installed this way.
-- **Test:** bad usage of `bin/heres` exits 2 and prints the usage text, without launching the app. `codesign --verify --deep --strict` passes on the installed app.
+**Issue forms:**
+- **`bug_report.yml`,** labelled `bug`. Required fields:
+  - what happened and the steps to reproduce;
+  - what was expected;
+  - the Heres version, from About Heres;
+  - the macOS version;
+  - `git --version`;
+  - how Heres was installed: Homebrew, `--HEAD` or from source.
 
-**README Install section,** placed above Build from source:
-- `brew install trenchrun/tap/heres`. Requirements: Apple Silicon, macOS 14 or later.
-- Don't download the release archive in a browser. macOS quarantines browser downloads and blocks the app.
-- If `heres` is on PATH twice (`scripts/install.sh`'s link and Homebrew's), the first in PATH wins. `which -a heres` shows which.
-- Updates: `brew upgrade heres`.
-- Source fallback: `brew install --HEAD trenchrun/tap/heres`, which needs Command Line Tools 16 or later.
-- Linking the skills.
-- Uninstall:
-  - `brew uninstall heres`
-  - remove the two skill links
-  - optionally remove `~/Library/Application Support/io.github.trenchrun.heres`, which holds the settings and the skills, and run `defaults delete io.github.trenchrun.heres`
+  An optional field gives the Claude Code version, for agent features.
+- **`feature_request.yml`,** labelled `enhancement`: the problem, the proposed behavior, and the alternatives considered. A note says changes must keep "writes only when you click" and "no dependencies".
+- **`question.yml`,** labelled `question`.
+- **`config.yml`:**
+  - `blank_issues_enabled: false`;
+  - contact links: "Report a vulnerability" to the repo's private advisory form (`/security/advisories/new`), and "Documentation" to `docs/`.
+
+**`pull_request_template.md`:**
+- What and why, linking the issue if any.
+- How it was tested.
+- Screenshots for a UI change.
+- A checklist:
+  - tests added first and passing;
+  - `docs/` or `CLAUDE.md` updated when behavior or a recorded decision changes;
+  - no new dependency;
+  - AI assistance disclosed, with the tool.
+
+**`CONTRIBUTING.md`:**
+- Pull requests are welcome, the maintainer's own included: every change goes through one. For a large change or a new feature, opening an issue first is recommended, not required.
+- **Setup:** the build, test and mock-mode commands, linking `docs/development.md`.
+- **Project rules,** short, each pointing to `CLAUDE.md`:
+  - never write to a repo unasked: only GitCore builds git arguments;
+  - parsing lives in JS;
+  - no dependencies and no build step for `web/`;
+  - tests first, and never weakened to pass;
+  - Swift 6 strict concurrency;
+  - no silent failures.
+- **Review and merge:**
+  - CI must be green.
+  - The maintainer reviews and squash-merges, so the pull request's title becomes the commit subject.
+  - The maintainer decides what fits the project's scope.
+- **AI-assisted contributions:** welcome. The contributor understands and stands behind every line, and says which tool helped. `CLAUDE.md` gives Claude Code the project's rules.
+- **Plans:** `feature-plans/` holds the maintainer's design records. A pull request doesn't need one.
+- **Licensing:** contributions are licensed under the project's MIT license. There is no CLA and no sign-off.
+- **Roles:** one maintainer, `@trenchrun`, who triages issues, reviews and merges, and publishes releases. Others may be invited to triage or maintain later.
+
+**`CODE_OF_CONDUCT.md`:** Contributor Covenant 2.1, unmodified apart from its enforcement contact.
+
+**`SECURITY.md`:**
+- **Supported versions:** the latest release.
+- **Reporting:** through GitHub's private vulnerability reporting, never a public issue.
+- **What's in scope,** for example:
+  - a way to make Heres write to a repo or run a command without the user's action;
+  - git argument injection through a ref, path or `heres://` URL;
+  - the CLI, the MCP server or the hook reading files beyond what they're given;
+  - the Claude Code plugin running anything beyond `heres`.
+- **Response:** best effort by one maintainer. An acknowledgement within 7 days, a fix in a release, and credit in the advisory if wanted.
+
+**`CLAUDE.md`:**
+- Guidelines: "Every change reaches `main` through a pull request; never push to `main`." This replaces nothing: commits and pushes still happen only when asked.
+- Commands: the CI workflow runs `swift test`, the web tests and `scripts/build.sh release` on macOS.
 
 ## Verification
 
-1. `scripts/package.sh` locally. Then:
-   - `tar -tzf` lists only the expected entries, with no `._` files.
-   - In a copy extracted to the scratchpad, `codesign --verify --deep --strict` passes on the app, and `xattr -l` shows no `com.apple.quarantine`.
-2. The user confirms the version, then the tag push. The release run goes green, and the release has the archive and its `.sha256`.
-3. The user confirms creating `trenchrun/homebrew-tap` and pushing the formula with the release's URL and sha256.
-4. On this Mac:
-   - `brew install trenchrun/tap/heres` succeeds.
-   - `xattr -l "$(brew --prefix)/opt/heres/Heres.app"` shows no quarantine flag.
-   - `codesign --verify --deep --strict` passes on the installed app.
-   - `brew test heres` passes.
-   - `brew audit --strict --online trenchrun/tap/heres` is clean.
-   - `which -a heres` lists Homebrew's link.
-
-   Don't use `spctl --assess`: it rejects every ad-hoc app, even though Gatekeeper only enforces that for quarantined ones.
-5. Launch, asked first: `heres .` opens the repo. Check the Spotlight and Launchpad caveat.
-6. `brew uninstall heres`, then `brew install --HEAD trenchrun/tap/heres` builds from source and passes the same checks.
+1. The step's pull request in the private repo runs `CI`, and the `test` job passes. Its duration goes in the report, for step 3's ruleset.
+2. The issue forms follow GitHub's form schema, checked by reading them against its documentation. GitHub's chooser, which rejects invalid forms, is checked on the public repo in step 3.
+3. Every link in the new files resolves, checked as in step 1.
+4. The user reviews `CONTRIBUTING.md`, `SECURITY.md` and the conduct contact before merging.
