@@ -5,7 +5,7 @@ description: Use the Heres app when the user asks for it, to show a commit, a ra
 
 # Heres
 
-Heres is a macOS viewer for Git history: the commit graph, a commit's changed files and their diffs, a range of commits with their combined changes, and the uncommitted changes. The `heres` command opens it, prints links to it, shows your notes in it, reports what the user selected in it, prints the reviews the user sends from it, shows your replies, and compares the repository's worktrees.
+Heres is a Git client for macOS: the commit graph, a commit's changed files and their diffs, a range of commits with their combined changes, and the uncommitted changes. The `heres` command opens it, prints links to it, shows your notes in it, reports what the user selected in it, prints the reviews the user sends from it, shows your replies, and compares the repository's worktrees.
 
 ## Links
 

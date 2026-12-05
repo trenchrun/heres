@@ -80,6 +80,7 @@ test('scopeOptions lists All branches, HEAD, the local branches, then the remote
   assert.deepEqual(scopeOptions(refs), [
     { value: 'all', label: 'All branches', group: null },
     { value: 'head', label: 'HEAD', group: null },
+    { value: 'refs/heads/abandoned', label: 'abandoned', group: 'Local' },
     { value: 'refs/heads/b', label: 'b', group: 'Local' },
     { value: 'refs/heads/c', label: 'c', group: 'Local' },
     { value: 'refs/heads/d', label: 'd', group: 'Local' },

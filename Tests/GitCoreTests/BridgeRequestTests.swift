@@ -55,6 +55,14 @@ private func menuParams(items: JSONValue = .array([menuItem()])) -> [String: JSO
     ["items": items, "x": .number(1), "y": .number(1)]
 }
 
+private func worktreeItem(_ path: String, head: JSONValue = .null) -> JSONValue {
+    .object(["path": .string(path), "head": head])
+}
+
+private func branchItem(_ name: String, tip: String = hashA) -> JSONValue {
+    .object(["name": .string(name), "tip": .string(tip)])
+}
+
 @Suite struct BridgeRequestTests {
     @Test func repoInfoDecodes() throws {
         #expect(try BridgeRequest.decode(kind: "repoInfo", params: [:]) == .repoInfo)
@@ -476,6 +484,96 @@ private func menuParams(items: JSONValue = .array([menuItem()])) -> [String: JSO
 
     @Test func agentStatusDecodesWithoutParams() throws {
         #expect(try BridgeRequest.decode(kind: "agentStatus", params: [:]) == .agentStatus)
+    }
+
+    @Test func cleanupCandidatesDecodesWithoutParams() throws {
+        #expect(try BridgeRequest.decode(kind: "cleanupCandidates", params: [:]) == .cleanupCandidates)
+    }
+
+    @Test func cleanupCandidatesRejectsAParamNamingIt() {
+        #expect { try BridgeRequest.decode(kind: "cleanupCandidates", params: ["full": .bool(true)]) } throws: { invalidField($0) == "full" }
+    }
+
+    @Test func takeAutoFetchDecodesWithoutParams() throws {
+        #expect(try BridgeRequest.decode(kind: "takeAutoFetch", params: [:]) == .takeAutoFetch)
+    }
+
+    @Test func takeAutoFetchRejectsAParamNamingIt() {
+        #expect { try BridgeRequest.decode(kind: "takeAutoFetch", params: ["fetch": .bool(true)]) } throws: { invalidField($0) == "fetch" }
+    }
+
+    @Test func removeWorktreeDecodesItsTargetAndWhetherASessionIsOpen() throws {
+        #expect(try BridgeRequest.decode(kind: "removeWorktree", params: ["path": .string("/work/a"), "head": .string(hashA), "agentSession": .bool(true)])
+            == .removeWorktree(WorktreeTarget(path: "/work/a", head: try CommitHash(hashA)), agentSession: true))
+    }
+
+    @Test func removeWorktreeTakesANullHeadAsUnborn() throws {
+        #expect(try BridgeRequest.decode(kind: "removeWorktree", params: ["path": .string("/work/a"), "head": .null, "agentSession": .bool(false)])
+            == .removeWorktree(WorktreeTarget(path: "/work/a", head: nil), agentSession: false))
+    }
+
+    @Test(arguments: [
+        (["path": .string("work/a"), "head": .null, "agentSession": .bool(false)], "path"),
+        (["path": .string("/work/a"), "head": .string("aaaaaaa"), "agentSession": .bool(false)], "head"),
+        (["path": .string("/work/a"), "head": .null], "agentSession"),
+        (["path": .string("/work/a"), "head": .null, "agentSession": .bool(false), "force": .bool(true)], "force"),
+    ] as [([String: JSONValue], String)])
+    func removeWorktreeRejectionsNameTheField(params: [String: JSONValue], field: String) {
+        #expect { try BridgeRequest.decode(kind: "removeWorktree", params: params) } throws: { invalidField($0) == field }
+    }
+
+    @Test func cleanUpDecodesItsWorktreesAndBranchesInOrder() throws {
+        let params: [String: JSONValue] = [
+            "worktrees": .array([worktreeItem("/work/b", head: .string(hashB)), worktreeItem("/work/a")]),
+            "branches": .array([branchItem("refs/heads/b", tip: hashB), branchItem("refs/heads/a")]),
+        ]
+
+        #expect(try BridgeRequest.decode(kind: "cleanUp", params: params) == .cleanUp(CleanupRequest(
+            worktrees: [WorktreeTarget(path: "/work/b", head: try CommitHash(hashB)), WorktreeTarget(path: "/work/a", head: nil)],
+            branches: [
+                try BranchTarget(name: RefName("refs/heads/b"), tip: CommitHash(hashB)),
+                try BranchTarget(name: RefName("refs/heads/a"), tip: CommitHash(hashA)),
+            ]
+        )))
+    }
+
+    @Test(arguments: [
+        (["worktrees": .array([]), "branches": .array([branchItem("refs/tags/v1")])], "branches[0].name"),
+        (["worktrees": .array([]), "branches": .array([branchItem("refs/heads/a", tip: "aaaaaaa")])], "branches[0].tip"),
+        (["worktrees": .array([worktreeItem("/work/a"), worktreeItem("/work/a")]), "branches": .array([])], "worktrees[1].path"),
+        (["worktrees": .array([]), "branches": .array([branchItem("refs/heads/a"), branchItem("refs/heads/a", tip: hashB)])], "branches[1].name"),
+        (["worktrees": .array([]), "branches": .array([])], "params"),
+        (["worktrees": .array([]), "branches": .array([branchItem("refs/heads/a")]), "force": .bool(true)], "force"),
+        (["worktrees": .array([.object(["path": .string("/work/a"), "force": .bool(true)])]), "branches": .array([])], "worktrees[0].force"),
+        (["branches": .array([branchItem("refs/heads/a")])], "worktrees"),
+    ] as [([String: JSONValue], String)])
+    func cleanUpRejectionsNameTheField(params: [String: JSONValue], field: String) {
+        #expect { try BridgeRequest.decode(kind: "cleanUp", params: params) } throws: { invalidField($0) == field }
+    }
+
+    @Test func cleanUpTakesUpTo100WorktreesAnd1000Branches() throws {
+        let worktrees = (0..<100).map { worktreeItem("/work/\($0)") }, branches = (0..<1_000).map { branchItem("refs/heads/b\($0)") }
+
+        let request = try BridgeRequest.decode(kind: "cleanUp", params: ["worktrees": .array(worktrees), "branches": .array(branches)])
+
+        guard case .cleanUp(let cleanup) = request else { Issue.record("expected cleanUp, got \(request)"); return }
+        #expect(cleanup.worktrees.count == 100 && cleanup.branches.count == 1_000)
+    }
+
+    @Test func cleanUpRejectsMoreThan100Worktrees() {
+        let worktrees = (0...100).map { worktreeItem("/work/\($0)") }
+
+        #expect {
+            try BridgeRequest.decode(kind: "cleanUp", params: ["worktrees": .array(worktrees), "branches": .array([])])
+        } throws: { invalidField($0) == "worktrees" }
+    }
+
+    @Test func cleanUpRejectsMoreThan1000Branches() {
+        let branches = (0...1_000).map { branchItem("refs/heads/b\($0)") }
+
+        #expect {
+            try BridgeRequest.decode(kind: "cleanUp", params: ["worktrees": .array([]), "branches": .array(branches)])
+        } throws: { invalidField($0) == "branches" }
     }
 
     @Test func anUnknownKindNamesTheKind() {

@@ -201,6 +201,20 @@ test('mock copyText replies with nothing and keeps the text as heres.lastCopied'
   assert.deepEqual({ reply, last: globalThis.heres.lastCopied }, { reply: {}, last: '/fixtures/y' });
 });
 
+test('mock takeAutoFetch says not to fetch without ?autoFetch', async () => {
+  const bridge = mockBridge('?mock');
+
+  assert.deepEqual(await bridge.request('takeAutoFetch'), { fetch: false });
+});
+
+test('mock takeAutoFetch says to fetch once with ?autoFetch', async () => {
+  const bridge = mockBridge('?mock&autoFetch');
+
+  const replies = [await bridge.request('takeAutoFetch'), await bridge.request('takeAutoFetch')];
+
+  assert.deepEqual(replies, [{ fetch: true }, { fetch: false }]);
+});
+
 test('mock takeNavigation returns the URL\'s commit and file once, then nothing', async () => {
   const bridge = mockBridge('?mock&navigate=16c33b17543517e10cdb58d18be3b1380048dcf5&file=src/util.txt');
 
@@ -543,10 +557,28 @@ test('mock sessions sends one agentStatus event one delay after the first reques
   });
 });
 
+test('mock sessions=squashed adds a working session in the squashed worktree to the working case\'s', async () => {
+  const bridge = statusBridge('?mock&sessions=squashed');
+  const changed = nextEvent(bridge, 'agentStatus');
+
+  const reply = await bridge.request('agentStatus');
+  await changed;
+
+  assert.deepEqual(reply, {
+    sessions: [
+      mockSession('/fixtures/scripted', 'working', 25, 1, MOCK_TASK),
+      mockSession('/fixtures/x', 'needsYou', 4),
+      mockSession('/fixtures/y', 'done', 60),
+      mockSession('/fixtures/y', 'done', 180),
+      mockSession('/fixtures/squashed', 'working', 10),
+    ],
+  });
+});
+
 test('mock sessions with an unknown case fails agentStatus, naming sessions', async () => {
   await assert.rejects(statusBridge('?mock&sessions=asleep').request('agentStatus'), {
     code: 'invalidRequest',
-    message: 'Invalid sessions: expected working, needsYou, done, idle or others.',
+    message: 'Invalid sessions: expected working, needsYou, done, idle, others or squashed.',
   });
 });
 
@@ -565,6 +597,60 @@ test('mock actionError=pull fails pull with git\'s multi-line message and leaves
     return true;
   });
   assert.deepEqual(await bridge.request('fetch'), {});
+});
+
+test('mock removeWorktree replies that the worktree was removed', async () => {
+  const params = { path: '/fixtures/squashed', head: 'c85b346f0516a1ec1b5e3d0b7d6e3792524deb77', agentSession: false };
+
+  assert.deepEqual(await mockBridge().request('removeWorktree', params), { removed: true });
+});
+
+test('mock actionError=remove fails removeWorktree with git\'s refusal naming the worktree', async () => {
+  const params = { path: '/fixtures/squashed', head: 'c85b346f0516a1ec1b5e3d0b7d6e3792524deb77', agentSession: false };
+
+  await assert.rejects(mockBridge('?mock&actionError=remove').request('removeWorktree', params), {
+    code: 'gitFailed',
+    message: "fatal: '/fixtures/squashed' contains modified or untracked files, use --force to delete it",
+  });
+});
+
+const cleanUpParams = {
+  worktrees: [
+    { path: '/fixtures/squashed', head: 'c85b346f0516a1ec1b5e3d0b7d6e3792524deb77' },
+    { path: '/fixtures/stale', head: '90f7e0162aba2c113d4411f319351168df4939b2' },
+  ],
+  branches: [{ name: 'refs/heads/b', tip: 'febaf12d9f043d73cdbfc76f80860e1a948aea25' }],
+};
+
+test('mock cleanUp removes every worktree and deletes every branch', async () => {
+  assert.deepEqual(await mockBridge().request('cleanUp', cleanUpParams), {
+    worktrees: [
+      { path: '/fixtures/squashed', error: null },
+      { path: '/fixtures/stale', error: null },
+    ],
+    branches: [{ name: 'refs/heads/b', tip: 'febaf12d9f043d73cdbfc76f80860e1a948aea25', error: null }],
+  });
+});
+
+test('mock actionError=cleanUp fails the first item with git\'s refusal and the rest succeed', async () => {
+  assert.deepEqual(await mockBridge('?mock&actionError=cleanUp').request('cleanUp', cleanUpParams), {
+    worktrees: [
+      { path: '/fixtures/squashed', error: "fatal: '/fixtures/squashed' contains modified or untracked files, use --force to delete it" },
+      { path: '/fixtures/stale', error: null },
+    ],
+    branches: [{ name: 'refs/heads/b', tip: 'febaf12d9f043d73cdbfc76f80860e1a948aea25', error: null }],
+  });
+});
+
+test('mock actionError=cleanUp fails the first branch with git\'s refusal when no worktree is removed', async () => {
+  const params = { worktrees: [], branches: cleanUpParams.branches };
+
+  assert.deepEqual(await mockBridge('?mock&actionError=cleanUp').request('cleanUp', params), {
+    worktrees: [],
+    branches: [
+      { name: 'refs/heads/b', tip: 'febaf12d9f043d73cdbfc76f80860e1a948aea25', error: "error: Cannot delete branch 'b' checked out at '/fixtures/b'" },
+    ],
+  });
 });
 
 test('mock download succeeds with nothing', async () => {

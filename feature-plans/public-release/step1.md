@@ -48,7 +48,7 @@ This step also fills the public repo `trenchrun/heres` and creates the local clo
 **Publish.** The user confirms each item:
 - `trenchrun/heres` already exists, public and empty, created by the user. Check it's still empty (`gh repo view --json isEmpty`). If it has gained a README or license, ask before overwriting.
 - Push the rewritten `main` to it.
-- `gh repo edit` sets the description "A history viewer for Git on macOS" and the topics `git`, `macos`, `swift`, `developer-tools` and `claude-code`.
+- `gh repo edit` sets the description "A Git client for macOS" and the topics `git`, `macos`, `swift`, `developer-tools` and `claude-code`.
 
 **Local working copy:**
 - Clone `trenchrun/heres` to `~/Projects/heres`.

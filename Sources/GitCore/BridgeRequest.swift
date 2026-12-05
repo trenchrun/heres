@@ -3,10 +3,11 @@ import Foundation
 /// A request from the web UI: a git request or a user action for the window's repo, or an app request, decoded and validated from its payload.
 public enum BridgeRequest: Sendable, Equatable {
     case repoInfo, git(GitRequest), prefs, setPrefs(global: [String: JSONValue]?, window: [String: JSONValue]?, repo: [String: JSONValue]?)
-    case copyText(String), takeNavigation, showWorktree(path: String, open: WorktreeOpen?), worktrees(full: Bool)
+    case copyText(String), takeNavigation, showWorktree(path: String, open: WorktreeOpen?), worktrees(full: Bool), cleanupCandidates
     case contextMenu(items: [MenuItem], x: Double, y: Double), revealInFinder(path: String), link(CommitHash)
     case setSelection(SelectionReport), sendSelection(SelectionReport), action(RepoAction)
-    case setReview(Review?, unsent: Int), sendReview(Review, sent: [Int], unsent: Int), takeReplies, agentStatus
+    case setReview(Review?, unsent: Int), sendReview(Review, sent: [Int], unsent: Int), takeReplies, agentStatus, takeAutoFetch
+    case removeWorktree(WorktreeTarget, agentSession: Bool), cleanUp(CleanupRequest)
 
     /// The largest `setPrefs` params, in bytes once encoded as JSON.
     public static let prefsLimit = 64 << 10
@@ -18,6 +19,10 @@ public enum BridgeRequest: Sendable, Equatable {
     public static let logHeadsLimit = 1_000
     /// The most items a `contextMenu` request's menu holds, separators included.
     public static let menuItemsLimit = 30
+    /// The most worktrees a `cleanUp` request removes.
+    public static let cleanUpWorktreesLimit = 100
+    /// The most branches a `cleanUp` request deletes.
+    public static let cleanUpBranchesLimit = 1_000
 
     /// Decodes a payload's kind and params, as WebKit delivers them; throws `invalidRequest` naming the field at fault.
     public static func decode(kind: String, params: [String: Any]) throws(GitError) -> BridgeRequest {
@@ -72,6 +77,9 @@ public enum BridgeRequest: Sendable, Equatable {
             }
             return .showWorktree(path: path, open: open)
         case "worktrees": return .worktrees(full: try params.bool("full"))
+        case "cleanupCandidates":
+            try params.rejectingUnknownKeys([])
+            return .cleanupCandidates
         case "contextMenu": return .contextMenu(items: try params.menuItems("items"), x: try params.coordinate("x"), y: try params.coordinate("y"))
         case "revealInFinder": return .revealInFinder(path: try params.folder("path"))
         case "link":
@@ -98,8 +106,40 @@ public enum BridgeRequest: Sendable, Equatable {
             return .sendReview(review, sent: sent, unsent: drafts)
         case "takeReplies": return .takeReplies
         case "agentStatus": return .agentStatus
+        case "takeAutoFetch":
+            try params.rejectingUnknownKeys([])
+            return .takeAutoFetch
+        case "removeWorktree":
+            try params.rejectingUnknownKeys(["path", "head", "agentSession"])
+            return .removeWorktree(try params.worktreeTarget(), agentSession: try params.bool("agentSession"))
+        case "cleanUp": return .cleanUp(try cleanUp(params))
         default: throw .invalidRequest(field: "kind", reason: "unknown kind \"\(kind)\"")
         }
+    }
+
+    private static func cleanUp(_ params: Params) throws(GitError) -> CleanupRequest {
+        try params.rejectingUnknownKeys(["worktrees", "branches"])
+        let worktreeItems = try params.objects("worktrees", keys: ["path", "head"])
+        guard worktreeItems.count <= cleanUpWorktreesLimit else { throw .invalidRequest(field: "worktrees", reason: "has more than 100 worktrees") }
+        let branchItems = try params.objects("branches", keys: ["name", "tip"])
+        guard branchItems.count <= cleanUpBranchesLimit else { throw .invalidRequest(field: "branches", reason: "has more than 1,000 branches") }
+        guard !worktreeItems.isEmpty || !branchItems.isEmpty else {
+            throw .invalidRequest(field: "params", reason: "expected a worktree or a branch to clean up")
+        }
+        var worktrees: [WorktreeTarget] = [], paths: Set<String> = []
+        for item in worktreeItems {
+            let target = try item.worktreeTarget()
+            guard paths.insert(target.path).inserted else { throw .invalidRequest(field: item.field("path"), reason: "is used by another worktree") }
+            worktrees.append(target)
+        }
+        var branches: [BranchTarget] = [], names: Set<RefName> = []
+        for item in branchItems {
+            let name = try item.ref("name"), tip = try item.fullLengthHash("tip")
+            let target = try item.prefixingFields { () throws(GitError) in try BranchTarget(name: name, tip: tip) }
+            guard names.insert(name).inserted else { throw .invalidRequest(field: item.field("name"), reason: "is used by another branch") }
+            branches.append(target)
+        }
+        return CleanupRequest(worktrees: worktrees, branches: branches)
     }
 
     private static func pageReview(_ params: Params) throws(GitError) -> Review? {
@@ -169,6 +209,17 @@ struct Params {
         return path
     }
 
+    func fullLengthHash(_ name: String) throws(GitError) -> CommitHash {
+        let hash = try hash(name)
+        guard [40, 64].contains(hash.value.utf8.count) else { throw OpenTarget.fullHash(field(name)) }
+        return hash
+    }
+
+    /// A worktree's `path` and its `head`, a full hash or null for an unborn HEAD.
+    func worktreeTarget() throws(GitError) -> WorktreeTarget {
+        WorktreeTarget(path: try folder("path"), head: isPresent("head") ? try fullLengthHash("head") : nil)
+    }
+
     func parent(_ name: String) throws(GitError) -> Parent {
         try string(name) == "empty" ? .emptyTree : .commit(hash(name))
     }
@@ -217,6 +268,21 @@ struct Params {
             guard case .object(let object) = value else { throw .invalidRequest(field: itemField, reason: "expected an object") }
             let item = try MenuItem(coded: Params(values: object, prefix: itemField + "."))
             if case .item(let id, _, _) = item, !ids.insert(id).inserted { throw .invalidRequest(field: itemField + ".id", reason: "is used by another item") }
+            items.append(item)
+        }
+        return items
+    }
+
+    /// An array of objects with only the given keys, each read with its index in its fields.
+    func objects(_ name: String, keys: Set<String>) throws(GitError) -> [Params] {
+        guard isPresent(name) else { throw .invalidRequest(field: field(name), reason: "is missing") }
+        guard case .array(let values) = values[name] else { throw .invalidRequest(field: field(name), reason: "expected an array of objects") }
+        var items: [Params] = []
+        for (index, value) in values.enumerated() {
+            let itemField = field("\(name)[\(index)]")
+            guard case .object(let object) = value else { throw .invalidRequest(field: itemField, reason: "expected an object") }
+            let item = Params(values: object, prefix: itemField + ".")
+            try item.rejectingUnknownKeys(keys)
             items.append(item)
         }
         return items

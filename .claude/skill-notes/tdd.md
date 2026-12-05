@@ -10,7 +10,7 @@
 1. Parsers: every output shape the recorded fixtures hold (root commit, merges, octopus merge, renames, copies, deletions, binary and LFS-pointer files, mode changes, non-ASCII paths and messages, empty messages), and an error naming what was expected for malformed input.
 2. Graph layout: linear history, fork, merge, octopus merge, criss-cross merges, parents outside the loaded set, lane reuse, colour inheritance along the first parent.
 3. Diffs: hunk parsing, pairing of removed and added lines, word-level change ranges, side-by-side alignment, and the binary, LFS, mode-only and large-diff classifications.
-4. The read-only boundary: each request kind builds only read-only subcommands and runs with transports disallowed, and only the Fetch, Pull and Download actions build writing commands; requests on the working tree leave `.git/index` untouched, and their diffs never run Git LFS's filter; invalid hashes, unknown refs, and paths or refs that git could read as options are rejected.
+4. The read-only boundary: each request kind builds only read-only subcommands and runs with transports disallowed, and only the action builders build writing commands: Fetch, Pull, Download, removing a worktree and deleting a branch; requests on the working tree leave `.git/index` untouched, and their diffs never run Git LFS's filter; invalid hashes, unknown refs, and paths or refs that git could read as options are rejected.
 5. GitCore on real git: each request kind on a temporary repo.
 6. Performance budgets a plan states, such as the layout benchmark.
 

@@ -46,12 +46,54 @@ test('overviewRows marks the page\'s worktree current and not switchable, and th
   );
 });
 
-test('overviewRows notes a content-merged worktree\'s merging commit and gone upstream, with its remove hint', () => {
+test('overviewRows notes a content-merged worktree\'s merging commit and gone upstream', () => {
+  assert.deepEqual(rowOf('/fixtures/squashed').notes, ['Its changes are in origin/main (c3cd145a)', 'Upstream gone']);
+});
+
+test('overviewRows gives a worktree with a remove hint an enabled Remove, its HEAD and no copy hint', () => {
   const row = rowOf('/fixtures/squashed');
 
-  assert.deepEqual([row.notes, row.hints], [
-    ['Its changes are in origin/main (c3cd145a)', 'Upstream gone'],
-    [{ label: 'Copy remove command', command: "git -C '/fixtures/scripted/.git' worktree remove '/fixtures/squashed'" }],
+  assert.deepEqual([row.remove, row.head, row.hints], [
+    { enabled: true, reason: null, missing: false },
+    'c85b346f0516a1ec1b5e3d0b7d6e3792524deb77',
+    [],
+  ]);
+});
+
+test('overviewRows gives a worktree with a prune hint a Remove of its missing folder\'s record', () => {
+  const row = rowOf('/fixtures/stale');
+
+  assert.deepEqual([row.remove, row.hints], [{ enabled: true, reason: null, missing: true }, []]);
+});
+
+test('overviewRows keeps a locked worktree\'s unlock command as a copy hint, without a Remove', () => {
+  const unlock = { kind: 'unlock', command: "git -C '/fixtures/scripted/.git' worktree unlock '/fixtures/x'" };
+  const row = rowsFrom(editing('/fixtures/x', { hints: [unlock] })).find((entry) => entry.path === '/fixtures/x');
+
+  assert.deepEqual([row.remove, row.hints], [null, [{ label: 'Copy unlock command', command: unlock.command }]]);
+});
+
+test('overviewRows gives worktrees without a remove or prune hint no Remove', () => {
+  const without = rowsFrom(overview).filter((row) => row.remove === null).map((row) => row.title);
+
+  assert.deepEqual(without, ['scripted', 'agent-detached', 'x', 'y', 'z']);
+});
+
+test('overviewRows disables the page\'s own worktree\'s Remove, saying to switch first', () => {
+  assert.deepEqual(rowOf('/fixtures/squashed', '/fixtures/squashed').remove, {
+    enabled: false,
+    reason: 'Switch to another worktree to remove this one.',
+    missing: false,
+  });
+});
+
+test('overviewRows disables every Remove while an action runs, with its reason', () => {
+  const busy = 'A fetch is running.';
+  const removes = overviewRows(overview, '/fixtures/scripted', now, { ...utc, busy }).rows.filter((row) => row.remove !== null).map((row) => row.remove);
+
+  assert.deepEqual(removes, [
+    { enabled: false, reason: busy, missing: false },
+    { enabled: false, reason: busy, missing: true },
   ]);
 });
 
@@ -72,15 +114,10 @@ test('overviewRows notes a worktree locked without a reason as Locked', () => {
   assert.deepEqual(row.notes, ['Locked']);
 });
 
-test('overviewRows makes a prunable worktree neither switchable nor reviewable, notes its missing folder and gives its prune hint', () => {
+test('overviewRows makes a prunable worktree neither switchable nor reviewable, and notes its missing folder', () => {
   const row = rowOf('/fixtures/stale');
 
-  assert.deepEqual([row.switchable, row.reviewable, row.notes, row.hints], [
-    false,
-    false,
-    ['Folder missing'],
-    [{ label: 'Copy prune command', command: "git -C '/fixtures/scripted/.git' worktree prune" }],
-  ]);
+  assert.deepEqual([row.switchable, row.reviewable, row.notes], [false, false, ['Folder missing']]);
 });
 
 test('overviewRows notes each overlap on both worktrees, naming the other one and the shared paths', () => {

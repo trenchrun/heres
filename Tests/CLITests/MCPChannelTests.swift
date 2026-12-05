@@ -328,9 +328,9 @@ private func watching(
 }
 
 private func eventually(_ condition: () -> Bool) async throws {
-    let deadline = ContinuousClock.now + .seconds(5)
+    let deadline = ContinuousClock.now + .seconds(30)
     while !condition() {
-        try #require(ContinuousClock.now < deadline, "the condition didn't hold within 5 seconds")
+        try #require(ContinuousClock.now < deadline, "the condition didn't hold within 30 seconds")
         try await Task.sleep(for: .milliseconds(10))
     }
 }

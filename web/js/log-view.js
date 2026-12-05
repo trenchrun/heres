@@ -3,6 +3,7 @@
 import { agentTitle } from './agents.js';
 import { formatDate, shortHash } from './format.js';
 import { refLabels } from './labels.js';
+import { DEFAULT_COLUMNS, columnWidths, dragBorder, storedColumns } from './log-columns.js';
 
 const ROW_HEIGHT = 22;
 const LANE_WIDTH = 14;
@@ -13,15 +14,23 @@ const OVERSCAN = 10;
 const LANE_COLORS = 8;
 const NAVIGATION_KEYS = new Set(['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End']);
 
-/** Creates the log; `onSelect` gets the selected commit's hash or null, then `onChoose` a row's hash the user picks by click or key, even the selected one. */
-export function createLogView(root, { onSelect = () => {}, onChoose = () => {}, onContextMenu = () => {} } = {}) {
+/** Creates the log: `onSelect` gets the selected hash or null, `onChoose` each hash picked by click or key, `onColumnsChange` widths a drag or reset stores. */
+export function createLogView(root, { onSelect = () => {}, onChoose = () => {}, onContextMenu = () => {}, onColumnsChange = () => {} } = {}) {
   root.replaceChildren();
   root.classList.add('log');
   root.style.setProperty('--log-row-height', `${ROW_HEIGHT}px`);
   const banner = element('div', 'log-banner');
   const header = element('div', 'log-header');
   const subjectColumn = element('div', 'log-subject', 'Subject');
-  header.append(subjectColumn, ...['Author', 'Date', 'Hash'].map((name) => element('div', `log-${name.toLowerCase()}`, name)));
+  const fixedColumns = ['Author', 'Date', 'Hash'].map((name) => element('div', `log-${name.toLowerCase()}`, name));
+  // each fixed column's header holds the border on its left, numbered from Subject|Author
+  const borders = fixedColumns.map((column, index) => {
+    const border = element('div', 'log-border');
+    border.dataset.border = index;
+    column.append(border);
+    return border;
+  });
+  header.append(subjectColumn, ...fixedColumns);
   const body = element('div', 'log-body');
   const scroller = element('div', 'log-scroll');
   scroller.tabIndex = 0;
@@ -40,6 +49,8 @@ export function createLogView(root, { onSelect = () => {}, onChoose = () => {}, 
   let palette = null;
   let frame = 0;
   let now = Date.now();
+  let columns = storedColumns(null);
+  let drag = null;
 
   const count = () => (data === null ? 0 : filter === null ? data.commits.length : filter.length);
   const commitAt = (position) => (filter === null ? position : filter[position]);
@@ -125,6 +136,18 @@ export function createLogView(root, { onSelect = () => {}, onChoose = () => {}, 
 
   function schedule() {
     frame ||= requestAnimationFrame(render);
+  }
+
+  function availableWidth() {
+    const style = getComputedStyle(header);
+    const gaps = (header.childElementCount - 1) * parseFloat(style.columnGap);
+    return header.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - gaps;
+  }
+
+  // Subject's minimum is its width rounded down, so a rounded clientWidth can't overflow the row; 1fr gives it the rest
+  function layoutColumns() {
+    const { subject, author, date, hash } = columnWidths(columns, availableWidth());
+    root.style.setProperty('--log-columns', `minmax(${Math.floor(subject)}px, 1fr) ${author}px ${date}px ${hash}px`);
   }
 
   function render() {
@@ -250,6 +273,36 @@ export function createLogView(root, { onSelect = () => {}, onChoose = () => {}, 
     event.preventDefault();
     move(event.key);
   });
+  for (const border of borders) {
+    border.addEventListener('pointerdown', (event) => {
+      if (event.button !== 0 || event.ctrlKey) return;
+      event.preventDefault();
+      border.setPointerCapture(event.pointerId);
+      drag = { x: event.clientX, columns, available: availableWidth() };
+      root.classList.add('resizing');
+    });
+    border.addEventListener('pointermove', (event) => {
+      if (!border.hasPointerCapture(event.pointerId)) return;
+      columns = dragBorder(drag.columns, drag.available, Number(border.dataset.border), event.clientX - drag.x);
+      layoutColumns();
+    });
+    const finish = (event) => {
+      if (!border.hasPointerCapture(event.pointerId)) return;
+      border.releasePointerCapture(event.pointerId);
+      root.classList.remove('resizing');
+      if (columns !== drag.columns) onColumnsChange({ ...columns });
+      drag = null;
+    };
+    border.addEventListener('pointerup', finish);
+    border.addEventListener('pointercancel', finish);
+    border.addEventListener('dblclick', () => {
+      columns = { ...DEFAULT_COLUMNS };
+      layoutColumns();
+      onColumnsChange({ ...columns });
+    });
+    border.addEventListener('contextmenu', (event) => event.preventDefault());
+  }
+  new ResizeObserver(layoutColumns).observe(header);
   new ResizeObserver(schedule).observe(scroller);
   new ResizeObserver(schedule).observe(subjectColumn);
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
@@ -328,6 +381,11 @@ export function createLogView(root, { onSelect = () => {}, onChoose = () => {}, 
     /** Moves the keyboard focus to the list. */
     focus() {
       scroller.focus();
+    },
+    /** Applies stored column widths, the defaults replacing invalid ones. */
+    setColumns(stored) {
+      columns = storedColumns(stored);
+      layoutColumns();
     },
     /** Draws the selected row as an unfocused selection while `inactive`, whether or not the list has focus. */
     setInactive(inactive) {

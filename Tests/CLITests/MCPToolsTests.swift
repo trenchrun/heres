@@ -562,7 +562,7 @@ import Testing
 
     @Test func withEveryGroupOffOnlyTheOpeningSentenceIsLeft() {
         #expect(CLI.mcpInstructions(groups: [], links: true)
-            == "Heres is a Git history viewer on macOS: a commit graph, each commit's changed files and their diffs.")
+            == "Heres is a Git client for macOS: a commit graph, each commit's changed files and their diffs.")
     }
 
     @Test func withLinksOnLinksAreCitedWheneverPointingAtHistoryAndOffOnlyWhenTheUserAsksForHeres() {

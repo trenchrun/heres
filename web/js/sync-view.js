@@ -1,4 +1,4 @@
-/** The toolbar's tracking indicator with the Fetch and Pull buttons, and the banner that shows an action's error. */
+/** The footer's tracking indicator with the Fetch and Pull buttons, and the banner above the footer that shows an action's error. */
 
 import { trackingLabel } from './sync.js';
 

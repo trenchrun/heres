@@ -32,8 +32,8 @@ extension CLI {
     private static let maxTask = 200
 
     private static let hookIntroduction =
-        "The user sent this selection from Heres, the Git history viewer, with their prompt, in `heres selection`'s JSON format:"
-    private static let reviewIntroduction = "The user sent this review from Heres, the Git history viewer, with their prompt. "
+        "The user sent this selection from Heres, their Git client, with their prompt, in `heres selection`'s JSON format:"
+    private static let reviewIntroduction = "The user sent this review from Heres, their Git client, with their prompt. "
         + "Fix what each comment asks, as the heres skill describes. In `heres review`'s JSON format:"
 
     /// Records the event, then for `UserPromptSubmit` delivers the Sends `takesSend` routes to the session.

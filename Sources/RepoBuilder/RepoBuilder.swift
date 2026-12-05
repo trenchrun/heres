@@ -2,7 +2,7 @@ import Foundation
 import GitCore
 
 /// Builds a git repo in a temporary directory, with isolated config, fixed identities and a date that advances one minute per commit.
-/// Test support: it runs git directly to write, outside GitCore's read-only boundary.
+/// Test support: it runs git directly to write, outside GitCore's typed requests and actions.
 public final class RepoBuilder {
     /// The temporary directory, also git's `HOME`; the repo is its `repo` folder.
     public let directory: URL
@@ -225,6 +225,15 @@ public final class RepoBuilder {
     /// Adds a value to a multi-valued key in the repo's own config.
     public func addConfig(_ key: String, _ value: String) throws {
         try run(["config", "--add", key, value])
+    }
+
+    /// Returns a key's value in the config git reads in the repo, or nil when it is unset.
+    public func configValue(_ key: String) throws -> String? {
+        do {
+            return try run(["config", "--get", key]).trimmingCharacters(in: .newlines)
+        } catch let error as RepoBuilderError where error.exitCode == 1 {
+            return nil
+        }
     }
 
     /// Returns the object id a revision names, such as `HEAD~1` or `HEAD:README.md`.

@@ -1,6 +1,8 @@
 import { parseAgentStatus, toolbarStatus, worktreeStatuses } from './agent-status.js';
 import { ignoredPatternsNotice, logAgents, parseAgentPatterns } from './agents.js';
 import { createBridge, latest } from './bridge.js';
+import { cleanupButton, cleanupItems, cleanupRequest, cleanupResults, toggleItem } from './cleanup.js';
+import { createCleanupView } from './cleanup-view.js';
 import { createDetailsView } from './details-view.js';
 import { blobIds, classify, uncommittedBlobIds } from './diff-model.js';
 import { findPatch, parsePatch } from './diff-parse.js';
@@ -10,7 +12,7 @@ import { createFilesView } from './files-view.js';
 import { filterCommits, scopeOptions } from './filter.js';
 import { shortHash } from './format.js';
 import { layoutGraph } from './graph.js';
-import { changesOf, detachedHeads, worktreeMarks, worktreeOptions } from './labels.js';
+import { changesOf, detachedHeads, folderName, worktreeMarks, worktreeOptions } from './labels.js';
 import { createLogView } from './log-view.js';
 import { commitMenu, joinMenus, refMenu, worktreeMenu } from './menus.js';
 import { followTarget, navigationStep } from './navigate.js';
@@ -53,7 +55,7 @@ import {
   updateDraft,
 } from './review.js';
 import { createReviewBar } from './review-view.js';
-import { actionStates, fetchNotice, pullNotice, trackingState } from './sync.js';
+import { actionStates, autoFetchNotice, fetchNotice, pullNotice, trackingState } from './sync.js';
 import { createSyncView } from './sync-view.js';
 import { followUncommitted, toggleState, uncommittedSummary } from './uncommitted.js';
 import { createWorktreesView } from './worktrees-view.js';
@@ -82,6 +84,7 @@ const rangeClose = document.querySelector('#range-close');
 const agentsToggle = document.querySelector('#agents');
 const search = document.querySelector('#search');
 const notice = document.querySelector('#notice');
+const cleanupOpen = document.querySelector('#cleanup-open');
 const panes = createPanes(document.querySelector('.panes'), { onChange: saveSplits });
 const commentActions = { onSelect: pickComment, onEdit: editComment, onDelete: deleteComment, onInput: editorInput, onSave: saveComment, onCancel: closeEditor };
 const details = createDetailsView(document.querySelector('#details'), {
@@ -117,11 +120,17 @@ const files = createFilesView(document.querySelector('#files'), {
   onSelectFile: selectFile,
   onSelectParent: (index) => loadChanges(state.selected, index),
 });
-const log = createLogView(document.querySelector('#log'), { onSelect: selectCommit, onChoose: chooseCommit, onContextMenu: showLogMenu });
+const log = createLogView(document.querySelector('#log'), {
+  onSelect: selectCommit,
+  onChoose: chooseCommit,
+  onContextMenu: showLogMenu,
+  onColumnsChange: saveColumns,
+});
 const overview = createWorktreesView(document.querySelector('#worktrees'), worktreeButton, {
   onOpen: loadOverview,
   onSwitch: (path) => showWorktree({ path }, "The worktree couldn't be shown"),
   onReview: (path) => showWorktree({ path, open: 'work' }, "The worktree's work couldn't be opened"),
+  onRemove: ({ path, head, agent }) => removeWorktree({ path, head, agentSession: agent !== null }),
   onCopy: (text) => bridge.request('copyText', { text }),
   onRetry: () => loadOverview(),
   onContextMenu: showOverviewMenu,
@@ -132,6 +141,14 @@ const sync = createSyncView(document.querySelector('#sync'), document.querySelec
   onDismissError: () => {
     state.actionError = null;
     showSync();
+  },
+});
+const cleanup = createCleanupView(document.querySelector('#cleanup'), {
+  onToggle: toggleCleanup,
+  onCleanUp: runCleanup,
+  onRetry: loadCleanup,
+  onClose: () => {
+    state.cleanup = null;
   },
 });
 
@@ -167,6 +184,10 @@ const state = {
   downloading: null,
   finished: null,
   actionError: null,
+  // whether the page has asked if it fetches on open, which it does once, after its first load that read the refs
+  autoFetchTaken: false,
+  // what the open Clean Up overlay shows: its phase and that phase's content; null while it is closed
+  cleanup: null,
   // the listed worktrees' agent sessions (null when unread) and the read's failure, and the branch selector's options
   sessions: null,
   statusFailure: null,
@@ -233,6 +254,7 @@ const fetchChanges = latest(async (hash, parent) => (hash === null ? null : pars
 const fetchCounts = latest(async (upstream) => parseAheadBehind(await bridge.request('aheadBehind', { upstream })));
 const fetchOverview = latest(async (reply) => (await reply).overview);
 const fetchAgentStatus = latest(async () => parseAgentStatus(await bridge.request('agentStatus')));
+const fetchCandidates = latest(async () => (await bridge.request('cleanupCandidates')).candidates);
 const sendSelection = latest((report) => bridge.request('setSelection', report));
 const shareReview = latest((params) => bridge.request('setReview', params));
 const fetchUncommitted = latest(async () => {
@@ -298,6 +320,7 @@ async function start() {
     followHead.checked = prefs.repo.followHead === true;
     diff.setLayout(prefs.global.diffLayout === 'split' ? 'split' : 'unified');
     panes.set(storedSplits(prefs));
+    log.setColumns(prefs.global.logColumns);
   } catch (error) {
     log.showError(error.message, start);
     return;
@@ -335,6 +358,20 @@ async function load(full = null) {
   finishAction(true);
   showSync();
   if (state.target !== null) navigate();
+  if (!state.autoFetchTaken) fetchOnOpen();
+}
+
+// runs Fetch when the app says the window just opened; without remotes or while another action runs, it skips silently
+async function fetchOnOpen() {
+  state.autoFetchTaken = true;
+  let fetch;
+  try {
+    ({ fetch } = await bridge.request('takeAutoFetch'));
+  } catch (error) {
+    showNotice(`Fetch on open couldn't start: ${error.message}`, { failure: true });
+    return;
+  }
+  if (fetch && syncStates().actions?.fetch.enabled) runAction('fetch', { auto: true });
 }
 
 function showHistory(history) {
@@ -388,12 +425,12 @@ function updateTracking(reply) {
 async function loadCounts(upstream) {
   try {
     state.counts = await fetchCounts(upstream);
-    if (state.countsFailure !== null && notice.textContent === state.countsFailure) notice.textContent = '';
+    if (state.countsFailure !== null && notice.textContent === state.countsFailure) showNotice('');
     state.countsFailure = null;
   } catch (error) {
     state.counts = null;
     state.countsFailure = `The ahead/behind counts couldn't be read: ${error.message}`;
-    notice.textContent = state.countsFailure;
+    showNotice(state.countsFailure, { failure: true });
   }
   showSync();
 }
@@ -405,23 +442,29 @@ function syncStates() {
 }
 
 function showSync() {
-  sync.show({ ...syncStates(), error: state.actionError });
+  const states = syncStates();
+  sync.show({ ...states, error: state.actionError });
+  cleanupOpen.hidden = states.actions === null;
+  cleanupOpen.disabled = states.actions?.cleanUp.enabled === false;
+  cleanupOpen.title = states.actions?.cleanUp.reason ?? '';
+  if (state.overview !== null) overview.redraw(overviewContent(worktreeStatuses(state.sessions ?? [], state.worktrees)));
+  showCleanup();
 }
 
-// load() finishes the action: the reload started here, or a refresh that supersedes it
-async function runAction(name) {
+// load() finishes the action: the reload started here, or a refresh that supersedes it; an automatic one keeps the notice it found
+async function runAction(name, { auto = false } = {}) {
   const { tracking, actions } = syncStates();
   if (actions === null) {
-    notice.textContent = "The history hasn't loaded yet.";
+    showNotice("The history hasn't loaded yet.");
     return;
   }
   if (!actions[name].enabled) {
-    notice.textContent = actions[name].reason;
+    showNotice(actions[name].reason);
     return;
   }
   const before = { refs: state.refs.refs, head: state.refs.head.hash, tracking };
   Object.assign(state, { running: name, actionError: null });
-  notice.textContent = '';
+  if (!auto) showNotice('');
   showSync();
   let error = null;
   try {
@@ -429,7 +472,7 @@ async function runAction(name) {
   } catch (failure) {
     error = failure.message;
   }
-  state.finished = { name, before, error };
+  state.finished = { name, before, error, auto };
   load();
 }
 
@@ -437,14 +480,17 @@ function finishAction(loaded) {
   const { finished } = state;
   if (finished === null) return;
   Object.assign(state, { finished: null, running: null });
-  const { name, before, error } = finished;
-  if (error !== null) {
+  const { name, before, error, auto } = finished;
+  if (auto) {
+    const result = error !== null || loaded ? autoFetchNotice({ before: before.refs, after: state.refs.refs, error }) : null;
+    if (result !== null) showNotice(result.text, { failure: result.failure });
+  } else if (error !== null) {
     state.actionError = error;
   } else if (loaded && name === 'fetch') {
-    notice.textContent = fetchNotice(before.refs, state.refs.refs);
+    showNotice(fetchNotice(before.refs, state.refs.refs));
   } else if (loaded) {
     const { branch, upstream } = before.tracking;
-    notice.textContent = pullNotice({ branch, upstream, before: before.head, after: state.refs.head.hash });
+    showNotice(pullNotice({ branch, upstream, before: before.head, after: state.refs.head.hash }));
   }
 }
 
@@ -454,7 +500,7 @@ async function takeNavigation() {
     const reply = await bridge.request('takeNavigation');
     return reply.notes === undefined ? applyTarget(reply) : receiveNotes(reply.notes);
   } catch (error) {
-    notice.textContent = `What to show couldn't be read: ${error.message}`;
+    showNotice(`What to show couldn't be read: ${error.message}`, { failure: true });
     return false;
   }
 }
@@ -463,7 +509,7 @@ async function takeNavigation() {
 // a target with a base opens its range, and one without closes an open range first
 function applyTarget(target) {
   if (target.commit === undefined && target.uncommitted !== true) return false;
-  notice.textContent = '';
+  showNotice('');
   if (target.base !== undefined) {
     openRange(target);
     return true;
@@ -496,7 +542,7 @@ function receiveNotes({ title = null, notes }) {
 function showNote(number) {
   state.noteReveal = null;
   state.notes.current = number;
-  notice.textContent = '';
+  showNotice('');
   showNotes();
   const note = state.notes.notes[number - 1];
   if (isShowing(note, shownPlace(), state.diffShown?.change ?? null)) {
@@ -521,7 +567,7 @@ function goToNote(number) {
 
 function stepNote(step) {
   if (state.notes === null) {
-    notice.textContent = NO_NOTES;
+    showNotice(NO_NOTES);
     return;
   }
   const number = state.notes.current + step;
@@ -595,15 +641,15 @@ function addComment() {
   diff.flushSelection();
   const refusal = addRefusal(state.review, state.editor);
   if (refusal !== null) {
-    notice.textContent = refusal;
+    showNotice(refusal);
     return;
   }
   const result = commentFromSelection(shownPlace(), state.diffShown?.change ?? null, state.diffShown?.file, diff.selectedRows());
   if (result.refused !== undefined) {
-    notice.textContent = result.refused;
+    showNotice(result.refused);
     return;
   }
-  notice.textContent = '';
+  showNotice('');
   // the editor's place stands in for the card of the comment it writes
   const place = { key: null, number: null, ...result.fields, text: '', reply: null };
   state.editor = { key: null, place, text: '', caret: { start: 0, end: 0 }, focused: true };
@@ -613,7 +659,7 @@ function addComment() {
 function editComment(key) {
   const refusal = editRefusal(state.editor, key);
   if (refusal !== null) {
-    notice.textContent = refusal;
+    showNotice(refusal);
     return;
   }
   const draft = state.review.comments.find((comment) => comment.key === key);
@@ -661,7 +707,7 @@ function pickComment(key) {
 // with no current comment, the next is the first in step order and the previous the last
 function stepComment(step) {
   if (state.review === null) {
-    notice.textContent = NO_COMMENTS;
+    showNotice(NO_COMMENTS);
     return;
   }
   const order = stepOrder(state.review);
@@ -679,7 +725,7 @@ function goToComment(key) {
 // makes a comment current and shows its place as showNote does, its card revealed once it shows; true when that needs a navigation's loads
 function showComment(key) {
   Object.assign(state, { currentComment: key, commentReveal: key });
-  notice.textContent = '';
+  showNotice('');
   showReview();
   const comment = state.review.comments.find((candidate) => candidate.key === key);
   if (isShowing(comment, shownPlace(), state.diffShown?.change ?? null)) return false;
@@ -713,7 +759,7 @@ function revealComment(comment) {
 async function sendReview() {
   const refusal = sendRefusal(state.review, state.editor);
   if (refusal !== null) {
-    notice.textContent = refusal;
+    showNotice(refusal);
     return;
   }
   if (state.sendingReview) return;
@@ -723,7 +769,7 @@ async function sendReview() {
   try {
     await bridge.request('sendReview', params);
   } catch (error) {
-    notice.textContent = `Your review couldn't be sent: ${error.message}`;
+    showNotice(`Your review couldn't be sent: ${error.message}`, { failure: true });
     return;
   } finally {
     state.sendingReview = false;
@@ -731,7 +777,7 @@ async function sendReview() {
   const carried = new Map(numbered.comments.filter((comment) => sent.includes(comment.number)).map((comment) => [comment.key, comment]));
   if (state.review?.id === numbered.id) state.review = { ...state.review, comments: state.review.comments.map((comment) => carried.get(comment.key) ?? comment) };
   if (carried.has(state.editor?.key)) state.editor = null;
-  notice.textContent = 'Review sent to your agent.';
+  showNotice('Review sent to your agent.');
   showReview();
 }
 
@@ -755,7 +801,7 @@ async function takeReplies() {
   try {
     ({ replies: batches } = await bridge.request('takeReplies'));
   } catch (error) {
-    notice.textContent = `Your agent's replies couldn't be read: ${error.message}`;
+    showNotice(`Your agent's replies couldn't be read: ${error.message}`, { failure: true });
     return;
   }
   const outcomes = batches.map((batch) => {
@@ -764,7 +810,7 @@ async function takeReplies() {
     return outcome;
   });
   const text = repliesNotice(outcomes);
-  if (text !== '') notice.textContent = text;
+  if (text !== '') showNotice(text);
   showReview();
 }
 
@@ -800,11 +846,11 @@ async function reportReview() {
   state.reviewReported = key;
   try {
     await shareReview(params);
-    if (state.reviewShareFailure !== null && notice.textContent === state.reviewShareFailure) notice.textContent = '';
+    if (state.reviewShareFailure !== null && notice.textContent === state.reviewShareFailure) showNotice('');
     state.reviewShareFailure = null;
   } catch (error) {
     state.reviewShareFailure = `Your review couldn't be shared with agents: ${error.message}`;
-    notice.textContent = state.reviewShareFailure;
+    showNotice(state.reviewShareFailure, { failure: true });
   }
 }
 
@@ -848,7 +894,7 @@ function navigate() {
   // kept until the target file's diff shows
   state.lineTarget = step.kind === 'missing' || target.lines === undefined ? null : { commit: target.commit, base: null, file: target.file, lines: target.lines };
   if (step.kind === 'missing') {
-    notice.textContent = `Commit ${shortHash(target.commit)} isn't in the loaded history: no branch or tag reaches it, or it's past the commit limit.`;
+    showNotice(`Commit ${shortHash(target.commit)} isn't in the loaded history: no branch or tag reaches it, or it's past the commit limit.`);
     return;
   }
   if (step.clearFilter) clearFiltersHiding(target.commit);
@@ -862,12 +908,12 @@ function navigate() {
 async function loadAgentStatus() {
   try {
     state.sessions = await fetchAgentStatus();
-    if (state.statusFailure !== null && notice.textContent === state.statusFailure) notice.textContent = '';
+    if (state.statusFailure !== null && notice.textContent === state.statusFailure) showNotice('');
     state.statusFailure = null;
   } catch (error) {
     state.sessions = null;
     state.statusFailure = `The agent statuses couldn't be read: ${error.message}`;
-    notice.textContent = state.statusFailure;
+    showNotice(state.statusFailure, { failure: true });
   }
   showAgentStatus();
 }
@@ -907,7 +953,104 @@ async function loadOverview(reply = bridge.request('worktrees', { full: true }))
 }
 
 function overviewContent(statuses) {
-  return overviewRows(state.overview, state.root, Date.now(), { statuses });
+  return overviewRows(state.overview, state.root, Date.now(), { statuses, busy: actionBlocker('remove') });
+}
+
+// why the action can't run now, or null
+function actionBlocker(name) {
+  const { actions } = syncStates();
+  return actions === null ? "The history hasn't loaded yet." : actions[name].reason;
+}
+
+async function removeWorktree({ path, head, agentSession }) {
+  const blocker = actionBlocker('remove');
+  if (blocker !== null) {
+    showNotice(blocker);
+    return;
+  }
+  Object.assign(state, { running: 'remove', actionError: null });
+  const busy = syncStates().actions.remove.reason;
+  showNotice('');
+  showSync();
+  let removed = false;
+  try {
+    ({ removed } = await bridge.request('removeWorktree', { path, head, agentSession }));
+  } catch (error) {
+    state.actionError = error.message;
+  }
+  state.running = null;
+  showSync();
+  if (removed) showNotice(`Removed the worktree ${folderName(path)}.`);
+  // an action clicked during the removal left the busy reason, and no result notice replaces it
+  else if (notice.textContent === busy) showNotice('');
+  reload();
+}
+
+// the footer button and Repository › Clean Up… open the overlay, unless another action runs
+function openCleanup() {
+  if (cleanup.isOpen()) return;
+  const blocker = actionBlocker('cleanUp');
+  if (blocker !== null) {
+    showNotice(blocker);
+    return;
+  }
+  loadCleanup();
+}
+
+// a reply that arrives once the overlay has closed or reloaded is dropped
+async function loadCleanup() {
+  const loading = { phase: 'loading' };
+  state.cleanup = loading;
+  showCleanup();
+  let candidates;
+  try {
+    candidates = await fetchCandidates();
+  } catch (error) {
+    if (state.cleanup === loading) state.cleanup = { phase: 'failure', error: error.message };
+    showCleanup();
+    return;
+  }
+  if (state.cleanup !== loading) return;
+  const statuses = worktreeStatuses(state.sessions ?? [], state.worktrees);
+  const { header, note, items } = cleanupItems(candidates, state.root, { statuses });
+  state.cleanup = items.length === 0 ? { phase: 'empty' } : { phase: 'list', header, note, items };
+  showCleanup();
+}
+
+function showCleanup() {
+  const shown = state.cleanup;
+  if (shown === null) return;
+  const listed = shown.phase === 'list' || shown.phase === 'running';
+  cleanup.show(listed ? { ...shown, button: cleanupButton(shown.items, actionBlocker('cleanUp')) } : shown);
+}
+
+function toggleCleanup(id, ticked) {
+  if (state.cleanup?.phase !== 'list') return;
+  state.cleanup = { ...state.cleanup, items: toggleItem(state.cleanup.items, id, ticked) };
+  showCleanup();
+}
+
+// the results stay in the overlay, the summary goes to the footer, and the history and overview reload
+async function runCleanup() {
+  const listed = state.cleanup;
+  if (listed?.phase !== 'list' || !cleanupButton(listed.items, actionBlocker('cleanUp')).enabled) return;
+  Object.assign(state, { running: 'cleanUp', actionError: null, cleanup: { ...listed, phase: 'running' } });
+  const busy = syncStates().actions.cleanUp.reason;
+  showNotice('');
+  showSync();
+  let results = null;
+  try {
+    results = cleanupResults(listed.items, await bridge.request('cleanUp', cleanupRequest(listed.items)));
+    state.cleanup = { ...listed, phase: 'results', lines: results.lines };
+  } catch (error) {
+    state.cleanup = { phase: 'failure', error: error.message };
+  }
+  state.running = null;
+  showSync();
+  if (results !== null) showNotice(results.summary, { failure: results.failure });
+  // an action clicked during the cleanup left the busy reason, and no result notice replaces it
+  else if (notice.textContent === busy) showNotice('');
+  reload();
 }
 
 // the changes marks: the other worktrees' from the history load's overview, the page's own from its latest uncommitted reply
@@ -925,10 +1068,17 @@ function showChanges() {
   if (state.view === 'commit' && state.details !== null && state.details.hash === log.selected()) showDetails();
 }
 
+// shows `text` in the footer, red when it reports a failure, in full in its tooltip; an empty text clears it
+function showNotice(text, { failure = false } = {}) {
+  notice.textContent = text;
+  notice.title = text;
+  notice.classList.toggle('failure', failure);
+}
+
 function showChangesNotice(error) {
   const text = error === null ? null : `Other worktrees' changes couldn't be read: ${error.message}`;
-  if (text !== null) notice.textContent = text;
-  else if (state.changesFailure !== null && notice.textContent === state.changesFailure) notice.textContent = '';
+  if (text !== null) showNotice(text, { failure: true });
+  else if (state.changesFailure !== null && notice.textContent === state.changesFailure) showNotice('');
   state.changesFailure = text;
 }
 
@@ -938,7 +1088,7 @@ async function showWorktree(params, failure) {
     await bridge.request('showWorktree', params);
     return true;
   } catch (error) {
-    notice.textContent = `${failure}: ${error.message}`;
+    showNotice(`${failure}: ${error.message}`, { failure: true });
     return false;
   }
 }
@@ -965,7 +1115,9 @@ function labelWorktreeMenu({ worktreePath: path, count }) {
 function showOverviewMenu({ path, x, y }) {
   const entry = state.overview?.worktrees.find((worktree) => worktree.path === path);
   if (entry === undefined) return;
-  const context = { root: state.root, baseName: state.overview.base?.name ?? null, count: entry.uncommitted, hints: entry.hints };
+  const agentSession = worktreeStatuses(state.sessions ?? [], state.worktrees).has(path);
+  const baseName = state.overview.base?.name ?? null;
+  const context = { root: state.root, baseName, count: entry.uncommitted, hints: entry.hints, agentSession, busy: actionBlocker('remove') };
   showMenu(worktreeMenu(entry, context), x, y);
 }
 
@@ -974,7 +1126,7 @@ async function showMenu({ items, actions }, x, y) {
   try {
     ({ chosen } = await bridge.request('contextMenu', { items, x, y }));
   } catch (error) {
-    notice.textContent = `The menu couldn't be shown: ${error.message}`;
+    showNotice(`The menu couldn't be shown: ${error.message}`, { failure: true });
     return;
   }
   const action = chosen === null ? undefined : actions.get(chosen);
@@ -993,13 +1145,17 @@ async function runMenuAction(action) {
     if (await showWorktree(params, shows[action.kind])) overview.close();
     return;
   }
+  if (action.kind === 'remove') {
+    removeWorktree(action);
+    return;
+  }
   const failures = { copy: "The text couldn't be copied", link: "The link couldn't be copied", reveal: "The worktree couldn't be shown in Finder" };
   try {
     if (action.kind === 'copy') await bridge.request('copyText', { text: action.text });
     if (action.kind === 'link') await bridge.request('copyText', { text: (await bridge.request('link', { commit: action.commit })).url });
     if (action.kind === 'reveal') await bridge.request('revealInFinder', { path: action.path });
   } catch (error) {
-    notice.textContent = `${failures[action.kind]}: ${error.message}`;
+    showNotice(`${failures[action.kind]}: ${error.message}`, { failure: true });
   }
 }
 
@@ -1041,8 +1197,8 @@ function toggleAgents() {
 }
 
 function showPatternsNotice(text) {
-  if (text !== '') notice.textContent = text;
-  else if (state.patternsNotice !== '' && notice.textContent === state.patternsNotice) notice.textContent = '';
+  if (text !== '') showNotice(text);
+  else if (state.patternsNotice !== '' && notice.textContent === state.patternsNotice) showNotice('');
   state.patternsNotice = text;
 }
 
@@ -1112,7 +1268,7 @@ async function loadChanges(commit, index, preferred = null) {
     state.changes = changes;
     if (changes !== null && !files.setChanges(changes, index, preferred)) {
       state.lineTarget = null;
-      notice.textContent = `${preferred} isn't changed in ${shortHash(commit.hash)}.`;
+      showNotice(`${preferred} isn't changed in ${shortHash(commit.hash)}.`);
     }
     placeNotes();
   } catch (error) {
@@ -1132,17 +1288,17 @@ function showNotDownloaded(target, text, failed = false) {
 async function downloadContents(target) {
   const { actions } = syncStates();
   if (actions === null) {
-    notice.textContent = "The history hasn't loaded yet.";
+    showNotice("The history hasn't loaded yet.");
     return;
   }
   if (!actions.download.enabled) {
-    notice.textContent = actions.download.reason;
+    showNotice(actions.download.reason);
     return;
   }
   const pair = pairOf(target);
   Object.assign(state, { running: 'download', downloading: pair });
   const busy = syncStates().actions.download.reason;
-  notice.textContent = '';
+  showNotice('');
   showSync();
   showNotDownloaded(target, '');
   let error = null;
@@ -1154,7 +1310,7 @@ async function downloadContents(target) {
   Object.assign(state, { running: null, downloading: null });
   showSync();
   // an action clicked during the download left the busy reason, and no result notice replaces it
-  if (notice.textContent === busy) notice.textContent = '';
+  if (notice.textContent === busy) showNotice('');
   const shows = target.range === undefined
     ? state.view === 'commit' && samePair({ hash: state.report.commit, parent: state.report.parent }, pair)
     : state.view === 'range' && state.range === target.range;
@@ -1243,8 +1399,8 @@ function showUncommittedTarget() {
   Object.assign(state, { uncommittedTarget: null, listed: null, shown: null, lineTarget: lines === undefined ? null : { commit: null, base: null, file, lines } });
   const listed = showUncommitted(file);
   const changes = state.uncommittedError === null ? state.uncommitted.changes : null;
-  if (changes !== null && changes.length === 0) notice.textContent = 'There are no uncommitted changes.';
-  else if (changes !== null && !listed) notice.textContent = `${file} has no uncommitted changes.`;
+  if (changes !== null && changes.length === 0) showNotice('There are no uncommitted changes.');
+  else if (changes !== null && !listed) showNotice(`${file} has no uncommitted changes.`);
   if (changes === null || changes.length === 0 || !listed) state.lineTarget = null;
 }
 
@@ -1390,8 +1546,8 @@ function showRangeChanges() {
   const listed = listChanges(loaded, error, range.base, NO_RANGE_CHANGES, file);
   if (target === null) return;
   const changes = error === null ? loaded.changes : null;
-  if (changes !== null && changes.length === 0) notice.textContent = 'The range has no changes.';
-  else if (changes !== null && !listed) notice.textContent = `${file} isn't changed in this range.`;
+  if (changes !== null && changes.length === 0) showNotice('The range has no changes.');
+  else if (changes !== null && !listed) showNotice(`${file} isn't changed in this range.`);
   if (changes === null || changes.length === 0 || !listed) state.lineTarget = null;
 }
 
@@ -1432,18 +1588,18 @@ function lineSelection({ change, file, result }, lines) {
   const name = `${side === 'old' ? 'old ' : ''}${single ? `line ${start}` : `lines ${start}–${end}`}`;
   const subject = name[0].toUpperCase() + name.slice(1);
   if ((result.state !== 'text' && result.state !== 'large') || file.hunks.length === 0) {
-    notice.textContent = `${change.path} has no text diff to select ${name} in.`;
+    showNotice(`${change.path} has no text diff to select ${name} in.`);
     return null;
   }
   const { positions, shown } = targetPositions(file, lines);
   const context = 'the diff, which shows changed lines and the lines around them';
   if (shown === 'none') {
-    notice.textContent = `${subject} ${single ? "isn't" : "aren't"} in ${context}.`;
+    showNotice(`${subject} ${single ? "isn't" : "aren't"} in ${context}.`);
     return null;
   }
   const notices = shown === 'some' ? [`Only some of ${name} are in ${context}.`] : [];
   if (result.state === 'large') notices.push(`${shown === 'some' ? 'They' : subject} ${single ? 'is' : 'are'} selected once you show the diff.`);
-  if (notices.length > 0) notice.textContent = notices.join(' ');
+  if (notices.length > 0) showNotice(notices.join(' '));
   return { side, positions };
 }
 
@@ -1466,12 +1622,12 @@ async function shareSelection() {
   try {
     await sendSelection(report);
     state.shared = key;
-    if (notice.textContent === SENT_NOTICE) notice.textContent = '';
-    if (state.shareFailure !== null && notice.textContent === state.shareFailure) notice.textContent = '';
+    if (notice.textContent === SENT_NOTICE) showNotice('');
+    if (state.shareFailure !== null && notice.textContent === state.shareFailure) showNotice('');
     state.shareFailure = null;
   } catch (error) {
     state.shareFailure = `Your selection couldn't be shared with agents: ${error.message}`;
-    notice.textContent = state.shareFailure;
+    showNotice(state.shareFailure, { failure: true });
   }
 }
 
@@ -1479,7 +1635,7 @@ async function shareSelection() {
 async function sendToAgent() {
   diff.flushSelection();
   if (state.report.commit === null && !state.report.uncommitted) {
-    notice.textContent = 'Select a commit or turn on Uncommitted to send it to your agent.';
+    showNotice('Select a commit or turn on Uncommitted to send it to your agent.');
     return;
   }
   clearTimeout(shareTimer);
@@ -1487,18 +1643,18 @@ async function sendToAgent() {
   try {
     await bridge.request('sendSelection', report);
     Object.assign(state, { shared: JSON.stringify(report), shareFailure: null });
-    notice.textContent = SENT_NOTICE;
+    showNotice(SENT_NOTICE);
   } catch (error) {
-    notice.textContent = `Your selection couldn't be sent: ${error.message}`;
+    showNotice(`Your selection couldn't be sent: ${error.message}`, { failure: true });
   }
 }
 
 async function saveLayout(diffLayout) {
   try {
     await bridge.request('setPrefs', { global: { diffLayout } });
-    notice.textContent = '';
+    showNotice('');
   } catch (error) {
-    notice.textContent = `The diff layout couldn't be saved: ${error.message}`;
+    showNotice(`The diff layout couldn't be saved: ${error.message}`, { failure: true });
   }
 }
 
@@ -1507,7 +1663,7 @@ async function saveScope() {
     await bridge.request('setPrefs', { repo: { scope: state.scope } });
     return true;
   } catch (error) {
-    notice.textContent = `The branch choice couldn't be saved: ${error.message}`;
+    showNotice(`The branch choice couldn't be saved: ${error.message}`, { failure: true });
     return false;
   }
 }
@@ -1520,9 +1676,18 @@ function storedSplits(prefs) {
 async function saveSplits(splits) {
   try {
     await bridge.request('setPrefs', { window: { splits } });
-    notice.textContent = '';
+    showNotice('');
   } catch (error) {
-    notice.textContent = `The pane sizes couldn't be saved: ${error.message}`;
+    showNotice(`The pane sizes couldn't be saved: ${error.message}`, { failure: true });
+  }
+}
+
+async function saveColumns(logColumns) {
+  try {
+    await bridge.request('setPrefs', { global: { logColumns } });
+    showNotice('');
+  } catch (error) {
+    showNotice(`The column widths couldn't be saved: ${error.message}`, { failure: true });
   }
 }
 
@@ -1531,12 +1696,14 @@ function focusSearch() {
   search.select();
 }
 
-// a page shown again takes the pane sizes another worktree's page may have changed, then reloads as on refresh
+// a page shown again takes the pane sizes and column widths another page may have changed, then reloads as on refresh
 async function showAgain() {
   try {
-    panes.set(storedSplits(await bridge.request('prefs')));
+    const prefs = await bridge.request('prefs');
+    panes.set(storedSplits(prefs));
+    log.setColumns(prefs.global.logColumns);
   } catch (error) {
-    notice.textContent = `The pane sizes couldn't be read: ${error.message}`;
+    showNotice(`The pane sizes and column widths couldn't be read: ${error.message}`, { failure: true });
   }
   reload();
 }
@@ -1552,16 +1719,16 @@ function reload() {
 scopeSelect.addEventListener('change', async () => {
   state.scope = scopeSelect.value;
   load();
-  if (await saveScope()) notice.textContent = '';
+  if (await saveScope()) showNotice('');
 });
 
 followHead.addEventListener('change', async () => {
   if (followHead.checked && state.byHash.has(state.head)) showCommit(state.head);
   try {
     await bridge.request('setPrefs', { repo: { followHead: followHead.checked } });
-    notice.textContent = '';
+    showNotice('');
   } catch (error) {
-    notice.textContent = `The Follow HEAD choice couldn't be saved: ${error.message}`;
+    showNotice(`The Follow HEAD choice couldn't be saved: ${error.message}`, { failure: true });
   }
 });
 
@@ -1574,6 +1741,8 @@ rangeClose.addEventListener('click', () => {
   closeRange();
   load();
 });
+
+cleanupOpen.addEventListener('click', openCleanup);
 
 search.addEventListener('input', applyFilter);
 search.addEventListener('keydown', (event) => {
@@ -1616,6 +1785,7 @@ bridge.onEvent((event) => {
   if (event.type === 'command' && event.name === 'focusSearch') focusSearch();
   if (event.type === 'command' && event.name === 'toggleDiffLayout') diff.toggleLayout();
   if (event.type === 'command' && (event.name === 'fetch' || event.name === 'pull')) runAction(event.name);
+  if (event.type === 'command' && event.name === 'cleanUp') openCleanup();
   if (event.type === 'command' && event.name === 'sendSelection') sendToAgent();
   if (event.type === 'command' && event.name === 'nextNote') stepNote(1);
   if (event.type === 'command' && event.name === 'previousNote') stepNote(-1);

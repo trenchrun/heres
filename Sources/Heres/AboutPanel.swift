@@ -14,7 +14,7 @@ enum AboutPanel {
             .foregroundColor: NSColor.labelColor,
             .paragraphStyle: paragraph,
         ]
-        let credits = NSMutableAttributedString(string: "A history viewer for Git\n\n", attributes: text)
+        let credits = NSMutableAttributedString(string: "A Git client for macOS\n\n", attributes: text)
         credits.append(NSAttributedString(string: "github.com/trenchrun/heres", attributes: text.merging([.link: repoURL]) { $1 }))
         credits.append(NSAttributedString(string: "\n", attributes: text))
         credits.append(NSAttributedString(string: "Sponsor on GitHub", attributes: text.merging([.link: sponsorsURL]) { $1 }))

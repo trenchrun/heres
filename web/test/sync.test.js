@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseRefs, parseUpstreams } from '../js/parse.js';
-import { actionStates, fetchNotice, pullNotice, trackingLabel, trackingState } from '../js/sync.js';
+import { actionStates, autoFetchNotice, fetchNotice, pullNotice, trackingLabel, trackingState } from '../js/sync.js';
 import { loadFixtures, recorded } from './helpers.js';
 
 const scripted = loadFixtures();
@@ -159,6 +159,51 @@ test('actionStates disables Fetch and Pull while a download runs, keeping their 
   );
 });
 
+test('actionStates gives each running action its own busy reason', () => {
+  const reasons = ['fetch', 'pull', 'download', 'remove', 'cleanUp'].map(
+    (running) => actionStates({ tracking: tracking(0, 0), remotes, running }).download.reason,
+  );
+
+  assert.deepEqual(reasons, [
+    'A fetch is running.',
+    'A pull is running.',
+    'A download is running.',
+    'A worktree is being removed.',
+    'A cleanup is running.',
+  ]);
+});
+
+test('actionStates enables Remove and Clean Up when nothing runs, whatever the tracking and remotes', () => {
+  const { remove, cleanUp } = actionStates({ tracking: { kind: 'detached' }, remotes: [], running: null });
+
+  assert.deepEqual([remove, cleanUp], [{ enabled: true, reason: null }, { enabled: true, reason: null }]);
+});
+
+test('actionStates disables Remove and Clean Up while any action runs, with its reason', () => {
+  const states = ['fetch', 'remove', 'cleanUp'].map((running) => {
+    const { remove, cleanUp } = actionStates({ tracking: tracking(0, 0), remotes, running });
+    return [remove, cleanUp];
+  });
+
+  assert.deepEqual(states, [
+    [{ enabled: false, reason: 'A fetch is running.' }, { enabled: false, reason: 'A fetch is running.' }],
+    [{ enabled: false, reason: 'A worktree is being removed.' }, { enabled: false, reason: 'A worktree is being removed.' }],
+    [{ enabled: false, reason: 'A cleanup is running.' }, { enabled: false, reason: 'A cleanup is running.' }],
+  ]);
+});
+
+test('actionStates disables Fetch and Pull while a worktree is being removed, keeping their labels', () => {
+  const { fetch, pull } = actionStates({ tracking: tracking(0, 3), remotes, running: 'remove' });
+
+  assert.deepEqual(
+    [fetch, pull].map(({ enabled, label, reason }) => ({ enabled, label, reason })),
+    [
+      { enabled: false, label: 'Fetch', reason: 'A worktree is being removed.' },
+      { enabled: false, label: 'Pull ↓3', reason: 'A worktree is being removed.' },
+    ],
+  );
+});
+
 test('fetchNotice counts new, updated and removed remote branches and new tags', () => {
   const before = [
     ref('refs/remotes/origin/main', 'a1'),
@@ -195,6 +240,22 @@ test('fetchNotice ignores local branches', () => {
   const after = [ref('refs/heads/main', 'a2'), ref('refs/heads/new', 'b1')];
 
   assert.equal(fetchNotice(before, after), 'Fetched: everything was up to date.');
+});
+
+test('autoFetchNotice is null when no remote branch or tag changed', () => {
+  assert.equal(autoFetchNotice({ before: refs, after: refs, error: null }), null);
+});
+
+test('autoFetchNotice gives Fetch\'s notice when a remote branch is new', () => {
+  const after = [...refs, ref('refs/remotes/origin/new', 'f1')];
+
+  assert.deepEqual(autoFetchNotice({ before: refs, after, error: null }), { text: 'Fetched 1 new branch.', failure: false });
+});
+
+test('autoFetchNotice reports git\'s error as a failure', () => {
+  const error = "fatal: '/tmp/gone.git' does not appear to be a git repository";
+
+  assert.deepEqual(autoFetchNotice({ before: refs, after: refs, error }), { text: `Fetching on open failed: ${error}`, failure: true });
 });
 
 test('pullNotice names the short hashes the branch moved from and to', () => {

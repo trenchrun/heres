@@ -36,4 +36,4 @@ The window shows a notice when there are no changes, when the file has none, and
 ## What Heres writes
 
 - `heres diff` writes nothing: it doesn't stage, discard or touch the index.
-- Heres' only writes are the user's own Fetch and Pull, from its toolbar or menu, and Download, from its changed files in a partial clone. The `heres` command never fetches, pulls or downloads.
+- Heres' only writes are the user's own Fetch and Pull, from its footer or menu, Download, from its changed files in a partial clone, Remove, from the worktree overview, which deletes a worktree's folder, Clean Up, from its footer or menu, which removes worktrees and deletes local branches, and one Fetch when a repository's window opens, from the app, `heres` or a link. The `heres` command itself never fetches, pulls or downloads.

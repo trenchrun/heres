@@ -641,7 +641,7 @@ extension CLI {
                 """
             }
         }
-        let opening = "Heres is a Git history viewer on macOS: a commit graph, each commit's changed files and their diffs."
+        let opening = "Heres is a Git client for macOS: a commit graph, each commit's changed files and their diffs."
         return ([opening] + MCPToolGroup.allCases.filter(groups.contains).map(part)).joined(separator: "\n")
     }
 }

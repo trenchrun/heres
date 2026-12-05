@@ -333,6 +333,10 @@ select {
   white-space: nowrap;
 }
 
+.worktrees-action:disabled {
+  color: var(--fg-dim);
+}
+
 .worktrees-copy-status {
   color: var(--fg-dim);
   font-size: 11px;
@@ -511,18 +515,39 @@ select {
   color: var(--fg);
 }
 
-/* the search field takes the free width up to its size, so it gives up width first */
+/* the search field takes the free width up to its size, so it gives up width first, and ends the toolbar at its right edge */
 .toolbar input[type='search'] {
   flex: 1 0 8rem;
   min-width: 8rem;
   max-width: 22rem;
+  margin-left: auto;
+}
+
+/* the status bar: the notice, then the tracking state, Fetch and Pull */
+
+.statusbar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-height: 20px;
+  padding: 3px 8px;
+  border-top: 1px solid var(--border);
+  background: var(--toolbar-bg);
+  font-size: 12px;
 }
 
 .notice {
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
-  color: var(--error);
+  color: var(--fg-dim);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.notice.failure {
+  color: var(--error);
 }
 
 /* the notes bar: an agent's note set, stepped through in order */
@@ -1041,7 +1066,7 @@ select {
   align-items: flex-start;
   gap: 8px;
   padding: 6px 8px;
-  border-bottom: 1px solid var(--border);
+  border-top: 1px solid var(--border);
   background: var(--error-bg);
   color: var(--error);
 }
@@ -1059,6 +1084,160 @@ select {
 
 .sync-error-dismiss {
   flex: none;
+}
+
+/* the Clean Up overlay: sections of checkable rows, then each row's result */
+
+.cleanup {
+  box-sizing: border-box;
+  width: min(36rem, calc(100vw - 32px));
+  max-height: calc(100vh - 48px);
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--fg);
+  box-shadow: 0 10px 32px rgb(0 0 0 / 0.25);
+}
+
+.cleanup[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.cleanup:focus {
+  outline: none;
+}
+
+.cleanup::backdrop {
+  background: rgb(0 0 0 / 0.2);
+}
+
+.cleanup-heading {
+  margin: 0;
+  padding: 12px 14px 0;
+  font-size: 14px;
+}
+
+.cleanup-header,
+.cleanup-note,
+.cleanup-message {
+  margin: 4px 14px 0;
+  color: var(--fg-dim);
+  font-size: 12px;
+}
+
+.cleanup-note {
+  color: var(--banner-fg);
+}
+
+.cleanup-message {
+  margin: 12px 14px;
+  font-size: 13px;
+}
+
+.cleanup-message.failure {
+  color: var(--error);
+  font: var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.cleanup-body {
+  flex: 0 1 auto;
+  min-height: 0;
+  margin-top: 10px;
+  overflow: auto;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+
+.cleanup-section-title {
+  margin: 0;
+  padding: 8px 14px 2px;
+  color: var(--fg-dim);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.cleanup-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 4px 14px;
+}
+
+.cleanup-row.disabled {
+  color: var(--fg-dim);
+}
+
+.cleanup-check {
+  flex: none;
+  margin: 2px 0 0;
+}
+
+.cleanup-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 1px;
+}
+
+.cleanup-title {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.cleanup-detail {
+  color: var(--fg-dim);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.cleanup-result {
+  font-size: 12px;
+}
+
+.cleanup-result.done {
+  color: var(--status-added);
+}
+
+.cleanup-result.failed {
+  color: var(--error);
+  font: var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.cleanup-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 10px 14px 12px;
+}
+
+.cleanup-button {
+  min-width: 5rem;
+  padding: 2px 12px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--bg);
+  color: var(--fg);
+  white-space: nowrap;
+}
+
+.cleanup-button.primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+
+.cleanup-button:disabled {
+  border-color: var(--border);
+  background: var(--bg);
+  color: var(--fg-dim);
 }
 
 .panes {
@@ -1157,6 +1336,10 @@ select {
   flex-direction: column;
 }
 
+.log.resizing {
+  user-select: none;
+}
+
 .log-banner {
   padding: 4px 8px;
   border-bottom: 1px solid var(--border);
@@ -1168,7 +1351,8 @@ select {
 .log-header,
 .log-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(4rem, 10rem) 8.5rem 4.6rem;
+  /* the log view sets the widths; the fallback is the defaults */
+  grid-template-columns: var(--log-columns, minmax(120px, 1fr) 160px 136px 74px);
   column-gap: 12px;
   align-items: center;
   padding-right: 8px;
@@ -1178,14 +1362,31 @@ select {
 .log-header {
   height: 22px;
   overflow: hidden;
+  align-items: stretch;
   border-bottom: 1px solid var(--border);
   color: var(--fg-dim);
   font-size: 11px;
   scrollbar-gutter: stable;
 }
 
+.log-header > * {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
 .log-header > :first-child {
   padding-left: 8px;
+}
+
+/* a border's hit area spans the column gap left of the column whose header holds it */
+.log-border {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -10px;
+  width: 8px;
+  cursor: col-resize;
 }
 
 .log-body {

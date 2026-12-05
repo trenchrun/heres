@@ -14,6 +14,10 @@ const DOWNLOAD_ERROR = [
   "fatal: unable to access 'https://git.example.com/heres.git/': Could not resolve host: git.example.com",
   'fatal: could not fetch 78981922613b2afb6025042ff6bd878ac1994e85 from promisor remote',
 ].join('\n');
+// git's refusal to remove a worktree with changes, which ?actionError=remove replies with, and ?actionError=cleanUp to its first worktree
+const removeError = (path) => `fatal: '${path}' contains modified or untracked files, use --force to delete it`;
+// git's refusal to delete a checked-out branch, which ?actionError=cleanUp replies to its first branch when it removes no worktree
+const deleteError = (short) => `error: Cannot delete branch '${short}' checked out at '/fixtures/${short}'`;
 // BridgeReply's message for contentsNotDownloaded
 const NOT_DOWNLOADED = "This partial clone doesn't have these files' contents yet; they need downloading from its remote.";
 // a failed write of the state file, which ?sendError replies to sendSelection with, and ?reviewError to setReview and sendReview
@@ -38,9 +42,9 @@ const SKILLS_FAILURE =
   'You don’t have permission to save the file “SKILL.md” in the folder “heres-links”.';
 const SETTINGS_KINDS = new Set(['settings', 'setSettings', 'resetSettings']);
 // the scripted fixture's worktrees, in which ?sessions gives agent sessions, and the task of the shown worktree's session
-const SCRIPTED_WORKTREES = { shown: '/fixtures/scripted', x: '/fixtures/x', y: '/fixtures/y' };
+const SCRIPTED_WORKTREES = { shown: '/fixtures/scripted', x: '/fixtures/x', y: '/fixtures/y', squashed: '/fixtures/squashed' };
 const SESSIONS_TASK = 'agent-status step 3/4: Statuses and their settings on the page';
-const SESSION_CASES = ['working', 'needsYou', 'done', 'idle', 'others'];
+const SESSION_CASES = ['working', 'needsYou', 'done', 'idle', 'others', 'squashed'];
 const MINUTE_MS = 60_000;
 // the mock agent's replies, alternating over a Send Review's comments
 const AGENT_REPLIES = [
@@ -115,6 +119,8 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay, now }) {
   // ?notDownloaded fails every changes request until a download of its hash and parent succeeds
   const downloaded = query.has('notDownloaded') ? new Set() : null;
   let navigation = () => mockNavigation(location, set, fetch);
+  // ?autoFetch tells the page to fetch on open, once per page load
+  let autoFetch = query.has('autoFetch');
   let replies;
   let edited = null;
   let agentReplies = [];
@@ -137,6 +143,14 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay, now }) {
       if (kind === 'download') downloaded?.add(`${params.hash} ${params.parent}`);
       return { ok: true, data: {} };
     }
+    if (kind === 'removeWorktree') {
+      await new Promise((done) => setTimeout(done, actionDelay));
+      return actionError === 'remove' ? failure('gitFailed', removeError(params.path)) : { ok: true, data: { removed: true } };
+    }
+    if (kind === 'cleanUp') {
+      await new Promise((done) => setTimeout(done, actionDelay));
+      return { ok: true, data: mockCleanUp(params, actionError === 'cleanUp') };
+    }
     if (SETTINGS_KINDS.has(kind)) return settings(kind, params);
     if (kind === 'agentStatus') return agentStatus();
     if (kind === 'changes' && downloaded?.has(`${params.hash} ${params.parent}`) === false) {
@@ -149,6 +163,11 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay, now }) {
       const take = navigation;
       navigation = () => ({ ok: true, data: {} });
       return take();
+    }
+    if (kind === 'takeAutoFetch') {
+      const take = autoFetch;
+      autoFetch = false;
+      return { ok: true, data: { fetch: take } };
     }
     if (kind === 'sendSelection' && sendError) return failure('selectionFailed', SEND_ERROR);
     if (kind === 'uncommitted' && uncommittedError) return failure('timeout', TIMEOUT);
@@ -296,7 +315,7 @@ function mockAgentStatus(query, { agentDelay, now }) {
   });
   return () => {
     if (name === null) return { ok: true, data: { sessions: [] } };
-    if (!SESSION_CASES.includes(name)) return failure('invalidRequest', 'Invalid sessions: expected working, needsYou, done, idle or others.');
+    if (!SESSION_CASES.includes(name)) return failure('invalidRequest', 'Invalid sessions: expected working, needsYou, done, idle, others or squashed.');
     if (!scheduled) {
       scheduled = true;
       setTimeout(() => {
@@ -304,17 +323,27 @@ function mockAgentStatus(query, { agentDelay, now }) {
         globalThis.heres.onEvent({ type: 'agentStatus' });
       }, agentDelay);
     }
-    const { shown, x, y } = SCRIPTED_WORKTREES;
+    const { shown, x, y, squashed } = SCRIPTED_WORKTREES;
     const inX =
       changed === null ? session(x, 'needsYou', 4 * MINUTE_MS) : { worktree: x, state: 'working', since: time(changed), at: time(changed), task: null };
     if (name === 'others') return { ok: true, data: { sessions: [inX, session(y, 'needsYou', 2 * MINUTE_MS)] } };
     const sessions = [
-      session(shown, name, 25 * MINUTE_MS, { atAgo: MINUTE_MS, task: SESSIONS_TASK }),
+      session(shown, name === 'squashed' ? 'working' : name, 25 * MINUTE_MS, { atAgo: MINUTE_MS, task: SESSIONS_TASK }),
       inX,
       session(y, 'done', 60 * MINUTE_MS),
       session(y, 'done', 180 * MINUTE_MS),
     ];
+    if (name === 'squashed') sessions.push(session(squashed, 'working', 10 * MINUTE_MS));
     return { ok: true, data: { sessions } };
+  };
+}
+
+// every item succeeds; a failing run fails its first worktree, else its first branch
+function mockCleanUp({ worktrees, branches }, failing) {
+  const failed = failing && worktrees.length === 0 ? 0 : -1;
+  return {
+    worktrees: worktrees.map(({ path }, index) => ({ path, error: failing && index === 0 ? removeError(path) : null })),
+    branches: branches.map(({ name, tip }, index) => ({ name, tip, error: index === failed ? deleteError(name.replace(/^refs\/heads\//, '')) : null })),
   };
 }
 

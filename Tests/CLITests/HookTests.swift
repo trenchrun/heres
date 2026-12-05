@@ -661,9 +661,9 @@ import Testing
 
 private let hashA = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 private let hashB = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
-private let reviewIntroduction = "The user sent this review from Heres, the Git history viewer, with their prompt. "
+private let reviewIntroduction = "The user sent this review from Heres, their Git client, with their prompt. "
     + "Fix what each comment asks, as the heres skill describes. In `heres review`'s JSON format:"
-private let introduction = "The user sent this selection from Heres, the Git history viewer, with their prompt, in `heres selection`'s JSON format:"
+private let introduction = "The user sent this selection from Heres, their Git client, with their prompt, in `heres selection`'s JSON format:"
 private let current = report(line: "current")
 private let sentA = SentSelection(id: UUID(), at: Date(timeIntervalSince1970: 1_796_133_802), report: report(line: "sent from one"))
 private let sentB = SentSelection(id: UUID(), at: Date(timeIntervalSince1970: 1_796_133_742), report: report(line: "sent from one-side"))

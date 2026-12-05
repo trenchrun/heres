@@ -173,7 +173,11 @@ public enum ScriptedRepo {
         main = try lines(of: "src/app/main.txt", in: z)
         main[9] = "line 10, edited in z\n"
         try z.write("src/app/main.txt", main.joined())
-        try z.commit("Work on z")
+        let workOnZ = try z.commit("Work on z")
+        // a second label on z's commit, whose upstream branch was deleted: Clean Up's unmerged branch with a gone upstream
+        try repo.branch("abandoned", at: workOnZ)
+        try repo.config("branch.abandoned.remote", "origin")
+        try repo.config("branch.abandoned.merge", "refs/heads/abandoned")
 
         // squashed's commit writes the LFS pointer as "Update LFS" does, and its upstream branch was deleted
         try repo.branch("squashed", at: "refs/remotes/origin/main~3")

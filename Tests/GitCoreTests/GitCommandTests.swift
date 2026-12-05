@@ -28,6 +28,7 @@ private func readCommands() throws -> [GitCommand] {
         .worktrees, .agentPatterns, .commitCounts(head: hash, base: other),
         .mergedCandidates(base: other, mergeBase: hash, paths: [try RepoPath("a.txt")]), .candidateDiffs([other], head: hash, paths: [try RepoPath("a.txt")]),
         .baseRefs, .branchDescriptions, .upstreamTracks([try RefName("refs/heads/a")]), .headTimes([hash]),
+        .branchTips, .mergedBranches(into: hash), .unmergedCount(tip: hash, base: other),
     ] + (try uncommittedDiffCommands())
 }
 
@@ -40,7 +41,10 @@ private func uncommittedDiffCommands() throws -> [GitCommand] {
 }
 
 private func actionCommands() throws -> [GitCommand] {
-    [.fetchAll, .fetchBranchRemote, .fastForward, .downloadContents(try CommitHash(commitA), parent: .emptyTree, emptyTree: sha1EmptyTree)]
+    [
+        .fetchAll, .fetchBranchRemote, .fastForward, .downloadContents(try CommitHash(commitA), parent: .emptyTree, emptyTree: sha1EmptyTree),
+        .removeWorktree("/work/a"), .deleteBranch(try RefName("refs/heads/a")),
+    ]
 }
 
 @Suite struct GitCommandTests {
@@ -93,6 +97,7 @@ private func actionCommands() throws -> [GitCommand] {
             .uncommittedFileDiff(base: .emptyTree, path: try RepoPath("a.txt"), oldPath: nil, emptyTree: sha1EmptyTree),
             .commitCounts(head: hash, base: hash), .mergedCandidates(base: hash, mergeBase: hash, paths: [try RepoPath("a.txt")]),
             .candidateDiffs([hash], head: hash, paths: [try RepoPath("a.txt")]), .baseRefs, .upstreamTracks([try RefName("refs/heads/a")]), .headTimes([hash]),
+            .branchTips, .mergedBranches(into: hash), .unmergedCount(tip: hash, base: hash),
         ] + (try actionCommands())
         #expect(commands.allSatisfy { $0.allowedExitCodes == [0] })
     }
@@ -176,6 +181,23 @@ private func actionCommands() throws -> [GitCommand] {
         #expect(command.arguments == global + ["log", "--no-walk=unsorted", "--format=%H%x00%ct", "--end-of-options", commitA, commitB, "--"])
     }
 
+    @Test func branchTipsListEachLocalBranchWithItsTipUpstreamTrackAndCommitterTime() {
+        #expect(GitCommand.branchTips.arguments == global + [
+            "for-each-ref", "--format=%(refname)%00%(objectname)%00%(upstream)%00%(upstream:track,nobracket)%00%(committerdate:unix)", "refs/heads",
+        ])
+    }
+
+    @Test func mergedBranchesListTheLocalBranchesTheBaseReaches() throws {
+        #expect(GitCommand.mergedBranches(into: try CommitHash(commitA)).arguments == global + [
+            "for-each-ref", "--merged=\(commitA)", "--format=%(refname)", "refs/heads",
+        ])
+    }
+
+    @Test func unmergedCountCountsTheTipsCommitsTheBaseLacksAfterEndOfOptions() throws {
+        let command = GitCommand.unmergedCount(tip: try CommitHash(commitA), base: try CommitHash(commitB))
+        #expect(command.arguments == global + ["rev-list", "--count", "--end-of-options", commitA, "^" + commitB, "--"])
+    }
+
     @Test func fetchAllFetchesEveryRemoteWithPruningAndWithoutSideEffects() {
         #expect(GitCommand.fetchAll.arguments == global + ["fetch", "--all"] + fetchOptions)
     }
@@ -196,6 +218,14 @@ private func actionCommands() throws -> [GitCommand] {
             "-c", "maintenance.auto=false",
             "diff-tree", "-r", "-z", "-M", "-C", "--raw", "--numstat", "--no-ext-diff", "--no-textconv", "--end-of-options", commitA, commitB,
         ])
+    }
+
+    @Test func removeWorktreeRemovesTheFolderAfterEndOfOptionsWithoutForce() {
+        #expect(GitCommand.removeWorktree("/work/-a").arguments == global + ["worktree", "remove", "--end-of-options", "/work/-a"])
+    }
+
+    @Test func deleteBranchDeletesTheShortNameAfterEndOfOptions() throws {
+        #expect(GitCommand.deleteBranch(try RefName("refs/heads/feature/x")).arguments == global + ["branch", "-D", "--end-of-options", "feature/x"])
     }
 
     @Test func onlyTheActionCommandsWrite() throws {

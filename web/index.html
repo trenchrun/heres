@@ -29,10 +29,7 @@
     </button>
     <input id="search" type="search" placeholder="Filter by subject, author or hash" aria-label="Filter commits"
            autocomplete="off" spellcheck="false">
-    <span id="notice" class="notice" role="status"></span>
-    <div id="sync" hidden></div>
   </header>
-  <div id="sync-error" hidden></div>
   <div id="notes" hidden></div>
   <div id="review" hidden></div>
   <main class="panes">
@@ -41,5 +38,12 @@
     <section id="files" class="pane" aria-label="Changed files"></section>
     <section id="diff" class="pane" aria-label="Diff"></section>
   </main>
+  <div id="sync-error" hidden></div>
+  <footer class="statusbar">
+    <span id="notice" class="notice" role="status"></span>
+    <div id="sync" hidden></div>
+    <button id="cleanup-open" class="sync-action" type="button" hidden>Clean Up…</button>
+  </footer>
+  <dialog id="cleanup"></dialog>
 </body>
 </html>

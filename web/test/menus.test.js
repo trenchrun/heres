@@ -74,34 +74,50 @@ test('worktreeMenu for a detached worktree has no Copy Branch Name', () => {
   ]);
 });
 
-test('worktreeMenu for a prunable worktree holds only Copy Path and its prune command', () => {
+test('worktreeMenu for a prunable worktree holds only Copy Path and Remove Worktree…, which removes its record', () => {
   const stale = entryOf('/fixtures/stale');
   const menu = worktreeMenu(stale, { ...known, count: null, hints: stale.hints });
 
   assert.deepEqual(
     { titles: titles(menu), actions: actions(menu) },
     {
-      titles: ['Copy Path', '—', 'Copy Prune Command'],
+      titles: ['Copy Path', '—', 'Remove Worktree…'],
       actions: {
         'copy-path': { kind: 'copy', text: '/fixtures/stale' },
-        'copy-prune': { kind: 'copy', text: "git -C '/fixtures/scripted/.git' worktree prune" },
+        remove: { kind: 'remove', path: '/fixtures/stale', head: '90f7e0162aba2c113d4411f319351168df4939b2', agentSession: false },
       },
     },
   );
 });
 
-test('worktreeMenu copies each hint\'s command after a separator', () => {
+test('worktreeMenu replaces a remove hint\'s copy item with Remove Worktree… after a separator, telling whether a session is open', () => {
   const squashed = entryOf('/fixtures/squashed');
-  const unlock = { kind: 'unlock', command: "git -C '/fixtures/scripted/.git' worktree unlock '/fixtures/squashed'" };
-  const menu = worktreeMenu(squashed, { ...known, count: 0, hints: [...squashed.hints, unlock] });
+  const menu = worktreeMenu(squashed, { ...known, count: 0, hints: squashed.hints, agentSession: true });
 
   assert.deepEqual(
-    { titles: titles(menu).slice(-3), remove: menu.actions.get('copy-remove'), unlock: menu.actions.get('copy-unlock') },
+    { titles: titles(menu).slice(-2), enabled: enabled(menu, 'remove'), remove: menu.actions.get('remove') },
     {
-      titles: ['—', 'Copy Remove Command', 'Copy Unlock Command'],
-      remove: { kind: 'copy', text: "git -C '/fixtures/scripted/.git' worktree remove '/fixtures/squashed'" },
-      unlock: { kind: 'copy', text: unlock.command },
+      titles: ['—', 'Remove Worktree…'],
+      enabled: true,
+      remove: { kind: 'remove', path: '/fixtures/squashed', head: 'c85b346f0516a1ec1b5e3d0b7d6e3792524deb77', agentSession: true },
     },
+  );
+});
+
+test('worktreeMenu disables Remove Worktree… on the page\'s own worktree and while an action runs', () => {
+  const squashed = entryOf('/fixtures/squashed');
+  const at = (context) => enabled(worktreeMenu(squashed, { ...known, hints: squashed.hints, ...context }), 'remove');
+
+  assert.deepEqual([at({ root: '/fixtures/squashed' }), at({ busy: 'A fetch is running.' })], [false, false]);
+});
+
+test('worktreeMenu copies an unlock hint\'s command after a separator', () => {
+  const unlock = { kind: 'unlock', command: "git -C '/fixtures/scripted/.git' worktree unlock '/fixtures/x'" };
+  const menu = worktreeMenu(entryOf('/fixtures/x'), { ...known, hints: [unlock] });
+
+  assert.deepEqual(
+    { titles: titles(menu).slice(-2), unlock: menu.actions.get('copy-unlock') },
+    { titles: ['—', 'Copy Unlock Command'], unlock: { kind: 'copy', text: unlock.command } },
   );
 });
 

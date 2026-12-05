@@ -1,11 +1,12 @@
-/** The worktree overview popover under the toolbar's worktree button: a row per worktree with its numbers, notes and hints. */
+/** The worktree overview popover under the toolbar's worktree button: a row per worktree with its numbers, notes and actions. */
 
 const COPIED_MS = 1500;
 const GAP = 4;
 const MARGIN = 8;
 
-/** Creates the popover in `root`, which `button` opens; `onSwitch` and `onReview` get a path and resolve true once the window shows it. */
-export function createWorktreesView(root, button, { onOpen = () => {}, onSwitch, onReview, onCopy, onRetry = () => {}, onContextMenu = () => {} } = {}) {
+/** Creates the popover in `root`, which `button` opens; `onSwitch` and `onReview` get a path and resolve true once the window shows it, `onRemove` a row. */
+export function createWorktreesView(root, button, handlers = {}) {
+  const { onOpen = () => {}, onSwitch, onReview, onRemove, onCopy, onRetry = () => {}, onContextMenu = () => {} } = handlers;
   root.classList.add('worktrees');
   root.tabIndex = -1;
   let shown = null;
@@ -99,7 +100,7 @@ export function createWorktreesView(root, button, { onOpen = () => {}, onSwitch,
       onContextMenu({ path: row.path, x: event.clientX, y: event.clientY });
     });
     item.append(main);
-    if (!row.reviewable && row.hints.length === 0) return item;
+    if (!row.reviewable && row.remove === null && row.hints.length === 0) return item;
 
     const actions = element('div', 'worktrees-actions');
     if (row.reviewable) {
@@ -107,6 +108,14 @@ export function createWorktreesView(root, button, { onOpen = () => {}, onSwitch,
       review.title = "Show this worktree's work since the base: its changes from the merge base to its working tree";
       review.addEventListener('click', () => run(() => onReview(row.path)));
       actions.append(review);
+    }
+    if (row.remove !== null) {
+      const remove = control('button', 'worktrees-action', ['remove', row.path], 'Remove');
+      remove.disabled = !row.remove.enabled;
+      const purpose = row.remove.missing ? "Remove this worktree's record; its folder is gone" : "Delete this worktree's folder and its record";
+      remove.title = row.remove.reason ?? purpose;
+      remove.addEventListener('click', () => onRemove(row));
+      actions.append(remove);
     }
     const status = element('span', 'worktrees-copy-status');
     status.setAttribute('role', 'status');

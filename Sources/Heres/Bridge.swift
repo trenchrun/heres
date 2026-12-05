@@ -11,7 +11,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     /// An event for the page's `window.heres.onEvent`.
     enum Event {
         case refresh, shown, workingTree, focusSearch, toggleDiffLayout, toggleUncommitted, fetch, pull, navigate, sendSelection, previousNote, nextNote, replies
-        case addComment, sendReview, previousComment, nextComment, agentStatus
+        case addComment, sendReview, previousComment, nextComment, agentStatus, cleanUp
     }
 
     private enum Navigation {
@@ -27,23 +27,27 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     private let agentStatus: AgentStatusStore
     private let defaults: UserDefaults
     private let showWorktree: @MainActor (String, WorktreeOpen?) async -> BridgeReply
+    private let readWorktrees: @MainActor () -> Void
     private var pendingNavigation: Navigation?
     private var pendingReplies: [ReviewReplies] = []
+    private var fetchOnOpen: Bool
     private var chosenMenuItem: String?
     private var isClosed = false
     /// The page's count of unsent comments, as its latest `setReview` or `sendReview` gave it.
     private(set) var unsentComments = 0
 
-    /// Builds the bridge of a client's page; `showWorktree` answers the page's request to show another worktree in its window.
+    /// Builds the bridge of a client's page; `fetchOnOpen` is its one `takeAutoFetch` answer, and the closures switch and re-read the window's worktrees.
     init(
-        client: GitClient, selections: SelectionStore, agentStatus: AgentStatusStore, defaults: UserDefaults = .standard,
-        showWorktree: @escaping @MainActor (String, WorktreeOpen?) async -> BridgeReply
+        client: GitClient, selections: SelectionStore, agentStatus: AgentStatusStore, fetchOnOpen: Bool, defaults: UserDefaults = .standard,
+        showWorktree: @escaping @MainActor (String, WorktreeOpen?) async -> BridgeReply, readWorktrees: @escaping @MainActor () -> Void
     ) {
         self.client = client
         self.selections = selections
         self.agentStatus = agentStatus
+        self.fetchOnOpen = fetchOnOpen
         self.defaults = defaults
         self.showWorktree = showWorktree
+        self.readWorktrees = readWorktrees
     }
 
     func userContentController(
@@ -83,6 +87,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         case .previousComment: ["type": "command", "name": "previousComment"]
         case .nextComment: ["type": "command", "name": "nextComment"]
         case .agentStatus: ["type": "agentStatus"]
+        case .cleanUp: ["type": "command", "name": "cleanUp"]
         }
         webView?.callAsyncJavaScript("window.heres?.onEvent(event)", arguments: ["event": payload], in: nil, in: .page, completionHandler: nil)
     }
@@ -156,6 +161,8 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             return await showWorktree(path, open)
         case .worktrees(let full):
             return await BridgeReply.worktrees(full: full, on: client)
+        case .cleanupCandidates:
+            return await BridgeReply.cleanupCandidates(on: client)
         case .contextMenu(let items, let x, let y):
             return .success(["chosen": popUpMenu(items, x: x, y: y).map(JSONValue.string) ?? .null])
         case .revealInFinder(let path):
@@ -199,6 +206,35 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             return .replies(pendingReplies)
         case .agentStatus:
             return .success(agentStatus.replyData(commonDir: client.repo.commonDir))
+        case .takeAutoFetch:
+            defer { fetchOnOpen = false }
+            return .success(["fetch": .bool(fetchOnOpen)])
+        case .removeWorktree(let target, let agentSession):
+            return await removeWorktree(target, agentSession: agentSession)
+        case .cleanUp(let request):
+            let result = await client.cleanUp(request)
+            if result.worktrees.contains(where: { $0 == nil }) { readWorktrees() }
+            return .cleanUp(request, result)
+        }
+    }
+
+    private func removeWorktree(_ target: WorktreeTarget, agentSession: Bool) async -> BridgeReply {
+        guard let window = webView?.window else { return .failure(code: "windowClosed", message: "The window was closed.") }
+        let alert = NSAlert()
+        alert.messageText = "Remove the worktree “\(URL(fileURLWithPath: target.path).lastPathComponent)”?"
+        let folder = (target.path as NSString).abbreviatingWithTildeInPath
+        alert.informativeText = (FileManager.default.fileExists(atPath: target.path)
+            ? "Its folder \(folder) is deleted, git-ignored files such as .env and build output included. Its branch is kept."
+            : "Its folder is already gone. Heres removes its record.") + (agentSession ? " A Claude Code session is open in it." : "")
+        alert.addButton(withTitle: "Remove").hasDestructiveAction = true
+        alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
+        guard await alert.beginSheetModal(for: window) == .alertFirstButtonReturn else { return .success(["removed": .bool(false)]) }
+        do throws(GitError) {
+            try await client.removeWorktree(target)
+            readWorktrees()
+            return .success(["removed": .bool(true)])
+        } catch {
+            return BridgeReply(error)
         }
     }
 

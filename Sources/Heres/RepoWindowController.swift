@@ -42,7 +42,7 @@ final class RepoWindowController: NSWindowController, NSWindowDelegate {
         let autosaveName = "repo \(key.path)"
         if !window.setFrameUsingName(autosaveName) { window.center() }
         windowFrameAutosaveName = autosaveName
-        addPage(client)
+        addPage(client, fetchOnOpen: true)
         setSubtitle()
     }
 
@@ -78,7 +78,7 @@ final class RepoWindowController: NSWindowController, NSWindowDelegate {
         shown.stopWatching()
         shown.webView.isHidden = true
         let existing = pages[worktree]
-        let page = existing ?? addPage(client)
+        let page = existing ?? addPage(client, fetchOnOpen: false)
         shownKey = worktree
         page.webView.isHidden = false
         window?.makeFirstResponder(page.webView)
@@ -142,6 +142,10 @@ final class RepoWindowController: NSWindowController, NSWindowDelegate {
         shown.send(.pull)
     }
 
+    @objc func cleanUp(_ sender: Any?) {
+        shown.send(.cleanUp)
+    }
+
     /// Asks the shown page to send its selection to agents.
     @objc func sendSelection(_ sender: Any?) {
         shown.send(.sendSelection)
@@ -194,9 +198,10 @@ final class RepoWindowController: NSWindowController, NSWindowDelegate {
     }
 
     @discardableResult
-    private func addPage(_ client: GitClient) -> WorktreePage {
+    private func addPage(_ client: GitClient, fetchOnOpen: Bool) -> WorktreePage {
         let page = WorktreePage(
-            client: client, selections: selections, agentStatus: agentStatus, onRefsChange: { [weak self] in self?.readWorktrees() },
+            client: client, selections: selections, agentStatus: agentStatus, fetchOnOpen: fetchOnOpen,
+            onRefsChange: { [weak self] in self?.readWorktrees() },
             showWorktree: { [weak self] path, open in
                 await self?.showWorktree(at: path, open: open) ?? .failure(code: "windowClosed", message: "The window was closed.")
             })

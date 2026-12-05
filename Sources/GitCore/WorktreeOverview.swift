@@ -250,7 +250,7 @@ extension GitClient {
         return times
     }
 
-    private static func fieldLines(_ output: String, command: String, expected: String, count: Int = 3) throws(GitError) -> [[Substring]] {
+    static func fieldLines(_ output: String, command: String, expected: String, count: Int = 3) throws(GitError) -> [[Substring]] {
         var lines = output.split(separator: "\n", omittingEmptySubsequences: false)
         guard lines.removeLast().isEmpty else { throw malformed(command, expected) }
         let fields = lines.map { $0.split(separator: "\u{0}", omittingEmptySubsequences: false) }
@@ -271,7 +271,7 @@ extension BridgeReply {
 }
 
 extension WorktreeBase {
-    fileprivate var json: JSONValue {
+    var json: JSONValue {
         .object(["ref": .string(ref), "name": .string(name), "commit": .string(commit.value)])
     }
 }
@@ -293,14 +293,18 @@ extension WorktreeEntry {
 
 extension WorktreeComparison {
     fileprivate var json: JSONValue {
-        let merged: JSONValue = switch self.merged {
-        case nil: .null
+        .object([
+            "ahead": .number(Double(ahead)), "behind": .number(Double(behind)), "mergeBase": mergeBase.map { .string($0.value) } ?? .null,
+            "files": .number(Double(files)), "paths": .array(paths.map(JSONValue.string)), "merged": merged?.json ?? .null,
+        ])
+    }
+}
+
+extension WorktreeMerge {
+    var json: JSONValue {
+        switch self {
         case .ancestor: .object(["by": .string("ancestry")])
         case .content(let commit): .object(["by": .string("content"), "commit": .string(commit.value)])
         }
-        return .object([
-            "ahead": .number(Double(ahead)), "behind": .number(Double(behind)), "mergeBase": mergeBase.map { .string($0.value) } ?? .null,
-            "files": .number(Double(files)), "paths": .array(paths.map(JSONValue.string)), "merged": merged,
-        ])
     }
 }

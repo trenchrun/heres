@@ -50,7 +50,7 @@ In the new public repo `trenchrun/homebrew-tap`:
 
 **`Formula/heres.rb`:**
 - **Metadata:**
-  - `desc "History viewer for Git"`
+  - `desc "Lightweight Git client"`
   - `homepage "https://github.com/trenchrun/heres"`
   - `url`: the release archive.
   - `sha256`

@@ -1,8 +1,15 @@
-/** Decisions about the checked-out branch and its upstream, and the action gate: the tracking state, which actions can run, and Fetch's and Pull's notices. */
+/** Decisions about the checked-out branch and its upstream, and the action gate: the tracking state, which actions can run, and the actions' notices. */
 
 import { shortHash } from './format.js';
 
 const BUSY_LABELS = { fetch: 'Fetching…', pull: 'Pulling…' };
+const BUSY_REASONS = {
+  fetch: 'A fetch is running.',
+  pull: 'A pull is running.',
+  download: 'A download is running.',
+  remove: 'A worktree is being removed.',
+  cleanUp: 'A cleanup is running.',
+};
 const UP_TO_DATE = 'Fetched: everything was up to date.';
 
 /** The checked-out branch's relation to its upstream. */
@@ -25,9 +32,9 @@ export function trackingLabel(tracking) {
   return { text: [upstream, ...counts].join(' '), title: relation(tracking), muted: false };
 }
 
-/** Whether Fetch, Pull and Download can run, with Fetch's and Pull's labels, and the reason when they can't. */
+/** Whether Fetch, Pull, Download, Remove and Clean Up can run, with Fetch's and Pull's labels, and the reason when they can't. */
 export function actionStates({ tracking, remotes, running }) {
-  const busy = running === null ? null : `A ${running} is running.`;
+  const busy = running === null ? null : BUSY_REASONS[running];
   const behind = tracking.kind === 'tracking' ? (tracking.behind ?? 0) : 0;
   const pullReason = busy ?? pullBlocker(tracking);
   return {
@@ -43,6 +50,8 @@ export function actionStates({ tracking, remotes, running }) {
       emphasised: pullReason === null && behind > 0,
     },
     download: { enabled: busy === null, reason: busy },
+    remove: { enabled: busy === null, reason: busy },
+    cleanUp: { enabled: busy === null, reason: busy },
   };
 }
 
@@ -50,6 +59,13 @@ export function actionStates({ tracking, remotes, running }) {
 export function fetchNotice(before, after) {
   const parts = [...changes('remote', before, after, ['branch', 'branches']), ...changes('tag', before, after, ['tag', 'tags'])];
   return parts.length === 0 ? UP_TO_DATE : `Fetched ${parts.join(', ')}.`;
+}
+
+/** The automatic fetch's notice: null when nothing changed, Fetch's notice when refs changed, a failure notice for git's error. */
+export function autoFetchNotice({ before, after, error }) {
+  if (error !== null) return { text: `Fetching on open failed: ${error}`, failure: true };
+  const text = fetchNotice(before, after);
+  return text === UP_TO_DATE ? null : { text, failure: false };
 }
 
 /** Says how a pull moved the branch, from its head before and after. */

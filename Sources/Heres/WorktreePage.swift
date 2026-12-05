@@ -12,13 +12,15 @@ final class WorktreePage {
     private let watcher: RepoWatcher
     private let selections: SelectionStore
 
-    /// Builds and loads an opened worktree's page; `onRefsChange` runs after its refresh on each ref change, and `showWorktree` answers its switches.
+    /// Builds and loads an opened worktree's page, which fetches once loaded when `fetchOnOpen`; `onRefsChange` runs on each ref change and after a removal.
     init(
-        client: GitClient, selections: SelectionStore, agentStatus: AgentStatusStore, onRefsChange: @escaping @MainActor () -> Void,
+        client: GitClient, selections: SelectionStore, agentStatus: AgentStatusStore, fetchOnOpen: Bool, onRefsChange: @escaping @MainActor () -> Void,
         showWorktree: @escaping @MainActor (String, WorktreeOpen?) async -> BridgeReply
     ) {
         let repo = client.repo
-        let bridge = Bridge(client: client, selections: selections, agentStatus: agentStatus, showWorktree: showWorktree)
+        let bridge = Bridge(
+            client: client, selections: selections, agentStatus: agentStatus, fetchOnOpen: fetchOnOpen, showWorktree: showWorktree, readWorktrees: onRefsChange
+        )
         key = RepoKey(root: repo.root)
         self.client = client
         self.bridge = bridge

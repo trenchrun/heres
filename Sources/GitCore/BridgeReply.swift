@@ -45,6 +45,17 @@ public enum BridgeReply: Sendable, Equatable {
         .success(["replies": .array(batches.map { .object($0.batch) })])
     }
 
+    /// The `cleanUp` reply: `{ worktrees: [{ path, error }], branches: [{ name, tip, error }] }`, a null error for each item removed.
+    public static func cleanUp(_ request: CleanupRequest, _ result: CleanupResult) -> BridgeReply {
+        func error(_ message: String?) -> JSONValue { message.map(JSONValue.string) ?? .null }
+        return .success([
+            "worktrees": .array(zip(request.worktrees, result.worktrees).map { .object(["path": .string($0.path), "error": error($1)]) }),
+            "branches": .array(zip(request.branches, result.branches).map {
+                .object(["name": .string($0.name.value), "tip": .string($0.tip.value), "error": error($1)])
+            }),
+        ])
+    }
+
     /// The keys a navigation and a coded note give what they are on: each present field, and `uncommitted` only when true.
     static func place(commit: CommitHash?, uncommitted: Bool, base: CommitHash?, file: RepoPath?, lines: LineRange?) -> [String: JSONValue] {
         var data: [String: JSONValue] = [:]

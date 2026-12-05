@@ -4,17 +4,19 @@ import { formatDate, shortHash } from './format.js';
 import { folderName } from './labels.js';
 
 /** @typedef {{ label: string, command: string }} Hint */
-/** @typedef {{ path: string, title: string, branch: string, current: boolean, switchable: boolean, reviewable: boolean, stats: string,
-               agent: { state: string, text: string }|null, description: string|null, notes: string[], hints: Hint[], error: string|null }} Row */
+/** @typedef {{ enabled: boolean, reason: string|null, missing: boolean }} Removal */
+/** @typedef {{ path: string, title: string, branch: string, head: string|null, current: boolean, switchable: boolean, reviewable: boolean, stats: string,
+    agent: { state: string, text: string }|null, description: string|null, notes: string[], remove: Removal|null, hints: Hint[], error: string|null }} Row */
 
-const NO_BASE = "No base branch: origin/HEAD, main and master don't exist";
+/** The header when no base branch exists. */
+export const NO_BASE = "No base branch: origin/HEAD, main and master don't exist";
 const OVERLAP_PATHS = 5;
-const HINT_LABELS = { remove: 'Copy remove command', unlock: 'Copy unlock command', prune: 'Copy prune command' };
+const OWN_WORKTREE = 'Switch to another worktree to remove this one.';
 const STATE_LABELS = { needsYou: 'needs you', working: 'working', done: 'done', idle: 'idle' };
 
 /** The popover's header and rows from the worktrees reply's overview; `root` is the page's worktree, `nowMs`, `locale` and `timeZone` date the activity,
-    and `statuses`, from `worktreeStatuses`, gives each row its worktree's agent state. */
-export function overviewRows(overview, root, nowMs, { statuses = new Map(), locale, timeZone } = {}) {
+    `statuses`, from `worktreeStatuses`, gives each row its worktree's agent state, and `busy`, a running action's reason, disables Remove. */
+export function overviewRows(overview, root, nowMs, { statuses = new Map(), locale, timeZone, busy = null } = {}) {
   const base = overview.base?.name ?? null;
   const rows = overview.worktrees.map((entry) => {
     const comparison = entry.comparison?.mergeBase == null ? null : entry.comparison;
@@ -23,6 +25,7 @@ export function overviewRows(overview, root, nowMs, { statuses = new Map(), loca
       path: entry.path,
       title: folderName(entry.path),
       branch: branchText(entry),
+      head: entry.head,
       current: entry.path === root,
       switchable: !entry.prunable && entry.path !== root,
       reviewable: comparison !== null,
@@ -30,11 +33,19 @@ export function overviewRows(overview, root, nowMs, { statuses = new Map(), loca
       agent: status === undefined ? null : { state: status.state, text: STATE_LABELS[status.state] },
       description: entry.description,
       notes: notes(entry, base),
-      hints: entry.hints.map(({ kind, command }) => ({ label: HINT_LABELS[kind], command })),
+      remove: removal(entry, root, busy),
+      hints: entry.hints.filter(({ kind }) => kind === 'unlock').map(({ command }) => ({ label: 'Copy unlock command', command })),
       error: entry.error,
     };
   });
   return { header: base === null ? NO_BASE : `Compared with ${base}`, rows };
+}
+
+function removal({ path, hints }, root, busy) {
+  const hint = hints.find(({ kind }) => kind === 'remove' || kind === 'prune');
+  if (hint === undefined) return null;
+  const reason = path === root ? OWN_WORKTREE : busy;
+  return { enabled: reason === null, reason, missing: hint.kind === 'prune' };
 }
 
 function branchText({ head, branch }) {

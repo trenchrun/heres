@@ -1,13 +1,12 @@
 /** The context menus' items and the action each item stands for: a worktree's, a commit's and a ref's, and their combinations. */
 
 /** @typedef {{ id: string, title: string, enabled?: boolean } | { separator: true }} MenuItem */
-/** @typedef {{ kind: 'switch'|'work'|'uncommitted'|'reveal', path: string } | { kind: 'copy', text: string } | { kind: 'link', commit: string }} MenuAction */
+/** @typedef {{ kind: 'switch'|'work'|'uncommitted'|'reveal', path: string } | { kind: 'copy', text: string } | { kind: 'link', commit: string }
+    | { kind: 'remove', path: string, head: string|null, agentSession: boolean }} MenuAction */
 /** @typedef {{ items: MenuItem[], actions: Map<string, MenuAction> }} Menu */
 
-const HINT_TITLES = { remove: 'Copy Remove Command', unlock: 'Copy Unlock Command', prune: 'Copy Prune Command' };
-
 /** A worktree's menu; `hints` only from an overview row, `count` its uncommitted paths or null, `baseName` null without a base or undefined when unknown. */
-export function worktreeMenu({ path, branch, prunable }, { root, baseName, count = null, hints = [] }) {
+export function worktreeMenu({ path, branch, prunable, head = null }, { root, baseName, count = null, hints = [], agentSession = false, busy = null }) {
   const menu = builder();
   if (!prunable) {
     menu.add('switch', 'Switch to Worktree', { kind: 'switch', path }, path !== root);
@@ -21,7 +20,10 @@ export function worktreeMenu({ path, branch, prunable }, { root, baseName, count
     menu.add('reveal', 'Reveal in Finder', { kind: 'reveal', path });
   }
   if (hints.length > 0) menu.separator();
-  for (const { kind, command } of hints) menu.add(`copy-${kind}`, HINT_TITLES[kind], { kind: 'copy', text: command });
+  for (const { kind, command } of hints) {
+    if (kind === 'unlock') menu.add('copy-unlock', 'Copy Unlock Command', { kind: 'copy', text: command });
+    else menu.add('remove', 'Remove Worktree…', { kind: 'remove', path, head, agentSession }, path !== root && busy === null);
+  }
   return menu.result;
 }
 

@@ -84,7 +84,7 @@ extension GitClient {
         return WorktreeComparison(ahead: ahead, behind: behind, mergeBase: mergeBase, files: changes.count + untracked.count, paths: paths, merged: merged)
     }
 
-    private func mergedByContent(
+    func mergedByContent(
         _ head: CommitHash, base: CommitHash, mergeBase: CommitHash, branchPaths: [String], in folder: URL
     ) async throws(GitError) -> WorktreeMerge? {
         guard (1...Self.mergedPathLimit).contains(branchPaths.count) else { return nil }
@@ -107,7 +107,7 @@ extension GitClient {
         return (ahead, behind)
     }
 
-    private static func paths(_ output: String) throws(GitError) -> [String] {
+    static func paths(_ output: String) throws(GitError) -> [String] {
         guard output.isEmpty || output.hasSuffix("\u{0}") else { throw malformed("diff-tree", "paths, each followed by NUL") }
         return output.split(separator: "\u{0}", omittingEmptySubsequences: false).dropLast().map(String.init)
     }

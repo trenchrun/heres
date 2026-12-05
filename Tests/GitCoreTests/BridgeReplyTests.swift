@@ -131,4 +131,20 @@ private let repo = URL(fileURLWithPath: "/tmp/repo")
 
         #expect(reply == .success(["uncommitted": .bool(true), "base": .string(hashB)]))
     }
+
+    @Test func aCleanUpRepliesWithEachItemAndItsErrorInTheRequestsOrder() throws {
+        let request = CleanupRequest(
+            worktrees: [WorktreeTarget(path: "/work/b", head: nil), WorktreeTarget(path: "/work/a", head: try CommitHash(hashA))],
+            branches: [try BranchTarget(name: RefName("refs/heads/x"), tip: CommitHash(hashB))]
+        )
+
+        let reply = BridgeReply.cleanUp(request, CleanupResult(worktrees: [nil, "a is locked."], branches: [nil]))
+
+        #expect(reply == .success([
+            "worktrees": .array([
+                .object(["path": .string("/work/b"), "error": .null]), .object(["path": .string("/work/a"), "error": .string("a is locked.")]),
+            ]),
+            "branches": .array([.object(["name": .string("refs/heads/x"), "tip": .string(hashB), "error": .null])]),
+        ]))
+    }
 }

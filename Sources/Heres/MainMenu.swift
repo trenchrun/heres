@@ -86,6 +86,7 @@ enum MainMenu {
         let menu = NSMenu(title: "Repository")
         menu.addItem(withTitle: "Fetch", action: #selector(RepoWindowController.fetchRemotes(_:)), keyEquivalent: "F")
         menu.addItem(withTitle: "Pull", action: #selector(RepoWindowController.pullBranch(_:)), keyEquivalent: "P")
+        menu.addItem(withTitle: "Clean Up…", action: #selector(RepoWindowController.cleanUp(_:)), keyEquivalent: "")
         return menu
     }
 

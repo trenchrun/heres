@@ -175,10 +175,11 @@ test('parseRefs rejects a ref line without 5 fields', () => {
   );
 });
 
-test('parseUpstreams maps main to origin/main, squashed to its gone upstream and the other branches to null', () => {
+test('parseUpstreams maps main to origin/main, squashed and abandoned to their gone upstreams and the other branches to null', () => {
   const upstreams = parseUpstreams(recorded(scripted, 'refs'));
 
   assert.deepEqual(Object.fromEntries(upstreams), {
+    'refs/heads/abandoned': 'refs/remotes/origin/abandoned',
     'refs/heads/b': null,
     'refs/heads/c': null,
     'refs/heads/d': null,

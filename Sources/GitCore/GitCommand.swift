@@ -4,7 +4,7 @@ public struct GitCommand: Sendable, Hashable {
     /// The git subcommands the app may run.
     public enum Subcommand: String, Sendable {
         case revParse = "rev-parse", revList = "rev-list", forEachRef = "for-each-ref", log, diffTree = "diff-tree", diffIndex = "diff-index", diff
-        case catFile = "cat-file", remote, fetch, merge, status, mergeBase = "merge-base", worktree, config
+        case catFile = "cat-file", remote, fetch, merge, status, mergeBase = "merge-base", worktree, config, branch
     }
 
     /// Options before every subcommand, overriding the user config that changes output.
@@ -180,6 +180,21 @@ public struct GitCommand: Sendable, Hashable {
         GitCommand(.forEachRef, ["--format=%(refname)%00%(upstream)%00%(upstream:track,nobracket)"] + branches.map(\.value))
     }
 
+    /// Lists each local branch's ref, tip, upstream ref, tracking state (`gone` for a missing upstream) and committer time, NUL-separated, one per line.
+    public static let branchTips = GitCommand(.forEachRef, [
+        "--format=%(refname)%00%(objectname)%00%(upstream)%00%(upstream:track,nobracket)%00%(committerdate:unix)", "refs/heads",
+    ])
+
+    /// Lists the local branches whose tips `base` reaches, one ref per line.
+    public static func mergedBranches(into base: CommitHash) -> GitCommand {
+        GitCommand(.forEachRef, ["--merged=" + base.value, "--format=%(refname)", "refs/heads"])
+    }
+
+    /// Prints the number of commits `tip` has that `base` doesn't.
+    public static func unmergedCount(tip: CommitHash, base: CommitHash) -> GitCommand {
+        GitCommand(.revList, ["--count", "--end-of-options", tip.value, "^" + base.value, "--"])
+    }
+
     /// Prints each commit's hash and commit time in seconds, NUL-separated, one commit per line.
     public static func headTimes(_ heads: [CommitHash]) -> GitCommand {
         GitCommand(.log, ["--no-walk=unsorted", "--format=%H%x00%ct", "--end-of-options"] + heads.map(\.value) + ["--"])
@@ -228,6 +243,17 @@ public struct GitCommand: Sendable, Hashable {
             .diffTree, changesArguments(hash, parent: parent, emptyTree: emptyTree), config: ["-c", "maintenance.auto=false"],
             writes: true, timeout: actionTimeout
         )
+    }
+
+    /// Writes: removes a linked worktree listed at `root`, deleting its folder with its git-ignored files; git refuses a dirty or locked one.
+    public static func removeWorktree(_ root: String) -> GitCommand {
+        GitCommand(.worktree, ["remove", "--end-of-options", root], writes: true, timeout: actionTimeout)
+    }
+
+    /// Writes: deletes a local branch, merged or not, with its reflog and config; git refuses one checked out in any worktree.
+    public static func deleteBranch(_ name: RefName) -> GitCommand {
+        precondition(name.value.hasPrefix("refs/heads/"), "only local branches are deleted")
+        return GitCommand(.branch, ["-D", "--end-of-options", String(name.value.dropFirst("refs/heads/".count))], writes: true, timeout: actionTimeout)
     }
 
     /// Returns the empty tree's id for an object format, or nil for an unknown format.

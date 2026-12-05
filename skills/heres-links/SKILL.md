@@ -5,7 +5,7 @@ description: Cite commits, ranges of commits, files and diff lines as links that
 
 # Heres links
 
-When you point the user at commits, files or lines to look at, cite them as Markdown links that open in Heres, a macOS viewer for Git history, unprompted.
+When you point the user at commits, files or lines to look at, cite them as Markdown links that open in Heres, a Git client for macOS, unprompted.
 
 `heres link [--commit <rev>] [--file <path>] [--lines <n>[-<m>]] [--side old|new] [path]` prints a `heres://open` URL, without opening Heres or needing it running.
 
