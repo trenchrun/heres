@@ -57,7 +57,7 @@ Rules:
 ## Guidelines
 
 - Swift 6 language mode with strict concurrency; UI types are `@MainActor`. Never lower the language mode or add `@preconcurrency`, `nonisolated(unsafe)` or `@unchecked Sendable` to get around a diagnostic without asking.
-- Tests come first; the testing policy and method are in the `tdd` skill. Never weaken, skip or delete a test to make a change pass.
+- Tests come first; the testing policy is in `.claude/skill-notes/tdd.md`, which the shared `tdd` skill inserts with its method. Never weaken, skip or delete a test to make a change pass.
 - Tests build their own temporary repos and never touch the user's repos or global git config.
 - Never fail silently. Git errors reach the UI as a visible error state; parsers reject malformed input with an error naming what was expected. If something cannot be achieved as asked, ask instead of removing code or adding stubs.
 - Ask before adding a dependency or tool.
