@@ -27,6 +27,7 @@ Plans live in `feature-plans/<feature-id>/` as public design records: a `summary
 - Serve the agent commands to MCP clients as tools over stdio, the worktree overview among them as `read_worktrees`: `heres mcp`, added to Claude Code with `claude mcp add --scope user heres -- heres mcp`, which also tells Claude Code sessions loaded with it as a channel of each Send
 - Swift tests: `swift test`, or `swift test --filter <suite>`
 - Web tests: `node --test 'web/test/**/*.test.js'`, or `node --test web/test/<file>.test.js`
+- CI: `.github/workflows/ci.yml` runs `swift test`, the web tests and `scripts/build.sh release` on macOS for every push and pull request to `main`
 - Regenerate the web test fixtures, among them the Settings page's reply, after a change to GitCore's commands or settings: `swift run make-fixtures`
 - Regenerate the app icon after a change to its source: `swift run make-icon branding/icon.svg resources/AppIcon.icns`
 - Mock mode, the web UI in a browser on the recorded fixtures: `scripts/dev.sh`, then open the URL it prints, or `settings.html?mock` for the Settings page
@@ -66,6 +67,7 @@ Rules:
 - Never fail silently. Git errors reach the UI as a visible error state; parsers reject malformed input with an error naming what was expected. If something cannot be achieved as asked, ask instead of removing code or adding stubs.
 - Ask before adding a dependency or tool.
 - Commit, push or change git config only when asked.
+- Every change reaches `main` through a pull request; never push to `main`.
 - **Always ask before every launch of the app** (`open build/Heres.app`, `heres`, opening it after `scripts/install.sh`): it opens a window and takes focus. An approval covers only the launches it named; `--launch` (the run-plan skill's option for this repo) approves the launches a plan's steps specify. Mock-mode pages may be opened with `open`.
 - When asked to review code, review the code itself. Don't run tests, builds or tools unless asked.
 - Review pages and previews go to local files (the scratchpad unless a path is given), opened with `open`. Publish an Artifact only when asked; the `run-plan` skill publishes its gates' review pages.

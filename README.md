@@ -75,6 +75,8 @@ Heres has no telemetry and no accounts. It contacts a remote only through git: w
 - [Settings](docs/settings.md): what Heres adds to an agent's context.
 - [Install](docs/install.md): building from source, and what Heres needs to build and to run.
 - [Development](docs/development.md): tests, mock mode and fixtures.
+- [Contributing](CONTRIBUTING.md): pull requests, the project's rules, and review.
+- [Security](SECURITY.md): reporting a vulnerability privately.
 
 ## Support
 

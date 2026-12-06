@@ -1,0 +1,59 @@
+name: Bug report
+description: Something in Heres doesn't work as it should.
+labels: [bug]
+body:
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you saw, and the steps that lead to it.
+      placeholder: |
+        1. Open a repository that …
+        2. Select …
+        3. …
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: input
+    id: heres-version
+    attributes:
+      label: Heres version
+      description: From Heres > About Heres.
+      placeholder: 0.1.0
+    validations:
+      required: true
+  - type: input
+    id: macos-version
+    attributes:
+      label: macOS version
+      placeholder: "15.5"
+    validations:
+      required: true
+  - type: input
+    id: git-version
+    attributes:
+      label: Git version
+      description: The output of `git --version`.
+      placeholder: git version 2.50.1
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How Heres was installed
+      options:
+        - Homebrew
+        - Homebrew with --HEAD
+        - From source
+    validations:
+      required: true
+  - type: input
+    id: claude-code-version
+    attributes:
+      label: Claude Code version
+      description: For a bug in an agent feature, the output of `claude --version`.

@@ -164,7 +164,7 @@ import RepoBuilder
         let error = await #expect(throws: GitError.self) { try await client.deleteBranch(try await branchTarget(client, "side")) }
 
         guard case .failed(_, let stderr) = error else { Issue.record("expected git's failure, got \(String(describing: error))"); return }
-        #expect(stderr.contains("checked out"))
+        #expect(stderr.lowercased().contains("cannot delete branch 'side'"))
         #expect(try await client.resolveCommit(Revision("refs/heads/side")) != nil)
     }
 

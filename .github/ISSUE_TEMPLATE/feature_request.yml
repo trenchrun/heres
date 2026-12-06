@@ -1,0 +1,26 @@
+name: Feature request
+description: Suggest a new feature or a change to one.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: "Every change keeps two of Heres' rules: it writes to a repository only when you click, and it has no dependencies."
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What you're trying to do, and what gets in the way.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior
+      description: What Heres would do instead.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Other ways to solve it, including what you do today.
