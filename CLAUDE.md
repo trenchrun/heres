@@ -29,7 +29,7 @@ Plans live in `feature-plans/<feature-id>/` as public design records: a `summary
 - Serve the agent commands to MCP clients as tools over stdio, the worktree overview among them as `read_worktrees`: `heres mcp`, added to Claude Code with `claude mcp add --scope user heres -- heres mcp`, which also tells Claude Code sessions loaded with it as a channel of each Send
 - Swift tests: `swift test`, or `swift test --filter <suite>`
 - Web tests: `node --test 'web/test/**/*.test.js'`, or `node --test web/test/<file>.test.js`
-- CI: `.github/workflows/ci.yml` runs `swift test`, the web tests and `scripts/build.sh release` on macOS for every push and pull request to `main`
+- CI: `.github/workflows/ci.yml` runs `swift test`, the web tests and `scripts/build.sh release` on macOS for every push and pull request to `main`, except changes to docs alone, which a Linux job detects
 - Regenerate the web test fixtures, among them the Settings page's reply, after a change to GitCore's commands or settings: `swift run make-fixtures`
 - Regenerate the app icon after a change to its source: `swift run make-icon branding/icon.svg resources/AppIcon.icns`
 - Mock mode, the web UI in a browser on the recorded fixtures: `scripts/dev.sh`, then open the URL it prints, or `settings.html?mock` for the Settings page

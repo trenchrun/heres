@@ -14,8 +14,45 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # a change to docs alone skips test, which still passes the ruleset's required check
+  changes:
+    name: changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.files.outputs.code }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Check whether more than docs changed
+        id: files
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          code=false
+          if [[ "$BASE" =~ ^0*$ ]]; then
+            code=true
+          elif ! files=$(git diff --name-only --no-renames "$BASE" HEAD) || [[ -z "$files" ]]; then
+            code=true
+          else
+            while IFS= read -r file; do
+              case "$file" in
+                # Tests/CLITests/PluginTests.swift reads it
+                docs/claude-code.md) code=true ;;
+                # docs that neither ship in the app nor are read by tests
+                README.md | CLAUDE.md | CONTRIBUTING.md | CODE_OF_CONDUCT.md | SECURITY.md | LICENSE | docs/* | feature-plans/* | branding/* | \
+                  .claude/skill-notes/* | .github/ISSUE_TEMPLATE/* | .github/pull_request_template.md) ;;
+                *) code=true ;;
+              esac
+            done <<<"$files"
+          fi
+          echo "code=$code" >>"$GITHUB_OUTPUT"
+          echo "More than docs changed: $code"
   test:
     name: test
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: macos-15
     timeout-minutes: 30
     steps:

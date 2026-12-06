@@ -30,7 +30,7 @@ scripts/dev.sh                       # the web UI in a browser on recorded fixtu
 
 ## Review and merge
 
-- CI builds and tests every pull request on macOS, and must be green.
+- CI builds and tests every pull request on macOS, except one that changes only docs, and must be green.
 - The maintainer reviews and squash-merges, so the pull request's title becomes the commit's subject.
 - The maintainer decides what fits the project's scope.
 
