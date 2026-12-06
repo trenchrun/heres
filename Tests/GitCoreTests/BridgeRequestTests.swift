@@ -254,13 +254,38 @@ private func branchItem(_ name: String, tip: String = hashA) -> JSONValue {
         #expect(decoded.count == 30)
     }
 
+    @Test func contextMenuDecodesShortcutsAndCopyItems() throws {
+        let items: [[String: Any]] = [
+            ["id": "send", "title": "Send Lines to Agent", "shortcut": "sendSelection"],
+            ["id": "comment", "title": "Comment on Lines", "shortcut": "addComment"],
+            ["id": "send-review", "title": "Send Review to Agent", "shortcut": "sendReview"], ["copy": true],
+            ["id": "copy-path", "title": "Copy Path", "shortcut": NSNull()],
+        ]
+
+        #expect(try BridgeRequest.decode(kind: "contextMenu", params: ["items": items, "x": 1, "y": 2]) == .contextMenu(
+            items: [
+                .item(id: "send", title: "Send Lines to Agent", enabled: true, shortcut: .sendSelection),
+                .item(id: "comment", title: "Comment on Lines", enabled: true, shortcut: .addComment),
+                .item(id: "send-review", title: "Send Review to Agent", enabled: true, shortcut: .sendReview), .copy,
+                .item(id: "copy-path", title: "Copy Path", enabled: true, shortcut: nil),
+            ],
+            x: 1, y: 2))
+    }
+
     @Test func revealInFinderDecodesAnAbsolutePath() throws {
         #expect(try BridgeRequest.decode(kind: "revealInFinder", params: ["path": "/work/repo/.claude/worktrees/a"])
             == .revealInFinder(path: "/work/repo/.claude/worktrees/a"))
     }
 
     @Test func linkDecodesAFullHash() throws {
-        #expect(try BridgeRequest.decode(kind: "link", params: ["commit": hashA]) == .link(try CommitHash(hashA)))
+        #expect(try BridgeRequest.decode(kind: "link", params: ["commit": hashA]) == .link(commit: try CommitHash(hashA), base: nil, file: nil, lines: nil))
+    }
+
+    @Test func linkDecodesABaseAFileAndLines() throws {
+        let params: [String: Any] = ["commit": hashA, "base": hashB, "file": "src/a.txt", "lines": ["side": "old", "start": 3, "end": 7]]
+
+        #expect(try BridgeRequest.decode(kind: "link", params: params) == .link(
+            commit: try CommitHash(hashA), base: try CommitHash(hashB), file: try RepoPath("src/a.txt"), lines: try LineRange(side: .old, start: 3, end: 7)))
     }
 
     @Test func takeNavigationDecodesIgnoringItsParams() throws {
@@ -633,6 +658,18 @@ private func branchItem(_ name: String, tip: String = hashA) -> JSONValue {
         #expect { try BridgeRequest.decode(kind: "link", params: params) } throws: { invalidField($0) == "commit" }
     }
 
+    @Test(arguments: [
+        (["lines": .object(["side": .string("new"), "start": .number(1), "end": .number(2)])], "lines"),
+        (["base": .string(String(hashB.prefix(7)))], "base"),
+        (["file": .string("a.txt"), "lines": .object(["side": .string("both"), "start": .number(1), "end": .number(2)])], "lines.side"),
+        (["uncommitted": .bool(true)], "uncommitted"),
+    ] as [([String: JSONValue], String)])
+    func anInvalidLinkPlaceNamesItsField(extra: [String: JSONValue], field: String) {
+        let params = ["commit": JSONValue.string(hashA)].merging(extra) { $1 }
+
+        #expect { try BridgeRequest.decode(kind: "link", params: params) } throws: { invalidField($0) == field }
+    }
+
     @Test(arguments: [0, 31])
     func aContextMenuWithoutItemsOrWithMoreThan30NamesTheItems(count: Int) {
         let items = (0..<count).map { menuItem(id: "item-\($0)") }
@@ -663,7 +700,9 @@ private func branchItem(_ name: String, tip: String = hashA) -> JSONValue {
         (.object(["id": .string("a")]), "items[0].title"), (menuItem(id: ""), "items[0].id"), (menuItem(id: String(repeating: "i", count: 101)), "items[0].id"),
         (.object(["title": .string("A")]), "items[0].id"), (menuItem(extra: ["enabled": .string("yes")]), "items[0].enabled"),
         (menuItem(extra: ["action": .string("copy")]), "items[0].action"), (.object(["separator": .bool(true), "id": .string("a")]), "items[0].id"),
-        (.object(["separator": .bool(false)]), "items[0].separator"),
+        (.object(["separator": .bool(false)]), "items[0].separator"), (menuItem(extra: ["shortcut": .string("copy")]), "items[0].shortcut"),
+        (menuItem(extra: ["shortcut": .bool(true)]), "items[0].shortcut"), (.object(["copy": .bool(false)]), "items[0].copy"),
+        (.object(["copy": .bool(true), "id": .string("a")]), "items[0].id"),
     ])
     func anInvalidMenuItemNamesItsField(item: JSONValue, field: String) {
         #expect { try BridgeRequest.decode(kind: "contextMenu", params: menuParams(items: .array([item]))) } throws: { invalidField($0) == field }

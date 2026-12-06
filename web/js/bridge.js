@@ -101,6 +101,14 @@ function transport(location, fetch, delays) {
   return mockTransport(location, set || 'scripted', fetch, delays);
 }
 
+// the parameters in OpenTarget's order, each only when given
+function mockLink(set, { commit, base, file, lines }) {
+  const lineText = lines && (lines.start === lines.end ? `${lines.start}` : `${lines.start}-${lines.end}`);
+  const values = [['commit', commit], ['base', base], ['file', file], ['lines', lineText], ['side', lines?.side]];
+  const query = values.filter(([, value]) => value != null).map(([name, value]) => `&${name}=${encodeURIComponent(value).replaceAll('%2F', '/')}`);
+  return `heres://open?repo=/fixtures/${set}${query.join('')}`;
+}
+
 function mockTransport(location, set, fetch, { actionDelay, agentDelay, now }) {
   const prefs = mockPrefs(set);
   const query = new URLSearchParams(location.search);
@@ -195,7 +203,7 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay, now }) {
       const item = params.items.find((candidate) => candidate.id === menuChoice && candidate.enabled !== false);
       return { ok: true, data: { chosen: item?.id ?? null } };
     }
-    if (kind === 'link') return { ok: true, data: { url: `heres://open?repo=/fixtures/${set}&commit=${params.commit}` } };
+    if (kind === 'link') return { ok: true, data: { url: mockLink(set, params) } };
     const answered = ['setPrefs', 'copyText', 'setSelection', 'sendSelection', 'setReview', 'sendReview', 'showWorktree', 'revealInFinder'];
     if (answered.includes(kind)) return { ok: true, data: {} };
     replies ??= loadReplies(location, set, fetch);

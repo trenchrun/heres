@@ -189,6 +189,30 @@ test('mock link replies with the commit\'s heres://open URL in the set\'s record
   assert.deepEqual(reply, { url: `heres://open?repo=/fixtures/scripted&commit=${commits[0].hash}` });
 });
 
+test('mock link with a base, a file and lines replies with them in OpenTarget\'s order', async () => {
+  const [head, base] = commits;
+  const reply = await mockBridge().request('link', { commit: head.hash, base: base.hash, file: 'src/app.js', lines: { side: 'old', start: 3, end: 5 } });
+
+  assert.deepEqual(reply, { url: `heres://open?repo=/fixtures/scripted&commit=${head.hash}&base=${base.hash}&file=src/app.js&lines=3-5&side=old` });
+});
+
+test('mock link to a single line names it once', async () => {
+  const reply = await mockBridge().request('link', { commit: commits[0].hash, file: 'a.txt', lines: { side: 'new', start: 4, end: 4 } });
+
+  assert.deepEqual(reply, { url: `heres://open?repo=/fixtures/scripted&commit=${commits[0].hash}&file=a.txt&lines=4&side=new` });
+});
+
+const copyMenu = { items: [{ id: 'send', title: 'Send File to Agent', shortcut: 'sendSelection' }, { separator: true }, { copy: true }], x: 4, y: 8 };
+
+test('mock contextMenu keeps a menu holding a Copy item as heres.lastMenu, and menu=<id> never chooses the Copy item', async () => {
+  const chosen = async (search) => (await mockBridge(search).request('contextMenu', copyMenu)).chosen;
+
+  assert.deepEqual(
+    { choices: [await chosen('?mock'), await chosen('?mock&menu=copy'), await chosen('?mock&menu=')], last: globalThis.heres.lastMenu },
+    { choices: [null, null, null], last: copyMenu },
+  );
+});
+
 test('mock revealInFinder replies with nothing and keeps the path as heres.lastRevealed', async () => {
   const reply = await mockBridge().request('revealInFinder', { path: '/fixtures/y' });
 

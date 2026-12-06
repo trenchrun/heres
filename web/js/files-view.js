@@ -7,8 +7,8 @@ const ROW_PADDING = 8;
 const INDENT = 16;
 const STATUS_TITLES = { A: 'Added', M: 'Modified', D: 'Deleted', R: 'Renamed', C: 'Copied', T: 'Type changed' };
 
-/** Creates the files pane; `onSelectFile` gets the selected change and what it is compared with, or nulls; `onSelectParent` a parent's index. */
-export function createFilesView(root, { onSelectFile = () => {}, onSelectParent = () => {} } = {}) {
+/** Creates the files pane; `onSelectFile` gets the selected change and what it is compared with, or nulls; `onSelectParent` a parent's index; right-clicks. */
+export function createFilesView(root, { onSelectFile = () => {}, onSelectParent = () => {}, onContextMenu = () => {} } = {}) {
   root.replaceChildren();
   root.classList.add('files');
   const header = element('div', 'files-header');
@@ -103,13 +103,26 @@ export function createFilesView(root, { onSelectFile = () => {}, onSelectParent 
       } else {
         const entry = { change: node.change, row: fileRow(node), dirs, index: entries.length };
         entry.row.style.paddingLeft = `${ROW_PADDING + (depth + 1) * INDENT}px`;
-        entry.row.addEventListener('click', () => choose(entry));
+        entry.row.addEventListener('click', (event) => {
+          if (!event.ctrlKey) choose(entry);
+        });
         entries.push(entry);
         container.append(entry.row);
       }
     }
   }
 
+  // a file row's right-click or Control-click opens its menu, leaving the focus and the chosen file as they were
+  list.addEventListener('mousedown', (event) => {
+    if ((event.button === 2 || event.ctrlKey) && event.target.closest('.tree-file')) event.preventDefault();
+  });
+  list.addEventListener('contextmenu', (event) => {
+    const row = event.target.closest('.tree-file');
+    if (row === null) return;
+    event.preventDefault();
+    const { change } = entries.find((entry) => entry.row === row);
+    onContextMenu({ change, x: event.clientX, y: event.clientY });
+  });
   list.addEventListener('keydown', (event) => {
     if ((event.key !== 'ArrowUp' && event.key !== 'ArrowDown') || event.metaKey || event.altKey || event.ctrlKey) return;
     event.preventDefault();

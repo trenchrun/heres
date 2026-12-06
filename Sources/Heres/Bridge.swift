@@ -167,9 +167,10 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             return .success(["chosen": popUpMenu(items, x: x, y: y).map(JSONValue.string) ?? .null])
         case .revealInFinder(let path):
             return await revealWorktree(path)
-        case .link(let commit):
+        case .link(let commit, let base, let file, let lines):
             do throws(GitError) {
-                let target = try OpenTarget(folder: URL(fileURLWithPath: client.repo.root, isDirectory: true), commit: commit, file: nil)
+                let folder = URL(fileURLWithPath: client.repo.root, isDirectory: true)
+                let target = try OpenTarget(folder: folder, commit: commit, base: base, file: file, lines: lines)
                 return .success(["url": .string(target.url.absoluteString)])
             } catch {
                 return BridgeReply(error)
@@ -247,11 +248,18 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             switch item {
             case .separator:
                 menu.addItem(.separator())
-            case .item(let id, let title, let enabled):
+            case .copy:
+                // the web view copies what ⌘C copies; the page isn't told
+                let menuItem = NSMenuItem(title: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "")
+                menuItem.target = webView
+                Self.setKeyEquivalent(of: #selector(NSText.copy(_:)), on: menuItem)
+                menu.addItem(menuItem)
+            case .item(let id, let title, let enabled, let shortcut):
                 let menuItem = NSMenuItem(title: title, action: #selector(chooseMenuItem(_:)), keyEquivalent: "")
                 menuItem.target = self
                 menuItem.representedObject = id
                 menuItem.isEnabled = enabled
+                if let shortcut { Self.setKeyEquivalent(of: shortcut.action, on: menuItem) }
                 menu.addItem(menuItem)
             }
         }
@@ -264,6 +272,13 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
 
     @objc private func chooseMenuItem(_ sender: NSMenuItem) {
         chosenMenuItem = sender.representedObject as? String
+    }
+
+    // shows the shortcut of the main menu's item for the same command; the item stays without one when the main menu has none
+    private static func setKeyEquivalent(of action: Selector, on item: NSMenuItem) {
+        guard let (key, modifiers) = MainMenu.keyEquivalent(of: action) else { return }
+        item.keyEquivalent = key
+        item.keyEquivalentModifierMask = modifiers
     }
 
     private func revealWorktree(_ path: String) async -> BridgeReply {
@@ -329,6 +344,16 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         case .string(let string): string
         case .array(let array): array.map(foundationObject)
         case .object(let object): object.mapValues(foundationObject)
+        }
+    }
+}
+
+private extension MenuShortcut {
+    var action: Selector {
+        switch self {
+        case .sendSelection: #selector(RepoWindowController.sendSelection(_:))
+        case .addComment: #selector(RepoWindowController.addComment(_:))
+        case .sendReview: #selector(RepoWindowController.sendReview(_:))
         }
     }
 }

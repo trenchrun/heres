@@ -17,10 +17,17 @@ const MODE_NAMES = { 100644: 'regular file', 100755: 'executable', 120000: 'symb
 const MIN_DIGITS = 2;
 const SELECTION_DELAY = 200;
 
-/** Creates the diff pane; its callbacks get the toggled layout, the selected lines' positions, a clicked note's number, and comment and editor actions. */
+/** Creates the diff pane; its callbacks get the toggled layout, the selected lines' positions, a clicked note's number, comment actions and right-clicks. */
 export function createDiffView(
   root,
-  { onLayoutChange = () => {}, onSelectLines = () => {}, onSelectNote = () => {}, onAddComment = () => {}, commentActions = {} } = {},
+  {
+    onLayoutChange = () => {},
+    onSelectLines = () => {},
+    onSelectNote = () => {},
+    onAddComment = () => {},
+    onContextMenu = () => {},
+    commentActions = {},
+  } = {},
 ) {
   root.replaceChildren();
   root.classList.add('diff');
@@ -201,7 +208,23 @@ export function createDiffView(
     [notes, noteCount, comments, editor] = [fileNotes, count, fileComments, editorState];
   }
 
+  // a right-click on a line row outside the selection selects that whole row; buttons, cards and the editor report nothing
+  function showMenu(event) {
+    if (event.target.closest('button, .note-card, .comment-card, .comment-editor') !== null) return;
+    const row = event.target.closest('.diff-row[data-hunk]');
+    if (row !== null && !selectedRowNodes(body).includes(row)) {
+      selectNodes(row, row);
+      clearTimeout(selectionTimer);
+      reportLines(selectedPositions(body));
+    }
+    event.preventDefault();
+    const selection = document.getSelection();
+    const hasText = selection !== null && !selection.isCollapsed && root.contains(selection.anchorNode) && root.contains(selection.focusNode);
+    onContextMenu({ x: event.clientX, y: event.clientY, hasText });
+  }
+
   setLayout(layout);
+  root.addEventListener('contextmenu', showMenu);
   document.addEventListener('selectionchange', () => {
     clearTimeout(selectionTimer);
     selectionTimer = setTimeout(() => reportLines(selectedPositions(body)), SELECTION_DELAY);
@@ -432,14 +455,18 @@ function selectRows(container, layout, { side, positions }) {
   const columns = container.querySelectorAll('.diff-lines');
   const column = layout === 'split' && side === 'new' ? columns[1] : columns[0];
   const [first, last] = [positions[0], positions.at(-1)].map(({ hunk, index }) => column.querySelector(`.diff-row[data-hunk="${hunk}"][data-index="${index}"]`));
+  selectNodes(first, last);
+  first.scrollIntoView({ block: 'center', inline: 'nearest' });
+}
+
+// whole rows, so that a first or last row with empty code counts as selected
+function selectNodes(first, last) {
   const range = document.createRange();
-  // whole rows, so that a first or last row with empty code counts as selected
   range.setStartBefore(first);
   range.setEndAfter(last);
   const selection = document.getSelection();
   selection.removeAllRanges();
   selection.addRange(range);
-  first.scrollIntoView({ block: 'center', inline: 'nearest' });
 }
 
 function selectedPositions(container) {

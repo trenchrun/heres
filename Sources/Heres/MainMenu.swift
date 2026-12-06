@@ -19,6 +19,20 @@ enum MainMenu {
         return mainMenu
     }
 
+    /// The key equivalent and modifiers of the main menu's item whose action is `action`, or nil when it has none.
+    static func keyEquivalent(of action: Selector) -> (key: String, modifiers: NSEvent.ModifierFlags)? {
+        guard let item = NSApp.mainMenu.flatMap({ item(with: action, in: $0) }), !item.keyEquivalent.isEmpty else { return nil }
+        return (item.keyEquivalent, item.keyEquivalentModifierMask)
+    }
+
+    private static func item(with action: Selector, in menu: NSMenu) -> NSMenuItem? {
+        for item in menu.items {
+            if item.action == action { return item }
+            if let submenu = item.submenu, let found = self.item(with: action, in: submenu) { return found }
+        }
+        return nil
+    }
+
     private static func appMenu() -> NSMenu {
         let menu = NSMenu(title: "Heres")
         menu.addItem(withTitle: "About Heres", action: #selector(AboutAction.showAboutPanel(_:)), keyEquivalent: "").target = aboutAction

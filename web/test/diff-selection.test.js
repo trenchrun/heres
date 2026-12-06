@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { selectedLines, targetPositions } from '../js/diff-selection.js';
+import { lineRange, selectedLines, targetPositions } from '../js/diff-selection.js';
 
 const line = (kind, text, oldLine, newLine) => ({ kind, text, oldLine, newLine, noNewline: false });
 
@@ -147,4 +147,26 @@ test('selectedLines on a target\'s positions lists exactly the target\'s lines',
     { kind: '+', old: null, new: 4, text: 'new a' },
     { kind: '+', old: null, new: 5, text: 'new b' },
   ]);
+});
+
+const reported = (...positions) => selectedLines(file, positions.map(([hunk, index]) => ({ hunk, index }))).lines;
+
+test('lineRange names the new side for removed and added lines in the unified layout, skipping the removed numbers', () => {
+  assert.deepEqual(lineRange(reported([0, 1], [0, 2], [0, 3], [0, 4]), null), { side: 'new', start: 4, end: 5 });
+});
+
+test('lineRange names the old side for only removed lines', () => {
+  assert.deepEqual(lineRange(reported([0, 1], [0, 2]), null), { side: 'old', start: 4, end: 5 });
+});
+
+test('lineRange names the split layout\'s old column for a context and a removed line', () => {
+  assert.deepEqual(lineRange(reported([0, 0], [0, 1]), 'old'), { side: 'old', start: 3, end: 4 });
+});
+
+test('lineRange spans lines across two hunks from the first number to the last', () => {
+  assert.deepEqual(lineRange(reported([0, 5], [1, 0], [1, 1]), null), { side: 'new', start: 6, end: 21 });
+});
+
+test('lineRange names nothing for no lines', () => {
+  assert.equal(lineRange([], null), null);
 });

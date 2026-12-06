@@ -1,8 +1,14 @@
-/** The context menus' items and the action each item stands for: a worktree's, a commit's and a ref's, and their combinations. */
+/** The context menus' items and the action each item stands for, by what was right-clicked, and the report a Send of it carries. */
 
-/** @typedef {{ id: string, title: string, enabled?: boolean } | { separator: true }} MenuItem */
-/** @typedef {{ kind: 'switch'|'work'|'uncommitted'|'reveal', path: string } | { kind: 'copy', text: string } | { kind: 'link', commit: string }
-    | { kind: 'remove', path: string, head: string|null, agentSession: boolean }} MenuAction */
+import { lineRange } from './diff-selection.js';
+
+/** @typedef {{ id: string, title: string, enabled?: boolean, shortcut?: 'sendSelection'|'addComment'|'sendReview' } | { copy: true }
+    | { separator: true }} MenuItem */
+/** @typedef {{ kind: 'switch'|'work'|'uncommitted'|'reveal', path: string } | { kind: 'copy', text: string }
+    | { kind: 'link', commit: string, base?: string, file?: string, lines?: { side: 'old'|'new', start: number, end: number } }
+    | { kind: 'remove', path: string, head: string|null, agentSession: boolean } | { kind: 'sendSelection'|'addComment'|'sendReview' }
+    | { kind: 'send', scope: SendScope } | { kind: 'commentFile', path: string }} MenuAction */
+/** @typedef {{ commit: { hash: string, parents: string[] } } | { place: true } | { file: { path: string, oldPath: string | null } }} SendScope */
 /** @typedef {{ items: MenuItem[], actions: Map<string, MenuAction> }} Menu */
 
 /** A worktree's menu; `hints` only from an overview row, `count` its uncommitted paths or null, `baseName` null without a base or undefined when unknown. */
@@ -27,9 +33,11 @@ export function worktreeMenu({ path, branch, prunable, head = null }, { root, ba
   return menu.result;
 }
 
-/** A commit row's menu: its full hash, its subject and its `heres://open` link to copy. */
-export function commitMenu({ hash, subject }) {
+/** A commit's menu: Send Commit to Agent, then its full hash, its subject and its `heres://open` link to copy. */
+export function commitMenu({ hash, subject, parents }) {
   const menu = builder();
+  menu.add('send-commit', 'Send Commit to Agent', { kind: 'send', scope: { commit: { hash, parents } } });
+  menu.separator();
   menu.add('copy-hash', 'Copy Hash', { kind: 'copy', text: hash });
   menu.add('copy-subject', 'Copy Subject', { kind: 'copy', text: subject }, subject !== '');
   menu.add('copy-link', 'Copy Link', { kind: 'link', commit: hash });
@@ -43,6 +51,56 @@ export function refMenu({ text }) {
   return menu.result;
 }
 
+/** The diff pane's menu, acting on the window's selection: `lines` are the selected diff lines, `column` the split layout's column or null. */
+export function diffMenu({ place, file, lines, column, hasText, drafts }) {
+  const menu = builder();
+  const what = lines.length > 0 ? 'Lines' : 'File';
+  menu.add('send', `Send ${what} to Agent`, { kind: 'sendSelection' }, true, 'sendSelection');
+  menu.add('comment', `Comment on ${what}`, { kind: 'addComment' }, true, 'addComment');
+  if (drafts > 0) menu.add('send-review', 'Send Review to Agent', { kind: 'sendReview' }, true, 'sendReview');
+  menu.separator();
+  if (hasText) menu.copy();
+  const linked = linkedPlace(place);
+  if (linked !== null) {
+    const range = lines.length > 0 ? lineRange(lines, column) : null;
+    menu.add('copy-link', `Copy Link to ${what}`, { kind: 'link', ...linked, file: file.path, ...(range !== null && { lines: range }) });
+  }
+  menu.add('copy-path', 'Copy Path', { kind: 'copy', text: file.path });
+  return menu.result;
+}
+
+/** A changed file's menu, acting on that file in the shown place without selecting it. */
+export function fileMenu({ path, oldPath }, { place, drafts }) {
+  const menu = builder();
+  menu.add('send-file', 'Send File to Agent', { kind: 'send', scope: { file: { path, oldPath } } });
+  menu.add('comment-file', 'Comment on File', { kind: 'commentFile', path });
+  if (drafts > 0) menu.add('send-review', 'Send Review to Agent', { kind: 'sendReview' }, true, 'sendReview');
+  menu.separator();
+  menu.add('copy-path', 'Copy Path', { kind: 'copy', text: path });
+  const linked = linkedPlace(place);
+  if (linked !== null) menu.add('copy-link', 'Copy Link to File', { kind: 'link', ...linked, file: path });
+  return menu.result;
+}
+
+/** The details pane's menu: Copy with a text selection, then the commit's menu, or a Send of the uncommitted changes or the range. */
+export function detailsMenu({ place, commit, hasText }) {
+  const shown = place?.kind === 'uncommitted' || place?.kind === 'range' ? placeMenu(place) : commitMenu(commit);
+  if (!hasText) return shown;
+  const copy = builder();
+  copy.copy();
+  return joinMenus(copy.result, shown);
+}
+
+/** The report a Send of what was right-clicked carries: the window's `report` narrowed to `scope`, with no note. */
+export function narrowReport(report, scope) {
+  const narrowed = { ...report, file: null, lines: [], truncated: false, note: null };
+  if (scope.file !== undefined) return { ...narrowed, file: scope.file };
+  if (scope.commit === undefined) return narrowed;
+  const { hash, parents } = scope.commit;
+  if (report.commit === hash && !report.uncommitted && !report.range) return narrowed;
+  return { ...narrowed, commit: hash, parent: parents[0] ?? 'empty', uncommitted: false, range: false };
+}
+
 /** Joins menus in order with a separator between them; an id an earlier menu uses gets a numbered one. */
 export function joinMenus(...menus) {
   const joined = builder();
@@ -53,21 +111,46 @@ export function joinMenus(...menus) {
         joined.separator();
         continue;
       }
+      if (item.copy) {
+        joined.copy();
+        continue;
+      }
       let id = item.id;
       for (let number = 2; joined.result.actions.has(id); number++) id = `${item.id}-${number}`;
-      joined.add(id, item.title, menu.actions.get(item.id), item.enabled);
+      joined.add(id, item.title, menu.actions.get(item.id), item.enabled, item.shortcut);
     }
   });
   return joined.result;
+}
+
+function placeMenu(place) {
+  const menu = builder();
+  menu.add('send-place', `Send ${place.kind === 'range' ? 'Range' : 'Uncommitted Changes'} to Agent`, { kind: 'send', scope: { place: true } });
+  const linked = linkedPlace(place);
+  if (linked !== null) {
+    menu.separator();
+    menu.add('copy-link', 'Copy Link', { kind: 'link', ...linked });
+  }
+  return menu.result;
+}
+
+// a commit against its first parent, or a range whose head is a commit; the uncommitted changes and a range to the working tree have no links
+function linkedPlace(place) {
+  if (place?.kind === 'commit' && place.parent === place.firstParent) return { commit: place.hash };
+  if (place?.kind === 'range' && place.head !== null) return { commit: place.head, base: place.base };
+  return null;
 }
 
 function builder() {
   const result = { items: [], actions: new Map() };
   return {
     result,
-    add(id, title, action, enabled = true) {
-      result.items.push({ id, title, enabled });
+    add(id, title, action, enabled = true, shortcut = undefined) {
+      result.items.push(shortcut === undefined ? { id, title, enabled } : { id, title, enabled, shortcut });
       result.actions.set(id, action);
+    },
+    copy() {
+      result.items.push({ copy: true });
     },
     separator() {
       result.items.push({ separator: true });
