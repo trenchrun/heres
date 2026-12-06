@@ -27,7 +27,7 @@ From Latin *hērēs*, heir: every commit inherits from the ones before it.
 
   <picture><source media="(prefers-color-scheme: dark)" srcset="branding/screenshots/review-dark.png"><img src="branding/screenshots/review-light.png" alt="Review comments on a diff, one with the agent's reply"></picture>
 
-- **Your work stays yours:** Heres writes to a repo only when you click Fetch, Pull, Download, Remove or Clean Up, and fetches once when a window opens.
+- **Your work stays yours:** Heres writes to a repo only when you click Fetch, Pull, Download, Remove or Clean Up, and fetches once when a repository's window opens.
 
 ## Install
 
