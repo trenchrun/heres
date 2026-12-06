@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# Builds the app and its heres command and assembles build/Heres.app, signed ad hoc.
+# Builds the app and its heres command and assembles build/Heres.app, signed ad hoc, or by HERES_SIGN_IDENTITY, a Developer ID, with the hardened runtime.
 # Usage: scripts/build.sh [debug|release] [--disable-sandbox], debug by default; --disable-sandbox builds inside a sandbox, such as Homebrew's.
 set -euo pipefail
 
@@ -36,6 +36,12 @@ cp -R plugin "$app/Contents/Resources/plugin"
 mkdir -p "$app/Contents/Resources/plugin/skills"
 cp -R skills/heres "$app/Contents/Resources/plugin/skills/heres"
 
-codesign --force --sign - "$app/Contents/Helpers/heres"
-codesign --force --sign - "$app"
+if [[ -n "${HERES_SIGN_IDENTITY:-}" ]]; then
+	sign=(--sign "$HERES_SIGN_IDENTITY" --options runtime --timestamp)
+else
+	sign=(--sign -)
+fi
+# the helper first: the app's signature seals its nested code
+codesign --force "${sign[@]}" "$app/Contents/Helpers/heres"
+codesign --force "${sign[@]}" "$app"
 echo "$app"

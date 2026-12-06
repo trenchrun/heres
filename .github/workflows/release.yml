@@ -11,7 +11,7 @@ jobs:
   release:
     name: release
     runs-on: macos-15
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -34,7 +34,42 @@ jobs:
         run: swift test --no-parallel
       - name: Web tests
         run: node --test 'web/test/**/*.test.js'
+      - name: Set up signing and notarization
+        env:
+          DEVELOPER_ID_P12: ${{ secrets.DEVELOPER_ID_P12 }}
+          DEVELOPER_ID_P12_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
+          NOTARY_KEY: ${{ secrets.NOTARY_KEY }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
+        run: |
+          for secret in DEVELOPER_ID_P12 DEVELOPER_ID_P12_PASSWORD NOTARY_KEY NOTARY_KEY_ID NOTARY_ISSUER_ID; do
+            if [[ -z "${!secret}" ]]; then
+              echo "::error::The repository secret $secret isn't set; signing and notarizing the release needs it"
+              exit 1
+            fi
+          done
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          password=$(uuidgen)
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          base64 --decode <<<"$DEVELOPER_ID_P12" >"$RUNNER_TEMP/developer-id.p12"
+          security import "$RUNNER_TEMP/developer-id.p12" -k "$keychain" -P "$DEVELOPER_ID_P12_PASSWORD" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/developer-id.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" >/dev/null
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          identity=$(security find-identity -v -p codesigning "$keychain" | awk -F '"' '/Developer ID Application/ { print $2; exit }')
+          if [[ -z "$identity" ]]; then
+            echo "::error::DEVELOPER_ID_P12 holds no Developer ID Application identity"
+            exit 1
+          fi
+          base64 --decode <<<"$NOTARY_KEY" >"$RUNNER_TEMP/notary-key.p8"
+          echo "HERES_SIGN_IDENTITY=$identity" >>"$GITHUB_ENV"
       - name: Package
+        env:
+          HERES_NOTARY_KEY: ${{ runner.temp }}/notary-key.p8
+          HERES_NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          HERES_NOTARY_ISSUER: ${{ secrets.NOTARY_ISSUER_ID }}
         run: scripts/package.sh
       - name: Create the release
         env:
@@ -46,3 +81,8 @@ jobs:
           sha256=$(cut -d ' ' -f 1 "dist/$archive.sha256")
           notes=$(printf 'Install with `brew install trenchrun/tap/heres`. The archive, as the formula names it:\n\n```ruby\nurl "%s"\nsha256 "%s"\n```\n' "$url" "$sha256")
           gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --title "Heres $version" --generate-notes --notes "$notes"
+      - name: Remove the signing keychain and the notarization key
+        if: always()
+        run: |
+          rm -f "$RUNNER_TEMP/notary-key.p8"
+          if [[ -f "$RUNNER_TEMP/signing.keychain-db" ]]; then security delete-keychain "$RUNNER_TEMP/signing.keychain-db"; fi

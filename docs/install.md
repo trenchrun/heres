@@ -12,9 +12,7 @@ Requirements: macOS 14 or later on Apple Silicon. At runtime, Heres needs git 2.
 
 The formula installs the prebuilt app at `$(brew --prefix)/opt/heres/Heres.app` and links the `heres` command into Homebrew's `bin`. Spotlight and Launchpad don't index Homebrew's folder, so they don't list the app: open it with `heres`, or `open "$(brew --prefix)/opt/heres/Heres.app"`.
 
-The app is signed ad hoc and not notarized; installed by Homebrew, it opens normally.
-
-Don't download the release archive in a browser: macOS quarantines browser downloads and blocks the app.
+The app is signed with a Developer ID and notarized by Apple, so it also opens without a warning from the release archive on [GitHub Releases](https://github.com/trenchrun/heres/releases), downloaded in a browser.
 
 If `heres` is on your PATH twice, from `scripts/install.sh`'s link in `~/.local/bin` and from Homebrew, the first in PATH wins. `which -a heres` lists both.
 
@@ -33,7 +31,7 @@ scripts/build.sh release
 scripts/install.sh
 ```
 
-`build.sh` builds `build/Heres.app`. `install.sh` builds it, copies it to `~/Applications`, links the `heres` command into `~/.local/bin`, and prints how to add the [Claude Code plugin](claude-code.md#claude-code-plugin) from the checkout.
+`build.sh` builds `build/Heres.app`, signed ad hoc; built on your Mac, it opens normally. `install.sh` builds it, copies it to `~/Applications`, links the `heres` command into `~/.local/bin`, and prints how to add the [Claude Code plugin](claude-code.md#claude-code-plugin) from the checkout.
 
 ## Updating
 
