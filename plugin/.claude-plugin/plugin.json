@@ -1,7 +1,7 @@
 {
   "name": "heres",
   "displayName": "Heres",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Connects Claude Code to Heres, the macOS Git client: links to history, the user's selection, reviews, notes, worktrees, agent status and push.",
   "author": { "name": "Max Toskhoparan" },
   "homepage": "https://github.com/trenchrun/heres",
