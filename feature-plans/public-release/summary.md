@@ -91,7 +91,7 @@ Before step 1, confirm these versions are still current; the open questions say 
 - **What the app writes:** unchanged. No step changes what Heres reads or writes in a repo, its settings or its session records. The history rewrite runs on a scratch clone, never on the working repo.
 - **Moving content to `docs/`:** the CLI's usage text, the Settings page, `install.sh` and two READMEs point at README sections. Step 1 repoints them, and the tests that read the README read `docs/` instead.
 - **Publishing can't be undone:**
-  - Public content can be forked or cached, so the audits run before the push: no Gmail address in commit metadata, messages or files, no secrets, no unexpected paths. The plans were checked when this plan was written: no email address, and the author's name only where the LICENSE also has it.
+  - Public content can be forked or cached, so the audits run before the push: no Gmail address in commit metadata, messages or files, no secrets, no unexpected paths, and no private repo named beyond the `log-viewer` mentions the user chose to keep. The plans were checked when this plan was written: no email address, and the author's name only where the LICENSE also has it.
   - The identity is fixed by the LICENSE in history: the rewrite changes metadata and subjects only, never files.
   - Rollback is limited to making the repo private or deleting it.
 - **CI:**

@@ -37,6 +37,9 @@ None in the repo. This step fills `trenchrun/heres`, configures it, and creates 
 - `git log --format=%s` matches no ` (#[0-9]+)$`. `git log --format=%B | grep -nE '#[0-9]+'` lists every remaining number reference for the user to review.
 - No personal address appears in any commit message (`git log --format=%B`). None appears in any file in any commit (`git grep -i -F <address> $(git rev-list main)`).
 - No secrets appear in history: search for `ghp_`, `github_pat_`, `sk-`, `AKIA` and `PRIVATE KEY`.
+- No other private repo of the user's is named in any file or commit message, beyond the mentions the user chose to keep: one repo, in `feature-plans/log-viewer/` (`summary.md`, `step3.md`, `step5.md`, `step8.md`) and in the messages of "Add the run-plan skill and its unattended plan runner", "Step 3: Bridge, fixtures and mock mode" and "Step 8: App integration".
+  - The names come from `gh repo list trenchrun --visibility private --limit 100 --json name --jq '.[].name'`, without `gitview`, this repo's old name. They are never written into this plan, the report or the repo.
+  - Each name is searched with `git grep -I -i -w -F <name> $(git rev-list main)` and `git log --format=%B main | grep -i -w -F <name>`. The report gives the number of hits outside the kept mentions, not the names; any such hit is shown to the user before the push.
 - The list of every path ever committed holds nothing unexpected: `git log --format= --name-only main | sort -u`. In particular, ignored local files such as `.claude/settings.local.json`, `web/dev-fixtures/` and `build/` never appear.
 
 **Publish:**
