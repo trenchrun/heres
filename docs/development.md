@@ -12,6 +12,17 @@ A Swift shell runs a fixed set of git commands and hosts the web UI (`web/`) in 
 
 ## Releases
 
-- A pull request bumps `CFBundleShortVersionString` in `resources/Info.plist` and the `version` in `plugin/.claude-plugin/plugin.json`, which a test keeps equal; the tag `v<version>` on `main` then runs `.github/workflows/release.yml`, which tests, signs, notarizes and packages the app as an archive and a disk image and publishes the GitHub release. `Casks/heres.rb` in `trenchrun/homebrew-tap` then takes the version and the disk image's sha256 from the release notes.
+- A pull request made with `scripts/bump-version.sh <version>` bumps the version: the script sets `CFBundleShortVersionString` and `CFBundleVersion` in `resources/Info.plist` and the `version` in `plugin/.claude-plugin/plugin.json`, which a test keeps equal, and refuses a version that isn't higher. Merging it is the release: when CI passes on `main`, `.github/workflows/release.yml` tags `v<version>` on that commit, tests, signs, notarizes and packages the app as an archive and a disk image, publishes the GitHub release, and pushes the version and the disk image's sha256 to `Casks/heres.rb` in `trenchrun/homebrew-tap`. Actions › Release › Run workflow on `main` runs it on demand.
+- One run at a time, each deciding from the state when it starts:
+  - It releases the commit CI tested, or `main`'s tip for Run workflow, when its version has no published release. If the tag `v<version>` already exists, it releases the tag's commit instead.
+  - It releases nothing when `main` has moved to another version, so a version `main` has moved past is never released, and does nothing when the release exists and the cask names its version.
+  - It fails for a commit not on `main`, a version lower than the latest release, a tag `v<version>` on a commit that isn't on `main` or holds another version, or a tag that appeared on another commit while it ran.
+- Retries:
+  - Re-run failed jobs on the failed run, or Run workflow on `main`.
+  - The next successful CI run on `main` retries a version without a release, or a cask behind it.
+  - A tag `v<version>` pushed by hand, on a commit of `main` that holds the version, is the commit released. Pushing a tag doesn't start a release: one of the retries above does.
+- To withdraw a release, merge a higher version first, then delete the release and its tag. A release deleted while its version is still `main`'s is published again by the next successful CI run.
 - `scripts/package.sh` signs with `HERES_SIGN_IDENTITY`, a Developer ID Application identity in the keychain, and notarizes with `HERES_NOTARY_PROFILE`, a profile saved by `xcrun notarytool store-credentials`, or with an App Store Connect API key: `HERES_NOTARY_KEY` (the `.p8` file), `HERES_NOTARY_KEY_ID` and `HERES_NOTARY_ISSUER`. `--ad-hoc` packages without them, not for release.
 - The workflow takes them from the repository secrets `DEVELOPER_ID_P12` (the identity's `.p12`, base64), `DEVELOPER_ID_P12_PASSWORD`, `NOTARY_KEY` (the `.p8`, base64), `NOTARY_KEY_ID` and `NOTARY_ISSUER_ID`.
+- The cask update pushes to the tap with the repository secret `HOMEBREW_TAP_TOKEN`: a fine-grained personal access token with resource owner `trenchrun`, repository access only to `trenchrun/homebrew-tap`, and Contents read and write. Add it with `gh secret set HOMEBREW_TAP_TOKEN -R trenchrun/heres`. Without it the release still publishes and the `cask` job fails.
+- Optionally, a ruleset on the tap's `main` that blocks force pushes and deletion, with no bypass, limits what a leaked token can rewrite.
