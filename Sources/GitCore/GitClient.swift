@@ -30,7 +30,14 @@ public struct GitClient: Sendable {
         }
         if isBare == "true\n" { throw .bareRepository(path: path.path) }
 
-        let lines = try await runner.run(.repoInfo, in: path).split(separator: "\n").map(String.init)
+        let output: String
+        do {
+            output = try await runner.run(.repoInfo, in: path)
+        } catch .failed(exitCode: 128, let stderr) where stderr.contains("must be run in a work tree") {
+            // a folder inside a git dir passes the bare check but has no top level
+            throw .notARepository(path: path.path)
+        }
+        let lines = output.split(separator: "\n").map(String.init)
         guard lines.count == 5, ["true", "false"].contains(lines[3]) else {
             throw .failed(
                 exitCode: 0, stderr: "Unexpected output from git rev-parse: expected the top level, git dir, common dir, shallow flag and object format"
