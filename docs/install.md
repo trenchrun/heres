@@ -10,15 +10,9 @@ brew install trenchrun/tap/heres
 
 Requirements: macOS 14 or later on Apple Silicon. At runtime, Heres needs git 2.36 or later, as under [Build from source](#build-from-source).
 
-The formula installs the prebuilt app at `$(brew --prefix)/opt/heres/Heres.app` and links the `heres` command into Homebrew's `bin`. Spotlight and Launchpad don't index Homebrew's folder, so they don't list the app: open it with `heres`, or `open "$(brew --prefix)/opt/heres/Heres.app"`.
+The cask installs Heres in `/Applications` and links the `heres` command into Homebrew's `bin`. To switch from the formula, which Heres used before 0.1.1, run `brew uninstall heres`, then the command above.
 
 If `heres` is on your PATH twice, from `scripts/install.sh`'s link in `~/.local/bin` and from Homebrew, the first in PATH wins. `which -a heres` lists both.
-
-To build `main` from source through Homebrew, with Command Line Tools 16 or later, or Xcode 16 or later:
-
-```sh
-brew install --HEAD trenchrun/tap/heres
-```
 
 ## Download
 
@@ -49,4 +43,4 @@ scripts/install.sh
 
 1. Remove the Claude Code plugin first, as [Uninstalling](claude-code.md#uninstalling) describes.
 2. `brew uninstall heres`; for a download, delete `/Applications/Heres.app` and the `heres` link you made; or for a build from source, delete `~/Applications/Heres.app` and the `~/.local/bin/heres` link.
-3. Optionally, remove `~/Library/Application Support/io.github.trenchrun.heres`, which holds the settings, the skills and the session records, and run `defaults delete io.github.trenchrun.heres`.
+3. Optionally, remove `~/Library/Application Support/io.github.trenchrun.heres`, which holds the settings, the skills and the session records, and run `defaults delete io.github.trenchrun.heres`. `brew uninstall --zap heres` does both, and removes Heres' caches.
