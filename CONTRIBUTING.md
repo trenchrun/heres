@@ -48,7 +48,7 @@ Contributions are licensed under the project's [MIT license](LICENSE). There is 
 
 ## Releases
 
-A pull request bumps `CFBundleShortVersionString` in `resources/Info.plist` and the `version` in `plugin/.claude-plugin/plugin.json`; versions follow semver, `0.x` while the CLI, MCP tools and settings may still change incompatibly. After it merges, the maintainer tags `v<version>` on `main` and pushes the tag. The release workflow tests, signs, notarizes, packages and publishes the GitHub release, and the maintainer updates the cask in [trenchrun/homebrew-tap](https://github.com/trenchrun/homebrew-tap) from its notes.
+A pull request made with `scripts/bump-version.sh <version>` bumps the version: the script sets `CFBundleShortVersionString` and `CFBundleVersion` in `resources/Info.plist` and the `version` in `plugin/.claude-plugin/plugin.json`, and refuses a version that isn't higher. Versions follow semver, `0.x` while the CLI, MCP tools and settings may still change incompatibly. After it merges, the maintainer tags `v<version>` on `main` and pushes the tag. The release workflow tests, signs, notarizes, packages and publishes the GitHub release, and the maintainer updates the cask in [trenchrun/homebrew-tap](https://github.com/trenchrun/homebrew-tap) from its notes.
 
 ## Roles
 
