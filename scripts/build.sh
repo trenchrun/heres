@@ -1,21 +1,26 @@
 #!/bin/bash
 
 # Builds the app and its heres command and assembles build/Heres.app, signed ad hoc.
-# Usage: scripts/build.sh [debug|release], debug by default.
+# Usage: scripts/build.sh [debug|release] [--disable-sandbox], debug by default; --disable-sandbox builds inside a sandbox, such as Homebrew's.
 set -euo pipefail
 
-config=${1:-debug}
-case "$config" in
-	debug | release) ;;
-	*) echo "Usage: scripts/build.sh [debug|release]" >&2; exit 1 ;;
-esac
+config=debug
+flags=()
+for arg in "$@"; do
+	case "$arg" in
+		debug | release) config=$arg ;;
+		--disable-sandbox) flags+=(--disable-sandbox) ;;
+		*) echo "Usage: scripts/build.sh [debug|release] [--disable-sandbox]" >&2; exit 1 ;;
+	esac
+done
 
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
 
-swift build -c "$config" --product Heres
-swift build -c "$config" --product heres-cli
-bin=$(swift build -c "$config" --show-bin-path)
+# bash 3.2 treats an empty array as unbound under set -u
+swift build -c "$config" ${flags[@]+"${flags[@]}"} --product Heres
+swift build -c "$config" ${flags[@]+"${flags[@]}"} --product heres-cli
+bin=$(swift build -c "$config" ${flags[@]+"${flags[@]}"} --show-bin-path)
 
 app="$root/build/Heres.app"
 rm -rf "$app"

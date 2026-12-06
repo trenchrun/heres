@@ -1,6 +1,28 @@
 # Install
 
-How to build Heres from source and install it, and what it needs to build and to run.
+How to install Heres with Homebrew or build it from source, what it needs to build and to run, and how to update and uninstall it.
+
+## Homebrew
+
+```sh
+brew install trenchrun/tap/heres
+```
+
+Requirements: macOS 14 or later on Apple Silicon. At runtime, Heres needs git 2.36 or later, as under [Build from source](#build-from-source).
+
+The formula installs the prebuilt app at `$(brew --prefix)/opt/heres/Heres.app` and links the `heres` command into Homebrew's `bin`. Spotlight and Launchpad don't index Homebrew's folder, so they don't list the app: open it with `heres`, or `open "$(brew --prefix)/opt/heres/Heres.app"`.
+
+The app is signed ad hoc and not notarized; installed by Homebrew, it opens normally.
+
+Don't download the release archive in a browser: macOS quarantines browser downloads and blocks the app.
+
+If `heres` is on your PATH twice, from `scripts/install.sh`'s link in `~/.local/bin` and from Homebrew, the first in PATH wins. `which -a heres` lists both.
+
+To build `main` from source through Homebrew, with Command Line Tools 16 or later, or Xcode 16 or later:
+
+```sh
+brew install --HEAD trenchrun/tap/heres
+```
 
 ## Build from source
 
@@ -12,3 +34,13 @@ scripts/install.sh
 ```
 
 `build.sh` builds `build/Heres.app`. `install.sh` builds it, copies it to `~/Applications`, links the `heres` command into `~/.local/bin`, and prints how to add the [Claude Code plugin](claude-code.md#claude-code-plugin) from the checkout.
+
+## Updating
+
+`brew upgrade heres`, or for a build from source, `git pull` and `scripts/install.sh`. The [Claude Code plugin](claude-code.md#claude-code-plugin) follows in the next Claude Code session.
+
+## Uninstalling
+
+1. Remove the Claude Code plugin first, as [Uninstalling](claude-code.md#uninstalling) describes.
+2. `brew uninstall heres`, or for a build from source, delete `~/Applications/Heres.app` and the `~/.local/bin/heres` link.
+3. Optionally, remove `~/Library/Application Support/io.github.trenchrun.heres`, which holds the settings, the skills and the session records, and run `defaults delete io.github.trenchrun.heres`.
