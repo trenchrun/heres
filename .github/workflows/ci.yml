@@ -28,8 +28,9 @@ jobs:
       # the image's `git lfs install --system` sets filter.lfs.process, which overrides the tests' own LFS filter
       - name: Remove the system Git LFS filter
         run: sudo "$(command -v git)" config --system --remove-section filter.lfs
+      # in parallel on the 3-core runner, git calls in the tests can exceed GitRunner's 20 s timeout
       - name: Swift tests
-        run: swift test
+        run: swift test --no-parallel
       - name: Web tests
         run: node --test 'web/test/**/*.test.js'
       - name: Release build
