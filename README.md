@@ -31,15 +31,29 @@ From Latin *hērēs*, heir: every commit inherits from the ones before it.
 
 ## Install
 
-Heres needs macOS 14 or later on Apple Silicon, and git 2.36 or later. Install it with [Homebrew](https://brew.sh):
+Heres needs macOS 14 or later on Apple Silicon, and git 2.36 or later.
+
+### Homebrew
+
+With [Homebrew](https://brew.sh):
 
 ```sh
 brew install trenchrun/tap/heres
 ```
 
-Or download the disk image from the [latest release](https://github.com/trenchrun/heres/releases/latest) and drag Heres to Applications. [Install](docs/install.md) has the details, updating and uninstalling.
+It links the `heres` command, and `brew upgrade heres` updates it.
 
-Or build it from source with Command Line Tools 16 or Xcode 16, or later:
+### Download
+
+Download the disk image from the [latest release](https://github.com/trenchrun/heres/releases/latest), open it and drag Heres to Applications. For the `heres` command and the Claude Code plugin, link the command into a folder on your PATH, such as `~/.local/bin`:
+
+```sh
+ln -s /Applications/Heres.app/Contents/Helpers/heres ~/.local/bin/heres
+```
+
+### Build from source
+
+With Command Line Tools 16 or Xcode 16, or later:
 
 ```sh
 git clone https://github.com/trenchrun/heres.git
@@ -48,6 +62,8 @@ scripts/install.sh
 ```
 
 `install.sh` builds Heres, copies it to `~/Applications` and links the `heres` command into `~/.local/bin`.
+
+[Install](docs/install.md) has the details, updating and uninstalling.
 
 ## Quick start
 
