@@ -55,6 +55,17 @@ import RepoBuilder
         }
     }
 
+    @Test func aFolderInsideTheGitDirIsNotARepository() async throws {
+        let builder = try RepoBuilder()
+        defer { try? builder.remove() }
+        let folder = builder.root.appendingPathComponent(".git/plan-runs")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+
+        await #expect(throws: GitError.notARepository(path: folder.path)) {
+            try await GitClient.open(folder, runner: makeRunner(home: builder.directory))
+        }
+    }
+
     @Test func aBareRepositoryIsRejected() async throws {
         let builder = try RepoBuilder(bare: true)
         defer { try? builder.remove() }
