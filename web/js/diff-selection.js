@@ -1,4 +1,4 @@
-/** Maps between the diff view's selected rows and diff lines: the selection report's lines from row positions, and a line target's row positions. */
+/** Maps between the diff view's selected rows and diff lines: the selection report's lines and the line range they name, and a line target's row positions. */
 
 const MAX_LINES = 400;
 
@@ -13,6 +13,14 @@ export function selectedLines(file, positions) {
     return { kind: line.kind, old: line.oldLine, new: line.newLine, text: line.text };
   });
   return { lines, truncated: ordered.length > MAX_LINES };
+}
+
+/** The side and first and last line numbers that selected diff lines name, as comments and links take them; null without a number on that side. */
+export function lineRange(lines, column) {
+  // the split layout's column, else the new side unless every line is a removed one
+  const side = column ?? (lines.some((line) => line.new !== null) ? 'new' : 'old');
+  const numbers = lines.map((line) => line[side]).filter((number) => number !== null);
+  return numbers.length === 0 ? null : { side, start: numbers[0], end: numbers.at(-1) };
 }
 
 /** Finds the shown rows a line target names: the positions of its lines in file order, and whether all, some or none are shown. */

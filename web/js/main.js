@@ -14,7 +14,7 @@ import { shortHash } from './format.js';
 import { layoutGraph } from './graph.js';
 import { changesOf, detachedHeads, folderName, worktreeMarks, worktreeOptions } from './labels.js';
 import { createLogView } from './log-view.js';
-import { commitMenu, joinMenus, refMenu, worktreeMenu } from './menus.js';
+import { commitMenu, diffMenu, joinMenus, refMenu, worktreeMenu } from './menus.js';
 import { followTarget, navigationStep } from './navigate.js';
 import { isShowing, keepsRange, notesByPane, notesOn, reportedNote } from './notes.js';
 import { createNotesBar } from './notes-view.js';
@@ -98,6 +98,7 @@ const diff = createDiffView(document.querySelector('#diff'), {
   onSelectLines: selectLines,
   onSelectNote: pickNote,
   onAddComment: addComment,
+  onContextMenu: showDiffMenu,
   commentActions,
 });
 const notesBar = createNotesBar(document.querySelector('#notes'), {
@@ -1121,6 +1122,17 @@ function showOverviewMenu({ path, x, y }) {
   showMenu(worktreeMenu(entry, context), x, y);
 }
 
+// acts on the window's selection as the shortcuts do; no menu while no file's diff is shown
+function showDiffMenu({ x, y, hasText }) {
+  if (state.diffShown === null) return;
+  diff.flushSelection();
+  const { positions, column } = diff.selectedRows();
+  const { change, file } = state.diffShown;
+  const { lines } = selectedLines(file, positions);
+  const drafts = state.review === null ? 0 : reviewCounts(state.review).drafts;
+  showMenu(diffMenu({ place: shownPlace(), file: change, lines, column, hasText, drafts }), x, y);
+}
+
 async function showMenu({ items, actions }, x, y) {
   let chosen;
   try {
@@ -1149,10 +1161,18 @@ async function runMenuAction(action) {
     removeWorktree(action);
     return;
   }
+  const commands = { sendSelection: sendToAgent, addComment, sendReview };
+  if (action.kind in commands) {
+    commands[action.kind]();
+    return;
+  }
   const failures = { copy: "The text couldn't be copied", link: "The link couldn't be copied", reveal: "The worktree couldn't be shown in Finder" };
   try {
     if (action.kind === 'copy') await bridge.request('copyText', { text: action.text });
-    if (action.kind === 'link') await bridge.request('copyText', { text: (await bridge.request('link', { commit: action.commit })).url });
+    if (action.kind === 'link') {
+      const { kind, ...place } = action;
+      await bridge.request('copyText', { text: (await bridge.request('link', place)).url });
+    }
     if (action.kind === 'reveal') await bridge.request('revealInFinder', { path: action.path });
   } catch (error) {
     showNotice(`${failures[action.kind]}: ${error.message}`, { failure: true });

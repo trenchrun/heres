@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { commitMenu, joinMenus, refMenu, worktreeMenu } from '../js/menus.js';
+import { commitMenu, diffMenu, joinMenus, refMenu, worktreeMenu } from '../js/menus.js';
 import { parseLog } from '../js/parse.js';
 import { loadFixtures, recorded } from './helpers.js';
 
@@ -10,7 +10,7 @@ const { commits } = parseLog(recorded(scripted, 'log', { scope: 'all' }));
 const entryOf = (path) => overview.worktrees.find((entry) => entry.path === path);
 const root = '/fixtures/scripted';
 const known = { root, baseName: 'origin/main', count: 2, hints: [] };
-const titles = (menu) => menu.items.map((item) => (item.separator ? '—' : item.title));
+const titles = (menu) => menu.items.map((item) => (item.separator ? '—' : item.copy ? '[Copy]' : item.title));
 const enabled = (menu, id) => menu.items.find((item) => item.id === id).enabled;
 const actions = (menu) => Object.fromEntries(menu.actions);
 
@@ -215,4 +215,108 @@ test('joinMenus gives an id another menu already uses a distinct one, standing f
       ],
     },
   );
+});
+
+test('joinMenus keeps a Copy item and an item\'s shortcut', () => {
+  const diff = diffMenu({ place: { kind: 'uncommitted' }, file: { path: 'a.txt' }, lines: [], column: null, hasText: true, drafts: 0 });
+  const menu = joinMenus(diff, refMenu({ ref: 'refs/heads/main', text: 'main' }));
+
+  assert.deepEqual(menu.items.slice(0, 4), [
+    { id: 'send', title: 'Send File to Agent', enabled: true, shortcut: 'sendSelection' },
+    { id: 'comment', title: 'Comment on File', enabled: true, shortcut: 'addComment' },
+    { separator: true },
+    { copy: true },
+  ]);
+});
+
+const hashA = 'a'.repeat(40);
+const hashB = 'b'.repeat(40);
+const hashC = 'c'.repeat(40);
+const commitPlace = { kind: 'commit', hash: hashA, parent: hashB, firstParent: hashB };
+const file = { path: 'src/app.js', oldPath: null };
+const changed = [
+  { kind: ' ', old: 9, new: 9, text: 'keep' },
+  { kind: '-', old: 10, new: null, text: 'old' },
+  { kind: '+', old: null, new: 10, text: 'new' },
+];
+const shown = (fields = {}) => diffMenu({ place: commitPlace, file, lines: changed, column: null, hasText: false, drafts: 0, ...fields });
+
+test('diffMenu on lines of a commit against its first parent sends and comments with their shortcuts, links to the lines and copies the path', () => {
+  const menu = shown();
+
+  assert.deepEqual(
+    { items: menu.items, actions: actions(menu) },
+    {
+      items: [
+        { id: 'send', title: 'Send Lines to Agent', enabled: true, shortcut: 'sendSelection' },
+        { id: 'comment', title: 'Comment on Lines', enabled: true, shortcut: 'addComment' },
+        { separator: true },
+        { id: 'copy-link', title: 'Copy Link to Lines', enabled: true },
+        { id: 'copy-path', title: 'Copy Path', enabled: true },
+      ],
+      actions: {
+        send: { kind: 'sendSelection' },
+        comment: { kind: 'addComment' },
+        'copy-link': { kind: 'link', commit: hashA, file: 'src/app.js', lines: { side: 'new', start: 9, end: 10 } },
+        'copy-path': { kind: 'copy', text: 'src/app.js' },
+      },
+    },
+  );
+});
+
+test('diffMenu without lines acts on the file and links to it', () => {
+  const menu = shown({ lines: [] });
+
+  assert.deepEqual(
+    { titles: titles(menu), link: menu.actions.get('copy-link') },
+    {
+      titles: ['Send File to Agent', 'Comment on File', '—', 'Copy Link to File', 'Copy Path'],
+      link: { kind: 'link', commit: hashA, file: 'src/app.js' },
+    },
+  );
+});
+
+test('diffMenu offers Send Review with its shortcut while the review holds drafts, and not without', () => {
+  const review = (drafts) => shown({ drafts }).items.find((item) => item.id === 'send-review');
+
+  assert.deepEqual(
+    { drafts: review(2), none: review(0), action: shown({ drafts: 1 }).actions.get('send-review') },
+    {
+      drafts: { id: 'send-review', title: 'Send Review to Agent', enabled: true, shortcut: 'sendReview' },
+      none: undefined,
+      action: { kind: 'sendReview' },
+    },
+  );
+});
+
+test('diffMenu offers Copy after the separator with a text selection, and not without', () => {
+  assert.deepEqual([titles(shown({ hasText: true })).slice(2, 4), titles(shown()).slice(2, 4)], [
+    ['—', '[Copy]'],
+    ['—', 'Copy Link to Lines'],
+  ]);
+});
+
+test('diffMenu has no Copy Link for the uncommitted changes, a range to the working tree or a merge against its second parent', () => {
+  const places = [
+    { kind: 'uncommitted' },
+    { kind: 'range', base: hashB, head: null },
+    { kind: 'commit', hash: hashA, parent: hashC, firstParent: hashB },
+  ];
+
+  assert.deepEqual(
+    places.map((place) => titles(shown({ place }))),
+    places.map(() => ['Send Lines to Agent', 'Comment on Lines', '—', 'Copy Path']),
+  );
+});
+
+test('diffMenu links a range between two commits to its head against its base', () => {
+  const menu = shown({ place: { kind: 'range', base: hashB, head: hashA } });
+
+  assert.deepEqual(menu.actions.get('copy-link'), {
+    kind: 'link',
+    commit: hashA,
+    base: hashB,
+    file: 'src/app.js',
+    lines: { side: 'new', start: 9, end: 10 },
+  });
 });

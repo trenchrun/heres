@@ -4,7 +4,8 @@ import Foundation
 public enum BridgeRequest: Sendable, Equatable {
     case repoInfo, git(GitRequest), prefs, setPrefs(global: [String: JSONValue]?, window: [String: JSONValue]?, repo: [String: JSONValue]?)
     case copyText(String), takeNavigation, showWorktree(path: String, open: WorktreeOpen?), worktrees(full: Bool), cleanupCandidates
-    case contextMenu(items: [MenuItem], x: Double, y: Double), revealInFinder(path: String), link(CommitHash)
+    case contextMenu(items: [MenuItem], x: Double, y: Double), revealInFinder(path: String)
+    case link(commit: CommitHash, base: CommitHash?, file: RepoPath?, lines: LineRange?)
     case setSelection(SelectionReport), sendSelection(SelectionReport), action(RepoAction)
     case setReview(Review?, unsent: Int), sendReview(Review, sent: [Int], unsent: Int), takeReplies, agentStatus, takeAutoFetch
     case removeWorktree(WorktreeTarget, agentSession: Bool), cleanUp(CleanupRequest)
@@ -17,7 +18,7 @@ public enum BridgeRequest: Sendable, Equatable {
     public static let reviewLimit = 4 << 20
     /// The most hashes the `log` request's `heads` takes.
     public static let logHeadsLimit = 1_000
-    /// The most items a `contextMenu` request's menu holds, separators included.
+    /// The most items a `contextMenu` request's menu holds, Copy items and separators included.
     public static let menuItemsLimit = 30
     /// The most worktrees a `cleanUp` request removes.
     public static let cleanUpWorktreesLimit = 100
@@ -82,10 +83,7 @@ public enum BridgeRequest: Sendable, Equatable {
             return .cleanupCandidates
         case "contextMenu": return .contextMenu(items: try params.menuItems("items"), x: try params.coordinate("x"), y: try params.coordinate("y"))
         case "revealInFinder": return .revealInFinder(path: try params.folder("path"))
-        case "link":
-            let commit = try params.hash("commit")
-            guard [40, 64].contains(commit.value.utf8.count) else { throw OpenTarget.fullHash("commit") }
-            return .link(commit)
+        case "link": return try link(params)
         case "setSelection", "sendSelection":
             guard let encoded = try? JSONEncoder().encode(params.values), encoded.count <= selectionLimit else {
                 throw .invalidRequest(field: "params", reason: "is over 256 KB once encoded")
@@ -115,6 +113,17 @@ public enum BridgeRequest: Sendable, Equatable {
         case "cleanUp": return .cleanUp(try cleanUp(params))
         default: throw .invalidRequest(field: "kind", reason: "unknown kind \"\(kind)\"")
         }
+    }
+
+    private static func link(_ params: Params) throws(GitError) -> BridgeRequest {
+        try params.rejectingUnknownKeys(["commit", "base", "file", "lines"])
+        let commit = try params.fullLengthHash("commit"), base = try params.fullHash("base")
+        let file = params.isPresent("file") ? try params.path("file") : nil
+        let lines = try params.optionalObject("lines").map { (object) throws(GitError) in
+            try params.lineRange(Params(values: object, prefix: params.field("lines.")))
+        }
+        try OpenTarget.validatePlace(commit: commit, uncommitted: false, base: base, file: file, lines: lines)
+        return .link(commit: commit, base: base, file: file, lines: lines)
     }
 
     private static func cleanUp(_ params: Params) throws(GitError) -> CleanupRequest {
@@ -155,14 +164,26 @@ public enum WorktreeOpen: String, Sendable {
     case work, uncommitted
 }
 
-/// An item of a `contextMenu` request's menu: an action the page knows by its id, or a separator.
+/// A main-menu command whose shortcut a context menu item shows.
+public enum MenuShortcut: String, Sendable {
+    case sendSelection, addComment, sendReview
+}
+
+/// An item of a `contextMenu` request's menu: an action the page knows by its id, the standard Copy item, or a separator.
 public enum MenuItem: Sendable, Equatable {
-    case item(id: String, title: String, enabled: Bool)
+    case item(id: String, title: String, enabled: Bool, shortcut: MenuShortcut? = nil)
+    case copy
     case separator
 
-    private static let itemKeys: Set = ["id", "title", "enabled"]
+    private static let itemKeys: Set = ["id", "title", "enabled", "shortcut"]
 
     init(coded params: Params) throws(GitError) {
+        if params.isPresent("copy") {
+            try params.rejectingUnknownKeys(["copy"])
+            guard try params.bool("copy") else { throw .invalidRequest(field: params.field("copy"), reason: "expected true") }
+            self = .copy
+            return
+        }
         if params.isPresent("separator") {
             try params.rejectingUnknownKeys(["separator"])
             guard try params.bool("separator") else { throw .invalidRequest(field: params.field("separator"), reason: "expected true") }
@@ -173,7 +194,14 @@ public enum MenuItem: Sendable, Equatable {
         let id = try params.string("id"), title = try params.string("title")
         guard (1...100).contains(id.count) else { throw .invalidRequest(field: params.field("id"), reason: "expected 1 to 100 characters") }
         guard (1...200).contains(title.count) else { throw .invalidRequest(field: params.field("title"), reason: "expected 1 to 200 characters") }
-        self = .item(id: id, title: title, enabled: params.isPresent("enabled") ? try params.bool("enabled") : true)
+        var shortcut: MenuShortcut?
+        if params.isPresent("shortcut") {
+            guard let value = MenuShortcut(rawValue: try params.string("shortcut")) else {
+                throw .invalidRequest(field: params.field("shortcut"), reason: "expected sendSelection, addComment or sendReview")
+            }
+            shortcut = value
+        }
+        self = .item(id: id, title: title, enabled: params.isPresent("enabled") ? try params.bool("enabled") : true, shortcut: shortcut)
     }
 }
 
@@ -267,7 +295,9 @@ struct Params {
             let itemField = field("\(name)[\(index)]")
             guard case .object(let object) = value else { throw .invalidRequest(field: itemField, reason: "expected an object") }
             let item = try MenuItem(coded: Params(values: object, prefix: itemField + "."))
-            if case .item(let id, _, _) = item, !ids.insert(id).inserted { throw .invalidRequest(field: itemField + ".id", reason: "is used by another item") }
+            if case .item(let id, _, _, _) = item, !ids.insert(id).inserted {
+                throw .invalidRequest(field: itemField + ".id", reason: "is used by another item")
+            }
             items.append(item)
         }
         return items

@@ -1,6 +1,6 @@
 /** Decisions for the user's review: the comments it holds, where their lines are now, and what is sent to and received from the agent. */
 
-import { selectedLines } from './diff-selection.js';
+import { lineRange, selectedLines } from './diff-selection.js';
 import { noteLabel, notesByPane, placeNotes } from './notes.js';
 
 /** @typedef {{ kind: ' ' | '-' | '+', old: number | null, new: number | null, text: string }} Line */
@@ -26,10 +26,7 @@ export function commentFromSelection(shown, change, file, { positions, column })
   if (new Set(positions.map(({ hunk }) => hunk)).size > 1) return { refused: 'Select lines within one hunk to comment on them.' };
   const { lines, truncated } = selectedLines(file, positions);
   if (truncated) return { refused: 'Select at most 400 lines to comment on them.' };
-  // the split layout's column, else the new side unless every line is a removed one
-  const side = column ?? (lines.some((line) => line.new !== null) ? 'new' : 'old');
-  const numbers = lines.map((line) => line[side]).filter((number) => number !== null);
-  return { fields: { ...fields, lines: { side, start: numbers[0], end: numbers.at(-1) }, diffLines: lines } };
+  return { fields: { ...fields, lines: lineRange(lines, column), diffLines: lines } };
 }
 
 /** The notice refusing a new comment: the review is full, or the editor holds text; null when one can be added. */
