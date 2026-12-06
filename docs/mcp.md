@@ -1,0 +1,39 @@
+# MCP server
+
+`heres mcp` serves Heres' agent commands as Model Context Protocol tools over stdio, for any MCP client, such as Claude Code, Cursor or Codex. The [plugin](claude-code.md#claude-code-plugin) adds it to Claude Code, or [add it by hand](claude-code.md#without-the-plugin). Other clients add a stdio server whose command is `heres mcp` in their own config, with the full path when `heres` isn't on their PATH.
+
+A tool works in the repository containing its `repo` argument, a folder. Without one, it works in `CLAUDE_PROJECT_DIR`, which Claude Code sets to the session's project, or else in the folder the client starts the server in. Files are paths relative to the repository's top level.
+
+| Tool | Does |
+|---|---|
+| `open` | Opens Heres on a commit, the uncommitted changes or a range, with a file and lines in its diff, as `heres` and `heres diff` do, or on the repository itself. |
+| `link` | Returns the `heres://open` URLs of up to 100 commits, ranges, files or lines, as `heres link` does, for the agent to cite as links. |
+| `show_notes` | Shows a set of notes in Heres, as `heres notes` does. |
+| `read_selection` | Returns what is selected in the repository's most recently focused window, or in every worktree open in a window, as `heres selection [--all]` does. |
+| `wait_for_selection` | Waits for the next selection you send with ⌘↩ and returns it, as `heres selection --wait` does. |
+| `read_reviews` | Returns the repository's reviews with their comments still without a reply, or every comment, and takes their Sends, as `heres review [--all]` does. |
+| `wait_for_review` | Waits for the next review you send for the repository with ⇧⌘↩ and returns it, as `heres review --wait` does. |
+| `reply_to_review` | Shows replies on a review's comments, as `heres review reply` does. |
+| `read_worktrees` | Returns the repository's worktree overview, compact or with every field, as `heres worktrees [--all]` does. |
+| `take_send` | Takes the selection or review a channel notice names and returns it, as a wait does; see [Push](#push). |
+
+The tools take a place as a note does, and check it as `heres notes` does. Their output is the CLI's, within the same [settings](settings.md).
+
+A wait takes only a Send made after it starts, and gives up after its `timeout`, 600 seconds by default. Claude Code moves a call still running after 2 minutes to the background, so a wait doesn't hold up the session; a wait reports progress every minute, so the client doesn't end it as idle. A wait the client cancels takes nothing.
+
+The server also offers the selection as the resource `heres://selection`, as `read_selection` returns it. In Claude Code, `@heres:heres://selection` in a prompt attaches it from a hand-added server, and `@plugin:heres:heres:heres://selection` from the plugin's.
+
+[Settings](settings.md) turn off push and each group of tools: the place tools, `open`, `link` and `show_notes`; the selection tools, `read_selection`, `wait_for_selection` and the resource; the review tools, `read_reviews`, `wait_for_review` and `reply_to_review`; and the worktree tools, `read_worktrees`. The server lists only the groups left on, and its instructions, which tell the agent when to use each tool, leave out the rest. Its instructions have the agent cite links unprompted only while Links unprompted is on. The server reads these settings when a session starts it, so a change applies to new sessions.
+
+## Push
+
+The server can also tell a Claude Code session of each selection or review you send, the moment you press ⌘↩ or ⇧⌘↩, without a waiting call or a prompt. It uses Claude Code's channels, a research preview in Claude Code 2.1.80 or later, for interactive sessions only. The plugin's server is a channel only in a session started with the first flag below, and a server you added yourself only with the second:
+
+```sh
+claude --dangerously-load-development-channels plugin:heres@heres
+claude --dangerously-load-development-channels server:heres
+```
+
+Notices arrive as `<channel source="plugin:heres:heres">` from the plugin's server, and as `<channel source="heres">` from a hand-added one. `server:` finds the server by its name among those added with `claude mcp add` or listed in a project's `.mcp.json`; a server given with `--mcp-config` isn't found. In Team and Enterprise organizations, an admin must turn channels on first.
+
+Such sessions hear of each Send from the worktree they work in, and of Sends from the repository's worktrees where no session works: each gets a notice naming the Send, and calls `take_send` to read it. The first session to take a Send gets it, and the others are told it was taken. A session follows the worktree it works in, as its hooks record it. Without the flag, a Send reaches the prompt hook, a wait or `read_reviews`, as before. So it does with Push notices turned off in Settings, which leaves out the channel and `take_send`.

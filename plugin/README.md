@@ -8,4 +8,4 @@ This folder holds only the plugin's own files. `scripts/build.sh` copies it into
 claude --plugin-dir build/Heres.app/Contents/Resources/plugin
 ```
 
-The repository's marketplace installs the built folder that `heres plugin path` prints. The [README](../README.md#claude-code-plugin) covers installing it.
+The repository's marketplace installs the built folder that `heres plugin path` prints. [docs/claude-code.md](../docs/claude-code.md#claude-code-plugin) covers installing it.

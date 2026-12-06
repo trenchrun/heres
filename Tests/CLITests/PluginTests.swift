@@ -16,13 +16,13 @@ private func pluginFile(_ path: String) -> URL {
     plugin.appendingPathComponent(path, isDirectory: false)
 }
 
-private func readme() throws -> String {
-    try String(contentsOf: root.appendingPathComponent("README.md"), encoding: .utf8)
+private func claudeCodeDoc() throws -> String {
+    try String(contentsOf: root.appendingPathComponent("docs/claude-code.md"), encoding: .utf8)
 }
 
-private func readmeJSONBlocks() throws -> [[String: Any]] {
-    try readme().matches(of: /```json\n(?<body>[\s\S]*?)```/).map { match in
-        try #require(JSONSerialization.jsonObject(with: Data(match.output.body.utf8)) as? [String: Any], "a README json block isn't an object")
+private func claudeCodeDocJSONBlocks() throws -> [[String: Any]] {
+    try claudeCodeDoc().matches(of: /```json\n(?<body>[\s\S]*?)```/).map { match in
+        try #require(JSONSerialization.jsonObject(with: Data(match.output.body.utf8)) as? [String: Any], "a docs/claude-code.md json block isn't an object")
     }
 }
 
@@ -105,20 +105,20 @@ private func temporaryApp() throws -> URL {
         #expect(matchers == ["PreToolUse": "AskUserQuestion", "Notification": "idle_prompt"])
     }
 
-    @Test func theHooksFileIsTheReadmesHooksBlock() throws {
-        let block = try #require(try readmeJSONBlocks().first { $0.keys.sorted() == ["hooks"] })
+    @Test func theHooksFileIsTheClaudeCodeDocsHooksBlock() throws {
+        let block = try #require(try claudeCodeDocJSONBlocks().first { $0.keys.sorted() == ["hooks"] })
 
         #expect(NSDictionary(dictionary: try json(pluginFile("hooks/hooks.json"))) == NSDictionary(dictionary: block))
     }
 
-    @Test func theServerRunsTheReadmesCommand() throws {
+    @Test func theServerRunsTheClaudeCodeDocsCommand() throws {
         let servers = try #require(json(pluginFile(".mcp.json"))["mcpServers"] as? [String: [String: Any]])
 
         #expect(servers.keys.sorted() == ["heres"])
         #expect(servers["heres"]?.keys.sorted() == ["args", "command"])
         #expect(servers["heres"]?["command"] as? String == "heres")
         #expect(servers["heres"]?["args"] as? [String] == ["mcp"])
-        #expect(try readme().contains("claude mcp add --scope user heres -- heres mcp"))
+        #expect(try claudeCodeDoc().contains("claude mcp add --scope user heres -- heres mcp"))
     }
 
     @Test func theMarketplaceIsNamedHeresWithAnOwner() throws {

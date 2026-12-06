@@ -153,14 +153,14 @@ enum CLI {
         path. To fit the size limit, the longest path lists are shortened first, counted in pathCount or more, then the
         last worktrees are left out, counted in omitted. A folder named worktrees opens as ./worktrees.
 
-        heres hook is a Claude Code hook for the events the README lists, reading the hook's input on stdin. It records
-        the session's status for Heres. On UserPromptSubmit, it also adds a selection or review sent from Heres to the
-        prompt: a Send reaches the next prompt in the session working in the worktree it was sent from, and, when no
-        session works there, in any session of the repository. The README shows how to set it up. A folder named hook
-        opens as ./hook.
+        heres hook is a Claude Code hook for the events docs/claude-code.md lists, reading the hook's input on stdin. It
+        records the session's status for Heres. On UserPromptSubmit, it also adds a selection or review sent from Heres
+        to the prompt: a Send reaches the next prompt in the session working in the worktree it was sent from, and, when
+        no session works there, in any session of the repository. docs/claude-code.md shows how to set it up. A folder
+        named hook opens as ./hook.
 
-        heres mcp serves the agent commands as Model Context Protocol tools on stdin and stdout, for an MCP client such as
-        Claude Code to start. The README shows how to add it. A folder named mcp opens as ./mcp.
+        heres mcp serves the agent commands as Model Context Protocol tools on stdin and stdout, for an MCP client such
+        as Claude Code to start. docs/mcp.md shows how to add it. A folder named mcp opens as ./mcp.
 
         heres plugin path prints the folder of the Claude Code plugin in the Heres.app this command belongs to, for Claude
         Code's marketplace to install. A folder named plugin opens as ./plugin.

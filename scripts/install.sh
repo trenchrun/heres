@@ -54,6 +54,6 @@ To add the Claude Code plugin from this checkout:
   claude plugin marketplace add "$root"
   claude plugin install heres@heres
 Each later install.sh reaches the plugin from the next Claude Code session.
-Hooks or a heres MCP server added by hand run beside the plugin's; the README's migration removes them:
-  $root/README.md#migrating-from-the-hand-added-setup
+Hooks or a heres MCP server added by hand run beside the plugin's; the migration in the docs removes them:
+  $root/docs/claude-code.md#migrating-from-the-hand-added-setup
 EOF

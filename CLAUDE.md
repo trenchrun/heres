@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Heres is a lightweight Git client for macOS: a commit tree with branch lanes and merges, the selected commit's changed files, and their diffs. A Swift (AppKit) shell runs git and hosts a web UI (HTML, CSS, ES modules) in a WKWebView. It is free and open source (MIT): macOS 14+, built locally, signed ad hoc.
 
-Implementation plans live in `feature-plans/<feature-id>/`: a `summary.md` and one `step<n>.md` per step.
+Plans live in `feature-plans/<feature-id>/` as public design records: a `summary.md` and one `step<n>.md` per step. User docs live in `docs/`, and the README is the product page.
 
 ## Commands
 
@@ -30,7 +30,7 @@ Implementation plans live in `feature-plans/<feature-id>/`: a `summary.md` and o
 - Regenerate the web test fixtures, among them the Settings page's reply, after a change to GitCore's commands or settings: `swift run make-fixtures`
 - Regenerate the app icon after a change to its source: `swift run make-icon branding/icon.svg resources/AppIcon.icns`
 - Mock mode, the web UI in a browser on the recorded fixtures: `scripts/dev.sh`, then open the URL it prints, or `settings.html?mock` for the Settings page
-- Implement a plan's steps unattended with the shared `run-plan` skill (claude-tools, linked into the user skill folders): it runs `run_plan.sh` and relays its gates. This repo's gate, launch option and sessions are in `.claude/run-plan.toml`.
+- Implement a plan's steps unattended with the shared `run-plan` skill (claude-tools, github.com/trenchrun/claude-tools; optional for contributors): it runs `run_plan.sh` and relays its gates. This repo's gate, launch option and sessions are in `.claude/run-plan.toml`.
 
 ## Architecture
 
@@ -69,7 +69,7 @@ Rules:
 - **Always ask before every launch of the app** (`open build/Heres.app`, `heres`, opening it after `scripts/install.sh`): it opens a window and takes focus. An approval covers only the launches it named; `--launch` (the run-plan skill's option for this repo) approves the launches a plan's steps specify. Mock-mode pages may be opened with `open`.
 - When asked to review code, review the code itself. Don't run tests, builds or tools unless asked.
 - Review pages and previews go to local files (the scratchpad unless a path is given), opened with `open`. Publish an Artifact only when asked; the `run-plan` skill publishes its gates' review pages.
-- When a change alters a decision recorded here or in the README, update it.
+- When a change alters a decision recorded here, in the README or in `docs/`, update it.
 - Unless explicitly told to, do not modify this file.
 
 ## Documenting

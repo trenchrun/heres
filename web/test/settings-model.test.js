@@ -184,7 +184,7 @@ test('the links row’s cost names the linking skill’s description and the MCP
 test('the agent status row names the plugin’s hooks and those set up by hand as the statuses’ source', () => {
   const { description } = settingRows(defaults).find((row) => row.id === 'agentStatus');
 
-  assert.match(description, /the Claude Code plugin's hooks, or those set up by hand from the README/);
+  assert.match(description, /the Claude Code plugin's hooks, or those set up by hand from docs\/claude-code\.md/);
 });
 
 test('quoted lines save less under a lower size limit', () => {

@@ -144,7 +144,7 @@ export function settingRows({ settings, costs }) {
       'agentStatus',
       'Agent status',
       settings,
-      "Heres shows what each worktree's Claude Code session is doing, from the Claude Code plugin's hooks, or those set up by hand from the README, and a Send reaches the session in its worktree first.",
+      "Heres shows what each worktree's Claude Code session is doing, from the Claude Code plugin's hooks, or those set up by hand from docs/claude-code.md, and a Send reaches the session in its worktree first.",
       NO_COST,
       'Off: the hook records nothing, and a Send reaches the next prompt in any worktree of the repository.',
     ),
