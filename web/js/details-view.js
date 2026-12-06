@@ -10,10 +10,14 @@ import { commentNode } from './review-view.js';
 const COPIED_MS = 1500;
 
 /** Creates the details pane; `onSelectParent` gets a parent's hash, `onCopy` text to copy and returns a promise, the cards' callbacks their number or key. */
-export function createDetailsView(root, { onSelectParent = () => {}, onCopy = async () => {}, onSelectNote = () => {}, commentActions = {} } = {}) {
+export function createDetailsView(
+  root,
+  { onSelectParent = () => {}, onCopy = async () => {}, onSelectNote = () => {}, onContextMenu = () => {}, commentActions = {} } = {},
+) {
   root.replaceChildren();
   root.classList.add('details');
   let summary = null;
+  let showing = false;
   let notes = { entries: [], kind: null, count: 0 };
   let notesBlock = null;
   let currentNote = null;
@@ -23,7 +27,8 @@ export function createDetailsView(root, { onSelectParent = () => {}, onCopy = as
   let content = null;
 
   // the content alone is replaced, so an editor among the cards keeps its focus
-  function show(shown, shownSummary = null) {
+  function show(shown, shownSummary = null, isContent = true) {
+    showing = isContent;
     summary = shownSummary;
     if (content?.parentNode === root) content.replaceWith(shown);
     else root.prepend(shown);
@@ -59,7 +64,7 @@ export function createDetailsView(root, { onSelectParent = () => {}, onCopy = as
   }
 
   function showMessage(text, error = false) {
-    show(element('div', error ? 'pane-message error' : 'pane-message', text));
+    show(element('div', error ? 'pane-message error' : 'pane-message', text), null, false);
   }
 
   function showSummary(heading, first, second) {
@@ -116,6 +121,15 @@ export function createDetailsView(root, { onSelectParent = () => {}, onCopy = as
     }
     return value;
   }
+
+  // buttons, cards and the editor report nothing
+  root.addEventListener('contextmenu', (event) => {
+    if (!showing || event.target.closest('button, .note-card, .comment-card, .comment-editor') !== null) return;
+    event.preventDefault();
+    const selection = document.getSelection();
+    const hasText = selection !== null && !selection.isCollapsed && root.contains(selection.anchorNode) && root.contains(selection.focusNode);
+    onContextMenu({ x: event.clientX, y: event.clientY, hasText });
+  });
 
   return {
     /** Shows that no commit is selected. */

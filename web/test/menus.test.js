@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { commitMenu, diffMenu, joinMenus, refMenu, worktreeMenu } from '../js/menus.js';
+import { commitMenu, detailsMenu, diffMenu, fileMenu, joinMenus, narrowReport, refMenu, worktreeMenu } from '../js/menus.js';
 import { parseLog } from '../js/parse.js';
 import { loadFixtures, recorded } from './helpers.js';
 
@@ -121,7 +121,7 @@ test('worktreeMenu copies an unlock hint\'s command after a separator', () => {
   );
 });
 
-test('commitMenu copies the full hash, the subject and the commit\'s link', () => {
+test('commitMenu sends the commit, then copies the full hash, the subject and the commit\'s link', () => {
   const commit = commits.find((candidate) => candidate.subject === 'Rename util');
   const menu = commitMenu(commit);
 
@@ -129,11 +129,14 @@ test('commitMenu copies the full hash, the subject and the commit\'s link', () =
     { items: menu.items, actions: actions(menu) },
     {
       items: [
+        { id: 'send-commit', title: 'Send Commit to Agent', enabled: true },
+        { separator: true },
         { id: 'copy-hash', title: 'Copy Hash', enabled: true },
         { id: 'copy-subject', title: 'Copy Subject', enabled: true },
         { id: 'copy-link', title: 'Copy Link', enabled: true },
       ],
       actions: {
+        'send-commit': { kind: 'send', scope: { commit: { hash: commit.hash, parents: commit.parents } } },
         'copy-hash': { kind: 'copy', text: commit.hash },
         'copy-subject': { kind: 'copy', text: 'Rename util' },
         'copy-link': { kind: 'link', commit: commit.hash },
@@ -164,9 +167,10 @@ test('joinMenus puts a separator between the menus and keeps each item\'s action
   assert.deepEqual(
     { titles: titles(menu), actions: actions(menu) },
     {
-      titles: ['Copy Name', '—', 'Copy Hash', 'Copy Subject', 'Copy Link'],
+      titles: ['Copy Name', '—', 'Send Commit to Agent', '—', 'Copy Hash', 'Copy Subject', 'Copy Link'],
       actions: {
         'copy-name': { kind: 'copy', text: 'main' },
+        'send-commit': { kind: 'send', scope: { commit: { hash: commit.hash, parents: commit.parents } } },
         'copy-hash': { kind: 'copy', text: commit.hash },
         'copy-subject': { kind: 'copy', text: commit.subject },
         'copy-link': { kind: 'link', commit: commit.hash },
@@ -190,6 +194,8 @@ test('joinMenus keeps a worktree menu\'s separators and its disabled items', () 
         'Copy Branch Name',
         'Reveal in Finder',
         '—',
+        'Send Commit to Agent',
+        '—',
         'Copy Hash',
         'Copy Subject',
         'Copy Link',
@@ -205,10 +211,11 @@ test('joinMenus gives an id another menu already uses a distinct one, standing f
   const ids = menu.items.filter((item) => !item.separator).map((item) => item.id);
 
   assert.deepEqual(
-    { distinct: new Set(ids).size === ids.length, second: ids.slice(3).map((id) => menu.actions.get(id)) },
+    { distinct: new Set(ids).size === ids.length, second: ids.slice(4).map((id) => menu.actions.get(id)) },
     {
       distinct: true,
       second: [
+        { kind: 'send', scope: { commit: { hash: second.hash, parents: second.parents } } },
         { kind: 'copy', text: second.hash },
         { kind: 'copy', text: second.subject },
         { kind: 'link', commit: second.hash },
@@ -319,4 +326,124 @@ test('diffMenu links a range between two commits to its head against its base', 
     file: 'src/app.js',
     lines: { side: 'new', start: 9, end: 10 },
   });
+});
+
+const shownReport = {
+  commit: hashA,
+  parent: hashC,
+  file,
+  lines: changed,
+  truncated: true,
+  uncommitted: false,
+  range: false,
+  note: { number: 1, count: 2, text: 'Look here' },
+};
+const firstParentReport = { commit: hashB, parent: hashC, file: null, lines: [], truncated: false, uncommitted: false, range: false, note: null };
+
+test('narrowReport to the place drops the file, the lines and the note', () => {
+  assert.deepEqual(narrowReport(shownReport, { place: true }), { ...shownReport, file: null, lines: [], truncated: false, note: null });
+});
+
+test('narrowReport to a file swaps in that file and drops the lines and the note', () => {
+  const renamed = { path: 'src/new.js', oldPath: 'src/old.js' };
+
+  assert.deepEqual(narrowReport(shownReport, { file: renamed }), { ...shownReport, file: renamed, lines: [], truncated: false, note: null });
+});
+
+test('narrowReport to the shown commit keeps the parent it is shown against', () => {
+  const scope = { commit: { hash: hashA, parents: [hashB, hashC] } };
+
+  assert.deepEqual(narrowReport(shownReport, scope), { ...shownReport, file: null, lines: [], truncated: false, note: null });
+});
+
+test('narrowReport to another commit compares it with its first parent, and a root commit with the empty tree', () => {
+  assert.deepEqual(
+    [narrowReport(shownReport, { commit: { hash: hashB, parents: [hashC, hashA] } }), narrowReport(shownReport, { commit: { hash: hashB, parents: [] } })],
+    [firstParentReport, { ...firstParentReport, parent: 'empty' }],
+  );
+});
+
+test('narrowReport to a commit while the uncommitted changes or a range show compares it with its first parent', () => {
+  const uncommitted = { ...shownReport, commit: null, parent: hashB, uncommitted: true };
+  const range = { ...shownReport, commit: hashB, parent: hashA, range: true };
+  const scope = { commit: { hash: hashB, parents: [hashC] } };
+
+  assert.deepEqual([narrowReport(uncommitted, scope), narrowReport(range, scope)], [firstParentReport, firstParentReport]);
+});
+
+const listed = (fields = {}) => fileMenu(file, { place: commitPlace, drafts: 0, ...fields });
+
+test('fileMenu in a commit against its first parent sends and comments on the file, copies its path and links to it', () => {
+  const menu = listed();
+
+  assert.deepEqual(
+    { items: menu.items, actions: actions(menu) },
+    {
+      items: [
+        { id: 'send-file', title: 'Send File to Agent', enabled: true },
+        { id: 'comment-file', title: 'Comment on File', enabled: true },
+        { separator: true },
+        { id: 'copy-path', title: 'Copy Path', enabled: true },
+        { id: 'copy-link', title: 'Copy Link to File', enabled: true },
+      ],
+      actions: {
+        'send-file': { kind: 'send', scope: { file: { path: 'src/app.js', oldPath: null } } },
+        'comment-file': { kind: 'commentFile', path: 'src/app.js' },
+        'copy-path': { kind: 'copy', text: 'src/app.js' },
+        'copy-link': { kind: 'link', commit: hashA, file: 'src/app.js' },
+      },
+    },
+  );
+});
+
+test('fileMenu offers Send Review with its shortcut while the review holds drafts', () => {
+  assert.deepEqual(listed({ drafts: 1 }).items[2], { id: 'send-review', title: 'Send Review to Agent', enabled: true, shortcut: 'sendReview' });
+});
+
+test('fileMenu has no Copy Link for the uncommitted changes', () => {
+  assert.deepEqual(titles(listed({ place: { kind: 'uncommitted' } })), ['Send File to Agent', 'Comment on File', '—', 'Copy Path']);
+});
+
+test('fileMenu links a file of a range between two commits to its head against its base', () => {
+  const menu = listed({ place: { kind: 'range', base: hashB, head: hashA } });
+
+  assert.deepEqual(menu.actions.get('copy-link'), { kind: 'link', commit: hashA, base: hashB, file: 'src/app.js' });
+});
+
+test('detailsMenu for a commit is its commit menu, behind Copy and a separator with a text selection', () => {
+  const commit = commits.find((candidate) => candidate.subject === 'Rename util');
+  const commitTitles = ['Send Commit to Agent', '—', 'Copy Hash', 'Copy Subject', 'Copy Link'];
+
+  assert.deepEqual(
+    [titles(detailsMenu({ place: commitPlace, commit, hasText: false })), titles(detailsMenu({ place: commitPlace, commit, hasText: true }))],
+    [commitTitles, ['[Copy]', '—', ...commitTitles]],
+  );
+});
+
+test('detailsMenu for the uncommitted changes sends them', () => {
+  const menu = detailsMenu({ place: { kind: 'uncommitted' }, commit: null, hasText: false });
+
+  assert.deepEqual(
+    { items: menu.items, actions: actions(menu) },
+    {
+      items: [{ id: 'send-place', title: 'Send Uncommitted Changes to Agent', enabled: true }],
+      actions: { 'send-place': { kind: 'send', scope: { place: true } } },
+    },
+  );
+});
+
+test('detailsMenu for a range between two commits sends it and links to its head against its base', () => {
+  const menu = detailsMenu({ place: { kind: 'range', base: hashB, head: hashA }, commit: null, hasText: false });
+
+  assert.deepEqual(
+    { titles: titles(menu), actions: actions(menu) },
+    {
+      titles: ['Send Range to Agent', '—', 'Copy Link'],
+      actions: { 'send-place': { kind: 'send', scope: { place: true } }, 'copy-link': { kind: 'link', commit: hashA, base: hashB } },
+    },
+  );
+});
+
+test('detailsMenu for a range to the working tree sends it without a link', () => {
+  assert.deepEqual(titles(detailsMenu({ place: { kind: 'range', base: hashB, head: null }, commit: null, hasText: false })), ['Send Range to Agent']);
 });

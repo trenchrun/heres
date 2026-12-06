@@ -208,7 +208,7 @@ export function createDiffView(
     [notes, noteCount, comments, editor] = [fileNotes, count, fileComments, editorState];
   }
 
-  // a right-click on a line row outside the selection selects that whole row; buttons, cards and the editor keep WebKit's menu
+  // a right-click on a line row outside the selection selects that whole row; buttons, cards and the editor report nothing
   function showMenu(event) {
     if (event.target.closest('button, .note-card, .comment-card, .comment-editor') !== null) return;
     const row = event.target.closest('.diff-row[data-hunk]');

@@ -14,7 +14,7 @@ import { shortHash } from './format.js';
 import { layoutGraph } from './graph.js';
 import { changesOf, detachedHeads, folderName, worktreeMarks, worktreeOptions } from './labels.js';
 import { createLogView } from './log-view.js';
-import { commitMenu, diffMenu, joinMenus, refMenu, worktreeMenu } from './menus.js';
+import { commitMenu, detailsMenu, diffMenu, fileMenu, joinMenus, narrowReport, refMenu, worktreeMenu } from './menus.js';
 import { followTarget, navigationStep } from './navigate.js';
 import { isShowing, keepsRange, notesByPane, notesOn, reportedNote } from './notes.js';
 import { createNotesBar } from './notes-view.js';
@@ -91,6 +91,7 @@ const details = createDetailsView(document.querySelector('#details'), {
   onSelectParent: selectParent,
   onCopy: (text) => bridge.request('copyText', { text }),
   onSelectNote: pickNote,
+  onContextMenu: showDetailsMenu,
   commentActions,
 });
 const diff = createDiffView(document.querySelector('#diff'), {
@@ -120,6 +121,7 @@ const reviewBar = createReviewBar(document.querySelector('#review'), {
 const files = createFilesView(document.querySelector('#files'), {
   onSelectFile: selectFile,
   onSelectParent: (index) => loadChanges(state.selected, index),
+  onContextMenu: showFileMenu,
 });
 const log = createLogView(document.querySelector('#log'), {
   onSelect: selectCommit,
@@ -650,9 +652,30 @@ function addComment() {
     showNotice(result.refused);
     return;
   }
+  openEditor(result.fields);
+}
+
+// opens the editor on a changed file, which the files pane selects as a click does
+function commentOnFile(path) {
+  const refusal = addRefusal(state.review, state.editor);
+  if (refusal !== null) {
+    showNotice(refusal);
+    return;
+  }
+  const change = shownChanges()?.find((candidate) => candidate.path === path) ?? null;
+  const result = commentFromSelection(shownPlace(), change, null, { positions: [], column: null });
+  if (result.refused !== undefined) {
+    showNotice(result.refused);
+    return;
+  }
+  files.select(path);
+  openEditor(result.fields);
+}
+
+function openEditor(fields) {
   showNotice('');
   // the editor's place stands in for the card of the comment it writes
-  const place = { key: null, number: null, ...result.fields, text: '', reply: null };
+  const place = { key: null, number: null, ...fields, text: '', reply: null };
   state.editor = { key: null, place, text: '', caret: { start: 0, end: 0 }, focused: true };
   showReview();
 }
@@ -1133,6 +1156,16 @@ function showDiffMenu({ x, y, hasText }) {
   showMenu(diffMenu({ place: shownPlace(), file: change, lines, column, hasText, drafts }), x, y);
 }
 
+function showFileMenu({ change, x, y }) {
+  const drafts = state.review === null ? 0 : reviewCounts(state.review).drafts;
+  showMenu(fileMenu(change, { place: shownPlace(), drafts }), x, y);
+}
+
+function showDetailsMenu({ x, y, hasText }) {
+  if (state.view === 'commit' && state.selected === null) return;
+  showMenu(detailsMenu({ place: shownPlace(), commit: state.selected, hasText }), x, y);
+}
+
 async function showMenu({ items, actions }, x, y) {
   let chosen;
   try {
@@ -1164,6 +1197,14 @@ async function runMenuAction(action) {
   const commands = { sendSelection: sendToAgent, addComment, sendReview };
   if (action.kind in commands) {
     commands[action.kind]();
+    return;
+  }
+  if (action.kind === 'send') {
+    sendNarrowed(action.scope);
+    return;
+  }
+  if (action.kind === 'commentFile') {
+    commentOnFile(action.path);
     return;
   }
   const failures = { copy: "The text couldn't be copied", link: "The link couldn't be copied", reveal: "The worktree couldn't be shown in Finder" };
@@ -1669,6 +1710,24 @@ async function sendToAgent() {
   }
 }
 
+// sends what was right-clicked, then shares the window's own report again at once, so agents' reads keep describing what the window shows
+async function sendNarrowed(scope) {
+  const sent = narrowReport(state.report, scope);
+  const shown = ['commit', 'parent', 'uncommitted', 'range'].every((key) => sent[key] === state.report[key]);
+  if (shown && state.notes !== null) sent.note = reportedNote(state.notes.notes, state.notes.current, shownPlace(), sent.file);
+  clearTimeout(shareTimer);
+  try {
+    await bridge.request('sendSelection', sent);
+    Object.assign(state, { shared: JSON.stringify(sent), shareFailure: null });
+  } catch (error) {
+    showNotice(`Your selection couldn't be sent: ${error.message}`, { failure: true });
+    shareSelection();
+    return;
+  }
+  await shareSelection();
+  if (state.shareFailure === null) showNotice(SENT_NOTICE);
+}
+
 async function saveLayout(diffLayout) {
   try {
     await bridge.request('setPrefs', { global: { diffLayout } });
@@ -1791,6 +1850,11 @@ document.addEventListener('keydown', (event) => {
   if (event.target.closest?.('.comment-editor')) return;
   event.preventDefault();
   sendToAgent();
+});
+
+// WebKit's menu stays only in the text fields; the views that show Heres' menus have already prevented it
+document.addEventListener('contextmenu', (event) => {
+  if (!event.target.matches?.('textarea, input[type="search"]')) event.preventDefault();
 });
 
 bridge.onEvent((event) => {
