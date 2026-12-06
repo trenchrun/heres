@@ -1,0 +1,15 @@
+changelog:
+  exclude:
+    authors:
+      - dependabot[bot]
+  categories:
+    - title: Features
+      labels: [enhancement]
+    - title: Fixes
+      labels: [bug]
+    - title: Agent integration
+      labels: [agent-integration]
+    - title: Documentation
+      labels: [documentation]
+    - title: Other changes
+      labels: ["*"]

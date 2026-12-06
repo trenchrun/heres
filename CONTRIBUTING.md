@@ -46,6 +46,10 @@ They're welcome. You understand and stand behind every line you submit, and the 
 
 Contributions are licensed under the project's [MIT license](LICENSE). There is no CLA and no sign-off.
 
+## Releases
+
+A pull request bumps `CFBundleShortVersionString` in `resources/Info.plist`; versions follow semver, `0.x` while the CLI, MCP tools and settings may still change incompatibly. After it merges, the maintainer tags `v<version>` on `main` and pushes the tag. The release workflow tests, packages and publishes the GitHub release, and the maintainer updates the formula in [trenchrun/homebrew-tap](https://github.com/trenchrun/homebrew-tap) from its notes.
+
 ## Roles
 
 Heres has one maintainer, [@trenchrun](https://github.com/trenchrun), who triages issues, reviews and merges pull requests, and publishes releases. Others may be invited to triage or maintain later.

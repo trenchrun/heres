@@ -4,14 +4,16 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-Heres is a lightweight Git client for macOS: a commit tree with branch lanes and merges, the selected commit's changed files, and their diffs. A Swift (AppKit) shell runs git and hosts a web UI (HTML, CSS, ES modules) in a WKWebView. It is free and open source (MIT): macOS 14+, built locally, signed ad hoc.
+Heres is a lightweight Git client for macOS: a commit tree with branch lanes and merges, the selected commit's changed files, and their diffs. A Swift (AppKit) shell runs git and hosts a web UI (HTML, CSS, ES modules) in a WKWebView. It is free and open source (MIT): macOS 14+ on Apple Silicon, distributed through the Homebrew tap `trenchrun/tap` as a prebuilt app, signed ad hoc and not notarized.
 
 Plans live in `feature-plans/<feature-id>/` as public design records: a `summary.md` and one `step<n>.md` per step. User docs live in `docs/`, and the README is the product page.
 
 ## Commands
 
-- Build the app: `scripts/build.sh [debug|release]` → `build/Heres.app`
+- Build the app: `scripts/build.sh [debug|release] [--disable-sandbox]` → `build/Heres.app`; `--disable-sandbox` for builds inside a sandbox, such as Homebrew's
 - Install: `scripts/install.sh` copies the app to `~/Applications`, links its `heres` command into `~/.local/bin`, removes the skill links it made in `~/.claude/skills` and `$CLAUDE_CONFIG_DIR/skills` before the plugin, and prints the commands that add the Claude Code plugin from the checkout's marketplace
+- Package a release: `scripts/package.sh` builds the release app, checks its signatures, architecture and minimum macOS, and writes `dist/heres-<version>-arm64.tar.gz` with its sha256
+- Release: a pull request bumps `CFBundleShortVersionString` in `resources/Info.plist`; pushing the tag `v<version>` on `main` runs `.github/workflows/release.yml`, which tests, packages and publishes the GitHub release, with notes grouped by the pull requests' labels (`.github/release.yml`). Then `Formula/heres.rb` in `trenchrun/homebrew-tap` takes the url and sha256 from the notes
 - Open a repo from a terminal: `heres [--commit <rev>] [--file <path>] [--lines <n>[-<m>]] [--side old|new] [--background] [path]`, selecting a commit, a file's diff and lines in it when given (`--file` needs `--commit`, `--lines` needs `--file`, `--side` needs `--lines`); `--background` updates Heres without bringing it to the front
 - Open the uncommitted changes or a range from a terminal: `heres diff [<rev> | <a> <b> | <a>..<b> | <a>...<b>] [--merge-base] [--file <path>] [--lines <n>[-<m>]] [--side old|new] [--background]`, in the current directory's repo: the uncommitted changes against HEAD, the working tree against `<rev>`, or commit `<b>` against `<a>`; `...` and `--merge-base` compare with the merge base, and an omitted side of `..` or `...` is HEAD. It selects a file's diff and lines in it when given (`--lines` needs `--file`, `--side` needs `--lines`)
 - Print the `heres://open` URL of the same target instead of opening it: `heres link` with the options above except `--background`, and `heres link diff` with a range between two commits

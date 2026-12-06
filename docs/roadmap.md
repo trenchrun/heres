@@ -62,14 +62,14 @@ Release criterion: someone who doesn't program sets Heres up without a terminal.
 
 Today each step needs a terminal or a developer's knowledge:
 
-1. Building from source with Command Line Tools, then `scripts/install.sh`.
+1. Installing with Homebrew, or building from source with Command Line Tools and `scripts/install.sh`.
 2. Gatekeeper blocks an ad hoc signed app downloaded from the internet. Since macOS 15, the only way past it is "Open Anyway" in System Settings → Privacy & Security, which reads as a malware warning.
 3. The `heres` command must be on the PATH Claude Code runs with, or the plugin's hooks report errors.
 4. The plugin is added with `/plugin marketplace add` and `/plugin install`.
 
 Needed:
 
-- **A notarized download.** A Developer ID signed, notarized DMG on GitHub Releases: download, drag to Applications, open, no warning. It needs the Apple Developer Program ($99 a year), which the iOS app needs too. Homebrew has announced it is dropping casks that fail Gatekeeper checks, so the Homebrew route needs notarization as well. The Mac App Store doesn't fit: its sandbox conflicts with running git, writing Claude Code's plugin folder and linking the command.
+- **A notarized download.** A Developer ID signed, notarized DMG on GitHub Releases: download, drag to Applications, open, no warning. It needs the Apple Developer Program ($99 a year), which the iOS app needs too. Homebrew has announced it is dropping casks that fail Gatekeeper checks, so a Homebrew cask needs notarization as well. The Mac App Store doesn't fit: its sandbox conflicts with running git, writing Claude Code's plugin folder and linking the command.
 - **A first-run screen** that checks for git and explains the Command Line Tools installer if git is missing.
 - **A "Connect to Claude" button** that does what `install.sh` and the `/plugin` commands do, after saying what it will change.
   - The plugin runs the command inside the app (`Heres.app/Contents/Helpers/heres`) instead of finding it on PATH: nobody in this audience edits a shell profile, and apps opened from the Dock may not see the shell's PATH.
