@@ -37,7 +37,7 @@ Heres needs macOS 14 or later on Apple Silicon, and git 2.36 or later. Install i
 brew install trenchrun/tap/heres
 ```
 
-[Install](docs/install.md) has the details, updating and uninstalling.
+Or download the disk image from the [latest release](https://github.com/trenchrun/heres/releases/latest) and drag Heres to Applications. [Install](docs/install.md) has the details, updating and uninstalling.
 
 Or build it from source with Command Line Tools 16 or Xcode 16, or later:
 

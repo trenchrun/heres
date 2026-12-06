@@ -79,7 +79,9 @@ jobs:
           archive=heres-$version-arm64.tar.gz
           url=https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/$archive
           sha256=$(cut -d ' ' -f 1 "dist/$archive.sha256")
-          notes=$(printf 'Install with `brew install trenchrun/tap/heres`. The archive, as the formula names it:\n\n```ruby\nurl "%s"\nsha256 "%s"\n```\n' "$url" "$sha256")
+          dmg=heres-$version-arm64.dmg
+          dmg_url=https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/$dmg
+          notes=$(printf 'Install with `brew install trenchrun/tap/heres`, or download [%s](%s), open it and drag Heres to Applications. The archive, as the formula names it:\n\n```ruby\nurl "%s"\nsha256 "%s"\n```\n' "$dmg" "$dmg_url" "$url" "$sha256")
           gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --title "Heres $version" --generate-notes --notes "$notes"
       - name: Remove the signing keychain and the notarization key
         if: always()

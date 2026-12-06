@@ -60,15 +60,15 @@ A mode in Heres that shares GitCore, the pure modules, the scheme handler, the b
 
 Release criterion: someone who doesn't program sets Heres up without a terminal. Test it by handing such a person the download and watching without helping.
 
-Today each step needs a terminal or a developer's knowledge:
+Downloading and opening Heres needs neither a terminal nor Homebrew: the release's disk image is Developer ID signed and notarized. Setting up Claude Code still does:
 
-1. Installing with Homebrew, or building from source with Command Line Tools and `scripts/install.sh`.
-2. The `heres` command must be on the PATH Claude Code runs with, or the plugin's hooks report errors.
-3. The plugin is added with `/plugin marketplace add` and `/plugin install`.
+1. The `heres` command must be on the PATH Claude Code runs with, or the plugin's hooks report errors.
+2. The plugin is added with `/plugin marketplace add` and `/plugin install`.
+
+The Mac App Store doesn't fit: its sandbox conflicts with running git, writing Claude Code's plugin folder and linking the command.
 
 Needed:
 
-- **A DMG.** A DMG on GitHub Releases: download, drag to Applications, open. The release app is already Developer ID signed and notarized, so it opens without a warning; the DMG is signed and notarized the same way. Notarization also lets Heres become a Homebrew cask, installed in Applications, as Homebrew drops casks that fail Gatekeeper checks. The Mac App Store doesn't fit: its sandbox conflicts with running git, writing Claude Code's plugin folder and linking the command.
 - **A first-run screen** that checks for git and explains the Command Line Tools installer if git is missing.
 - **A "Connect to Claude" button** that does what `install.sh` and the `/plugin` commands do, after saying what it will change.
   - The plugin runs the command inside the app (`Heres.app/Contents/Helpers/heres`) instead of finding it on PATH: nobody in this audience edits a shell profile, and apps opened from the Dock may not see the shell's PATH.

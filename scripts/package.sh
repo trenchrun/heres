@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# Builds the release app with a Developer ID, notarizes, staples and checks it, and packages it with LICENSE and README.md as dist/heres-<version>-arm64.tar.gz.
+# Builds the release app with a Developer ID, notarizes it, and packages it as dist/heres-<version>-arm64.tar.gz, with LICENSE and README.md, and as a .dmg.
 # Usage: scripts/package.sh [--ad-hoc], with the credentials docs/development.md's Releases names; --ad-hoc skips them and notarization, not for release.
 set -euo pipefail
 
@@ -56,34 +56,67 @@ done
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
 
-if ! $adhoc; then
-	ditto -c -k --keepParent "$app" "$stage/Heres.zip"
-	echo "Notarizing; Apple usually answers within minutes"
+# submits a file for notarization and waits; fails with Apple's log unless Apple accepts it
+notarize() {
+	echo "Notarizing $(basename "$1"); Apple usually answers within minutes"
 	# the JSON result, not notarytool's exit status, decides: it names the submission and how it ended
-	xcrun notarytool submit "$stage/Heres.zip" "${notary[@]}" --wait --output-format json >"$stage/notarization.json" || true
+	xcrun notarytool submit "$1" "${notary[@]}" --wait --output-format json >"$stage/notarization.json" || true
+	local id status
 	id=$(plutil -extract id raw -o - "$stage/notarization.json" 2>/dev/null) ||
-		fail "notarytool didn't submit the app: $(cat "$stage/notarization.json")"
+		fail "notarytool didn't submit $(basename "$1"): $(cat "$stage/notarization.json")"
 	status=$(plutil -extract status raw -o - "$stage/notarization.json")
 	if [[ "$status" != Accepted ]]; then
 		xcrun notarytool log "$id" "${notary[@]}" >&2 || true
-		fail "Apple's notarization of submission $id ended as $status"
+		fail "Apple's notarization of $(basename "$1"), submission $id, ended as $status"
 	fi
-	xcrun stapler staple "$app" || fail "stapler couldn't staple the notarization ticket to the app"
-	xcrun stapler validate "$app" || fail "the app's stapled ticket doesn't validate"
-	assessment=$(spctl --assess --type execute --verbose=2 "$app" 2>&1) || fail "Gatekeeper rejects the app: $assessment"
-	grep -q 'source=Notarized Developer ID' <<<"$assessment" || fail "Gatekeeper doesn't accept the app as notarized: $assessment"
+}
+
+# staples a notarized file's ticket and checks that Gatekeeper, assessing it with the given spctl options, accepts it as notarized
+staple() {
+	local file=$1 assessment
+	shift
+	xcrun stapler staple "$file" || fail "stapler couldn't staple the notarization ticket to $file"
+	xcrun stapler validate "$file" || fail "the stapled ticket of $file doesn't validate"
+	assessment=$(spctl --assess "$@" --verbose=2 "$file" 2>&1) || fail "Gatekeeper rejects $file: $assessment"
+	grep -q 'source=Notarized Developer ID' <<<"$assessment" || fail "Gatekeeper doesn't accept $file as notarized: $assessment"
+}
+
+if ! $adhoc; then
+	ditto -c -k --keepParent "$app" "$stage/Heres.zip"
+	notarize "$stage/Heres.zip"
+	staple "$app" --type execute
 fi
 
 name="heres-$version"
 archive="$name-arm64.tar.gz"
+dmg="$name-arm64.dmg"
+rm -rf dist
+mkdir dist
+
 mkdir "$stage/$name"
 ditto "$app" "$stage/$name/Heres.app"
 cp LICENSE README.md "$stage/$name/"
-
-rm -rf dist
-mkdir dist
 tar --no-mac-metadata --no-xattrs -czf "dist/$archive" -C "$stage" "$name"
-(cd dist && shasum -a 256 "$archive" >"$archive.sha256")
+
+mkdir "$stage/dmg"
+ditto "$app" "$stage/dmg/Heres.app"
+ln -s /Applications "$stage/dmg/Applications"
+# hdiutil create sometimes fails with "Resource busy" on GitHub's macOS runners
+for attempt in 1 2 3; do
+	if hdiutil create -quiet -ov -volname Heres -srcfolder "$stage/dmg" -format ULFO "dist/$dmg"; then
+		break
+	elif [[ $attempt == 3 ]]; then
+		fail "hdiutil couldn't create the disk image"
+	fi
+	sleep 5
+done
+if ! $adhoc; then
+	codesign --sign "$HERES_SIGN_IDENTITY" --timestamp "dist/$dmg"
+	notarize "dist/$dmg"
+	staple "dist/$dmg" --type open --context context:primary-signature
+fi
+
+(cd dist && shasum -a 256 "$archive" >"$archive.sha256" && shasum -a 256 "$dmg" >"$dmg.sha256")
 
 if $adhoc; then
 	echo "ad hoc signed, not notarized: not for release"
@@ -91,3 +124,5 @@ fi
 echo "archive: $root/dist/$archive"
 echo "sha256:  $(cut -d ' ' -f 1 "dist/$archive.sha256")"
 echo "url:     https://github.com/trenchrun/heres/releases/download/v$version/$archive"
+echo "dmg:     $root/dist/$dmg"
+echo "sha256:  $(cut -d ' ' -f 1 "dist/$dmg.sha256")"

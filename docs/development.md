@@ -12,6 +12,6 @@ A Swift shell runs a fixed set of git commands and hosts the web UI (`web/`) in 
 
 ## Releases
 
-- A pull request bumps `CFBundleShortVersionString` in `resources/Info.plist` and the `version` in `plugin/.claude-plugin/plugin.json`, which a test keeps equal; the tag `v<version>` on `main` then runs `.github/workflows/release.yml`, which tests, signs, notarizes and packages the app and publishes the GitHub release. `Formula/heres.rb` in `trenchrun/homebrew-tap` then takes the url and sha256 from the release notes.
+- A pull request bumps `CFBundleShortVersionString` in `resources/Info.plist` and the `version` in `plugin/.claude-plugin/plugin.json`, which a test keeps equal; the tag `v<version>` on `main` then runs `.github/workflows/release.yml`, which tests, signs, notarizes and packages the app as an archive and a disk image and publishes the GitHub release. `Formula/heres.rb` in `trenchrun/homebrew-tap` then takes the url and sha256 from the release notes.
 - `scripts/package.sh` signs with `HERES_SIGN_IDENTITY`, a Developer ID Application identity in the keychain, and notarizes with `HERES_NOTARY_PROFILE`, a profile saved by `xcrun notarytool store-credentials`, or with an App Store Connect API key: `HERES_NOTARY_KEY` (the `.p8` file), `HERES_NOTARY_KEY_ID` and `HERES_NOTARY_ISSUER`. `--ad-hoc` packages without them, not for release.
 - The workflow takes them from the repository secrets `DEVELOPER_ID_P12` (the identity's `.p12`, base64), `DEVELOPER_ID_P12_PASSWORD`, `NOTARY_KEY` (the `.p8`, base64), `NOTARY_KEY_ID` and `NOTARY_ISSUER_ID`.
