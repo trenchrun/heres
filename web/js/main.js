@@ -1,5 +1,7 @@
 import { parseAgentStatus, toolbarStatus, worktreeStatuses } from './agent-status.js';
 import { ignoredPatternsNotice, logAgents, parseAgentPatterns } from './agents.js';
+import { branchRows, labelRow, newBranchStart, switchNotice } from './branches.js';
+import { createBranchesView } from './branches-view.js';
 import { createBridge, latest } from './bridge.js';
 import { cleanupButton, cleanupItems, cleanupRequest, cleanupResults, toggleItem } from './cleanup.js';
 import { createCleanupView } from './cleanup-view.js';
@@ -17,6 +19,7 @@ import { createLogView } from './log-view.js';
 import { commitMenu, detailsMenu, diffMenu, fileMenu, joinMenus, narrowReport, refMenu, worktreeMenu } from './menus.js';
 import { followTarget, navigationStep } from './navigate.js';
 import { isShowing, keepsRange, notesByPane, notesOn, reportedNote } from './notes.js';
+import { createNewBranchView } from './new-branch-view.js';
 import { createNotesBar } from './notes-view.js';
 import { overviewRows } from './overview.js';
 import { createPanes } from './panes.js';
@@ -28,6 +31,7 @@ import {
   parseLog,
   parseRefs,
   parseRemotes,
+  parseTracks,
   parseUncommitted,
   parseUpstreams,
   parseWorking,
@@ -138,6 +142,12 @@ const overview = createWorktreesView(document.querySelector('#worktrees'), workt
   onRetry: () => loadOverview(),
   onContextMenu: showOverviewMenu,
 });
+const branches = createBranchesView(document.querySelector('#branch'), document.querySelector('#branches'), {
+  onOpen: openBranches,
+  onPick: pickBranch,
+  onNewBranch: () => openNewBranch(state.refs.head.hash),
+});
+const newBranch = createNewBranchView(document.querySelector('#new-branch'), { onCreate: createBranch });
 const sync = createSyncView(document.querySelector('#sync'), document.querySelector('#sync-error'), {
   onFetch: () => runAction('fetch'),
   onPull: () => runAction('pull'),
@@ -176,6 +186,9 @@ const state = {
   counts: null,
   countsKey: null,
   countsFailure: null,
+  // every branch's ahead/behind counts while the branch switcher is open, null until they load, and why they failed
+  tracks: null,
+  tracksError: null,
   // the refs reply's worktree list, and the overview the popover shows
   worktrees: [],
   overview: null,
@@ -255,6 +268,7 @@ const fetchHistory = latest(async (scope, range, full) => {
 const fetchDetails = latest(async (hash) => (hash === null ? null : parseCommit(await bridge.request('commit', { hash }))));
 const fetchChanges = latest(async (hash, parent) => (hash === null ? null : parseChanges(await bridge.request('changes', { hash, parent }))));
 const fetchCounts = latest(async (upstream) => parseAheadBehind(await bridge.request('aheadBehind', { upstream })));
+const fetchTracks = latest(async () => parseTracks(await bridge.request('tracks')));
 const fetchOverview = latest(async (reply) => (await reply).overview);
 const fetchAgentStatus = latest(async () => parseAgentStatus(await bridge.request('agentStatus')));
 const fetchCandidates = latest(async () => (await bridge.request('cleanupCandidates')).candidates);
@@ -452,6 +466,7 @@ function showSync() {
   cleanupOpen.title = states.actions?.cleanUp.reason ?? '';
   if (state.overview !== null) overview.redraw(overviewContent(worktreeStatuses(state.sessions ?? [], state.worktrees)));
   showCleanup();
+  showBranches();
 }
 
 // load() finishes the action: the reload started here, or a refresh that supersedes it; an automatic one keeps the notice it found
@@ -479,16 +494,21 @@ async function runAction(name, { auto = false } = {}) {
   load();
 }
 
+// a switch's notice shows even when the reload failed, since it may name the stash that keeps the changes
 function finishAction(loaded) {
   const { finished } = state;
   if (finished === null) return;
   Object.assign(state, { finished: null, running: null });
-  const { name, before, error, auto } = finished;
+  const { name, before, reply, error, auto } = finished;
   if (auto) {
     const result = error !== null || loaded ? autoFetchNotice({ before: before.refs, after: state.refs.refs, error }) : null;
     if (result !== null) showNotice(result.text, { failure: result.failure });
   } else if (error !== null) {
     state.actionError = error;
+  } else if (name === 'checkout') {
+    const result = switchNotice({ ...before, reply, after: loaded ? state.refs.head.hash : null });
+    state.actionError = result.banner;
+    showNotice(result.text, { failure: result.failure });
   } else if (loaded && name === 'fetch') {
     showNotice(fetchNotice(before.refs, state.refs.refs));
   } else if (loaded) {
@@ -1010,6 +1030,127 @@ async function removeWorktree({ path, head, agentSession }) {
   reload();
 }
 
+function openBranches() {
+  Object.assign(state, { tracks: null, tracksError: null });
+  showBranches();
+  loadTracks();
+}
+
+async function loadTracks() {
+  try {
+    state.tracks = await fetchTracks();
+    state.tracksError = null;
+  } catch (error) {
+    Object.assign(state, { tracks: null, tracksError: `The ahead/behind counts couldn't be read: ${error.message}` });
+  }
+  showBranches();
+}
+
+function showBranches() {
+  const { actions } = syncStates();
+  branches.show({
+    head: state.refs?.head ?? { hash: null, ref: null },
+    action: actions?.checkout ?? null,
+    switching: state.running === 'checkout',
+    rows: actions === null ? { local: [], remote: [] } : branchRows({ ...branchFacts(state.tracks), busy: actions.checkout.reason }),
+    countsError: state.tracksError,
+  });
+  newBranch.update({ refs: state.refs?.refs ?? [], busy: actionBlocker('checkout') });
+}
+
+function branchFacts(tracks) {
+  return { ...state.refs, upstreams: state.upstreams, tracks, remotes: state.remotes, worktrees: state.worktrees, root: state.root };
+}
+
+// Repository › Switch Branch… opens the switcher as its button does, or says why the button is hidden
+function openSwitcher() {
+  if (syncStates().actions === null) showNotice("The history hasn't loaded yet.");
+  else if (state.refs.head.hash === null) showNotice('HEAD is unborn: there are no branches to switch between until the first commit.');
+  else branches.open();
+}
+
+function pickBranch(action) {
+  if (action.kind === 'showWorktree') showWorktree({ path: action.path }, "The worktree couldn't be shown");
+  else switchBranch(action);
+}
+
+// Repository › New Branch… starts a branch at HEAD's commit, as the switcher's New Branch… does, or says why there's none
+function newBranchAtHead() {
+  if (syncStates().actions === null) showNotice("The history hasn't loaded yet.");
+  else if (state.refs.head.hash === null) showNotice("HEAD is unborn: there's no commit to start a branch at until the first commit.");
+  else openNewBranch(state.refs.head.hash);
+}
+
+function openNewBranch(hash) {
+  const start = newBranchStart({ hash, subject: state.byHash.get(hash)?.subject ?? '', head: state.refs.head });
+  newBranch.open({ start, refs: state.refs.refs, busy: actionBlocker('checkout') });
+}
+
+// the dialog shows a refusal or git's failure; a switch to the new branch runs as switchBranch, and false means a sheet cancelled it
+async function createBranch({ name, start, switchTo }) {
+  if (switchTo) return switchBranch({ target: { create: name, start }, pull: false }, { inDialog: true });
+  const blocker = actionBlocker('checkout');
+  if (blocker !== null) throw new Error(blocker);
+  Object.assign(state, { running: 'checkout', actionError: null });
+  const busy = syncStates().actions.checkout.reason;
+  showNotice('');
+  showSync();
+  let error = null;
+  try {
+    await bridge.request('createBranch', { name, start });
+  } catch (failure) {
+    error = failure.message;
+  }
+  state.running = null;
+  showSync();
+  if (error !== null) {
+    // an action clicked during the request left the busy reason
+    if (notice.textContent === busy) showNotice('');
+    throw new Error(error);
+  }
+  showNotice(`Created ${name} at ${shortHash(start)}.`);
+  reload();
+  return true;
+}
+
+// load() finishes the switch, as it does Fetch and Pull, unless an answer in the app cancelled it; resolves to whether it went ahead
+// `inDialog` rejects with a refusal or git's failure for the New Branch dialog to show, in place of the notice and the banner
+async function switchBranch({ target, pull, upstream = null }, { inDialog = false } = {}) {
+  const blocker = actionBlocker('checkout');
+  if (blocker !== null) {
+    if (inDialog) throw new Error(blocker);
+    showNotice(blocker);
+    return false;
+  }
+  const { head } = state.refs;
+  const agentSession = worktreeStatuses(state.sessions ?? [], state.worktrees).has(state.root);
+  const carried = state.uncommittedError === null && (state.uncommitted?.changes.length ?? 0) > 0;
+  Object.assign(state, { running: 'checkout', actionError: null });
+  const busy = syncStates().actions.checkout.reason;
+  showNotice('');
+  showSync();
+  let reply = null;
+  let error = null;
+  try {
+    reply = await bridge.request('switchBranch', { head: { branch: head.ref, commit: head.hash }, target, pull, agentSession });
+  } catch (failure) {
+    error = failure.message;
+  }
+  if (reply?.switched === false || (error !== null && inDialog)) {
+    state.running = null;
+    showSync();
+    // an action clicked while the app asked left the busy reason
+    if (notice.textContent === busy) showNotice('');
+    if (error === null) return false;
+    // a failed Bring Changes may have changed the working tree
+    reload();
+    throw new Error(error);
+  }
+  state.finished = { name: 'checkout', before: { target, upstream: pull ? upstream : null, carried }, reply, error, auto: false };
+  reload();
+  return true;
+}
+
 // the footer button and Repository › Clean Up… open the overlay, unless another action runs
 function openCleanup() {
   if (cleanup.isOpen()) return;
@@ -1118,13 +1259,28 @@ async function showWorktree(params, failure) {
 }
 
 // a label's menu, a worktree's or a ref's, comes before its row's commit items; the HEAD label has none
-function showLogMenu({ hash, label, x, y }) {
+async function showLogMenu({ hash, label, x, y }) {
   const commit = state.byHash.get(hash);
   if (commit === undefined) return;
   let labelMenu = null;
   if (label?.worktreePath != null) labelMenu = labelWorktreeMenu(label);
-  else if (label?.ref != null) labelMenu = refMenu(label);
+  else if (label?.ref != null) labelMenu = await labelRefMenu(label);
   showMenu(labelMenu === null ? commitMenu(commit) : joinMenus(labelMenu, commitMenu(commit)), x, y);
+}
+
+// a local branch's counts, read first, decide its Switch and Pull; a failed read leaves them unknown, and the menu offers Switch alone
+async function labelRefMenu(label) {
+  let tracks = null;
+  if (label.kind === 'local') {
+    try {
+      tracks = parseTracks(await bridge.request('tracks', { branch: label.ref }));
+    } catch {
+      tracks = null;
+    }
+  }
+  const { actions } = syncStates();
+  if (actions === null) return refMenu(label);
+  return refMenu(label, { row: labelRow(label.ref, branchRows({ ...branchFacts(tracks), busy: null })), busy: actions.checkout.reason });
 }
 
 // the worktree's branch from the worktree list, its count from the changes marks, and the base from the history's overview, unknown without one
@@ -1174,8 +1330,8 @@ async function showMenu({ items, actions }, x, y) {
     showNotice(`The menu couldn't be shown: ${error.message}`, { failure: true });
     return;
   }
-  const action = chosen === null ? undefined : actions.get(chosen);
-  if (action !== undefined) runMenuAction(action);
+  const action = chosen === null ? null : (actions.get(chosen) ?? null);
+  if (action !== null) runMenuAction(action);
 }
 
 // a switch, or the work or changes it opens, closes the overview once the window shows it, as the overview's own buttons do
@@ -1205,6 +1361,14 @@ async function runMenuAction(action) {
   }
   if (action.kind === 'commentFile') {
     commentOnFile(action.path);
+    return;
+  }
+  if (action.kind === 'switchBranch') {
+    switchBranch(action);
+    return;
+  }
+  if (action.kind === 'newBranch') {
+    openNewBranch(action.start);
     return;
   }
   const failures = { copy: "The text couldn't be copied", link: "The link couldn't be copied", reveal: "The worktree couldn't be shown in Finder" };
@@ -1793,6 +1957,7 @@ function reload() {
   loadUncommitted();
   refreshRange();
   if (full !== null) loadOverview(full);
+  if (branches.isOpen()) loadTracks();
 }
 
 scopeSelect.addEventListener('change', async () => {
@@ -1870,6 +2035,8 @@ bridge.onEvent((event) => {
   if (event.type === 'command' && event.name === 'toggleDiffLayout') diff.toggleLayout();
   if (event.type === 'command' && (event.name === 'fetch' || event.name === 'pull')) runAction(event.name);
   if (event.type === 'command' && event.name === 'cleanUp') openCleanup();
+  if (event.type === 'command' && event.name === 'switchBranch') openSwitcher();
+  if (event.type === 'command' && event.name === 'newBranch') newBranchAtHead();
   if (event.type === 'command' && event.name === 'sendSelection') sendToAgent();
   if (event.type === 'command' && event.name === 'nextNote') stepNote(1);
   if (event.type === 'command' && event.name === 'previousNote') stepNote(-1);

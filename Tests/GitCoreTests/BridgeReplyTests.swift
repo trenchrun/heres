@@ -132,6 +132,38 @@ private let repo = URL(fileURLWithPath: "/tmp/repo")
         #expect(reply == .success(["uncommitted": .bool(true), "base": .string(hashB)]))
     }
 
+    @Test func aCancelledSwitchRepliesThatItDidntSwitch() {
+        #expect(BridgeReply.switchBranch(nil) == .success(["switched": .bool(false)]))
+    }
+
+    @Test func aPlainSwitchRepliesWithTheBranchOnly() throws {
+        #expect(BridgeReply.switchBranch(SwitchResult(branch: try RefName("refs/heads/feature")))
+            == .success(["switched": .bool(true), "branch": .string("refs/heads/feature")]))
+    }
+
+    @Test func aSwitchThatRestoredItsStashRepliesWithRestored() throws {
+        #expect(BridgeReply.switchBranch(SwitchResult(branch: try RefName("refs/heads/feature"), stash: .restored))
+            == .success(["switched": .bool(true), "branch": .string("refs/heads/feature"), "stash": .object(["restored": .bool(true)])]))
+    }
+
+    @Test func aSwitchThatKeptItsStashRepliesWithItsNameAndGitsMessage() throws {
+        let result = SwitchResult(branch: try RefName("refs/heads/feature"), stash: .kept(name: "stash@{0}", gitMessage: "Index was not unstashed."))
+
+        #expect(BridgeReply.switchBranch(result) == .success([
+            "switched": .bool(true), "branch": .string("refs/heads/feature"),
+            "stash": .object(["restored": .bool(false), "name": .string("stash@{0}"), "message": .string("Index was not unstashed.")]),
+        ]))
+    }
+
+    @Test func aSwitchWithAPullErrorAndAHookErrorRepliesWithBoth() throws {
+        let result = SwitchResult(branch: try RefName("refs/heads/main"), pullError: "Not possible to fast-forward.", hookError: "hook failed")
+
+        #expect(BridgeReply.switchBranch(result) == .success([
+            "switched": .bool(true), "branch": .string("refs/heads/main"),
+            "pullError": .string("Not possible to fast-forward."), "hookError": .string("hook failed"),
+        ]))
+    }
+
     @Test func aCleanUpRepliesWithEachItemAndItsErrorInTheRequestsOrder() throws {
         let request = CleanupRequest(
             worktrees: [WorktreeTarget(path: "/work/b", head: nil), WorktreeTarget(path: "/work/a", head: try CommitHash(hashA))],

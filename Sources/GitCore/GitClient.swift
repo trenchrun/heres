@@ -95,6 +95,8 @@ public struct GitClient: Sendable {
             return GitResponse(outputs: ["check": check, "small": small])
         case .aheadBehind(let upstream):
             return GitResponse(outputs: ["counts": try await git(.aheadBehind(upstream))])
+        case .tracks(let branch):
+            return GitResponse(outputs: ["tracks": try await git(.tracks(branch))])
         case .uncommitted(let base):
             let head = try await git(.head)
             let headParent: Parent = head.isEmpty ? .emptyTree : .commit(try Self.fullHash(head))

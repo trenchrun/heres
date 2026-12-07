@@ -16,6 +16,7 @@ From Latin *hērēs*, heir: every commit inherits from the ones before it.
 
 - **History:** the commit graph with a lane for each branch and the merges between them, each commit's changed files as a tree, and their diffs, unified or side by side, with word-level changes highlighted.
 - **Uncommitted changes:** staged, unstaged and untracked, against HEAD, refreshed live as files change.
+- **Branch switching:** a switcher in the footer (⌘B) and the branch labels' menus switch branches, check out remote ones and pull as they switch, bringing your uncommitted changes along. New Branch (⇧⌘N) creates a branch at HEAD or at any commit, and switches to it.
 - **Worktrees:** an overview of the worktrees parallel agents work in, what each holds and which overlap, with a cleanup of those you're done with.
 
   <picture><source media="(prefers-color-scheme: dark)" srcset="branding/screenshots/worktrees-dark.png"><img src="branding/screenshots/worktrees-light.png" alt="The worktree overview comparing three worktrees with the base branch" width="545"></picture>
@@ -27,7 +28,7 @@ From Latin *hērēs*, heir: every commit inherits from the ones before it.
 
   <picture><source media="(prefers-color-scheme: dark)" srcset="branding/screenshots/review-dark.png"><img src="branding/screenshots/review-light.png" alt="Review comments on a diff, one with the agent's reply"></picture>
 
-- **Your work stays yours:** Heres writes to a repo only when you click Fetch, Pull, Download, Remove or Clean Up, and fetches once when a repository's window opens.
+- **Your work stays yours:** Heres writes to a repo only when you click Fetch, Pull, Download, Remove or Clean Up, switch branches or create one, and fetches once when a repository's window opens.
 
 ## Install
 

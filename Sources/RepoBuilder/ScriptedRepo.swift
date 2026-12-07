@@ -88,7 +88,7 @@ public enum ScriptedRepo {
             try repo.commit(message, author: author)
         }
         try repo.checkout("main")
-        try repo.merge(["b", "c", "d"], message: "Octopus merge")
+        let octopusMerge = try repo.merge(["b", "c", "d"], message: "Octopus merge")
 
         try repo.branch("x")
         try repo.branch("y")
@@ -125,6 +125,11 @@ public enum ScriptedRepo {
         try repo.config("remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*")
         try repo.config("branch.main.remote", "origin")
         try repo.config("branch.main.merge", "refs/heads/main")
+        // b tracks origin/b and is behind it, not ahead; no local branch tracks origin/remote-only
+        try repo.updateRef("refs/remotes/origin/b", to: octopusMerge)
+        try repo.config("branch.b.remote", "origin")
+        try repo.config("branch.b.merge", "refs/heads/b")
+        try repo.updateRef("refs/remotes/origin/remote-only", to: "refs/remotes/origin/main~1")
         try repo.tag("v1.0", message: "Release 1.0")
 
         // empty, so the fixtures hold an added file without content

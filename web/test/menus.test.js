@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { commitMenu, detailsMenu, diffMenu, fileMenu, joinMenus, narrowReport, refMenu, worktreeMenu } from '../js/menus.js';
-import { parseLog } from '../js/parse.js';
+import { branchRows, labelRow } from '../js/branches.js';
+import { parseLog, parseRefs, parseRemotes, parseTracks, parseUpstreams, parseWorktrees } from '../js/parse.js';
 import { loadFixtures, recorded } from './helpers.js';
 
 const scripted = loadFixtures();
@@ -13,6 +14,20 @@ const known = { root, baseName: 'origin/main', count: 2, hints: [] };
 const titles = (menu) => menu.items.map((item) => (item.separator ? '—' : item.copy ? '[Copy]' : item.title));
 const enabled = (menu, id) => menu.items.find((item) => item.id === id).enabled;
 const actions = (menu) => Object.fromEntries(menu.actions);
+const refsReply = recorded(scripted, 'refs');
+const { refs, head } = parseRefs(refsReply);
+const branchFacts = {
+  refs,
+  head,
+  upstreams: parseUpstreams(refsReply),
+  tracks: parseTracks(recorded(scripted, 'tracks')),
+  remotes: parseRemotes(refsReply),
+  worktrees: parseWorktrees(refsReply),
+  root,
+  busy: null,
+};
+const tipOf = (name) => refs.find((ref) => ref.name === name).hash;
+const labelMenu = (ref, text, { facts = branchFacts, busy = null } = {}) => refMenu({ ref, text }, { row: labelRow(ref, branchRows(facts)), busy });
 
 test('worktreeMenu for the shown worktree disables Switch to Worktree and lists the rest enabled', () => {
   assert.deepEqual(worktreeMenu(entryOf(root), { ...known, count: 16 }).items, [
@@ -121,7 +136,7 @@ test('worktreeMenu copies an unlock hint\'s command after a separator', () => {
   );
 });
 
-test('commitMenu sends the commit, then copies the full hash, the subject and the commit\'s link', () => {
+test('commitMenu sends the commit, starts a new branch at it, then copies the full hash, the subject and the commit\'s link', () => {
   const commit = commits.find((candidate) => candidate.subject === 'Rename util');
   const menu = commitMenu(commit);
 
@@ -131,12 +146,15 @@ test('commitMenu sends the commit, then copies the full hash, the subject and th
       items: [
         { id: 'send-commit', title: 'Send Commit to Agent', enabled: true },
         { separator: true },
+        { id: 'new-branch', title: 'New Branch from Here…', enabled: true },
+        { separator: true },
         { id: 'copy-hash', title: 'Copy Hash', enabled: true },
         { id: 'copy-subject', title: 'Copy Subject', enabled: true },
         { id: 'copy-link', title: 'Copy Link', enabled: true },
       ],
       actions: {
         'send-commit': { kind: 'send', scope: { commit: { hash: commit.hash, parents: commit.parents } } },
+        'new-branch': { kind: 'newBranch', start: commit.hash },
         'copy-hash': { kind: 'copy', text: commit.hash },
         'copy-subject': { kind: 'copy', text: 'Rename util' },
         'copy-link': { kind: 'link', commit: commit.hash },
@@ -160,6 +178,128 @@ test('refMenu copies the label\'s name', () => {
   );
 });
 
+test('refMenu offers a local branch\'s label Switch, then Switch and Pull with the behind count, before Copy Name', () => {
+  const menu = labelMenu('refs/heads/b', 'b');
+  const target = { branch: 'refs/heads/b', tip: tipOf('refs/heads/b') };
+
+  assert.deepEqual(
+    { items: menu.items, actions: actions(menu) },
+    {
+      items: [
+        { id: 'switch-branch', title: 'Switch to b', enabled: true },
+        { id: 'switch-pull', title: 'Switch to b and Pull ↓3', enabled: true },
+        { separator: true },
+        { id: 'copy-name', title: 'Copy Name', enabled: true },
+      ],
+      actions: {
+        'switch-branch': { kind: 'switchBranch', target, pull: false },
+        'switch-pull': { kind: 'switchBranch', target, pull: true, upstream: 'origin/b' },
+        'copy-name': { kind: 'copy', text: 'b' },
+      },
+    },
+  );
+});
+
+test('refMenu titles Switch and Pull without a count when the branch isn\'t behind', () => {
+  const tracks = new Map([...branchFacts.tracks, ['refs/heads/b', { ahead: 0, behind: 0, gone: false }]]);
+
+  assert.deepEqual(titles(labelMenu('refs/heads/b', 'b', { facts: { ...branchFacts, tracks } })), ['Switch to b', 'Switch to b and Pull', '—', 'Copy Name']);
+});
+
+test('refMenu offers a local branch\'s label Switch alone without an upstream, or while its counts are unknown', () => {
+  assert.deepEqual(
+    [titles(labelMenu('refs/heads/c', 'c')), titles(labelMenu('refs/heads/b', 'b', { facts: { ...branchFacts, tracks: null } }))],
+    [
+      ['Switch to c', '—', 'Copy Name'],
+      ['Switch to b', '—', 'Copy Name'],
+    ],
+  );
+});
+
+test('refMenu offers an untracked remote branch\'s label Check Out, which creates a local branch tracking it', () => {
+  const menu = labelMenu('refs/remotes/origin/remote-only', 'origin/remote-only');
+  const target = { remote: 'refs/remotes/origin/remote-only', tip: tipOf('refs/remotes/origin/remote-only') };
+
+  assert.deepEqual(
+    { items: menu.items, actions: actions(menu) },
+    {
+      items: [
+        { id: 'check-out', title: 'Check Out origin/remote-only', enabled: true },
+        { separator: true },
+        { id: 'copy-name', title: 'Copy Name', enabled: true },
+      ],
+      actions: {
+        'check-out': { kind: 'switchBranch', target, pull: false },
+        'copy-name': { kind: 'copy', text: 'origin/remote-only' },
+      },
+    },
+  );
+});
+
+test('refMenu disables a remote branch\'s label item, titled with the reason, when its local name is taken', () => {
+  const taken = { name: 'refs/heads/remote-only', short: 'remote-only', kind: 'branch', hash: tipOf('refs/heads/c'), current: false };
+  const menu = labelMenu('refs/remotes/origin/remote-only', 'origin/remote-only', { facts: { ...branchFacts, refs: [...refs, taken] } });
+
+  assert.deepEqual(menu.items, [
+    { id: 'check-out', title: 'A local branch remote-only already exists.', enabled: false },
+    { separator: true },
+    { id: 'copy-name', title: 'Copy Name', enabled: true },
+  ]);
+});
+
+test('refMenu offers a tracked remote branch\'s label Switch to the local branch that tracks it, without Switch and Pull', () => {
+  const menu = labelMenu('refs/remotes/origin/b', 'origin/b');
+
+  assert.deepEqual(
+    { titles: titles(menu), actions: actions(menu) },
+    {
+      titles: ['Switch to b', '—', 'Copy Name'],
+      actions: {
+        'switch-branch': { kind: 'switchBranch', target: { branch: 'refs/heads/b', tip: tipOf('refs/heads/b') }, pull: false },
+        'copy-name': { kind: 'copy', text: 'origin/b' },
+      },
+    },
+  );
+});
+
+test('refMenu offers no switch items on the checked-out branch\'s label or the remote branch it tracks', () => {
+  assert.deepEqual(
+    [titles(labelMenu('refs/heads/main', 'main')), titles(labelMenu('refs/remotes/origin/main', 'origin/main'))],
+    [['Copy Name'], ['Copy Name']],
+  );
+});
+
+test('refMenu offers no switch items on a remote branch\'s label when the branch tracking it is checked out in another worktree', () => {
+  const remote = { name: 'refs/remotes/origin/x', short: 'origin/x', kind: 'remote', hash: tipOf('refs/heads/x'), current: false };
+  const upstreams = new Map([...branchFacts.upstreams, ['refs/heads/x', 'refs/remotes/origin/x']]);
+
+  assert.deepEqual(titles(labelMenu('refs/remotes/origin/x', 'origin/x', { facts: { ...branchFacts, refs: [...refs, remote], upstreams } })), ['Copy Name']);
+});
+
+test('refMenu shows the switch items disabled while another action runs', () => {
+  const busy = 'A fetch is running.';
+  const menus = [labelMenu('refs/heads/b', 'b', { busy }), labelMenu('refs/remotes/origin/remote-only', 'origin/remote-only', { busy })];
+
+  assert.deepEqual(
+    menus.map((menu) => menu.items.filter((item) => item.id !== undefined).map(({ title, enabled }) => ({ title, enabled }))),
+    [
+      [
+        { title: 'Switch to b', enabled: false },
+        { title: 'Switch to b and Pull ↓3', enabled: false },
+        { title: 'Copy Name', enabled: true },
+      ],
+      [
+        { title: 'Check Out origin/remote-only', enabled: false },
+        { title: 'Copy Name', enabled: true },
+      ],
+    ],
+  );
+});
+
+test('refMenu keeps a tag\'s label to Copy Name', () => {
+  assert.deepEqual(titles(labelMenu('refs/tags/v0.1', 'v0.1')), ['Copy Name']);
+});
+
 test('joinMenus puts a separator between the menus and keeps each item\'s action', () => {
   const commit = commits[0];
   const menu = joinMenus(refMenu({ ref: 'refs/heads/main', text: 'main' }), commitMenu(commit));
@@ -167,10 +307,11 @@ test('joinMenus puts a separator between the menus and keeps each item\'s action
   assert.deepEqual(
     { titles: titles(menu), actions: actions(menu) },
     {
-      titles: ['Copy Name', '—', 'Send Commit to Agent', '—', 'Copy Hash', 'Copy Subject', 'Copy Link'],
+      titles: ['Copy Name', '—', 'Send Commit to Agent', '—', 'New Branch from Here…', '—', 'Copy Hash', 'Copy Subject', 'Copy Link'],
       actions: {
         'copy-name': { kind: 'copy', text: 'main' },
         'send-commit': { kind: 'send', scope: { commit: { hash: commit.hash, parents: commit.parents } } },
+        'new-branch': { kind: 'newBranch', start: commit.hash },
         'copy-hash': { kind: 'copy', text: commit.hash },
         'copy-subject': { kind: 'copy', text: commit.subject },
         'copy-link': { kind: 'link', commit: commit.hash },
@@ -196,6 +337,8 @@ test('joinMenus keeps a worktree menu\'s separators and its disabled items', () 
         '—',
         'Send Commit to Agent',
         '—',
+        'New Branch from Here…',
+        '—',
         'Copy Hash',
         'Copy Subject',
         'Copy Link',
@@ -211,11 +354,12 @@ test('joinMenus gives an id another menu already uses a distinct one, standing f
   const ids = menu.items.filter((item) => !item.separator).map((item) => item.id);
 
   assert.deepEqual(
-    { distinct: new Set(ids).size === ids.length, second: ids.slice(4).map((id) => menu.actions.get(id)) },
+    { distinct: new Set(ids).size === ids.length, second: ids.slice(5).map((id) => menu.actions.get(id)) },
     {
       distinct: true,
       second: [
         { kind: 'send', scope: { commit: { hash: second.hash, parents: second.parents } } },
+        { kind: 'newBranch', start: second.hash },
         { kind: 'copy', text: second.hash },
         { kind: 'copy', text: second.subject },
         { kind: 'link', commit: second.hash },
@@ -412,7 +556,7 @@ test('fileMenu links a file of a range between two commits to its head against i
 
 test('detailsMenu for a commit is its commit menu, behind Copy and a separator with a text selection', () => {
   const commit = commits.find((candidate) => candidate.subject === 'Rename util');
-  const commitTitles = ['Send Commit to Agent', '—', 'Copy Hash', 'Copy Subject', 'Copy Link'];
+  const commitTitles = ['Send Commit to Agent', '—', 'New Branch from Here…', '—', 'Copy Hash', 'Copy Subject', 'Copy Link'];
 
   assert.deepEqual(
     [titles(detailsMenu({ place: commitPlace, commit, hasText: false })), titles(detailsMenu({ place: commitPlace, commit, hasText: true }))],

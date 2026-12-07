@@ -63,6 +63,15 @@ private func branchItem(_ name: String, tip: String = hashA) -> JSONValue {
     .object(["name": .string(name), "tip": .string(tip)])
 }
 
+private let branchTarget: JSONValue = .object(["branch": .string("refs/heads/feature"), "tip": .string(hashB)])
+
+private func switchParams(
+    head: JSONValue = .object(["branch": .string("refs/heads/main"), "commit": .string(hashA)]), target: JSONValue = branchTarget,
+    pull: Bool = false, extra: [String: JSONValue] = [:]
+) -> [String: JSONValue] {
+    ["head": head, "target": target, "pull": .bool(pull), "agentSession": .bool(false)].merging(extra) { $1 }
+}
+
 @Suite struct BridgeRequestTests {
     @Test func repoInfoDecodes() throws {
         #expect(try BridgeRequest.decode(kind: "repoInfo", params: [:]) == .repoInfo)
@@ -599,6 +608,86 @@ private func branchItem(_ name: String, tip: String = hashA) -> JSONValue {
         #expect {
             try BridgeRequest.decode(kind: "cleanUp", params: ["worktrees": .array([]), "branches": .array(branches)])
         } throws: { invalidField($0) == "branches" }
+    }
+
+    @Test func tracksDecodesWithoutABranchOrWithOne() throws {
+        #expect(try BridgeRequest.decode(kind: "tracks", params: [:]) == .git(.tracks(nil)))
+        #expect(try BridgeRequest.decode(kind: "tracks", params: ["branch": .null]) == .git(.tracks(nil)))
+        #expect(try BridgeRequest.decode(kind: "tracks", params: ["branch": .string("refs/heads/main")]) == .git(.tracks(RefName("refs/heads/main"))))
+    }
+
+    @Test(arguments: ["refs/remotes/origin/main", "main", "--all"])
+    func tracksRejectsABranchOutsideRefsHeads(branch: String) {
+        #expect { try BridgeRequest.decode(kind: "tracks", params: ["branch": .string(branch)]) } throws: { invalidField($0) == "branch" }
+    }
+
+    @Test func switchBranchDecodesALocalBranchTargetWithPullAndAnAgentSession() throws {
+        let request = try BridgeRequest.decode(kind: "switchBranch", params: switchParams(pull: true, extra: ["agentSession": .bool(true)]))
+
+        #expect(request == .switchBranch(SwitchRequest(
+            head: ShownHead(branch: try RefName("refs/heads/main"), commit: try CommitHash(hashA)),
+            target: .branch(try RefName("refs/heads/feature"), tip: try CommitHash(hashB)), pull: true, agentSession: true
+        )))
+    }
+
+    @Test func switchBranchDecodesARemoteTargetFromADetachedHEAD() throws {
+        let params = switchParams(
+            head: .object(["branch": .null, "commit": .string(hashA)]), target: .object(["remote": .string("refs/remotes/origin/x"), "tip": .string(hashB)])
+        )
+
+        #expect(try BridgeRequest.decode(kind: "switchBranch", params: params) == .switchBranch(SwitchRequest(
+            head: ShownHead(branch: nil, commit: try CommitHash(hashA)), target: .remote(try RefName("refs/remotes/origin/x"), tip: try CommitHash(hashB)),
+            pull: false, agentSession: false
+        )))
+    }
+
+    @Test func switchBranchReadsANewBranchsShortNameUnderRefsHeads() throws {
+        let params = switchParams(target: .object(["create": .string("feature/x"), "start": .string(hashB)]))
+
+        #expect(try BridgeRequest.decode(kind: "switchBranch", params: params) == .switchBranch(SwitchRequest(
+            head: ShownHead(branch: try RefName("refs/heads/main"), commit: try CommitHash(hashA)),
+            target: .create(try RefName("refs/heads/feature/x"), start: try CommitHash(hashB)), pull: false, agentSession: false
+        )))
+    }
+
+    @Test(arguments: [
+        (switchParams(head: .object(["branch": .string("refs/heads/main"), "commit": .string("aaaaaaa")])), "head.commit"),
+        (switchParams(head: .object(["branch": .string("refs/heads/main")])), "head.commit"),
+        (switchParams(head: .object(["branch": .string("refs/tags/v1"), "commit": .string(hashA)])), "head.branch"),
+        (switchParams(head: .object(["branch": .null, "commit": .string(hashA), "detached": .bool(true)])), "head.detached"),
+        (switchParams(target: .object(["branch": .string("refs/heads/feature"), "tip": .string("bbbbbbb")])), "target.tip"),
+        (switchParams(target: .object(["branch": .string("refs/remotes/origin/feature"), "tip": .string(hashB)])), "target.branch"),
+        (switchParams(target: .object(["remote": .string("refs/heads/feature"), "tip": .string(hashB)])), "target.remote"),
+        (switchParams(target: .object(["create": .string("-x"), "start": .string(hashB)])), "target.create"),
+        (switchParams(target: .object(["create": .string("a b"), "start": .string(hashB)])), "target.create"),
+        (switchParams(target: .object(["create": .string("a..b"), "start": .string(hashB)])), "target.create"),
+        (switchParams(target: .object(["create": .string("HEAD"), "start": .string(hashB)])), "target.create"),
+        (switchParams(target: .object(["create": .string(""), "start": .string(hashB)])), "target.create"),
+        (switchParams(target: .object(["create": .string("x")])), "target.start"),
+        (switchParams(target: .object(["branch": .string("refs/heads/a"), "tip": .string(hashB), "remote": .string("refs/remotes/o/a")])), "target.remote"),
+        (switchParams(target: .object(["tip": .string(hashB)])), "target"),
+        (switchParams(target: .object(["remote": .string("refs/remotes/origin/x"), "tip": .string(hashB)]), pull: true), "pull"),
+        (switchParams(target: .object(["create": .string("x"), "start": .string(hashB)]), pull: true), "pull"),
+        (switchParams(extra: ["force": .bool(true)]), "force"),
+        (["head": .object(["branch": .null, "commit": .string(hashA)]), "target": branchTarget, "pull": .bool(false)], "agentSession"),
+    ] as [([String: JSONValue], String)])
+    func switchBranchRejectionsNameTheField(params: [String: JSONValue], field: String) {
+        #expect { try BridgeRequest.decode(kind: "switchBranch", params: params) } throws: { invalidField($0) == field }
+    }
+
+    @Test func createBranchDecodesItsShortNameUnderRefsHeadsAndItsStart() throws {
+        #expect(try BridgeRequest.decode(kind: "createBranch", params: ["name": .string("feature/x"), "start": .string(hashA)])
+            == .createBranch(name: RefName("refs/heads/feature/x"), start: CommitHash(hashA)))
+    }
+
+    @Test(arguments: [
+        (["name": .string("-x"), "start": .string(hashA)], "name"),
+        (["name": .string("HEAD"), "start": .string(hashA)], "name"),
+        (["name": .string("x"), "start": .string("aaaaaaa")], "start"),
+        (["name": .string("x"), "start": .string(hashA), "track": .bool(true)], "track"),
+    ] as [([String: JSONValue], String)])
+    func createBranchRejectionsNameTheField(params: [String: JSONValue], field: String) {
+        #expect { try BridgeRequest.decode(kind: "createBranch", params: params) } throws: { invalidField($0) == field }
     }
 
     @Test func anUnknownKindNamesTheKind() {

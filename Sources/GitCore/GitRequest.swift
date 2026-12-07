@@ -2,7 +2,7 @@
 public enum GitRequest: Sendable, Hashable {
     case refs, log(LogScope), commit(CommitHash), changes(CommitHash, Parent)
     case fileDiff(commit: CommitHash, parent: Parent, path: RepoPath, oldPath: RepoPath?)
-    case blobs([CommitHash]), aheadBehind(RefName)
+    case blobs([CommitHash]), aheadBehind(RefName), tracks(RefName?)
     case uncommitted(base: CommitHash?), uncommittedDiff(parent: Parent, path: RepoPath, oldPath: RepoPath?), untrackedDiff(RepoPath)
 }
 

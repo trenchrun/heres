@@ -103,7 +103,7 @@ final class Recorder {
         case .prefs, .setPrefs, .copyText, .takeNavigation, .showWorktree, .setSelection, .sendSelection, .setReview, .sendReview, .takeReplies, .contextMenu,
              .revealInFinder, .link, .agentStatus, .takeAutoFetch:
             throw ToolError(description: "\(kind) is answered by the bridge itself and isn't recorded.")
-        case .action, .removeWorktree, .cleanUp:
+        case .action, .removeWorktree, .cleanUp, .switchBranch, .createBranch:
             throw ToolError(description: "\(kind) is an action that writes to the repo and isn't recorded.")
         }
         if case .failure(_, let message) = reply { failures.append("\(key): \(message)") }
@@ -277,6 +277,7 @@ func recordScripted() async throws {
     try await recorder.record("repoInfo")
     let refs = try refEntries(try await recorder.record("refs"))
     try await recorder.record("aheadBehind", ["upstream": .string("refs/remotes/origin/main")])
+    try await recorder.record("tracks")
     for full in [false, true] { try await recorder.record("worktrees", ["full": .bool(full)]) }
     try await recorder.record("cleanupCandidates")
     let log = try await recorder.record("log", ["scope": .string("all")])

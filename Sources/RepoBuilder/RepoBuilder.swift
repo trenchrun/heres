@@ -236,6 +236,25 @@ public final class RepoBuilder {
         }
     }
 
+    /// Returns the checked-out branch's full ref name, or nil when HEAD is detached.
+    public func checkedOutBranch() throws -> String? {
+        do {
+            return try run(["symbolic-ref", "-q", "HEAD"]).trimmingCharacters(in: .newlines)
+        } catch let error as RepoBuilderError where error.exitCode == 1 {
+            return nil
+        }
+    }
+
+    /// Returns the stash entries' subjects, newest first.
+    public func stashList() throws -> [String] {
+        try run(["stash", "list", "--format=%gs"]).split(separator: "\n").map(String.init)
+    }
+
+    /// Marks a tracked file assume-unchanged, so git no longer sees its changes in the work tree.
+    public func assumeUnchanged(_ path: String) throws {
+        try run(["update-index", "--assume-unchanged", "--", path])
+    }
+
     /// Returns the object id a revision names, such as `HEAD~1` or `HEAD:README.md`.
     public func revParse(_ revision: String) throws -> String {
         try run(["rev-parse", "--verify", "-q", revision]).trimmingCharacters(in: .whitespacesAndNewlines)

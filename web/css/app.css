@@ -1086,9 +1086,176 @@ select {
   flex: none;
 }
 
-/* the Clean Up overlay: sections of checkable rows, then each row's result */
+/* the footer's branch button, and the switcher above it, placed and sized by the view */
 
-.cleanup {
+.branch-button {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 4rem;
+  max-width: 16rem;
+  padding: 1px 8px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--fg);
+  white-space: nowrap;
+}
+
+.branch-button::after {
+  flex: none;
+  color: var(--fg-dim);
+  font-size: 9px;
+  content: '▲';
+}
+
+.branch-button[hidden] {
+  display: none;
+}
+
+.branch-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+}
+
+.branches {
+  box-sizing: border-box;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  inset: auto;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--fg);
+  font-size: 13px;
+  box-shadow: 0 6px 24px rgb(0 0 0 / 0.18);
+}
+
+.branches:popover-open {
+  display: flex;
+}
+
+.branches-filter {
+  flex: none;
+  margin: 8px;
+}
+
+.branches-list {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  border-top: 1px solid var(--border);
+}
+
+.branches-header {
+  padding: 6px 10px 2px;
+  color: var(--fg-dim);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.branches-rows {
+  margin: 0;
+  padding: 0 0 4px;
+  list-style: none;
+}
+
+.branches-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-right: 8px;
+}
+
+.branches-rows.branches-new {
+  padding-top: 4px;
+  border-top: 1px solid var(--border);
+}
+
+.branches-row.highlighted {
+  background: var(--selection);
+}
+
+.branches-main {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  padding: 3px 0 3px 6px;
+  border: none;
+  background: none;
+  color: inherit;
+  text-align: left;
+}
+
+.branches-main[aria-disabled='true'] {
+  color: var(--fg-dim);
+}
+
+.branches-row.current .branches-name {
+  font-weight: 600;
+}
+
+.branches-mark {
+  flex: none;
+  width: 1em;
+  color: var(--accent);
+  text-align: center;
+}
+
+.branches-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.branches-detail {
+  flex: none;
+  margin-left: auto;
+  color: var(--fg-dim);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.branches-detail.counts {
+  color: var(--fg);
+  font-variant-numeric: tabular-nums;
+}
+
+.branches-pull {
+  flex: none;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--fg);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.branches-message {
+  padding: 8px 10px;
+  color: var(--fg-dim);
+}
+
+.branches-message.error {
+  margin: 0;
+  color: var(--error);
+  font: var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* the Clean Up overlay: sections of checkable rows, then each row's result; the New Branch dialog shares its frame and buttons */
+
+.cleanup,
+.new-branch {
   box-sizing: border-box;
   width: min(36rem, calc(100vw - 32px));
   max-height: calc(100vh - 48px);
@@ -1100,7 +1267,8 @@ select {
   box-shadow: 0 10px 32px rgb(0 0 0 / 0.25);
 }
 
-.cleanup[open] {
+.cleanup[open],
+.new-branch[open] {
   display: flex;
   flex-direction: column;
 }
@@ -1109,11 +1277,13 @@ select {
   outline: none;
 }
 
-.cleanup::backdrop {
+.cleanup::backdrop,
+.new-branch::backdrop {
   background: rgb(0 0 0 / 0.2);
 }
 
-.cleanup-heading {
+.cleanup-heading,
+.new-branch-heading {
   margin: 0;
   padding: 12px 14px 0;
   font-size: 14px;
@@ -1211,14 +1381,16 @@ select {
   overflow-wrap: anywhere;
 }
 
-.cleanup-buttons {
+.cleanup-buttons,
+.new-branch-buttons {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
   padding: 10px 14px 12px;
 }
 
-.cleanup-button {
+.cleanup-button,
+.new-branch-button {
   min-width: 5rem;
   padding: 2px 12px;
   border: 1px solid var(--border);
@@ -1228,16 +1400,75 @@ select {
   white-space: nowrap;
 }
 
-.cleanup-button.primary {
+.cleanup-button.primary,
+.new-branch-button.primary {
   border-color: var(--accent);
   background: var(--accent);
   color: var(--accent-fg);
 }
 
-.cleanup-button:disabled {
+.cleanup-button:disabled,
+.new-branch-button:disabled {
   border-color: var(--border);
   background: var(--bg);
   color: var(--fg-dim);
+}
+
+/* the New Branch dialog: the name and its message, where the branch starts, Switch to It, then the buttons */
+
+.new-branch {
+  width: min(26rem, calc(100vw - 32px));
+}
+
+.new-branch-form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.new-branch-name {
+  margin: 10px 14px 0;
+}
+
+/* an empty message keeps its line, so the dialog doesn't change height as the name is typed */
+.new-branch-message {
+  min-height: 1.4em;
+  margin: 4px 14px 0;
+  color: var(--fg-dim);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.new-branch-message.problem {
+  color: var(--error);
+}
+
+.new-branch-message.failure {
+  max-height: 12em;
+  overflow: auto;
+  color: var(--error);
+  font: var(--mono);
+  white-space: pre-wrap;
+}
+
+.new-branch-start {
+  margin: 4px 14px 0;
+  overflow: hidden;
+  color: var(--fg-dim);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.new-branch-switch {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 14px 0;
+}
+
+.new-branch-switch input {
+  margin: 0;
 }
 
 .panes {
