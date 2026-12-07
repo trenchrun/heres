@@ -2,14 +2,16 @@
 
 import { lineRange } from './diff-selection.js';
 
+/** @typedef {import('./branches.js').SwitchTarget} SwitchTarget */
 /** @typedef {{ id: string, title: string, enabled?: boolean, shortcut?: 'sendSelection'|'addComment'|'sendReview' } | { copy: true }
     | { separator: true }} MenuItem */
 /** @typedef {{ kind: 'switch'|'work'|'uncommitted'|'reveal', path: string } | { kind: 'copy', text: string }
     | { kind: 'link', commit: string, base?: string, file?: string, lines?: { side: 'old'|'new', start: number, end: number } }
     | { kind: 'remove', path: string, head: string|null, agentSession: boolean } | { kind: 'sendSelection'|'addComment'|'sendReview' }
-    | { kind: 'send', scope: SendScope } | { kind: 'commentFile', path: string }} MenuAction */
+    | { kind: 'send', scope: SendScope } | { kind: 'commentFile', path: string }
+    | { kind: 'switchBranch', target: SwitchTarget, pull: boolean, upstream?: string }} MenuAction */
 /** @typedef {{ commit: { hash: string, parents: string[] } } | { place: true } | { file: { path: string, oldPath: string | null } }} SendScope */
-/** @typedef {{ items: MenuItem[], actions: Map<string, MenuAction> }} Menu */
+/** @typedef {{ items: MenuItem[], actions: Map<string, MenuAction|null> }} Menu */
 
 /** A worktree's menu; `hints` only from an overview row, `count` its uncommitted paths or null, `baseName` null without a base or undefined when unknown. */
 export function worktreeMenu({ path, branch, prunable, head = null }, { root, baseName, count = null, hints = [], agentSession = false, busy = null }) {
@@ -44,9 +46,22 @@ export function commitMenu({ hash, subject, parents }) {
   return menu.result;
 }
 
-/** A ref label's menu: the name it shows, such as `origin/main`, to copy. */
-export function refMenu({ text }) {
+/** A ref label's menu: the switch items of its `row`, as branchRows gives it with no action running, disabled while `busy`, then the name to copy. */
+export function refMenu({ ref, text }, { row = null, busy = null } = {}) {
   const menu = builder();
+  const enabled = busy === null;
+  if (row?.kind === 'remote') {
+    if (row.action === null) menu.add('check-out', row.reason, null, false);
+    else menu.add('check-out', `Check Out ${row.name}`, { ...row.action, kind: 'switchBranch' }, enabled);
+  } else if (row?.action?.kind === 'switch') {
+    menu.add('switch-branch', `Switch to ${row.name}`, { ...row.action, kind: 'switchBranch' }, enabled);
+    // a remote label acts on the local branch tracking it, whose counts its menu doesn't read
+    if (row.pull !== null && row.ref === ref) {
+      const title = `Switch to ${row.name} and Pull${row.behind > 0 ? ` ↓${row.behind}` : ''}`;
+      menu.add('switch-pull', title, { ...row.pull.action, kind: 'switchBranch' }, enabled);
+    }
+  }
+  if (menu.result.items.length > 0) menu.separator();
   menu.add('copy-name', 'Copy Name', { kind: 'copy', text });
   return menu.result;
 }

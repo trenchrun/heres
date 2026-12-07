@@ -142,6 +142,10 @@ final class RepoWindowController: NSWindowController, NSWindowDelegate {
         shown.send(.pull)
     }
 
+    @objc func switchBranch(_ sender: Any?) {
+        shown.send(.switchBranch)
+    }
+
     @objc func cleanUp(_ sender: Any?) {
         shown.send(.cleanUp)
     }

@@ -11,7 +11,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     /// An event for the page's `window.heres.onEvent`.
     enum Event {
         case refresh, shown, workingTree, focusSearch, toggleDiffLayout, toggleUncommitted, fetch, pull, navigate, sendSelection, previousNote, nextNote, replies
-        case addComment, sendReview, previousComment, nextComment, agentStatus, cleanUp
+        case addComment, sendReview, previousComment, nextComment, agentStatus, cleanUp, switchBranch
     }
 
     private enum Navigation {
@@ -88,6 +88,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         case .nextComment: ["type": "command", "name": "nextComment"]
         case .agentStatus: ["type": "agentStatus"]
         case .cleanUp: ["type": "command", "name": "cleanUp"]
+        case .switchBranch: ["type": "command", "name": "switchBranch"]
         }
         webView?.callAsyncJavaScript("window.heres?.onEvent(event)", arguments: ["event": payload], in: nil, in: .page, completionHandler: nil)
     }

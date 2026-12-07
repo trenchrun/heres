@@ -1,6 +1,6 @@
 import { parseAgentStatus, toolbarStatus, worktreeStatuses } from './agent-status.js';
 import { ignoredPatternsNotice, logAgents, parseAgentPatterns } from './agents.js';
-import { branchRows, switchNotice } from './branches.js';
+import { branchRows, labelRow, switchNotice } from './branches.js';
 import { createBranchesView } from './branches-view.js';
 import { createBridge, latest } from './bridge.js';
 import { cleanupButton, cleanupItems, cleanupRequest, cleanupResults, toggleItem } from './cleanup.js';
@@ -1045,14 +1045,24 @@ async function loadTracks() {
 
 function showBranches() {
   const { actions } = syncStates();
-  const facts = { ...state.refs, upstreams: state.upstreams, tracks: state.tracks, remotes: state.remotes, worktrees: state.worktrees, root: state.root };
   branches.show({
     head: state.refs?.head ?? { hash: null, ref: null },
     action: actions?.checkout ?? null,
     switching: state.running === 'checkout',
-    rows: actions === null ? { local: [], remote: [] } : branchRows({ ...facts, busy: actions.checkout.reason }),
+    rows: actions === null ? { local: [], remote: [] } : branchRows({ ...branchFacts(state.tracks), busy: actions.checkout.reason }),
     countsError: state.tracksError,
   });
+}
+
+function branchFacts(tracks) {
+  return { ...state.refs, upstreams: state.upstreams, tracks, remotes: state.remotes, worktrees: state.worktrees, root: state.root };
+}
+
+// Repository › Switch Branch… opens the switcher as its button does, or says why the button is hidden
+function openSwitcher() {
+  if (syncStates().actions === null) showNotice("The history hasn't loaded yet.");
+  else if (state.refs.head.hash === null) showNotice('HEAD is unborn: there are no branches to switch between until the first commit.');
+  else branches.open();
 }
 
 function pickBranch(action) {
@@ -1200,13 +1210,28 @@ async function showWorktree(params, failure) {
 }
 
 // a label's menu, a worktree's or a ref's, comes before its row's commit items; the HEAD label has none
-function showLogMenu({ hash, label, x, y }) {
+async function showLogMenu({ hash, label, x, y }) {
   const commit = state.byHash.get(hash);
   if (commit === undefined) return;
   let labelMenu = null;
   if (label?.worktreePath != null) labelMenu = labelWorktreeMenu(label);
-  else if (label?.ref != null) labelMenu = refMenu(label);
+  else if (label?.ref != null) labelMenu = await labelRefMenu(label);
   showMenu(labelMenu === null ? commitMenu(commit) : joinMenus(labelMenu, commitMenu(commit)), x, y);
+}
+
+// a local branch's counts, read first, decide its Switch and Pull; a failed read leaves them unknown, and the menu offers Switch alone
+async function labelRefMenu(label) {
+  let tracks = null;
+  if (label.kind === 'local') {
+    try {
+      tracks = parseTracks(await bridge.request('tracks', { branch: label.ref }));
+    } catch {
+      tracks = null;
+    }
+  }
+  const { actions } = syncStates();
+  if (actions === null) return refMenu(label);
+  return refMenu(label, { row: labelRow(label.ref, branchRows({ ...branchFacts(tracks), busy: null })), busy: actions.checkout.reason });
 }
 
 // the worktree's branch from the worktree list, its count from the changes marks, and the base from the history's overview, unknown without one
@@ -1256,8 +1281,8 @@ async function showMenu({ items, actions }, x, y) {
     showNotice(`The menu couldn't be shown: ${error.message}`, { failure: true });
     return;
   }
-  const action = chosen === null ? undefined : actions.get(chosen);
-  if (action !== undefined) runMenuAction(action);
+  const action = chosen === null ? null : (actions.get(chosen) ?? null);
+  if (action !== null) runMenuAction(action);
 }
 
 // a switch, or the work or changes it opens, closes the overview once the window shows it, as the overview's own buttons do
@@ -1287,6 +1312,10 @@ async function runMenuAction(action) {
   }
   if (action.kind === 'commentFile') {
     commentOnFile(action.path);
+    return;
+  }
+  if (action.kind === 'switchBranch') {
+    switchBranch(action);
     return;
   }
   const failures = { copy: "The text couldn't be copied", link: "The link couldn't be copied", reveal: "The worktree couldn't be shown in Finder" };
@@ -1953,6 +1982,7 @@ bridge.onEvent((event) => {
   if (event.type === 'command' && event.name === 'toggleDiffLayout') diff.toggleLayout();
   if (event.type === 'command' && (event.name === 'fetch' || event.name === 'pull')) runAction(event.name);
   if (event.type === 'command' && event.name === 'cleanUp') openCleanup();
+  if (event.type === 'command' && event.name === 'switchBranch') openSwitcher();
   if (event.type === 'command' && event.name === 'sendSelection') sendToAgent();
   if (event.type === 'command' && event.name === 'nextNote') stepNote(1);
   if (event.type === 'command' && event.name === 'previousNote') stepNote(-1);

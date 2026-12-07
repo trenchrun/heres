@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { branchRows, filterRows, localNameOf, switchNotice } from '../js/branches.js';
+import { branchRows, filterRows, labelRow, localNameOf, switchNotice } from '../js/branches.js';
 import { parseRefs, parseRemotes, parseTracks, parseUpstreams, parseWorktrees } from '../js/parse.js';
 import { loadFixtures, recorded } from './helpers.js';
 
@@ -228,6 +228,31 @@ test('filterRows keeps every row for an empty query and none when nothing matche
   const { local } = branchRows(facts);
 
   assert.deepEqual([filterRows(local, '').length, filterRows(local, 'nothing like it').length], [local.length, 0]);
+});
+
+test('labelRow gives a local branch\'s label its own row', () => {
+  const rows = branchRows(facts);
+
+  assert.equal(labelRow('refs/heads/b', rows), row(rows.local, 'b'));
+});
+
+test('labelRow gives an untracked remote branch\'s label its remote row', () => {
+  const rows = branchRows(facts);
+
+  assert.equal(labelRow('refs/remotes/origin/remote-only', rows), row(rows.remote, 'origin/remote-only'));
+});
+
+test('labelRow gives a tracked remote branch\'s label the row of the local branch that tracks it', () => {
+  const rows = branchRows(facts);
+
+  assert.deepEqual(
+    [labelRow('refs/remotes/origin/b', rows), labelRow('refs/remotes/origin/main', rows)],
+    [row(rows.local, 'b'), row(rows.local, 'main')],
+  );
+});
+
+test('labelRow gives a tag\'s label no row', () => {
+  assert.equal(labelRow('refs/tags/v0.1', branchRows(facts)), null);
 });
 
 test('localNameOf strips the longest configured remote that prefixes the ref, including one whose name has a slash', () => {

@@ -176,6 +176,12 @@ export function createBranchesView(button, root, { onOpen = () => {}, onPick = (
   return {
     isOpen,
     close,
+    /** Opens the popover with focus in its filter, or moves focus there while it's open; nothing while the button is hidden. */
+    open() {
+      if (button.hidden) return;
+      if (isOpen()) filter.focus();
+      else root.showPopover();
+    },
     /** Shows the head on the button, hidden while the checkout `action` state is null or HEAD is unborn, and the rows with the counts' failure. */
     show({ head, action, switching, rows, countsError }) {
       button.hidden = action === null || head.hash === null;

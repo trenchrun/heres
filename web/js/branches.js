@@ -55,6 +55,14 @@ export function filterRows(rows, query) {
   return rows.filter((row) => row.name.toLowerCase().includes(needle));
 }
 
+/** The row a branch label's menu acts on: the branch's own row, or for a remote branch a local branch tracks, that local row; null for tags. */
+export function labelRow(ref, { local, remote }) {
+  const own = [...local, ...remote].find((row) => row.ref === ref);
+  if (own !== undefined || !ref.startsWith('refs/remotes/')) return own ?? null;
+  // branchRows lists only the remote branches no local branch tracks, so this one has a tracking local row
+  return local.find((row) => row.upstream === shortName(ref)) ?? null;
+}
+
 /** A remote branch's local name: the ref without `refs/remotes/<remote>/` for the longest remote that prefixes it, or null. */
 export function localNameOf(remoteRef, remotes) {
   const prefixes = remotes.map((remote) => `refs/remotes/${remote}/`).filter((prefix) => remoteRef.startsWith(prefix) && remoteRef.length > prefix.length);
