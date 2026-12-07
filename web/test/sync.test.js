@@ -204,6 +204,40 @@ test('actionStates disables Fetch and Pull while a worktree is being removed, ke
   );
 });
 
+test('actionStates enables checkout when nothing runs, whatever the tracking and remotes', () => {
+  assert.deepEqual(actionStates({ tracking: { kind: 'detached' }, remotes: [], running: null }).checkout, { enabled: true, reason: null });
+});
+
+test('actionStates disables checkout while any other action runs, with its reason', () => {
+  const states = ['fetch', 'pull', 'download', 'remove', 'cleanUp'].map(
+    (running) => actionStates({ tracking: tracking(0, 0), remotes, running }).checkout,
+  );
+
+  assert.deepEqual(states, [
+    { enabled: false, reason: 'A fetch is running.' },
+    { enabled: false, reason: 'A pull is running.' },
+    { enabled: false, reason: 'A download is running.' },
+    { enabled: false, reason: 'A worktree is being removed.' },
+    { enabled: false, reason: 'A cleanup is running.' },
+  ]);
+});
+
+test('actionStates disables every action while a branch switch runs, saying so and keeping Fetch\'s and Pull\'s labels', () => {
+  const states = actionStates({ tracking: tracking(0, 3), remotes, running: 'checkout' });
+
+  assert.deepEqual(
+    Object.fromEntries(Object.entries(states).map(([name, { enabled, label, reason }]) => [name, { enabled, label, reason }])),
+    {
+      fetch: { enabled: false, label: 'Fetch', reason: 'A branch switch is running.' },
+      pull: { enabled: false, label: 'Pull ↓3', reason: 'A branch switch is running.' },
+      download: { enabled: false, label: undefined, reason: 'A branch switch is running.' },
+      remove: { enabled: false, label: undefined, reason: 'A branch switch is running.' },
+      cleanUp: { enabled: false, label: undefined, reason: 'A branch switch is running.' },
+      checkout: { enabled: false, label: undefined, reason: 'A branch switch is running.' },
+    },
+  );
+});
+
 test('fetchNotice counts new, updated and removed remote branches and new tags', () => {
   const before = [
     ref('refs/remotes/origin/main', 'a1'),

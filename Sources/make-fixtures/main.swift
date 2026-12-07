@@ -277,6 +277,7 @@ func recordScripted() async throws {
     try await recorder.record("repoInfo")
     let refs = try refEntries(try await recorder.record("refs"))
     try await recorder.record("aheadBehind", ["upstream": .string("refs/remotes/origin/main")])
+    try await recorder.record("tracks")
     for full in [false, true] { try await recorder.record("worktrees", ["full": .bool(full)]) }
     try await recorder.record("cleanupCandidates")
     let log = try await recorder.record("log", ["scope": .string("all")])

@@ -29,6 +29,7 @@ const FULL_HASH_LINE = /^(?:[0-9a-f]{40}|[0-9a-f]{64})\n$/;
 const FULL_HASH = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 const UNBORN_HASH = /^(?:0{40}|0{64})$/;
 const WORKTREE_PREFIX = 'worktree ';
+const TRACK = /^(?:ahead (\d+)|behind (\d+)|ahead (\d+), behind (\d+)|)$/;
 const TRACKED_RECORD = /^1 \S\S \S{4} \d{6} \d{6} \d{6} [0-9a-f]+ [0-9a-f]+ (.+)$/s;
 const CONFLICTED_RECORD = /^u \S\S \S{4} \d{6} \d{6} \d{6} \d{6} [0-9a-f]+ [0-9a-f]+ [0-9a-f]+ (.+)$/s;
 const UNTRACKED_RECORD = /^\? (.+)$/s;
@@ -111,6 +112,30 @@ export function parseAheadBehind({ counts }) {
   const match = /^(\d+)\t(\d+)\n$/.exec(counts);
   if (!match) throw malformed('parseAheadBehind', `2 tab-separated counts on one line, got ${JSON.stringify(counts)}`);
   return { ahead: Number(match[1]), behind: Number(match[2]) };
+}
+
+/** Reads `tracks`' output: each branch's commits ahead of and behind its upstream, or gone. */
+export function parseTracks({ tracks }) {
+  const map = new Map();
+  for (const line of lineRecords(tracks, 'parseTracks')) {
+    const fields = line.split('\0');
+    if (fields.length !== 2) throw malformed('parseTracks', `2 NUL-separated fields per branch, got ${fields.length}`);
+    const [branch, track] = fields;
+    if (!branch.startsWith('refs/heads/')) throw malformed('parseTracks', `a branch under refs/heads/, got ${JSON.stringify(branch)}`);
+    map.set(branch, readTrack(track));
+  }
+  return map;
+}
+
+// no upstream and an up-to-date one both print nothing
+function readTrack(track) {
+  if (track === 'gone') return { ahead: 0, behind: 0, gone: true };
+  const match = TRACK.exec(track);
+  if (match === null) {
+    throw malformed('parseTracks', `a track of "ahead N", "behind N", "ahead N, behind M", "gone" or nothing, got ${JSON.stringify(track)}`);
+  }
+  const [, ahead, behind, both, bothBehind] = match;
+  return { ahead: Number(ahead ?? both ?? 0), behind: Number(behind ?? bothBehind ?? 0), gone: false };
 }
 
 /** Reads a log's commits, keeping the first `limit` and flagging a longer log as truncated. */

@@ -1,5 +1,7 @@
 import { parseAgentStatus, toolbarStatus, worktreeStatuses } from './agent-status.js';
 import { ignoredPatternsNotice, logAgents, parseAgentPatterns } from './agents.js';
+import { branchRows, switchNotice } from './branches.js';
+import { createBranchesView } from './branches-view.js';
 import { createBridge, latest } from './bridge.js';
 import { cleanupButton, cleanupItems, cleanupRequest, cleanupResults, toggleItem } from './cleanup.js';
 import { createCleanupView } from './cleanup-view.js';
@@ -28,6 +30,7 @@ import {
   parseLog,
   parseRefs,
   parseRemotes,
+  parseTracks,
   parseUncommitted,
   parseUpstreams,
   parseWorking,
@@ -138,6 +141,10 @@ const overview = createWorktreesView(document.querySelector('#worktrees'), workt
   onRetry: () => loadOverview(),
   onContextMenu: showOverviewMenu,
 });
+const branches = createBranchesView(document.querySelector('#branch'), document.querySelector('#branches'), {
+  onOpen: openBranches,
+  onPick: pickBranch,
+});
 const sync = createSyncView(document.querySelector('#sync'), document.querySelector('#sync-error'), {
   onFetch: () => runAction('fetch'),
   onPull: () => runAction('pull'),
@@ -176,6 +183,9 @@ const state = {
   counts: null,
   countsKey: null,
   countsFailure: null,
+  // every branch's ahead/behind counts while the branch switcher is open, null until they load, and why they failed
+  tracks: null,
+  tracksError: null,
   // the refs reply's worktree list, and the overview the popover shows
   worktrees: [],
   overview: null,
@@ -255,6 +265,7 @@ const fetchHistory = latest(async (scope, range, full) => {
 const fetchDetails = latest(async (hash) => (hash === null ? null : parseCommit(await bridge.request('commit', { hash }))));
 const fetchChanges = latest(async (hash, parent) => (hash === null ? null : parseChanges(await bridge.request('changes', { hash, parent }))));
 const fetchCounts = latest(async (upstream) => parseAheadBehind(await bridge.request('aheadBehind', { upstream })));
+const fetchTracks = latest(async () => parseTracks(await bridge.request('tracks')));
 const fetchOverview = latest(async (reply) => (await reply).overview);
 const fetchAgentStatus = latest(async () => parseAgentStatus(await bridge.request('agentStatus')));
 const fetchCandidates = latest(async () => (await bridge.request('cleanupCandidates')).candidates);
@@ -452,6 +463,7 @@ function showSync() {
   cleanupOpen.title = states.actions?.cleanUp.reason ?? '';
   if (state.overview !== null) overview.redraw(overviewContent(worktreeStatuses(state.sessions ?? [], state.worktrees)));
   showCleanup();
+  showBranches();
 }
 
 // load() finishes the action: the reload started here, or a refresh that supersedes it; an automatic one keeps the notice it found
@@ -479,16 +491,21 @@ async function runAction(name, { auto = false } = {}) {
   load();
 }
 
+// a switch's notice shows even when the reload failed, since it may name the stash that keeps the changes
 function finishAction(loaded) {
   const { finished } = state;
   if (finished === null) return;
   Object.assign(state, { finished: null, running: null });
-  const { name, before, error, auto } = finished;
+  const { name, before, reply, error, auto } = finished;
   if (auto) {
     const result = error !== null || loaded ? autoFetchNotice({ before: before.refs, after: state.refs.refs, error }) : null;
     if (result !== null) showNotice(result.text, { failure: result.failure });
   } else if (error !== null) {
     state.actionError = error;
+  } else if (name === 'checkout') {
+    const result = switchNotice({ ...before, reply, after: loaded ? state.refs.head.hash : null });
+    state.actionError = result.banner;
+    showNotice(result.text, { failure: result.failure });
   } else if (loaded && name === 'fetch') {
     showNotice(fetchNotice(before.refs, state.refs.refs));
   } else if (loaded) {
@@ -1007,6 +1024,71 @@ async function removeWorktree({ path, head, agentSession }) {
   if (removed) showNotice(`Removed the worktree ${folderName(path)}.`);
   // an action clicked during the removal left the busy reason, and no result notice replaces it
   else if (notice.textContent === busy) showNotice('');
+  reload();
+}
+
+function openBranches() {
+  Object.assign(state, { tracks: null, tracksError: null });
+  showBranches();
+  loadTracks();
+}
+
+async function loadTracks() {
+  try {
+    state.tracks = await fetchTracks();
+    state.tracksError = null;
+  } catch (error) {
+    Object.assign(state, { tracks: null, tracksError: `The ahead/behind counts couldn't be read: ${error.message}` });
+  }
+  showBranches();
+}
+
+function showBranches() {
+  const { actions } = syncStates();
+  const facts = { ...state.refs, upstreams: state.upstreams, tracks: state.tracks, remotes: state.remotes, worktrees: state.worktrees, root: state.root };
+  branches.show({
+    head: state.refs?.head ?? { hash: null, ref: null },
+    action: actions?.checkout ?? null,
+    switching: state.running === 'checkout',
+    rows: actions === null ? { local: [], remote: [] } : branchRows({ ...facts, busy: actions.checkout.reason }),
+    countsError: state.tracksError,
+  });
+}
+
+function pickBranch(action) {
+  if (action.kind === 'showWorktree') showWorktree({ path: action.path }, "The worktree couldn't be shown");
+  else switchBranch(action);
+}
+
+// load() finishes the switch, as it does Fetch and Pull, unless an answer in the app cancelled it
+async function switchBranch({ target, pull, upstream = null }) {
+  const blocker = actionBlocker('checkout');
+  if (blocker !== null) {
+    showNotice(blocker);
+    return;
+  }
+  const { head } = state.refs;
+  const agentSession = worktreeStatuses(state.sessions ?? [], state.worktrees).has(state.root);
+  const carried = state.uncommittedError === null && (state.uncommitted?.changes.length ?? 0) > 0;
+  Object.assign(state, { running: 'checkout', actionError: null });
+  const busy = syncStates().actions.checkout.reason;
+  showNotice('');
+  showSync();
+  let reply = null;
+  let error = null;
+  try {
+    reply = await bridge.request('switchBranch', { head: { branch: head.ref, commit: head.hash }, target, pull, agentSession });
+  } catch (failure) {
+    error = failure.message;
+  }
+  if (reply?.switched === false) {
+    state.running = null;
+    showSync();
+    // an action clicked while the app asked left the busy reason
+    if (notice.textContent === busy) showNotice('');
+    return;
+  }
+  state.finished = { name: 'checkout', before: { target, upstream: pull ? upstream : null, carried }, reply, error, auto: false };
   reload();
 }
 
@@ -1793,6 +1875,7 @@ function reload() {
   loadUncommitted();
   refreshRange();
   if (full !== null) loadOverview(full);
+  if (branches.isOpen()) loadTracks();
 }
 
 scopeSelect.addEventListener('change', async () => {

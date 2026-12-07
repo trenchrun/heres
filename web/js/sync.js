@@ -9,6 +9,7 @@ const BUSY_REASONS = {
   download: 'A download is running.',
   remove: 'A worktree is being removed.',
   cleanUp: 'A cleanup is running.',
+  checkout: 'A branch switch is running.',
 };
 const UP_TO_DATE = 'Fetched: everything was up to date.';
 
@@ -32,7 +33,7 @@ export function trackingLabel(tracking) {
   return { text: [upstream, ...counts].join(' '), title: relation(tracking), muted: false };
 }
 
-/** Whether Fetch, Pull, Download, Remove and Clean Up can run, with Fetch's and Pull's labels, and the reason when they can't. */
+/** Whether Fetch, Pull, Download, Remove, Clean Up and a branch switch can run, with Fetch's and Pull's labels, and the reason when they can't. */
 export function actionStates({ tracking, remotes, running }) {
   const busy = running === null ? null : BUSY_REASONS[running];
   const behind = tracking.kind === 'tracking' ? (tracking.behind ?? 0) : 0;
@@ -52,6 +53,7 @@ export function actionStates({ tracking, remotes, running }) {
     download: { enabled: busy === null, reason: busy },
     remove: { enabled: busy === null, reason: busy },
     cleanUp: { enabled: busy === null, reason: busy },
+    checkout: { enabled: busy === null, reason: busy },
   };
 }
 
@@ -74,7 +76,8 @@ export function pullNotice({ branch, upstream, before, after }) {
   return `Pulled ${upstream}: ${branch} moved from ${shortHash(before)} to ${shortHash(after)}.`;
 }
 
-function pullBlocker({ kind, branch, upstream, ahead, behind }) {
+/** Why Pull can't fast-forward the branch a tracking state describes, or null when it can. */
+export function pullBlocker({ kind, branch, upstream, ahead, behind }) {
   if (kind === 'detached') return 'HEAD is detached: check out a branch to pull.';
   if (kind === 'noUpstream') return `${branch} has no upstream branch to pull from.`;
   if (kind === 'gone') return `${branch}'s upstream ${upstream} no longer exists.`;

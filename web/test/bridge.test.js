@@ -677,6 +677,94 @@ test('mock actionError=cleanUp fails the first branch with git\'s refusal when n
   });
 });
 
+const scriptedHead = recorded(scripted, 'refs').head.trim();
+const switchParams = (target, pull = false) => ({ head: { branch: 'refs/heads/main', commit: scriptedHead }, target, pull, agentSession: false });
+const toB = { branch: 'refs/heads/b', tip: 'febaf12d9f043d73cdbfc76f80860e1a948aea25' };
+
+test('mock tracks replays the recorded tracks of every branch', async () => {
+  assert.deepEqual(await mockBridge().request('tracks'), recorded(scripted, 'tracks'));
+});
+
+test('mock tracks with a branch replies with only that branch\'s line', async () => {
+  const bridge = mockBridge();
+
+  assert.deepEqual(
+    [await bridge.request('tracks', { branch: 'refs/heads/b' }), await bridge.request('tracks', { branch: 'refs/heads/feature/a' })],
+    [{ tracks: 'refs/heads/b\0behind 3\n' }, { tracks: 'refs/heads/feature/a\0\n' }],
+  );
+});
+
+test('mock tracks with a branch it doesn\'t list replies with nothing, as for-each-ref does', async () => {
+  assert.deepEqual(await mockBridge().request('tracks', { branch: 'refs/heads/none' }), { tracks: '' });
+});
+
+test('mock switchBranch replies that it switched to a local branch, or to the local branch of a remote or new one', async () => {
+  const bridge = mockBridge();
+  const replies = await Promise.all([
+    bridge.request('switchBranch', switchParams(toB, true)),
+    bridge.request('switchBranch', switchParams({ remote: 'refs/remotes/origin/remote-only', tip: scriptedHead })),
+    bridge.request('switchBranch', switchParams({ create: 'topic/new', start: scriptedHead })),
+  ]);
+
+  assert.deepEqual(replies, [
+    { switched: true, branch: 'refs/heads/b' },
+    { switched: true, branch: 'refs/heads/remote-only' },
+    { switched: true, branch: 'refs/heads/topic/new' },
+  ]);
+});
+
+test('mock createBranch replies with nothing', async () => {
+  assert.deepEqual(await mockBridge().request('createBranch', { name: 'topic', start: scriptedHead }), {});
+});
+
+test('mock actionError=switch fails switchBranch with git\'s refusal of a branch checked out in another worktree', async () => {
+  await assert.rejects(mockBridge('?mock&actionError=switch').request('switchBranch', switchParams({ branch: 'refs/heads/x', tip: scriptedHead })), {
+    code: 'gitFailed',
+    message: "fatal: 'x' is already used by worktree at '/fixtures/x'",
+  });
+});
+
+test('mock actionError=createBranch fails createBranch with git\'s refusal of the name, and leaves switchBranch succeeding', async () => {
+  const bridge = mockBridge('?mock&actionError=createBranch');
+
+  await assert.rejects(bridge.request('createBranch', { name: 'a..b', start: scriptedHead }), (error) => {
+    assert.equal(error.code, 'gitFailed');
+    assert.match(error.message, /^fatal: 'a\.\.b' is not a valid branch name\nhint: /);
+    return true;
+  });
+  assert.deepEqual(await bridge.request('switchBranch', switchParams(toB)), { switched: true, branch: 'refs/heads/b' });
+});
+
+test('mock switchReply=stashKept replies that the stash kept the changes, with git\'s multi-line message', async () => {
+  const reply = await mockBridge('?mock&switchReply=stashKept').request('switchBranch', switchParams(toB));
+
+  assert.deepEqual(
+    { ...reply, stash: { ...reply.stash, message: /\n/.test(reply.stash.message) } },
+    { switched: true, branch: 'refs/heads/b', stash: { restored: false, name: 'stash@{0}', message: true } },
+  );
+});
+
+test('mock switchReply=pullFailed and hookFailed reply with the switch and git\'s multi-line message', async () => {
+  const replies = await Promise.all(
+    ['pullFailed', 'hookFailed'].map((name) => mockBridge(`?mock&switchReply=${name}`).request('switchBranch', switchParams(toB, true))),
+  );
+
+  assert.deepEqual(
+    replies.map(({ pullError, hookError, ...rest }) => ({ ...rest, pullError: /\n/.test(pullError), hookError: /\n/.test(hookError) })),
+    [
+      { switched: true, branch: 'refs/heads/b', pullError: true, hookError: false },
+      { switched: true, branch: 'refs/heads/b', pullError: false, hookError: true },
+    ],
+  );
+});
+
+test('mock switchReply with an unknown outcome fails switchBranch, naming switchReply', async () => {
+  await assert.rejects(mockBridge('?mock&switchReply=other').request('switchBranch', switchParams(toB)), {
+    code: 'invalidRequest',
+    message: 'Invalid switchReply: expected stashKept, pullFailed or hookFailed.',
+  });
+});
+
 test('mock download succeeds with nothing', async () => {
   const [{ hash, parents }] = commits;
 

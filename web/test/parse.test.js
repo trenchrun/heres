@@ -8,6 +8,7 @@ import {
   parseLog,
   parseRefs,
   parseRemotes,
+  parseTracks,
   parseUncommitted,
   parseUpstreams,
   parseWorking,
@@ -175,12 +176,12 @@ test('parseRefs rejects a ref line without 5 fields', () => {
   );
 });
 
-test('parseUpstreams maps main to origin/main, squashed and abandoned to their gone upstreams and the other branches to null', () => {
+test('parseUpstreams maps main and b to their upstreams, squashed and abandoned to their gone upstreams and the other branches to null', () => {
   const upstreams = parseUpstreams(recorded(scripted, 'refs'));
 
   assert.deepEqual(Object.fromEntries(upstreams), {
     'refs/heads/abandoned': 'refs/remotes/origin/abandoned',
-    'refs/heads/b': null,
+    'refs/heads/b': 'refs/remotes/origin/b',
     'refs/heads/c': null,
     'refs/heads/d': null,
     'refs/heads/feature/a': null,
@@ -304,6 +305,51 @@ test('parseAheadBehind rejects anything but 2 tab-separated counts on one line',
       /^Error: parseAheadBehind: expected 2 tab-separated counts on one line, got /,
       JSON.stringify(counts),
     );
+  }
+});
+
+test('parseTracks reads the recorded branches: b behind, main ahead, abandoned and squashed gone, the others level', () => {
+  const tracks = parseTracks(recorded(scripted, 'tracks'));
+  const level = { ahead: 0, behind: 0, gone: false };
+  const gone = { ahead: 0, behind: 0, gone: true };
+
+  assert.deepEqual(Object.fromEntries(tracks), {
+    'refs/heads/abandoned': gone,
+    'refs/heads/b': { ahead: 0, behind: 3, gone: false },
+    'refs/heads/c': level,
+    'refs/heads/d': level,
+    'refs/heads/feature/a': level,
+    'refs/heads/main': { ahead: 4, behind: 0, gone: false },
+    'refs/heads/squashed': gone,
+    'refs/heads/x': level,
+    'refs/heads/y': level,
+    'refs/heads/z': level,
+  });
+});
+
+test('parseTracks reads a branch both ahead and behind', () => {
+  const tracks = parseTracks({ tracks: 'refs/heads/topic\0ahead 2, behind 15\n' });
+
+  assert.deepEqual(tracks.get('refs/heads/topic'), { ahead: 2, behind: 15, gone: false });
+});
+
+test('parseTracks reads no output as no branches', () => {
+  assert.equal(parseTracks({ tracks: '' }).size, 0);
+});
+
+test('parseTracks rejects a track it doesn\'t know, naming the expected forms', () => {
+  for (const track of ['behind 3, ahead 1', 'ahead', 'ahead -1', 'up to date', '[gone]']) {
+    assert.throws(
+      () => parseTracks({ tracks: `refs/heads/topic\0${track}\n` }),
+      /^Error: parseTracks: expected a track of "ahead N", "behind N", "ahead N, behind M", "gone" or nothing, got /,
+      track,
+    );
+  }
+});
+
+test('parseTracks rejects a line without a branch and a track', () => {
+  for (const tracks of ['refs/heads/topic\n', 'refs/heads/topic\0gone\0x\n', 'refs/remotes/origin/topic\0\n', 'refs/heads/topic\0gone']) {
+    assert.throws(() => parseTracks({ tracks }), /^Error: parseTracks: expected /, JSON.stringify(tracks));
   }
 });
 

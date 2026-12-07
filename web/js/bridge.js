@@ -18,6 +18,39 @@ const DOWNLOAD_ERROR = [
 const removeError = (path) => `fatal: '${path}' contains modified or untracked files, use --force to delete it`;
 // git's refusal to delete a checked-out branch, which ?actionError=cleanUp replies to its first branch when it removes no worktree
 const deleteError = (short) => `error: Cannot delete branch '${short}' checked out at '/fixtures/${short}'`;
+// git's refusals of a branch checked out in another worktree and of an invalid name, which ?actionError=switch and createBranch reply with
+const switchError = (short) => `fatal: '${short}' is already used by worktree at '/fixtures/${short}'`;
+const createBranchError = (name) =>
+  [
+    `fatal: '${name}' is not a valid branch name`,
+    'hint: See `man git check-ref-format`',
+    'hint: Disable this message with "git config set advice.refSyntax false"',
+  ].join('\n');
+// the outcomes ?switchReply=<name> adds to a switchBranch reply, each with git's message
+const SWITCH_REPLIES = {
+  stashKept: {
+    stash: {
+      restored: false,
+      name: 'stash@{0}',
+      message: ['Auto-merging src/app/main.txt', 'CONFLICT (content): Merge conflict in src/app/main.txt', 'Index was not unstashed.'].join('\n'),
+    },
+  },
+  pullFailed: {
+    pullError: [
+      'ssh: Could not resolve hostname git.example.com: nodename nor servname provided, or not known',
+      'fatal: Could not read from remote repository.',
+      '',
+      'Please make sure you have the correct access rights',
+      'and the repository exists.',
+    ].join('\n'),
+  },
+  hookFailed: {
+    hookError: [
+      "This repository is configured for Git LFS but 'git-lfs' was not found on your path.",
+      "If you no longer wish to use Git LFS, remove this hook by deleting the 'post-checkout' file in the hooks directory.",
+    ].join('\n'),
+  },
+};
 // BridgeReply's message for contentsNotDownloaded
 const NOT_DOWNLOADED = "This partial clone doesn't have these files' contents yet; they need downloading from its remote.";
 // a failed write of the state file, which ?sendError replies to sendSelection with, and ?reviewError to setReview and sendReview
@@ -113,6 +146,7 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay, now }) {
   const prefs = mockPrefs(set);
   const query = new URLSearchParams(location.search);
   const actionError = query.get('actionError');
+  const switchReply = query.get('switchReply');
   const aheadBehind = query.get('aheadBehind');
   const sendError = query.has('sendError');
   const clean = query.has('clean');
@@ -158,6 +192,14 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay, now }) {
     if (kind === 'cleanUp') {
       await new Promise((done) => setTimeout(done, actionDelay));
       return { ok: true, data: mockCleanUp(params, actionError === 'cleanUp') };
+    }
+    if (kind === 'switchBranch') {
+      await new Promise((done) => setTimeout(done, actionDelay));
+      return mockSwitch(params, { failing: actionError === 'switch', outcome: switchReply });
+    }
+    if (kind === 'createBranch') {
+      await new Promise((done) => setTimeout(done, actionDelay));
+      return actionError === 'createBranch' ? failure('gitFailed', createBranchError(params.name)) : { ok: true, data: {} };
     }
     if (SETTINGS_KINDS.has(kind)) return settings(kind, params);
     if (kind === 'agentStatus') return agentStatus();
@@ -207,6 +249,13 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay, now }) {
     const answered = ['setPrefs', 'copyText', 'setSelection', 'sendSelection', 'setReview', 'sendReview', 'showWorktree', 'revealInFinder'];
     if (answered.includes(kind)) return { ok: true, data: {} };
     replies ??= loadReplies(location, set, fetch);
+    // the recorded tracks of every branch, narrowed to one branch's line as for-each-ref narrows them
+    if (kind === 'tracks' && params.branch != null) {
+      const reply = (await replies).get(requestKey('tracks', {})) ?? failure('notRecorded', 'No recorded reply for tracks {}.');
+      if (!reply.ok) return reply;
+      const lines = reply.data.tracks.split('\n').filter((line) => line.startsWith(`${params.branch}\0`));
+      return { ok: true, data: { tracks: lines.map((line) => `${line}\n`).join('') } };
+    }
     const key = requestKey(kind, params);
     const editedReply = WORKING_TREE_KINDS.has(kind) ? edited?.get(key) : undefined;
     const reply = editedReply ?? (await replies).get(key) ?? failure('notRecorded', `No recorded reply for ${key}.`);
@@ -344,6 +393,17 @@ function mockAgentStatus(query, { agentDelay, now }) {
     if (name === 'squashed') sessions.push(session(squashed, 'working', 10 * MINUTE_MS));
     return { ok: true, data: { sessions } };
   };
+}
+
+// the branch the target leaves checked out: a remote branch's local name drops its remote, the first component in mock mode
+function mockSwitch({ target }, { failing, outcome }) {
+  const created = target.remote === undefined ? `refs/heads/${target.create}` : target.remote.replace(/^refs\/remotes\/[^/]+\//, 'refs/heads/');
+  const branch = target.branch ?? created;
+  if (failing) return failure('gitFailed', switchError(branch.replace(/^refs\/heads\//, '')));
+  if (outcome !== null && !Object.hasOwn(SWITCH_REPLIES, outcome)) {
+    return failure('invalidRequest', 'Invalid switchReply: expected stashKept, pullFailed or hookFailed.');
+  }
+  return { ok: true, data: { switched: true, branch, ...(outcome === null ? {} : SWITCH_REPLIES[outcome]) } };
 }
 
 // every item succeeds; a failing run fails its first worktree, else its first branch

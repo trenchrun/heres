@@ -2284,12 +2284,38 @@
     {
       "kind" : "log",
       "params" : {
+        "scope" : "refs/remotes/origin/b"
+      },
+      "reply" : {
+        "data" : {
+          "limit" : 50000,
+          "log" : "c7b46a2516f5568c25a614af1b8d502d3d8b4d91\u00001e2f73638e7827466a30301a2988c9fbde246e77 febaf12d9f043d73cdbfc76f80860e1a948aea25 b6d7e2540e796d0e25826cb8dd8aaa73c63ef316 9736af0334843cee12becad3c7b1c5c2ca0e9d26\u0000Test Author\u0000author@example.com\u00001700000600\u0000Octopus merge\u0000\u00009736af0334843cee12becad3c7b1c5c2ca0e9d26\u00001e2f73638e7827466a30301a2988c9fbde246e77\u0000Test Author\u0000author@example.com\u00001700000540\u0000Add d\u0000Corp Bot <bot@corp.example>\u0000b6d7e2540e796d0e25826cb8dd8aaa73c63ef316\u00001e2f73638e7827466a30301a2988c9fbde246e77\u0000Copilot\u0000198982749+Copilot@users.noreply.github.com\u00001700000480\u0000Add c\u0000\u0000febaf12d9f043d73cdbfc76f80860e1a948aea25\u00001e2f73638e7827466a30301a2988c9fbde246e77\u0000Test Author (aider)\u0000author@example.com\u00001700000420\u0000Add b\u0000\u00001e2f73638e7827466a30301a2988c9fbde246e77\u000016c33b17543517e10cdb58d18be3b1380048dcf5 24369fa3340c21c359606841cd62e8429c2148ef\u0000Test Author\u0000author@example.com\u00001700000360\u0000Merge feature/a\u0000\u000024369fa3340c21c359606841cd62e8429c2148ef\u0000bc47947b455d3a48b2d4d75a6ecd457b72218ac7\u0000Test Author\u0000author@example.com\u00001700000300\u0000Copy main\u0000Jane Doe <jane@example.com>\u0000bc47947b455d3a48b2d4d75a6ecd457b72218ac7\u000016c33b17543517e10cdb58d18be3b1380048dcf5\u0000Test Author\u0000author@example.com\u00001700000240\u0000Add feature A\u0000Claude Sonnet 5 <noreply@anthropic.com>\u000016c33b17543517e10cdb58d18be3b1380048dcf5\u0000bbac34cda7de9fa182df9afd22e4a3bec164763f\u0000Test Author\u0000author@example.com\u00001700000180\u0000Rename util\u0000\u0000bbac34cda7de9fa182df9afd22e4a3bec164763f\u0000ad46387ee1c8b9b29d11b5601956abaf3da84ec7\u0000Test Author\u0000author@example.com\u00001700000120\u0000Edit main\u0000\u0000ad46387ee1c8b9b29d11b5601956abaf3da84ec7\u0000\u0000Test Author\u0000author@example.com\u00001700000060\u0000Initial commit\u0000\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "log",
+      "params" : {
         "scope" : "refs/remotes/origin/main"
       },
       "reply" : {
         "data" : {
           "limit" : 50000,
           "log" : "f5c3da418d94865a582ac5146add0365ad22eb78\u0000f8d12e644275c99265ddde112853bacb8039a442\u0000Test Author\u0000author@example.com\u00001700001080\u0000Delete docs\u0000\u0000f8d12e644275c99265ddde112853bacb8039a442\u0000c3cd145ab8529cfed40e8a18dd4a5bd321abbeb2\u0000Test Author\u0000author@example.com\u00001700001020\u0000Make script executable\u0000\u0000c3cd145ab8529cfed40e8a18dd4a5bd321abbeb2\u0000dfed4586ee4156f881dd2f8679e91c70e91408e2\u0000Test Author\u0000author@example.com\u00001700000960\u0000Update LFS\u0000\u0000dfed4586ee4156f881dd2f8679e91c70e91408e2\u0000c7b46a2516f5568c25a614af1b8d502d3d8b4d91\u0000Test Author\u0000author@example.com\u00001700000900\u0000Binary and LFS\u0000\u0000c7b46a2516f5568c25a614af1b8d502d3d8b4d91\u00001e2f73638e7827466a30301a2988c9fbde246e77 febaf12d9f043d73cdbfc76f80860e1a948aea25 b6d7e2540e796d0e25826cb8dd8aaa73c63ef316 9736af0334843cee12becad3c7b1c5c2ca0e9d26\u0000Test Author\u0000author@example.com\u00001700000600\u0000Octopus merge\u0000\u00009736af0334843cee12becad3c7b1c5c2ca0e9d26\u00001e2f73638e7827466a30301a2988c9fbde246e77\u0000Test Author\u0000author@example.com\u00001700000540\u0000Add d\u0000Corp Bot <bot@corp.example>\u0000b6d7e2540e796d0e25826cb8dd8aaa73c63ef316\u00001e2f73638e7827466a30301a2988c9fbde246e77\u0000Copilot\u0000198982749+Copilot@users.noreply.github.com\u00001700000480\u0000Add c\u0000\u0000febaf12d9f043d73cdbfc76f80860e1a948aea25\u00001e2f73638e7827466a30301a2988c9fbde246e77\u0000Test Author (aider)\u0000author@example.com\u00001700000420\u0000Add b\u0000\u00001e2f73638e7827466a30301a2988c9fbde246e77\u000016c33b17543517e10cdb58d18be3b1380048dcf5 24369fa3340c21c359606841cd62e8429c2148ef\u0000Test Author\u0000author@example.com\u00001700000360\u0000Merge feature/a\u0000\u000024369fa3340c21c359606841cd62e8429c2148ef\u0000bc47947b455d3a48b2d4d75a6ecd457b72218ac7\u0000Test Author\u0000author@example.com\u00001700000300\u0000Copy main\u0000Jane Doe <jane@example.com>\u0000bc47947b455d3a48b2d4d75a6ecd457b72218ac7\u000016c33b17543517e10cdb58d18be3b1380048dcf5\u0000Test Author\u0000author@example.com\u00001700000240\u0000Add feature A\u0000Claude Sonnet 5 <noreply@anthropic.com>\u000016c33b17543517e10cdb58d18be3b1380048dcf5\u0000bbac34cda7de9fa182df9afd22e4a3bec164763f\u0000Test Author\u0000author@example.com\u00001700000180\u0000Rename util\u0000\u0000bbac34cda7de9fa182df9afd22e4a3bec164763f\u0000ad46387ee1c8b9b29d11b5601956abaf3da84ec7\u0000Test Author\u0000author@example.com\u00001700000120\u0000Edit main\u0000\u0000ad46387ee1c8b9b29d11b5601956abaf3da84ec7\u0000\u0000Test Author\u0000author@example.com\u00001700000060\u0000Initial commit\u0000\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "log",
+      "params" : {
+        "scope" : "refs/remotes/origin/remote-only"
+      },
+      "reply" : {
+        "data" : {
+          "limit" : 50000,
+          "log" : "f8d12e644275c99265ddde112853bacb8039a442\u0000c3cd145ab8529cfed40e8a18dd4a5bd321abbeb2\u0000Test Author\u0000author@example.com\u00001700001020\u0000Make script executable\u0000\u0000c3cd145ab8529cfed40e8a18dd4a5bd321abbeb2\u0000dfed4586ee4156f881dd2f8679e91c70e91408e2\u0000Test Author\u0000author@example.com\u00001700000960\u0000Update LFS\u0000\u0000dfed4586ee4156f881dd2f8679e91c70e91408e2\u0000c7b46a2516f5568c25a614af1b8d502d3d8b4d91\u0000Test Author\u0000author@example.com\u00001700000900\u0000Binary and LFS\u0000\u0000c7b46a2516f5568c25a614af1b8d502d3d8b4d91\u00001e2f73638e7827466a30301a2988c9fbde246e77 febaf12d9f043d73cdbfc76f80860e1a948aea25 b6d7e2540e796d0e25826cb8dd8aaa73c63ef316 9736af0334843cee12becad3c7b1c5c2ca0e9d26\u0000Test Author\u0000author@example.com\u00001700000600\u0000Octopus merge\u0000\u00009736af0334843cee12becad3c7b1c5c2ca0e9d26\u00001e2f73638e7827466a30301a2988c9fbde246e77\u0000Test Author\u0000author@example.com\u00001700000540\u0000Add d\u0000Corp Bot <bot@corp.example>\u0000b6d7e2540e796d0e25826cb8dd8aaa73c63ef316\u00001e2f73638e7827466a30301a2988c9fbde246e77\u0000Copilot\u0000198982749+Copilot@users.noreply.github.com\u00001700000480\u0000Add c\u0000\u0000febaf12d9f043d73cdbfc76f80860e1a948aea25\u00001e2f73638e7827466a30301a2988c9fbde246e77\u0000Test Author (aider)\u0000author@example.com\u00001700000420\u0000Add b\u0000\u00001e2f73638e7827466a30301a2988c9fbde246e77\u000016c33b17543517e10cdb58d18be3b1380048dcf5 24369fa3340c21c359606841cd62e8429c2148ef\u0000Test Author\u0000author@example.com\u00001700000360\u0000Merge feature/a\u0000\u000024369fa3340c21c359606841cd62e8429c2148ef\u0000bc47947b455d3a48b2d4d75a6ecd457b72218ac7\u0000Test Author\u0000author@example.com\u00001700000300\u0000Copy main\u0000Jane Doe <jane@example.com>\u0000bc47947b455d3a48b2d4d75a6ecd457b72218ac7\u000016c33b17543517e10cdb58d18be3b1380048dcf5\u0000Test Author\u0000author@example.com\u00001700000240\u0000Add feature A\u0000Claude Sonnet 5 <noreply@anthropic.com>\u000016c33b17543517e10cdb58d18be3b1380048dcf5\u0000bbac34cda7de9fa182df9afd22e4a3bec164763f\u0000Test Author\u0000author@example.com\u00001700000180\u0000Rename util\u0000\u0000bbac34cda7de9fa182df9afd22e4a3bec164763f\u0000ad46387ee1c8b9b29d11b5601956abaf3da84ec7\u0000Test Author\u0000author@example.com\u00001700000120\u0000Edit main\u0000\u0000ad46387ee1c8b9b29d11b5601956abaf3da84ec7\u0000\u0000Test Author\u0000author@example.com\u00001700000060\u0000Initial commit\u0000\u0000"
         },
         "ok" : true
       }
@@ -2328,10 +2354,10 @@
       "reply" : {
         "data" : {
           "agentPatterns" : "*@corp.example\u0000",
-          "forEachRef" : "c7effeb59648ac211da42051d012c0a2197e9252\u0000\u0000refs/heads/abandoned\u0000\u0000 \nfebaf12d9f043d73cdbfc76f80860e1a948aea25\u0000\u0000refs/heads/b\u0000\u0000 \nb6d7e2540e796d0e25826cb8dd8aaa73c63ef316\u0000\u0000refs/heads/c\u0000\u0000 \n9736af0334843cee12becad3c7b1c5c2ca0e9d26\u0000\u0000refs/heads/d\u0000\u0000 \n24369fa3340c21c359606841cd62e8429c2148ef\u0000\u0000refs/heads/feature/a\u0000\u0000 \n90f7e0162aba2c113d4411f319351168df4939b2\u0000\u0000refs/heads/main\u0000\u0000*\nc85b346f0516a1ec1b5e3d0b7d6e3792524deb77\u0000\u0000refs/heads/squashed\u0000\u0000 \nd4e8b692e24c8aff1ace41b7a8fc322dc46593a7\u0000\u0000refs/heads/x\u0000\u0000 \nb33bb77796300582583580192f7c973a36747f01\u0000\u0000refs/heads/y\u0000\u0000 \nc7effeb59648ac211da42051d012c0a2197e9252\u0000\u0000refs/heads/z\u0000\u0000 \nf5c3da418d94865a582ac5146add0365ad22eb78\u0000\u0000refs/remotes/origin/HEAD\u0000refs/remotes/origin/main\u0000 \nf5c3da418d94865a582ac5146add0365ad22eb78\u0000\u0000refs/remotes/origin/main\u0000\u0000 \n16c33b17543517e10cdb58d18be3b1380048dcf5\u0000\u0000refs/tags/v0.1\u0000\u0000 \na886a314a992305d8b2e501b98883679b5eb0bb6\u0000f5c3da418d94865a582ac5146add0365ad22eb78\u0000refs/tags/v1.0\u0000\u0000 \n",
+          "forEachRef" : "c7effeb59648ac211da42051d012c0a2197e9252\u0000\u0000refs/heads/abandoned\u0000\u0000 \nfebaf12d9f043d73cdbfc76f80860e1a948aea25\u0000\u0000refs/heads/b\u0000\u0000 \nb6d7e2540e796d0e25826cb8dd8aaa73c63ef316\u0000\u0000refs/heads/c\u0000\u0000 \n9736af0334843cee12becad3c7b1c5c2ca0e9d26\u0000\u0000refs/heads/d\u0000\u0000 \n24369fa3340c21c359606841cd62e8429c2148ef\u0000\u0000refs/heads/feature/a\u0000\u0000 \n90f7e0162aba2c113d4411f319351168df4939b2\u0000\u0000refs/heads/main\u0000\u0000*\nc85b346f0516a1ec1b5e3d0b7d6e3792524deb77\u0000\u0000refs/heads/squashed\u0000\u0000 \nd4e8b692e24c8aff1ace41b7a8fc322dc46593a7\u0000\u0000refs/heads/x\u0000\u0000 \nb33bb77796300582583580192f7c973a36747f01\u0000\u0000refs/heads/y\u0000\u0000 \nc7effeb59648ac211da42051d012c0a2197e9252\u0000\u0000refs/heads/z\u0000\u0000 \nf5c3da418d94865a582ac5146add0365ad22eb78\u0000\u0000refs/remotes/origin/HEAD\u0000refs/remotes/origin/main\u0000 \nc7b46a2516f5568c25a614af1b8d502d3d8b4d91\u0000\u0000refs/remotes/origin/b\u0000\u0000 \nf5c3da418d94865a582ac5146add0365ad22eb78\u0000\u0000refs/remotes/origin/main\u0000\u0000 \nf8d12e644275c99265ddde112853bacb8039a442\u0000\u0000refs/remotes/origin/remote-only\u0000\u0000 \n16c33b17543517e10cdb58d18be3b1380048dcf5\u0000\u0000refs/tags/v0.1\u0000\u0000 \na886a314a992305d8b2e501b98883679b5eb0bb6\u0000f5c3da418d94865a582ac5146add0365ad22eb78\u0000refs/tags/v1.0\u0000\u0000 \n",
           "head" : "90f7e0162aba2c113d4411f319351168df4939b2\n",
           "remotes" : "origin\n",
-          "upstreams" : "refs/heads/abandoned\u0000refs/remotes/origin/abandoned\nrefs/heads/b\u0000\nrefs/heads/c\u0000\nrefs/heads/d\u0000\nrefs/heads/feature/a\u0000\nrefs/heads/main\u0000refs/remotes/origin/main\nrefs/heads/squashed\u0000refs/remotes/origin/squashed\nrefs/heads/x\u0000\nrefs/heads/y\u0000\nrefs/heads/z\u0000\n",
+          "upstreams" : "refs/heads/abandoned\u0000refs/remotes/origin/abandoned\nrefs/heads/b\u0000refs/remotes/origin/b\nrefs/heads/c\u0000\nrefs/heads/d\u0000\nrefs/heads/feature/a\u0000\nrefs/heads/main\u0000refs/remotes/origin/main\nrefs/heads/squashed\u0000refs/remotes/origin/squashed\nrefs/heads/x\u0000\nrefs/heads/y\u0000\nrefs/heads/z\u0000\n",
           "worktrees" : "worktree /fixtures/scripted\u0000HEAD 90f7e0162aba2c113d4411f319351168df4939b2\u0000branch refs/heads/main\u0000\u0000worktree /fixtures/agent-detached\u0000HEAD 66ac227ec8f8d9990d146cb337db0c4cd3cbfba8\u0000detached\u0000\u0000worktree /fixtures/squashed\u0000HEAD c85b346f0516a1ec1b5e3d0b7d6e3792524deb77\u0000branch refs/heads/squashed\u0000\u0000worktree /fixtures/stale\u0000HEAD 90f7e0162aba2c113d4411f319351168df4939b2\u0000detached\u0000prunable gitdir file points to non-existent location\u0000\u0000worktree /fixtures/x\u0000HEAD d4e8b692e24c8aff1ace41b7a8fc322dc46593a7\u0000branch refs/heads/x\u0000locked agent running\u0000\u0000worktree /fixtures/y\u0000HEAD b33bb77796300582583580192f7c973a36747f01\u0000branch refs/heads/y\u0000\u0000worktree /fixtures/z\u0000HEAD c7effeb59648ac211da42051d012c0a2197e9252\u0000branch refs/heads/z\u0000\u0000"
         },
         "ok" : true
@@ -2349,6 +2375,18 @@
           "name" : "repo",
           "objectFormat" : "sha1",
           "root" : "/fixtures/scripted"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "tracks",
+      "params" : {
+
+      },
+      "reply" : {
+        "data" : {
+          "tracks" : "refs/heads/abandoned\u0000gone\nrefs/heads/b\u0000behind 3\nrefs/heads/c\u0000\nrefs/heads/d\u0000\nrefs/heads/feature/a\u0000\nrefs/heads/main\u0000ahead 4\nrefs/heads/squashed\u0000gone\nrefs/heads/x\u0000\nrefs/heads/y\u0000\nrefs/heads/z\u0000\n"
         },
         "ok" : true
       }
