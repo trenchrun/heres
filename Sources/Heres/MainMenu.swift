@@ -101,6 +101,7 @@ enum MainMenu {
         menu.addItem(withTitle: "Fetch", action: #selector(RepoWindowController.fetchRemotes(_:)), keyEquivalent: "F")
         menu.addItem(withTitle: "Pull", action: #selector(RepoWindowController.pullBranch(_:)), keyEquivalent: "P")
         menu.addItem(withTitle: "Switch Branch…", action: #selector(RepoWindowController.switchBranch(_:)), keyEquivalent: "b")
+        menu.addItem(withTitle: "New Branch…", action: #selector(RepoWindowController.newBranch(_:)), keyEquivalent: "N")
         menu.addItem(withTitle: "Clean Up…", action: #selector(RepoWindowController.cleanUp(_:)), keyEquivalent: "")
         return menu
     }

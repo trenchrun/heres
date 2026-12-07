@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { branchRows, filterRows, labelRow, localNameOf, switchNotice } from '../js/branches.js';
+import { branchNameProblem, branchRows, filterRows, labelRow, localNameOf, newBranchForm, newBranchStart, switchNotice } from '../js/branches.js';
 import { parseRefs, parseRemotes, parseTracks, parseUpstreams, parseWorktrees } from '../js/parse.js';
 import { loadFixtures, recorded } from './helpers.js';
 
@@ -375,4 +375,124 @@ test('switchNotice combines a pull and brought changes', () => {
     failure: false,
     banner: null,
   });
+});
+
+const problems = (names) => names.map((name) => branchNameProblem(name, refs));
+
+test('branchNameProblem gives an empty name an empty problem, which disables Create without a message', () => {
+  assert.deepEqual(problems(['', 'topic']), ['', null]);
+});
+
+test('branchNameProblem refuses a name that starts with a dash', () => {
+  assert.deepEqual(problems(['-topic', 'topic-']), ["Branch names can't start with “-”.", null]);
+});
+
+test('branchNameProblem refuses @ and HEAD as names', () => {
+  assert.deepEqual(problems(['@', 'HEAD', 'me@work', 'HEAD-fix']), ["“@” can't be a branch name.", "“HEAD” can't be a branch name.", null, null]);
+});
+
+test('branchNameProblem refuses spaces, control characters and the characters git reserves', () => {
+  const reserved = [...'~^:?*[\\'];
+
+  assert.deepEqual(problems(['my topic', 'topic\u0007', 'topic\u007f', ...reserved.map((char) => `a${char}b`), 'fix-1_two+three,four!']), [
+    "Branch names can't contain spaces.",
+    "Branch names can't contain control characters.",
+    "Branch names can't contain control characters.",
+    ...reserved.map((char) => `Branch names can't contain “${char}”.`),
+    null,
+  ]);
+});
+
+test('branchNameProblem refuses two dots, @{ and two slashes in a row', () => {
+  assert.deepEqual(problems(['a..b', 'a@{b', 'a//b', 'a.b/c@d']), [
+    "Branch names can't contain “..”.",
+    "Branch names can't contain “@{”.",
+    "Branch names can't contain “//”.",
+    null,
+  ]);
+});
+
+test('branchNameProblem refuses a slash at either end and a dot at the end', () => {
+  assert.deepEqual(problems(['/topic', 'topic/', 'topic.', 'topic/v1.2']), [
+    "Branch names can't start or end with “/”.",
+    "Branch names can't start or end with “/”.",
+    "Branch names can't end with “.”.",
+    null,
+  ]);
+});
+
+test('branchNameProblem refuses a part between slashes that starts with a dot or ends with .lock', () => {
+  assert.deepEqual(problems(['.topic', 'fix/.topic', 'topic.lock', 'topic.lock/a', 'fix/a.b', 'fix/topic.locked']), [
+    "No part of a branch name can start with “.”.",
+    "No part of a branch name can start with “.”.",
+    "No part of a branch name can end with “.lock”.",
+    "No part of a branch name can end with “.lock”.",
+    null,
+    null,
+  ]);
+});
+
+test('branchNameProblem refuses the name of a local branch, not of a tag or a remote branch', () => {
+  assert.deepEqual(problems(['main', 'v0.1', 'origin/main']), ['A branch named main already exists.', null, null]);
+});
+
+test('branchNameProblem refuses a name that clashes with a folder of branches, either way', () => {
+  assert.deepEqual(problems(['feature', 'feature/a/b', 'feature/b', 'features']), [
+    'feature is a folder of branches, such as feature/a.',
+    "The branch feature/a exists, so it can't be a folder of branches.",
+    null,
+    null,
+  ]);
+});
+
+test('newBranchStart names HEAD\'s branch when the new branch starts at HEAD\'s commit', () => {
+  assert.deepEqual(newBranchStart({ hash: head.hash, subject: 'Empty commit', head }), { hash: head.hash, text: 'main' });
+});
+
+test('newBranchStart names another commit, or HEAD\'s detached commit, by its short hash and subject', () => {
+  const detached = { hash: head.hash, ref: null };
+
+  assert.deepEqual(
+    [newBranchStart({ hash: bTip, subject: 'Octopus merge', head }), newBranchStart({ hash: head.hash, subject: 'Empty commit', head: detached })],
+    [
+      { hash: bTip, text: `${bTip.slice(0, 8)} Octopus merge` },
+      { hash: head.hash, text: `${head.hash.slice(0, 8)} Empty commit` },
+    ],
+  );
+});
+
+test('newBranchStart names a commit without a subject by its short hash alone', () => {
+  assert.deepEqual(newBranchStart({ hash: bTip, subject: '', head }), { hash: bTip, text: bTip.slice(0, 8) });
+});
+
+const form = (fields) => newBranchForm({ name: 'topic', refs, busy: null, creating: false, error: null, ...fields });
+const READY = { enabled: true, label: 'Create', message: null, editable: true };
+const CREATE_ERROR = "fatal: cannot lock ref 'refs/heads/topic': Unable to create '/fixtures/scripted/.git/refs/heads/topic.lock': File exists.";
+
+test('newBranchForm enables Create for a valid name', () => {
+  assert.deepEqual(form({}), READY);
+});
+
+test('newBranchForm disables Create without a message while the name is empty', () => {
+  assert.deepEqual(form({ name: '' }), { ...READY, enabled: false });
+});
+
+test('newBranchForm disables Create and shows the problem with a name that is invalid or taken', () => {
+  assert.deepEqual(form({ name: 'main' }), { ...READY, enabled: false, message: { kind: 'problem', text: 'A branch named main already exists.' } });
+});
+
+test('newBranchForm disables Create and shows the reason while another action runs', () => {
+  assert.deepEqual(form({ busy: BUSY }), { ...READY, enabled: false, message: { kind: 'busy', text: BUSY } });
+});
+
+test('newBranchForm shows the name\'s problem before the busy reason', () => {
+  assert.deepEqual(form({ name: 'my topic', busy: BUSY }).message, { kind: 'problem', text: "Branch names can't contain spaces." });
+});
+
+test('newBranchForm locks the inputs while creating, with Create reading Creating…', () => {
+  assert.deepEqual(form({ creating: true }), { enabled: false, label: 'Creating…', message: null, editable: false });
+});
+
+test('newBranchForm shows git\'s failure with the inputs editable and Create enabled again', () => {
+  assert.deepEqual(form({ error: CREATE_ERROR }), { ...READY, message: { kind: 'failure', text: CREATE_ERROR } });
 });

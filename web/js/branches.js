@@ -1,4 +1,4 @@
-/** The branch switcher's decisions: its local and remote rows, each row's action, the filter, and the notice a switch ends with. */
+/** Decisions about switching and creating branches: the switcher's rows and their actions, a new branch's name, and the notice a switch ends with. */
 
 import { shortHash } from './format.js';
 import { worktreeMarks } from './labels.js';
@@ -69,6 +69,49 @@ export function localNameOf(remoteRef, remotes) {
   if (prefixes.length === 0) return null;
   const longest = prefixes.reduce((a, b) => (b.length > a.length ? b : a));
   return remoteRef.slice(longest.length);
+}
+
+/** Why a new branch can't take this name, or null: empty (an empty problem, shown as no message), against git's branch-name rules, or taken. */
+export function branchNameProblem(name, refs) {
+  if (name === '') return '';
+  if (name.startsWith('-')) return "Branch names can't start with “-”.";
+  if (name === '@' || name === 'HEAD') return `“${name}” can't be a branch name.`;
+  if (name.includes(' ')) return "Branch names can't contain spaces.";
+  if (/[\x00-\x1f\x7f]/.test(name)) return "Branch names can't contain control characters.";
+  const reserved = [...name].find((char) => '~^:?*[\\'.includes(char));
+  if (reserved !== undefined) return `Branch names can't contain “${reserved}”.`;
+  const sequence = ['..', '@{', '//'].find((candidate) => name.includes(candidate));
+  if (sequence !== undefined) return `Branch names can't contain “${sequence}”.`;
+  if (name.startsWith('/') || name.endsWith('/')) return "Branch names can't start or end with “/”.";
+  if (name.endsWith('.')) return "Branch names can't end with “.”.";
+  const parts = name.split('/');
+  if (parts.some((part) => part.startsWith('.'))) return 'No part of a branch name can start with “.”.';
+  if (parts.some((part) => part.endsWith('.lock'))) return 'No part of a branch name can end with “.lock”.';
+  const branches = refs.filter((ref) => ref.kind === 'branch').map((ref) => ref.short);
+  if (branches.includes(name)) return `A branch named ${name} already exists.`;
+  // git keeps each branch as a file under refs/heads/, so a branch can't also be a folder of others
+  const inside = branches.find((branch) => branch.startsWith(`${name}/`));
+  if (inside !== undefined) return `${name} is a folder of branches, such as ${inside}.`;
+  const holder = branches.find((branch) => name.startsWith(`${branch}/`));
+  if (holder !== undefined) return `The branch ${holder} exists, so it can't be a folder of branches.`;
+  return null;
+}
+
+/** How the New Branch dialog names its start: the branch at HEAD, else the commit's short hash and subject. */
+export function newBranchStart({ hash, subject, head }) {
+  if (head.ref !== null && head.hash === hash) return { hash, text: shortName(head.ref) };
+  return { hash, text: subject === '' ? shortHash(hash) : `${shortHash(hash)} ${subject}` };
+}
+
+/** The New Branch dialog's Create button, the message under the name (the name's problem, git's failure, then the busy reason) and whether it's editable. */
+export function newBranchForm({ name, refs, busy, creating, error }) {
+  if (creating) return { enabled: false, label: 'Creating…', message: null, editable: false };
+  const problem = branchNameProblem(name, refs);
+  let message = null;
+  if (problem) message = { kind: 'problem', text: problem };
+  else if (error !== null) message = { kind: 'failure', text: error };
+  else if (busy !== null) message = { kind: 'busy', text: busy };
+  return { enabled: problem === null && busy === null, label: 'Create', message, editable: true };
 }
 
 /** The notice and banner text for a switch's reply; `upstream` is set when it pulled, `after` is HEAD after the reload (null if that failed). */

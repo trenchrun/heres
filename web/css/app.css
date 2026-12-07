@@ -1172,6 +1172,11 @@ select {
   padding-right: 8px;
 }
 
+.branches-rows.branches-new {
+  padding-top: 4px;
+  border-top: 1px solid var(--border);
+}
+
 .branches-row.highlighted {
   background: var(--selection);
 }
@@ -1247,9 +1252,10 @@ select {
   overflow-wrap: anywhere;
 }
 
-/* the Clean Up overlay: sections of checkable rows, then each row's result */
+/* the Clean Up overlay: sections of checkable rows, then each row's result; the New Branch dialog shares its frame and buttons */
 
-.cleanup {
+.cleanup,
+.new-branch {
   box-sizing: border-box;
   width: min(36rem, calc(100vw - 32px));
   max-height: calc(100vh - 48px);
@@ -1261,7 +1267,8 @@ select {
   box-shadow: 0 10px 32px rgb(0 0 0 / 0.25);
 }
 
-.cleanup[open] {
+.cleanup[open],
+.new-branch[open] {
   display: flex;
   flex-direction: column;
 }
@@ -1270,11 +1277,13 @@ select {
   outline: none;
 }
 
-.cleanup::backdrop {
+.cleanup::backdrop,
+.new-branch::backdrop {
   background: rgb(0 0 0 / 0.2);
 }
 
-.cleanup-heading {
+.cleanup-heading,
+.new-branch-heading {
   margin: 0;
   padding: 12px 14px 0;
   font-size: 14px;
@@ -1372,14 +1381,16 @@ select {
   overflow-wrap: anywhere;
 }
 
-.cleanup-buttons {
+.cleanup-buttons,
+.new-branch-buttons {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
   padding: 10px 14px 12px;
 }
 
-.cleanup-button {
+.cleanup-button,
+.new-branch-button {
   min-width: 5rem;
   padding: 2px 12px;
   border: 1px solid var(--border);
@@ -1389,16 +1400,75 @@ select {
   white-space: nowrap;
 }
 
-.cleanup-button.primary {
+.cleanup-button.primary,
+.new-branch-button.primary {
   border-color: var(--accent);
   background: var(--accent);
   color: var(--accent-fg);
 }
 
-.cleanup-button:disabled {
+.cleanup-button:disabled,
+.new-branch-button:disabled {
   border-color: var(--border);
   background: var(--bg);
   color: var(--fg-dim);
+}
+
+/* the New Branch dialog: the name and its message, where the branch starts, Switch to It, then the buttons */
+
+.new-branch {
+  width: min(26rem, calc(100vw - 32px));
+}
+
+.new-branch-form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.new-branch-name {
+  margin: 10px 14px 0;
+}
+
+/* an empty message keeps its line, so the dialog doesn't change height as the name is typed */
+.new-branch-message {
+  min-height: 1.4em;
+  margin: 4px 14px 0;
+  color: var(--fg-dim);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.new-branch-message.problem {
+  color: var(--error);
+}
+
+.new-branch-message.failure {
+  max-height: 12em;
+  overflow: auto;
+  color: var(--error);
+  font: var(--mono);
+  white-space: pre-wrap;
+}
+
+.new-branch-start {
+  margin: 4px 14px 0;
+  overflow: hidden;
+  color: var(--fg-dim);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.new-branch-switch {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 14px 0;
+}
+
+.new-branch-switch input {
+  margin: 0;
 }
 
 .panes {

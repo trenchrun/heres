@@ -1,6 +1,6 @@
 import { parseAgentStatus, toolbarStatus, worktreeStatuses } from './agent-status.js';
 import { ignoredPatternsNotice, logAgents, parseAgentPatterns } from './agents.js';
-import { branchRows, labelRow, switchNotice } from './branches.js';
+import { branchRows, labelRow, newBranchStart, switchNotice } from './branches.js';
 import { createBranchesView } from './branches-view.js';
 import { createBridge, latest } from './bridge.js';
 import { cleanupButton, cleanupItems, cleanupRequest, cleanupResults, toggleItem } from './cleanup.js';
@@ -19,6 +19,7 @@ import { createLogView } from './log-view.js';
 import { commitMenu, detailsMenu, diffMenu, fileMenu, joinMenus, narrowReport, refMenu, worktreeMenu } from './menus.js';
 import { followTarget, navigationStep } from './navigate.js';
 import { isShowing, keepsRange, notesByPane, notesOn, reportedNote } from './notes.js';
+import { createNewBranchView } from './new-branch-view.js';
 import { createNotesBar } from './notes-view.js';
 import { overviewRows } from './overview.js';
 import { createPanes } from './panes.js';
@@ -144,7 +145,9 @@ const overview = createWorktreesView(document.querySelector('#worktrees'), workt
 const branches = createBranchesView(document.querySelector('#branch'), document.querySelector('#branches'), {
   onOpen: openBranches,
   onPick: pickBranch,
+  onNewBranch: () => openNewBranch(state.refs.head.hash),
 });
+const newBranch = createNewBranchView(document.querySelector('#new-branch'), { onCreate: createBranch });
 const sync = createSyncView(document.querySelector('#sync'), document.querySelector('#sync-error'), {
   onFetch: () => runAction('fetch'),
   onPull: () => runAction('pull'),
@@ -1052,6 +1055,7 @@ function showBranches() {
     rows: actions === null ? { local: [], remote: [] } : branchRows({ ...branchFacts(state.tracks), busy: actions.checkout.reason }),
     countsError: state.tracksError,
   });
+  newBranch.update({ refs: state.refs?.refs ?? [], busy: actionBlocker('checkout') });
 }
 
 function branchFacts(tracks) {
@@ -1070,12 +1074,53 @@ function pickBranch(action) {
   else switchBranch(action);
 }
 
-// load() finishes the switch, as it does Fetch and Pull, unless an answer in the app cancelled it
-async function switchBranch({ target, pull, upstream = null }) {
+// Repository › New Branch… starts a branch at HEAD's commit, as the switcher's New Branch… does, or says why there's none
+function newBranchAtHead() {
+  if (syncStates().actions === null) showNotice("The history hasn't loaded yet.");
+  else if (state.refs.head.hash === null) showNotice("HEAD is unborn: there's no commit to start a branch at until the first commit.");
+  else openNewBranch(state.refs.head.hash);
+}
+
+function openNewBranch(hash) {
+  const start = newBranchStart({ hash, subject: state.byHash.get(hash)?.subject ?? '', head: state.refs.head });
+  newBranch.open({ start, refs: state.refs.refs, busy: actionBlocker('checkout') });
+}
+
+// the dialog shows a refusal or git's failure; a switch to the new branch runs as switchBranch, and false means a sheet cancelled it
+async function createBranch({ name, start, switchTo }) {
+  if (switchTo) return switchBranch({ target: { create: name, start }, pull: false }, { inDialog: true });
+  const blocker = actionBlocker('checkout');
+  if (blocker !== null) throw new Error(blocker);
+  Object.assign(state, { running: 'checkout', actionError: null });
+  const busy = syncStates().actions.checkout.reason;
+  showNotice('');
+  showSync();
+  let error = null;
+  try {
+    await bridge.request('createBranch', { name, start });
+  } catch (failure) {
+    error = failure.message;
+  }
+  state.running = null;
+  showSync();
+  if (error !== null) {
+    // an action clicked during the request left the busy reason
+    if (notice.textContent === busy) showNotice('');
+    throw new Error(error);
+  }
+  showNotice(`Created ${name} at ${shortHash(start)}.`);
+  reload();
+  return true;
+}
+
+// load() finishes the switch, as it does Fetch and Pull, unless an answer in the app cancelled it; resolves to whether it went ahead
+// `inDialog` rejects with a refusal or git's failure for the New Branch dialog to show, in place of the notice and the banner
+async function switchBranch({ target, pull, upstream = null }, { inDialog = false } = {}) {
   const blocker = actionBlocker('checkout');
   if (blocker !== null) {
+    if (inDialog) throw new Error(blocker);
     showNotice(blocker);
-    return;
+    return false;
   }
   const { head } = state.refs;
   const agentSession = worktreeStatuses(state.sessions ?? [], state.worktrees).has(state.root);
@@ -1091,15 +1136,19 @@ async function switchBranch({ target, pull, upstream = null }) {
   } catch (failure) {
     error = failure.message;
   }
-  if (reply?.switched === false) {
+  if (reply?.switched === false || (error !== null && inDialog)) {
     state.running = null;
     showSync();
     // an action clicked while the app asked left the busy reason
     if (notice.textContent === busy) showNotice('');
-    return;
+    if (error === null) return false;
+    // a failed Bring Changes may have changed the working tree
+    reload();
+    throw new Error(error);
   }
   state.finished = { name: 'checkout', before: { target, upstream: pull ? upstream : null, carried }, reply, error, auto: false };
   reload();
+  return true;
 }
 
 // the footer button and Repository › Clean Up… open the overlay, unless another action runs
@@ -1316,6 +1365,10 @@ async function runMenuAction(action) {
   }
   if (action.kind === 'switchBranch') {
     switchBranch(action);
+    return;
+  }
+  if (action.kind === 'newBranch') {
+    openNewBranch(action.start);
     return;
   }
   const failures = { copy: "The text couldn't be copied", link: "The link couldn't be copied", reveal: "The worktree couldn't be shown in Finder" };
@@ -1983,6 +2036,7 @@ bridge.onEvent((event) => {
   if (event.type === 'command' && (event.name === 'fetch' || event.name === 'pull')) runAction(event.name);
   if (event.type === 'command' && event.name === 'cleanUp') openCleanup();
   if (event.type === 'command' && event.name === 'switchBranch') openSwitcher();
+  if (event.type === 'command' && event.name === 'newBranch') newBranchAtHead();
   if (event.type === 'command' && event.name === 'sendSelection') sendToAgent();
   if (event.type === 'command' && event.name === 'nextNote') stepNote(1);
   if (event.type === 'command' && event.name === 'previousNote') stepNote(-1);

@@ -9,7 +9,7 @@ import { lineRange } from './diff-selection.js';
     | { kind: 'link', commit: string, base?: string, file?: string, lines?: { side: 'old'|'new', start: number, end: number } }
     | { kind: 'remove', path: string, head: string|null, agentSession: boolean } | { kind: 'sendSelection'|'addComment'|'sendReview' }
     | { kind: 'send', scope: SendScope } | { kind: 'commentFile', path: string }
-    | { kind: 'switchBranch', target: SwitchTarget, pull: boolean, upstream?: string }} MenuAction */
+    | { kind: 'switchBranch', target: SwitchTarget, pull: boolean, upstream?: string } | { kind: 'newBranch', start: string }} MenuAction */
 /** @typedef {{ commit: { hash: string, parents: string[] } } | { place: true } | { file: { path: string, oldPath: string | null } }} SendScope */
 /** @typedef {{ items: MenuItem[], actions: Map<string, MenuAction|null> }} Menu */
 
@@ -35,10 +35,12 @@ export function worktreeMenu({ path, branch, prunable, head = null }, { root, ba
   return menu.result;
 }
 
-/** A commit's menu: Send Commit to Agent, then its full hash, its subject and its `heres://open` link to copy. */
+/** A commit's menu: Send Commit to Agent, New Branch from Here…, then its full hash, its subject and its `heres://open` link to copy. */
 export function commitMenu({ hash, subject, parents }) {
   const menu = builder();
   menu.add('send-commit', 'Send Commit to Agent', { kind: 'send', scope: { commit: { hash, parents } } });
+  menu.separator();
+  menu.add('new-branch', 'New Branch from Here…', { kind: 'newBranch', start: hash });
   menu.separator();
   menu.add('copy-hash', 'Copy Hash', { kind: 'copy', text: hash });
   menu.add('copy-subject', 'Copy Subject', { kind: 'copy', text: subject }, subject !== '');

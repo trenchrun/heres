@@ -136,7 +136,7 @@ test('worktreeMenu copies an unlock hint\'s command after a separator', () => {
   );
 });
 
-test('commitMenu sends the commit, then copies the full hash, the subject and the commit\'s link', () => {
+test('commitMenu sends the commit, starts a new branch at it, then copies the full hash, the subject and the commit\'s link', () => {
   const commit = commits.find((candidate) => candidate.subject === 'Rename util');
   const menu = commitMenu(commit);
 
@@ -146,12 +146,15 @@ test('commitMenu sends the commit, then copies the full hash, the subject and th
       items: [
         { id: 'send-commit', title: 'Send Commit to Agent', enabled: true },
         { separator: true },
+        { id: 'new-branch', title: 'New Branch from Here…', enabled: true },
+        { separator: true },
         { id: 'copy-hash', title: 'Copy Hash', enabled: true },
         { id: 'copy-subject', title: 'Copy Subject', enabled: true },
         { id: 'copy-link', title: 'Copy Link', enabled: true },
       ],
       actions: {
         'send-commit': { kind: 'send', scope: { commit: { hash: commit.hash, parents: commit.parents } } },
+        'new-branch': { kind: 'newBranch', start: commit.hash },
         'copy-hash': { kind: 'copy', text: commit.hash },
         'copy-subject': { kind: 'copy', text: 'Rename util' },
         'copy-link': { kind: 'link', commit: commit.hash },
@@ -304,10 +307,11 @@ test('joinMenus puts a separator between the menus and keeps each item\'s action
   assert.deepEqual(
     { titles: titles(menu), actions: actions(menu) },
     {
-      titles: ['Copy Name', '—', 'Send Commit to Agent', '—', 'Copy Hash', 'Copy Subject', 'Copy Link'],
+      titles: ['Copy Name', '—', 'Send Commit to Agent', '—', 'New Branch from Here…', '—', 'Copy Hash', 'Copy Subject', 'Copy Link'],
       actions: {
         'copy-name': { kind: 'copy', text: 'main' },
         'send-commit': { kind: 'send', scope: { commit: { hash: commit.hash, parents: commit.parents } } },
+        'new-branch': { kind: 'newBranch', start: commit.hash },
         'copy-hash': { kind: 'copy', text: commit.hash },
         'copy-subject': { kind: 'copy', text: commit.subject },
         'copy-link': { kind: 'link', commit: commit.hash },
@@ -333,6 +337,8 @@ test('joinMenus keeps a worktree menu\'s separators and its disabled items', () 
         '—',
         'Send Commit to Agent',
         '—',
+        'New Branch from Here…',
+        '—',
         'Copy Hash',
         'Copy Subject',
         'Copy Link',
@@ -348,11 +354,12 @@ test('joinMenus gives an id another menu already uses a distinct one, standing f
   const ids = menu.items.filter((item) => !item.separator).map((item) => item.id);
 
   assert.deepEqual(
-    { distinct: new Set(ids).size === ids.length, second: ids.slice(4).map((id) => menu.actions.get(id)) },
+    { distinct: new Set(ids).size === ids.length, second: ids.slice(5).map((id) => menu.actions.get(id)) },
     {
       distinct: true,
       second: [
         { kind: 'send', scope: { commit: { hash: second.hash, parents: second.parents } } },
+        { kind: 'newBranch', start: second.hash },
         { kind: 'copy', text: second.hash },
         { kind: 'copy', text: second.subject },
         { kind: 'link', commit: second.hash },
@@ -549,7 +556,7 @@ test('fileMenu links a file of a range between two commits to its head against i
 
 test('detailsMenu for a commit is its commit menu, behind Copy and a separator with a text selection', () => {
   const commit = commits.find((candidate) => candidate.subject === 'Rename util');
-  const commitTitles = ['Send Commit to Agent', '—', 'Copy Hash', 'Copy Subject', 'Copy Link'];
+  const commitTitles = ['Send Commit to Agent', '—', 'New Branch from Here…', '—', 'Copy Hash', 'Copy Subject', 'Copy Link'];
 
   assert.deepEqual(
     [titles(detailsMenu({ place: commitPlace, commit, hasText: false })), titles(detailsMenu({ place: commitPlace, commit, hasText: true }))],

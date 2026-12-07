@@ -1,4 +1,4 @@
-/** The footer's branch button and the switcher popover above it: a filter, then a row per local and remote branch. */
+/** The footer's branch button and the switcher popover above it: a filter, a row per local and remote branch, and New Branch…. */
 
 import { filterRows } from './branches.js';
 import { shortHash } from './format.js';
@@ -7,9 +7,11 @@ import { folderName } from './labels.js';
 const GAP = 4;
 const MARGIN = 8;
 const WIDTH = 400;
+// the New Branch… row's key among the rows' refs, which all start with refs/
+const NEW_BRANCH = 'new-branch';
 
 /** Creates the button's label and the popover in `root`, which `button` opens; `onOpen` runs as it opens, `onPick` gets a row's action. */
-export function createBranchesView(button, root, { onOpen = () => {}, onPick = () => {} } = {}) {
+export function createBranchesView(button, root, { onOpen = () => {}, onPick = () => {}, onNewBranch = () => {} } = {}) {
   const label = element('span', 'branch-label');
   button.replaceChildren(label);
   const filter = element('input', 'branches-filter');
@@ -49,8 +51,12 @@ export function createBranchesView(button, root, { onOpen = () => {}, onPick = (
       move(event.key === 'ArrowDown' ? 1 : -1);
     } else if (event.key === 'Enter' && !event.metaKey && !event.altKey && !event.ctrlKey) {
       event.preventDefault();
-      const row = enabledRows().find((candidate) => candidate.ref === currentHighlight());
-      if (row !== undefined) pick(row.action);
+      const highlight = currentHighlight();
+      if (highlight === NEW_BRANCH) newBranch();
+      else {
+        const row = enabledRows().find((candidate) => candidate.ref === highlight);
+        if (row !== undefined) pick(row.action);
+      }
     } else if (event.key === 'Escape') {
       // a search field would clear itself first
       event.preventDefault();
@@ -79,6 +85,11 @@ export function createBranchesView(button, root, { onOpen = () => {}, onPick = (
     onPick(action);
   }
 
+  function newBranch() {
+    close();
+    onNewBranch();
+  }
+
   function shownRows() {
     if (content === null) return { local: [], remote: [] };
     return { local: filterRows(content.rows.local, filter.value), remote: filterRows(content.rows.remote, filter.value) };
@@ -89,15 +100,19 @@ export function createBranchesView(button, root, { onOpen = () => {}, onPick = (
     return [...local, ...remote].filter((row) => row.action !== null);
   }
 
+  // the enabled rows' refs, then New Branch…, which is always shown
+  function highlightable() {
+    return [...enabledRows().map((row) => row.ref), NEW_BRANCH];
+  }
+
   // the highlighted row while it stays enabled and shown, else the first enabled row
   function currentHighlight() {
-    const refs = enabledRows().map((row) => row.ref);
-    return refs.includes(highlighted) ? highlighted : (refs[0] ?? null);
+    const refs = highlightable();
+    return refs.includes(highlighted) ? highlighted : refs[0];
   }
 
   function move(step) {
-    const refs = enabledRows().map((row) => row.ref);
-    if (refs.length === 0) return;
+    const refs = highlightable();
     const at = refs.indexOf(currentHighlight());
     highlighted = refs[Math.max(0, Math.min(refs.length - 1, at + step))];
     showHighlight();
@@ -114,6 +129,7 @@ export function createBranchesView(button, root, { onOpen = () => {}, onPick = (
       if (local.length > 0) nodes.push(element('div', 'branches-header', 'Local branches'), section(local));
       if (remote.length > 0) nodes.push(element('div', 'branches-header', 'Remote branches'), section(remote));
       if (local.length === 0 && remote.length === 0) nodes.push(element('div', 'branches-message', 'No branches match'));
+      nodes.push(newBranchNode());
       list.replaceChildren(...nodes);
     }
     showHighlight();
@@ -134,6 +150,24 @@ export function createBranchesView(button, root, { onOpen = () => {}, onPick = (
   function section(rows) {
     const items = element('ul', 'branches-rows');
     items.append(...rows.map(rowNode));
+    return items;
+  }
+
+  function newBranchNode() {
+    const item = element('li', 'branches-row');
+    item.dataset.ref = NEW_BRANCH;
+    const main = element('button', 'branches-main');
+    Object.assign(main, { type: 'button', tabIndex: -1, id: `branch-row-${NEW_BRANCH}`, title: "Create a branch at HEAD's commit" });
+    main.append(element('span', 'branches-mark', ''), element('span', 'branches-name', 'New Branch…'));
+    main.addEventListener('click', newBranch);
+    main.addEventListener('mousemove', () => {
+      if (highlighted === NEW_BRANCH) return;
+      highlighted = NEW_BRANCH;
+      showHighlight();
+    });
+    item.append(main);
+    const items = element('ul', 'branches-rows branches-new');
+    items.append(item);
     return items;
   }
 
