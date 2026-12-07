@@ -29,6 +29,7 @@ private func readCommands() throws -> [GitCommand] {
         .mergedCandidates(base: other, mergeBase: hash, paths: [try RepoPath("a.txt")]), .candidateDiffs([other], head: hash, paths: [try RepoPath("a.txt")]),
         .baseRefs, .branchDescriptions, .upstreamTracks([try RefName("refs/heads/a")]), .headTimes([hash]),
         .branchTips, .mergedBranches(into: hash), .unmergedCount(tip: hash, base: other),
+        .tracks(nil), .tracks(try RefName("refs/heads/a")), .headBranch, .leftBehindCount, .stashEntries,
     ] + (try uncommittedDiffCommands())
 }
 
@@ -43,8 +44,16 @@ private func uncommittedDiffCommands() throws -> [GitCommand] {
 private func actionCommands() throws -> [GitCommand] {
     [
         .fetchAll, .fetchBranchRemote, .fastForward, .downloadContents(try CommitHash(commitA), parent: .emptyTree, emptyTree: sha1EmptyTree),
-        .removeWorktree("/work/a"), .deleteBranch(try RefName("refs/heads/a")),
+        .removeWorktree("/work/a"), .deleteBranch(try RefName("refs/heads/a")), .switchTo(try RefName("refs/heads/a")),
+        .createTracking(local: try RefName("refs/heads/a"), remote: try RefName("refs/remotes/origin/a")),
+        .createAndSwitch(try RefName("refs/heads/a"), start: try CommitHash(commitA)),
+        .createBranch(try RefName("refs/heads/a"), start: try CommitHash(commitA)),
+        .stashPush(message: "m"), .stashApply(try CommitHash(commitA)), .stashDrop(entry: try stashEntry()),
     ]
+}
+
+private func stashEntry() throws -> StashEntry {
+    try #require(try StashEntry.list(parsing: "stash@{3}\u{0}\(commitA)\u{0}On main: m\n").first)
 }
 
 @Suite struct GitCommandTests {
@@ -98,6 +107,7 @@ private func actionCommands() throws -> [GitCommand] {
             .commitCounts(head: hash, base: hash), .mergedCandidates(base: hash, mergeBase: hash, paths: [try RepoPath("a.txt")]),
             .candidateDiffs([hash], head: hash, paths: [try RepoPath("a.txt")]), .baseRefs, .upstreamTracks([try RefName("refs/heads/a")]), .headTimes([hash]),
             .branchTips, .mergedBranches(into: hash), .unmergedCount(tip: hash, base: hash),
+            .tracks(nil), .headBranch, .leftBehindCount, .stashEntries,
         ] + (try actionCommands())
         #expect(commands.allSatisfy { $0.allowedExitCodes == [0] })
     }
@@ -226,6 +236,86 @@ private func actionCommands() throws -> [GitCommand] {
 
     @Test func deleteBranchDeletesTheShortNameAfterEndOfOptions() throws {
         #expect(GitCommand.deleteBranch(try RefName("refs/heads/feature/x")).arguments == global + ["branch", "-D", "--end-of-options", "feature/x"])
+    }
+
+    @Test func tracksListEachLocalBranchWithItsTrack() {
+        #expect(GitCommand.tracks(nil).arguments == global + ["for-each-ref", "--format=%(refname)%00%(upstream:track,nobracket)", "refs/heads"])
+    }
+
+    @Test func tracksOfOneBranchListOnlyThatBranch() throws {
+        #expect(GitCommand.tracks(try RefName("refs/heads/feature/x")).arguments == global + [
+            "for-each-ref", "--format=%(refname)%00%(upstream:track,nobracket)", "refs/heads/feature/x",
+        ])
+    }
+
+    @Test func headBranchPrintsHEADsSymbolicFullName() {
+        #expect(GitCommand.headBranch.arguments == global + ["rev-parse", "--symbolic-full-name", "HEAD"])
+    }
+
+    @Test func leftBehindCountCountsHEADsCommitsThatNoBranchTagOrRemoteBranchHas() {
+        #expect(GitCommand.leftBehindCount.arguments == global + ["rev-list", "--count", "HEAD", "--not", "--branches", "--tags", "--remotes", "--"])
+    }
+
+    @Test func stashEntriesListTheStashsReflogAndIgnoreAMissingStash() {
+        #expect(GitCommand.stashEntries.arguments == global + ["log", "-g", "--ignore-missing", "--format=%gd%x00%H%x00%gs", "refs/stash", "--"])
+    }
+
+    @Test func switchToSwitchesToTheShortNameAfterEndOfOptionsWithoutGuessingProgressOrSubmodules() throws {
+        #expect(GitCommand.switchTo(try RefName("refs/heads/-x")).arguments == global + [
+            "switch", "--no-guess", "--quiet", "--no-progress", "--no-recurse-submodules", "--end-of-options", "-x",
+        ])
+    }
+
+    @Test func createTrackingCreatesTheLocalNameAsAnOptionValueTrackingTheFullRemoteRefAfterEndOfOptions() throws {
+        let command = GitCommand.createTracking(local: try RefName("refs/heads/-x"), remote: try RefName("refs/remotes/origin/-x"))
+        #expect(command.arguments == global + [
+            "switch", "--no-guess", "--quiet", "--no-progress", "--no-recurse-submodules", "--create=-x", "--track", "--end-of-options",
+            "refs/remotes/origin/-x",
+        ])
+    }
+
+    @Test func createAndSwitchCreatesTheNameAsAnOptionValueWithoutTrackingAtTheStartAfterEndOfOptions() throws {
+        let command = GitCommand.createAndSwitch(try RefName("refs/heads/-x"), start: try CommitHash(commitA))
+        #expect(command.arguments == global + [
+            "switch", "--no-guess", "--quiet", "--no-progress", "--no-recurse-submodules", "--create=-x", "--no-track", "--end-of-options", commitA,
+        ])
+    }
+
+    @Test func createBranchCreatesTheShortNameAtTheStartAfterEndOfOptionsWithoutTracking() throws {
+        let command = GitCommand.createBranch(try RefName("refs/heads/-x"), start: try CommitHash(commitA))
+        #expect(command.arguments == global + ["branch", "--no-track", "--end-of-options", "-x", commitA])
+    }
+
+    @Test func stashPushStashesUntrackedFilesWithTheMessageAsAnOptionValueWithoutLiteralPathspecs() {
+        #expect(GitCommand.stashPush(message: "-q main → b").arguments == global.filter { $0 != "--literal-pathspecs" } + [
+            "stash", "push", "--include-untracked", "--quiet", "--message=-q main → b",
+        ])
+    }
+
+    @Test func stashApplyAppliesTheHashWithItsIndexAfterEndOfOptions() throws {
+        #expect(GitCommand.stashApply(try CommitHash(commitA)).arguments == global + ["stash", "apply", "--index", "--quiet", "--end-of-options", commitA])
+    }
+
+    @Test func stashDropDropsTheEntrysSelectorAfterEndOfOptions() throws {
+        #expect(GitCommand.stashDrop(entry: try stashEntry()).arguments == global + ["stash", "drop", "--quiet", "--end-of-options", "stash@{3}"])
+    }
+
+    @Test func stashEntriesAreReadNewestFirst() throws {
+        let entries = try StashEntry.list(
+            parsing: "stash@{0}\u{0}\(commitB)\u{0}On main: Heres: main → b\nstash@{1}\u{0}\(commitA)\u{0}WIP on b: 1234567 x\n"
+        )
+
+        #expect(entries.map(\.name) == ["stash@{0}", "stash@{1}"])
+        #expect(entries.map(\.hash.value) == [commitB, commitA])
+        #expect(entries.map(\.subject) == ["On main: Heres: main → b", "WIP on b: 1234567 x"])
+    }
+
+    @Test(arguments: ["stash@{0}\u{0}\(commitA)\n", "stash@{x}\u{0}\(commitA)\u{0}m\n", "stash@{0}\u{0}aaaa\u{0}m\n", "stash@{0}\u{0}\(commitA)\u{0}m"])
+    func malformedStashEntriesNameWhatWasExpected(output: String) {
+        #expect { try StashEntry.list(parsing: output) } throws: { error in
+            guard case GitError.failed(_, let stderr) = error else { return false }
+            return stderr.hasPrefix("Unexpected output from git log -g: expected ")
+        }
     }
 
     @Test func onlyTheActionCommandsWrite() throws {

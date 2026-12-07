@@ -4,10 +4,10 @@ public struct GitCommand: Sendable, Hashable {
     /// The git subcommands the app may run.
     public enum Subcommand: String, Sendable {
         case revParse = "rev-parse", revList = "rev-list", forEachRef = "for-each-ref", log, diffTree = "diff-tree", diffIndex = "diff-index", diff
-        case catFile = "cat-file", remote, fetch, merge, status, mergeBase = "merge-base", worktree, config, branch
+        case catFile = "cat-file", remote, fetch, merge, status, mergeBase = "merge-base", worktree, config, branch, `switch`, stash
     }
 
-    /// Options before every subcommand, overriding the user config that changes output.
+    /// Options before every subcommand, overriding the user config that changes output; `stashPush` leaves out `--literal-pathspecs`.
     public static let globalOptions = [
         "--no-pager", "--literal-pathspecs", "-c", "core.quotepath=off", "-c", "color.ui=never", "-c", "log.showSignature=false",
         "-c", "i18n.logOutputEncoding=UTF-8", "-c", "diff.noprefix=false", "-c", "diff.mnemonicPrefix=false",
@@ -24,6 +24,7 @@ public struct GitCommand: Sendable, Hashable {
     static let mergedCandidateLimit = 60
 
     private static let fetchOptions = ["--prune", "--no-auto-maintenance", "--no-write-fetch-head", "--recurse-submodules=no", "--no-progress"]
+    private static let switchOptions = ["--no-guess", "--quiet", "--no-progress", "--no-recurse-submodules"]
     // git reads an empty filter command as no filter; required=false keeps a user's filter.lfs.required=true from failing the read
     private static let lfsFilterOff = ["-c", "filter.lfs.process=", "-c", "filter.lfs.clean=", "-c", "filter.lfs.required=false"]
 
@@ -39,10 +40,11 @@ public struct GitCommand: Sendable, Hashable {
 
     private init(
         _ subcommand: Subcommand, _ arguments: [String], config: [String] = [], input: String? = nil, allowedExitCodes: Set<Int32> = [0],
-        writes: Bool = false, timeout: Duration? = nil
+        writes: Bool = false, timeout: Duration? = nil, literalPathspecs: Bool = true
     ) {
         self.subcommand = subcommand
-        self.arguments = Self.globalOptions + config + [subcommand.rawValue] + arguments
+        let options = literalPathspecs ? Self.globalOptions : Self.globalOptions.filter { $0 != "--literal-pathspecs" }
+        self.arguments = options + config + [subcommand.rawValue] + arguments
         self.input = input
         self.allowedExitCodes = allowedExitCodes
         self.writes = writes
@@ -200,6 +202,21 @@ public struct GitCommand: Sendable, Hashable {
         GitCommand(.log, ["--no-walk=unsorted", "--format=%H%x00%ct", "--end-of-options"] + heads.map(\.value) + ["--"])
     }
 
+    /// Lists all local branches, or one, as its ref and tracking state, NUL-separated, one per line.
+    /// The state is `ahead N`, `behind N`, `ahead N, behind M`, `gone` for a missing upstream, or empty.
+    public static func tracks(_ branch: RefName?) -> GitCommand {
+        GitCommand(.forEachRef, ["--format=%(refname)%00%(upstream:track,nobracket)", branch?.value ?? "refs/heads"])
+    }
+
+    /// Prints HEAD's full ref name, or `HEAD` when detached; fails while HEAD is unborn.
+    public static let headBranch = GitCommand(.revParse, ["--symbolic-full-name", "HEAD"])
+
+    /// Prints the number of commits HEAD has that no branch, tag or remote branch has.
+    public static let leftBehindCount = GitCommand(.revList, ["--count", "HEAD", "--not", "--branches", "--tags", "--remotes", "--"])
+
+    /// Lists the stash's entries, newest first, as selector, commit and subject, NUL-separated, one per line; nothing without a stash.
+    public static let stashEntries = GitCommand(.log, ["-g", "--ignore-missing", "--format=%gd%x00%H%x00%gs", "refs/stash", "--"])
+
     /// Prints the number of commits only HEAD has and only the upstream has, tab-separated.
     public static func aheadBehind(_ upstream: RefName) -> GitCommand {
         GitCommand(.revList, ["--left-right", "--count", "--end-of-options", "HEAD..." + upstream.value, "--"])
@@ -256,6 +273,48 @@ public struct GitCommand: Sendable, Hashable {
         return GitCommand(.branch, ["-D", "--end-of-options", String(name.value.dropFirst("refs/heads/".count))], writes: true, timeout: actionTimeout)
     }
 
+    /// Writes: switches to a local branch and runs the post-checkout hook; git refuses to overwrite local changes or untracked files.
+    public static func switchTo(_ branch: RefName) -> GitCommand {
+        GitCommand(.switch, switchOptions + ["--end-of-options", localName(branch)], writes: true, timeout: actionTimeout)
+    }
+
+    /// Writes: creates a local branch tracking a remote branch and switches to it, as `switchTo` switches.
+    public static func createTracking(local: RefName, remote: RefName) -> GitCommand {
+        GitCommand(
+            .switch, switchOptions + ["--create=" + localName(local), "--track", "--end-of-options", remote.value], writes: true, timeout: actionTimeout
+        )
+    }
+
+    /// Writes: creates a branch at a commit, without an upstream, and switches to it, as `switchTo` switches.
+    public static func createAndSwitch(_ branch: RefName, start: CommitHash) -> GitCommand {
+        GitCommand(
+            .switch, switchOptions + ["--create=" + localName(branch), "--no-track", "--end-of-options", start.value], writes: true, timeout: actionTimeout
+        )
+    }
+
+    /// Writes: creates a branch at a commit, without an upstream or switching to it.
+    public static func createBranch(_ branch: RefName, start: CommitHash) -> GitCommand {
+        GitCommand(.branch, ["--no-track", "--end-of-options", localName(branch), start.value], writes: true, timeout: actionTimeout)
+    }
+
+    /// Writes: stashes the local changes and untracked files with a message, leaving the working tree without them.
+    public static func stashPush(message: String) -> GitCommand {
+        // stash removes the untracked files it saved with a `git clean` limited to `:/`, a pathspec literal pathspecs match no file with
+        GitCommand(
+            .stash, ["push", "--include-untracked", "--quiet", "--message=" + message], writes: true, timeout: actionTimeout, literalPathspecs: false
+        )
+    }
+
+    /// Writes: applies a stash by its commit, restoring what was staged as staged, and keeps the stash.
+    public static func stashApply(_ stash: CommitHash) -> GitCommand {
+        GitCommand(.stash, ["apply", "--index", "--quiet", "--end-of-options", stash.value], writes: true, timeout: actionTimeout)
+    }
+
+    /// Writes: drops a stash entry by the selector `stashEntries` gave it.
+    public static func stashDrop(entry: StashEntry) -> GitCommand {
+        GitCommand(.stash, ["drop", "--quiet", "--end-of-options", entry.name], writes: true, timeout: actionTimeout)
+    }
+
     /// Returns the empty tree's id for an object format, or nil for an unknown format.
     public static func emptyTree(objectFormat: String) -> String? {
         switch objectFormat {
@@ -263,6 +322,11 @@ public struct GitCommand: Sendable, Hashable {
         case "sha256": "6ef19b41225c5369f1c104d45d8d85efa9b057b53b14b4b9b939dd74decc5321"
         default: nil
         }
+    }
+
+    private static func localName(_ branch: RefName) -> String {
+        precondition(branch.value.hasPrefix("refs/heads/"), "only local branches are switched to or created")
+        return String(branch.value.dropFirst("refs/heads/".count))
     }
 
     private static func changesArguments(_ hash: CommitHash, parent: Parent, emptyTree: String) -> [String] {

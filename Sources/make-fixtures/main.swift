@@ -103,7 +103,7 @@ final class Recorder {
         case .prefs, .setPrefs, .copyText, .takeNavigation, .showWorktree, .setSelection, .sendSelection, .setReview, .sendReview, .takeReplies, .contextMenu,
              .revealInFinder, .link, .agentStatus, .takeAutoFetch:
             throw ToolError(description: "\(kind) is answered by the bridge itself and isn't recorded.")
-        case .action, .removeWorktree, .cleanUp:
+        case .action, .removeWorktree, .cleanUp, .switchBranch, .createBranch:
             throw ToolError(description: "\(kind) is an action that writes to the repo and isn't recorded.")
         }
         if case .failure(_, let message) = reply { failures.append("\(key): \(message)") }

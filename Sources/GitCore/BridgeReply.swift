@@ -56,6 +56,21 @@ public enum BridgeReply: Sendable, Equatable {
         ])
     }
 
+    /// The `switchBranch` reply: `{ switched: false }` when an answer cancelled it,
+    /// else `{ switched: true, branch, stash?: { restored, name?, message? }, pullError?, hookError? }`.
+    public static func switchBranch(_ result: SwitchResult?) -> BridgeReply {
+        guard let result else { return .success(["switched": .bool(false)]) }
+        var data: [String: JSONValue] = ["switched": .bool(true), "branch": .string(result.branch.value)]
+        switch result.stash {
+        case .restored: data["stash"] = .object(["restored": .bool(true)])
+        case .kept(let name, let message): data["stash"] = .object(["restored": .bool(false), "name": .string(name), "message": .string(message)])
+        case nil: break
+        }
+        if let pullError = result.pullError { data["pullError"] = .string(pullError) }
+        if let hookError = result.hookError { data["hookError"] = .string(hookError) }
+        return .success(data)
+    }
+
     /// The keys a navigation and a coded note give what they are on: each present field, and `uncommitted` only when true.
     static func place(commit: CommitHash?, uncommitted: Bool, base: CommitHash?, file: RepoPath?, lines: LineRange?) -> [String: JSONValue] {
         var data: [String: JSONValue] = [:]

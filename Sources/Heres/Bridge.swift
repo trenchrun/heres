@@ -216,7 +216,48 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             let result = await client.cleanUp(request)
             if result.worktrees.contains(where: { $0 == nil }) { readWorktrees() }
             return .cleanUp(request, result)
+        case .switchBranch(let request):
+            do throws(GitError) {
+                let result = try await client.switchBranch(request) { question in await self.confirm(question, target: request.target) }
+                // the worktree's branch changed
+                if result != nil { readWorktrees() }
+                return .switchBranch(result)
+            } catch {
+                return BridgeReply(error)
+            }
+        case .createBranch(let name, let start):
+            do throws(GitError) {
+                try await client.createBranch(name, at: start)
+                return .success([:])
+            } catch {
+                return BridgeReply(error)
+            }
         }
+    }
+
+    // asks a switch's question in a sheet on the window; no window answers no
+    private func confirm(_ question: SwitchQuestion, target: SwitchTarget) async -> Bool {
+        guard let window = webView?.window else { return false }
+        let alert = NSAlert(), name = target.shortName
+        switch question {
+        case .agentSession:
+            alert.messageText = "A Claude Code session is working in “\(client.repo.name)”."
+            alert.informativeText = "Switching to \(name) changes the files it's working on."
+            alert.addButton(withTitle: "Switch")
+        case .leaveCommits(let count):
+            alert.messageText = count == 1 ? "Leave 1 commit behind?" : "Leave \(count) commits behind?"
+            alert.informativeText = count == 1
+                ? "HEAD is detached, and no branch, tag or remote branch contains it. The reflog still reaches it."
+                : "HEAD is detached, and no branch, tag or remote branch contains them. The reflog still reaches them."
+            alert.addButton(withTitle: "Switch").hasDestructiveAction = true
+        case .bringChanges(let gitMessage):
+            alert.messageText = "Switching to \(name) would overwrite your changes."
+            alert.informativeText = gitMessage + "\n\nBring Changes stashes them, switches, and restores them on \(name). "
+                + "If they conflict, the files are marked and the stash keeps a copy."
+            alert.addButton(withTitle: "Bring Changes")
+        }
+        alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
+        return await alert.beginSheetModal(for: window) == .alertFirstButtonReturn
     }
 
     private func removeWorktree(_ target: WorktreeTarget, agentSession: Bool) async -> BridgeReply {

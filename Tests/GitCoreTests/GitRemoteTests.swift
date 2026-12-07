@@ -31,6 +31,29 @@ import RepoBuilder
         }
     }
 
+    @Test func tracksReportEachLocalBranchsStateAgainstItsUpstream() async throws {
+        try await withClone { source, clone, client in
+            try clone.branch("gone", at: "origin/old")
+            try clone.branch("diverged", at: "origin/main")
+            try clone.branch("plain")
+            try clone.checkout("diverged")
+            try clone.write("local.txt", "local\n")
+            try clone.commit("Local")
+            try clone.checkout("main")
+            try source.deleteBranch("old")
+            try source.write("src/a.txt", "a2\n")
+            try source.commit("Source one")
+            try source.write("src/a.txt", "a3\n")
+            try source.commit("Source two")
+            try await client.perform(.fetch)
+
+            #expect(try await client.run(.tracks(nil)).outputs == [
+                "tracks": "refs/heads/diverged\u{0}ahead 1, behind 2\nrefs/heads/gone\u{0}gone\nrefs/heads/main\u{0}behind 2\nrefs/heads/plain\u{0}\n",
+            ])
+            #expect(try await client.run(.tracks(RefName("refs/heads/main"))).outputs == ["tracks": "refs/heads/main\u{0}behind 2\n"])
+        }
+    }
+
     @Test func fetchBringsInNewBranchesAndTagsAndPrunesDeletedBranches() async throws {
         try await withClone { source, clone, client in
             try source.deleteBranch("old")
@@ -144,7 +167,7 @@ import RepoBuilder
             let requests: [GitRequest] = [
                 .refs, .log(.all(heads: [])), .log(.head), .log(.ref(upstream)), .commit(head), .changes(head, .commit(parent)),
                 .fileDiff(commit: head, parent: .commit(parent), path: try RepoPath("src/b.txt"), oldPath: nil), .blobs([readme]),
-                .aheadBehind(upstream),
+                .aheadBehind(upstream), .tracks(nil), .tracks(try RefName("refs/heads/main")),
             ]
             let gitDir = clone.root.appendingPathComponent(".git")
             let before = try snapshot(gitDir)
@@ -218,7 +241,7 @@ import RepoBuilder
     }
 }
 
-private func withClone(_ body: (RepoBuilder, RepoBuilder, GitClient) async throws -> Void) async throws {
+func withClone(_ body: (RepoBuilder, RepoBuilder, GitClient) async throws -> Void) async throws {
     let source = try RepoBuilder()
     defer { try? source.remove() }
     try source.write("README.md", "# Remote\n")

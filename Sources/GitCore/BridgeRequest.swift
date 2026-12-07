@@ -9,6 +9,7 @@ public enum BridgeRequest: Sendable, Equatable {
     case setSelection(SelectionReport), sendSelection(SelectionReport), action(RepoAction)
     case setReview(Review?, unsent: Int), sendReview(Review, sent: [Int], unsent: Int), takeReplies, agentStatus, takeAutoFetch
     case removeWorktree(WorktreeTarget, agentSession: Bool), cleanUp(CleanupRequest)
+    case switchBranch(SwitchRequest), createBranch(name: RefName, start: CommitHash)
 
     /// The largest `setPrefs` params, in bytes once encoded as JSON.
     public static let prefsLimit = 64 << 10
@@ -52,6 +53,7 @@ public enum BridgeRequest: Sendable, Equatable {
             ))
         case "blobs": return .git(.blobs(try params.hashes("ids")))
         case "aheadBehind": return .git(.aheadBehind(try params.ref("upstream")))
+        case "tracks": return .git(.tracks(params.isPresent("branch") ? try params.localBranch("branch") : nil))
         case "uncommitted": return .git(.uncommitted(base: try params.isPresent("base") ? params.hash("base") : nil))
         case "uncommittedDiff":
             return .git(.uncommittedDiff(
@@ -111,8 +113,42 @@ public enum BridgeRequest: Sendable, Equatable {
             try params.rejectingUnknownKeys(["path", "head", "agentSession"])
             return .removeWorktree(try params.worktreeTarget(), agentSession: try params.bool("agentSession"))
         case "cleanUp": return .cleanUp(try cleanUp(params))
+        case "switchBranch": return .switchBranch(try switchRequest(params))
+        case "createBranch":
+            try params.rejectingUnknownKeys(["name", "start"])
+            return .createBranch(name: try params.newBranch("name"), start: try params.fullLengthHash("start"))
         default: throw .invalidRequest(field: "kind", reason: "unknown kind \"\(kind)\"")
         }
+    }
+
+    private static func switchRequest(_ params: Params) throws(GitError) -> SwitchRequest {
+        try params.rejectingUnknownKeys(["head", "target", "pull", "agentSession"])
+        let head = try params.object("head")
+        try head.rejectingUnknownKeys(["branch", "commit"])
+        let shown = ShownHead(branch: head.isPresent("branch") ? try head.localBranch("branch") : nil, commit: try head.fullLengthHash("commit"))
+        let target = try params.object("target"), switchTarget: SwitchTarget
+        if target.isPresent("branch") {
+            try target.rejectingUnknownKeys(["branch", "tip"])
+            switchTarget = .branch(try target.localBranch("branch"), tip: try target.fullLengthHash("tip"))
+        } else if target.isPresent("remote") {
+            try target.rejectingUnknownKeys(["remote", "tip"])
+            let remote = try target.ref("remote")
+            guard remote.value.hasPrefix("refs/remotes/") else {
+                throw .invalidRequest(field: target.field("remote"), reason: "expected a remote branch under refs/remotes/")
+            }
+            switchTarget = .remote(remote, tip: try target.fullLengthHash("tip"))
+        } else if target.isPresent("create") {
+            try target.rejectingUnknownKeys(["create", "start"])
+            switchTarget = .create(try target.newBranch("create"), start: try target.fullLengthHash("start"))
+        } else {
+            throw .invalidRequest(field: params.field("target"), reason: "expected a branch, remote or create target")
+        }
+        let pull = try params.bool("pull")
+        switch switchTarget {
+        case .branch: break
+        case .remote, .create: if pull { throw .invalidRequest(field: params.field("pull"), reason: "applies only to a local branch target") }
+        }
+        return SwitchRequest(head: shown, target: switchTarget, pull: pull, agentSession: try params.bool("agentSession"))
     }
 
     private static func link(_ params: Params) throws(GitError) -> BridgeRequest {
@@ -268,6 +304,27 @@ struct Params {
     func ref(_ name: String) throws(GitError) -> RefName {
         let raw = try string(name)
         return try Self.naming(field(name)) { () throws(GitError) in try RefName(raw) }
+    }
+
+    func localBranch(_ name: String) throws(GitError) -> RefName {
+        let branch = try ref(name)
+        guard branch.value.hasPrefix("refs/heads/") else { throw .invalidRequest(field: field(name), reason: "expected a local branch under refs/heads/") }
+        return branch
+    }
+
+    /// A new branch's short name, read as `refs/heads/<name>`.
+    func newBranch(_ name: String) throws(GitError) -> RefName {
+        let raw = try string(name)
+        if raw.isEmpty { throw .invalidRequest(field: field(name), reason: "is empty") }
+        if raw.hasPrefix("-") { throw .invalidRequest(field: field(name), reason: "starts with \"-\"") }
+        if raw == "HEAD" { throw .invalidRequest(field: field(name), reason: "can't be HEAD") }
+        return try Self.naming(field(name)) { () throws(GitError) in try RefName("refs/heads/" + raw) }
+    }
+
+    /// A required object, read with its name in its fields.
+    func object(_ name: String) throws(GitError) -> Params {
+        guard let object = try optionalObject(name) else { throw .invalidRequest(field: field(name), reason: "is missing") }
+        return Params(values: object, prefix: field(name + "."))
     }
 
     func path(_ name: String) throws(GitError) -> RepoPath {
