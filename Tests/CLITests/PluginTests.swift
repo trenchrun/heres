@@ -84,6 +84,17 @@ private func temporaryApp() throws -> URL {
         #expect(author != nil && author != "")
     }
 
+    @Test func theIconIsASquarePNGWithinTheDirectorysLimits() throws {
+        let data = try Data(contentsOf: pluginFile(".claude-plugin/icon.png"))
+        let bigEndian = { (offset: Int) in data[offset..<offset + 4].reduce(0) { $0 << 8 | Int($1) } }
+
+        #expect(data.prefix(8) == Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]))
+        #expect(data.count < 2 * 1024 * 1024)
+        let (width, height) = (bigEndian(16), bigEndian(20))
+        #expect(width == height)
+        #expect((512...2048).contains(width))
+    }
+
     @Test func theHooksFileHoldsOnlyHooks() throws {
         #expect(try json(pluginFile("hooks/hooks.json")).keys.sorted() == ["hooks"])
     }
