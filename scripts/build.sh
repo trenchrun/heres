@@ -32,9 +32,8 @@ cp resources/AppIcon.icns "$app/Contents/Resources/AppIcon.icns"
 cp -R web "$app/Contents/Resources/web"
 rm -rf "$app/Contents/Resources/web/test" "$app/Contents/Resources/web/dev-fixtures"
 cp -R skills "$app/Contents/Resources/skills"
+cp -R plugin/skills/heres "$app/Contents/Resources/skills/heres"
 cp -R plugin "$app/Contents/Resources/plugin"
-mkdir -p "$app/Contents/Resources/plugin/skills"
-cp -R skills/heres "$app/Contents/Resources/plugin/skills/heres"
 
 if [[ -n "${HERES_SIGN_IDENTITY:-}" ]]; then
 	sign=(--sign "$HERES_SIGN_IDENTITY" --options runtime --timestamp)

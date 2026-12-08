@@ -17,6 +17,13 @@ The Heres mark: two branch lanes joined by a merge, forming an H.
 swift run make-icon branding/icon.svg resources/AppIcon.icns
 ```
 
+The Claude Code plugin's icon, `plugin/.claude-plugin/icon.png`, is the icon's 1024 px image. After regenerating the icon, extract it again:
+
+```
+iconutil -c iconset resources/AppIcon.icns -o /tmp/AppIcon.iconset
+cp /tmp/AppIcon.iconset/icon_512x512@2x.png plugin/.claude-plugin/icon.png
+```
+
 ## Palette
 
 | Colour | Hex | Use |
