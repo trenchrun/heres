@@ -40,8 +40,9 @@ jobs:
               case "$file" in
                 # Tests/CLITests/PluginTests.swift reads it
                 docs/claude-code.md) code=true ;;
-                # docs that neither ship in the app nor are read by tests
+                # docs and the website, which neither ship in the app nor are read by tests
                 README.md | CLAUDE.md | CONTRIBUTING.md | CODE_OF_CONDUCT.md | SECURITY.md | LICENSE | docs/* | feature-plans/* | branding/* | \
+                  site/* | scripts/build-site.sh | .github/workflows/pages.yml | \
                   .claude/skill-notes/* | .github/ISSUE_TEMPLATE/* | .github/pull_request_template.md) ;;
                 *) code=true ;;
               esac

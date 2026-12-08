@@ -8,7 +8,8 @@ The Heres mark: two branch lanes joined by a merge, forming an H.
 | `mark.svg` | The mark alone, on a transparent background, for light or dark backgrounds. |
 | `wordmark-light.svg` | The mark as the H of "Heres", in dark ink for light backgrounds. |
 | `wordmark-dark.svg` | The same in light ink for dark backgrounds. |
-| `screenshots/` | The project README's screenshots, each in light and dark: the window, 1600 px wide, the notes and review crops, 1200 px wide, and the worktree overview at 2x. |
+| `screenshots/` | The README's and the website's screenshots, each in light and dark: the window, 1600 px wide, the notes and review crops, 1200 px wide, and the worktree overview at 2x. |
+| `social-preview.png` | The repository's social preview, 1280 × 640, as uploaded in Settings › General, and the website's link preview. |
 
 `resources/AppIcon.icns` is generated from `icon.svg` and committed; `scripts/build.sh` copies it into the app. After changing `icon.svg`, regenerate it:
 

@@ -10,6 +10,12 @@ How to test and work on Heres from a checkout.
 
 A Swift shell runs a fixed set of git commands and hosts the web UI (`web/`) in a WKWebView; the UI parses git's output, lays out the graph and renders the views. [`CLAUDE.md`](../CLAUDE.md) describes the architecture and its rules, and [`feature-plans/`](../feature-plans/README.md) holds the implementation plans, kept as design records.
 
+## Website
+
+- `site/` holds the website's page, styles and sitemap. `scripts/build-site.sh` assembles it with the branding images into `build/site/`, and `scripts/build-site.sh --serve` also serves it on `127.0.0.1:8766`.
+- `.github/workflows/pages.yml` deploys it to GitHub Pages, at `https://trenchrun.github.io/heres/`, when a push to `main` changes `site/`, `branding/`, the script or the workflow, and from Actions › Pages › Run workflow. It needs Settings › Pages › Source set to GitHub Actions.
+- `branding/social-preview.png`, the repository's social preview, is also the page's link preview.
+
 ## Releases
 
 - A pull request made with `scripts/bump-version.sh <version>` bumps the version: the script sets `CFBundleShortVersionString` and `CFBundleVersion` in `resources/Info.plist` and the `version` in `plugin/.claude-plugin/plugin.json`, which a test keeps equal, and refuses a version that isn't higher. Merging it is the release: when CI passes on `main`, `.github/workflows/release.yml` tags `v<version>` on that commit, tests, signs, notarizes and packages the app as an archive and a disk image, publishes the GitHub release, and pushes the version and the disk image's sha256 to `Casks/heres.rb` in `trenchrun/homebrew-tap`. Actions › Release › Run workflow on `main` runs it on demand.

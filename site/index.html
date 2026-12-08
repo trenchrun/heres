@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Heres — a Git client for macOS, made for AI coding agents</title>
+<meta name="description" content="Heres is a free, open-source Git client for macOS. See what each agent's worktree holds and where they overlap, read an agent's notes on its changes, and review its diffs.">
+<link rel="canonical" href="https://trenchrun.github.io/heres/">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#121a2b" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Heres">
+<meta property="og:title" content="Heres — a Git client for macOS, made for AI coding agents">
+<meta property="og:description" content="See what each agent's worktree holds and where they overlap, read an agent's notes on its changes, and review its diffs. Free and open source.">
+<meta property="og:url" content="https://trenchrun.github.io/heres/">
+<meta property="og:image" content="https://trenchrun.github.io/heres/social-preview.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="Heres: a Git client for macOS, made for working beside AI coding agents">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "Heres",
+  "description": "A lightweight Git client for macOS, made for working beside AI coding agents: worktree overviews, agent notes and diff reviews.",
+  "applicationCategory": "DeveloperApplication",
+  "operatingSystem": "macOS 14 or later, Apple Silicon",
+  "url": "https://trenchrun.github.io/heres/",
+  "downloadUrl": "https://github.com/trenchrun/heres/releases/latest",
+  "image": "https://trenchrun.github.io/heres/screenshots/light.png",
+  "license": "https://opensource.org/licenses/MIT",
+  "isAccessibleForFree": true,
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+  "sameAs": ["https://github.com/trenchrun/heres"]
+}
+</script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="bar">
+  <div class="wrap bar-inner">
+    <a class="brand" href="./" aria-label="Heres home">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="wordmark-dark.svg">
+        <img src="wordmark-light.svg" alt="Heres" width="92" height="29">
+      </picture>
+    </a>
+    <nav aria-label="Sections">
+      <a href="#features">Features</a>
+      <a href="#claude-code">Claude Code</a>
+      <a href="#install">Install</a>
+      <a href="https://github.com/trenchrun/heres">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+
+<section class="hero">
+  <div class="wrap">
+    <p class="eyebrow">Free and open source · macOS 14+ · Apple Silicon</p>
+    <h1>A Git client for macOS, made&nbsp;for working beside AI coding&nbsp;agents</h1>
+    <p class="lede">When agents work in parallel, Heres shows what each worktree holds and where they overlap. An agent walks you through its changes with notes, and takes your review of its diffs, replying to every comment.</p>
+    <div class="actions">
+      <div class="command" data-copy>
+        <code>brew install trenchrun/tap/heres</code>
+      </div>
+      <a class="button primary" href="https://github.com/trenchrun/heres/releases/latest">Download for Mac</a>
+      <a class="button" href="https://github.com/trenchrun/heres">View on GitHub</a>
+    </div>
+  </div>
+  <div class="wrap wide">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="screenshots/dark.png">
+      <img class="shot" src="screenshots/light.png" width="1600" height="1000" alt="Heres showing a repo's commit graph with branch lanes, a commit's changed files and a word-level diff">
+    </picture>
+  </div>
+</section>
+
+<section id="features" class="features">
+  <div class="wrap">
+
+    <article class="feature">
+      <div class="feature-text">
+        <h2>See what every agent is working on</h2>
+        <p>The worktree overview compares the worktrees your agents work in with their base branch: what each one holds, which ones touch the same files, and which are done. Clean Up removes the ones you no longer need, with their branches.</p>
+        <p>With Claude Code, the toolbar shows what each worktree's session is doing: working, waiting for you, or done.</p>
+      </div>
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="screenshots/worktrees-dark.png">
+        <img class="shot" src="screenshots/worktrees-light.png" width="1090" height="636" loading="lazy" alt="The worktree overview comparing three worktrees with the base branch">
+      </picture>
+    </article>
+
+    <article class="feature stacked">
+      <div class="feature-text">
+        <h2>Let the agent walk you through its changes</h2>
+        <p>An agent leaves a set of notes on commits, a range or the uncommitted changes, each pinned to a file and lines. Heres steps through them beside the diffs they explain.</p>
+      </div>
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="screenshots/notes-dark.png" width="1200" height="466">
+        <img class="shot" src="screenshots/notes-light.png" width="1200" height="438" loading="lazy" alt="An agent's note on a diff, the second of a set walking through a range">
+      </picture>
+    </article>
+
+    <article class="feature stacked">
+      <div class="feature-text">
+        <h2>Review an agent's diff, line by line</h2>
+        <p>Comment on any lines of its changes and send the review with ⇧⌘↩. The agent fixes what each comment asks and replies on the comment, so you see what was done where you asked for it.</p>
+      </div>
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="screenshots/review-dark.png" width="1200" height="521">
+        <img class="shot" src="screenshots/review-light.png" width="1200" height="521" loading="lazy" alt="Review comments on a diff, one with the agent's reply">
+      </picture>
+    </article>
+
+    <h2 class="grid-title">And a fast, careful Git client underneath</h2>
+    <ul class="grid">
+      <li><h3>Commit graph</h3><p>A lane for each branch and the merges between them, with each commit's changed files as a tree.</p></li>
+      <li><h3>Word-level diffs</h3><p>Unified or side by side, with the changed words highlighted.</p></li>
+      <li><h3>Uncommitted changes</h3><p>Staged, unstaged and untracked, against HEAD, refreshed live as files change.</p></li>
+      <li><h3>Branch switching</h3><p>Switch with ⌘B, check out remote branches and pull as you switch, bringing your uncommitted changes along.</p></li>
+      <li><h3>Agent commits</h3><p>Commits an AI coding agent authored or co-authored carry an agent icon, and the log filters to them.</p></li>
+      <li><h3>Your work stays yours</h3><p>Heres writes to a repo only when you click an action or switch branches. No telemetry, no accounts.</p></li>
+    </ul>
+
+  </div>
+</section>
+
+<section id="claude-code" class="band">
+  <div class="wrap split">
+    <div>
+      <h2>Works with Claude Code</h2>
+      <p>The <code>heres</code> plugin lets Claude cite commits, files and lines as links that open in Heres, read what you've selected, walk you through its changes and take your review. In Claude Code, run:</p>
+      <pre><code>/plugin marketplace add trenchrun/heres
+/plugin install heres@heres</code></pre>
+      <p>Any MCP client can use the same tools through <code>heres mcp</code>. See <a href="https://github.com/trenchrun/heres/blob/main/docs/claude-code.md">Claude Code</a> and <a href="https://github.com/trenchrun/heres/blob/main/docs/mcp.md">MCP server</a>.</p>
+    </div>
+    <div>
+      <h2>From the terminal</h2>
+      <p>The <code>heres</code> command opens what you're working on:</p>
+      <pre><code>heres .                # the repo you're in
+heres diff             # its uncommitted changes
+heres --commit HEAD~2  # a commit
+heres diff main...     # a branch's work</code></pre>
+      <p><a href="https://github.com/trenchrun/heres/blob/main/docs/cli.md">Usage</a> covers files, lines and ranges.</p>
+    </div>
+  </div>
+</section>
+
+<section id="install" class="install">
+  <div class="wrap">
+    <h2>Install</h2>
+    <p class="note">Heres needs macOS 14 or later on Apple Silicon, and git 2.36 or later. The app is signed with a Developer ID and notarized by Apple.</p>
+    <div class="cards">
+      <div class="card">
+        <h3>Homebrew</h3>
+        <div class="command" data-copy><code>brew install trenchrun/tap/heres</code></div>
+        <p>Links the <code>heres</code> command. <code>brew upgrade heres</code> updates it.</p>
+      </div>
+      <div class="card">
+        <h3>Download</h3>
+        <p>Open the disk image from the <a href="https://github.com/trenchrun/heres/releases/latest">latest release</a> and drag Heres to Applications.</p>
+      </div>
+      <div class="card">
+        <h3>Build from source</h3>
+        <p>With Command Line Tools 16 or Xcode 16, run <code>scripts/install.sh</code> in a clone. <a href="https://github.com/trenchrun/heres/blob/main/docs/install.md">Install</a> has the details.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap foot-inner">
+    <p>From Latin <i>hērēs</i>, heir: every commit inherits from the ones before it.</p>
+    <p>
+      <a href="https://github.com/trenchrun/heres">GitHub</a> ·
+      <a href="https://github.com/trenchrun/heres/releases">Releases</a> ·
+      <a href="https://github.com/trenchrun/heres/tree/main/docs">Documentation</a> ·
+      <a href="https://github.com/sponsors/trenchrun">Sponsor</a> ·
+      <a href="https://github.com/trenchrun/heres/blob/main/LICENSE">MIT License</a>
+    </p>
+    <p class="fine">Git is a trademark of Software Freedom Conservancy; Heres is not affiliated with the Git project.</p>
+  </div>
+</footer>
+
+<script>
+  for (const box of document.querySelectorAll("[data-copy]")) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = "Copy";
+    button.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(box.querySelector("code").textContent);
+        button.textContent = "Copied";
+      } catch {
+        button.textContent = "Select and copy";
+      }
+      setTimeout(() => (button.textContent = "Copy"), 1600);
+    });
+    box.append(button);
+  }
+</script>
+</body>
+</html>
