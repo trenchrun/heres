@@ -13,7 +13,7 @@ A Swift shell runs a fixed set of git commands and hosts the web UI (`web/`) in 
 ## Website
 
 - `site/` holds the website's page, styles and sitemap. `scripts/build-site.sh` assembles it with the branding images into `build/site/`, and `scripts/build-site.sh --serve` also serves it on `127.0.0.1:8766`.
-- `.github/workflows/pages.yml` deploys it to GitHub Pages, at `https://trenchrun.github.io/heres/`, when a push to `main` changes `site/`, `branding/`, the script or the workflow, and from Actions › Pages › Run workflow. It needs Settings › Pages › Source set to GitHub Actions.
+- `.github/workflows/pages.yml` deploys it to GitHub Pages, at `https://heres.dev/`, when a push to `main` changes `site/`, `branding/`, the script or the workflow, and from Actions › Pages › Run workflow. It needs Settings › Pages › Source set to GitHub Actions and Custom domain set to `heres.dev`. The domain's records on Cloudflare point to GitHub Pages and are DNS only, not proxied.
 - `branding/social-preview.png`, the repository's social preview, is also the page's link preview.
 
 ## Releases
