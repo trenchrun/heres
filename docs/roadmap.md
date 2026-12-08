@@ -5,6 +5,7 @@ Features planned after the public release. Each gets a plan in `feature-plans/<f
 1. The public release.
 2. [Simple view](#simple-view): Heres for people who don't program and let an AI agent work on their files.
 3. [Heres Mobile](#heres-mobile): a phone app for reviewing an agent's work.
+4. [Windows and Linux](#windows-and-linux): Heres beyond macOS, with a native shell per platform.
 
 ## Simple view
 
@@ -159,3 +160,58 @@ Open:
 3. The headless Linux host for cloud containers.
 4. The Compose Multiplatform app: pairing, review inbox, native diff view, comments.
 5. Push: Android first, iOS if a relay holding APNs keys is worth it.
+
+## Windows and Linux
+
+### Shape
+
+The web UI and GitCore are portable already. The rest is a thin shell, under 2,000 lines of AppKit and WebKit in `Sources/Heres`. Each platform gets its own native shell in Swift around the system's web view, as on macOS, so the app stays small.
+
+### What is macOS-only
+
+- `Sources/Heres`: AppKit windows, menus, context menus, alerts and the clipboard; WKWebView with its scheme handler and bridge; FSEvents in `RepoWatcher`.
+- `ProcessLookup`: `sysctl` and `kinfo_proc`.
+- The CLI opens the app with `NSWorkspace`. The `--wait` commands, the MCP server's waits and its channel watch the state file with `DispatchSource.makeFileSystemObjectSource`, which libdispatch leaves out on Linux and Windows.
+- `GitLocator` searches only Homebrew's and Apple's paths.
+- Absolute paths are checked as starting with `/` (`OpenTarget`, `BridgeRequest`, `Hook`), which rejects Windows paths.
+- The web UI: `metaKey` and ⌘ in shortcuts and their labels, the Menlo and `-apple-system` fonts, "Reveal in Finder".
+
+### Per platform
+
+| | Linux | Windows |
+|---|---|---|
+| Window and web view | GTK4 + WebKitGTK 6.0 | Win32 + WebView2 |
+| JS to Swift | The same `window.webkit.messageHandlers.heres.postMessage` with replies (WebKitGTK 2.40+), so `bridge.js` works unchanged | `chrome.webview.postMessage` is one-way: `bridge.js` gets a transport that matches replies to requests by ID |
+| Serving `heres://` | `register_uri_scheme`, as `SchemeHandler` | A custom scheme registration and `WebResourceRequested` |
+| The CLI opening the app | A `.desktop` file for `x-scheme-handler/heres`; GtkApplication forwards to the running instance over D-Bus | `heres:` registered in the registry, a single instance, a named pipe |
+| Refresh | inotify | ReadDirectoryChangesW |
+| `ProcessLookup` | `/proc/<pid>/stat` | Toolhelp32 and GetProcessTimes |
+| Distribution | A tarball, .deb and .rpm, a Homebrew formula (the tap's cask is macOS-only) | winget or Scoop, signed with an Authenticode certificate |
+
+### Decisions
+
+- A native shell per platform in Swift, around the system's web view.
+- The shell splits into a target without AppKit (the bridge's request handling, the stores, the window and page model) and per-platform adapters behind protocols: web view, menus, dialogs, clipboard, revealing a file, file watching, and receiving `heres://` URLs.
+- The web UI takes the platform's modifier key and wording from the shell, such as Ctrl for ⌘ and "Show in Files" or "Show in Explorer" for "Reveal in Finder", through a pure module, with font fallbacks for each platform.
+
+### Rules it changes
+
+- **No dependencies.** GTK and WebKitGTK are system libraries, not vendored code. WebView2 needs its loader from Microsoft's SDK package, a dependency. Both need approval.
+
+### Rejected
+
+- **Electron or Tauri**: a large dependency and a shell in another language, against "lightweight" and the no-dependencies rule, to replace a shell under 2,000 lines.
+
+### Open
+
+- Architectures: x86_64, arm64 or both, on each platform.
+- Whether Windows is a goal or only a possibility.
+
+### Order
+
+1. Split the shell. A Linux CI job runs GitCore's `swift test` and the web tests, which proves GitCore portable whatever ships.
+2. The CLI, the MCP server and the hook on Linux: `/proc` for the process lookup, inotify or polling for the waits, XDG folders, and one static binary through Swift's static Linux SDK. Heres Mobile's headless Linux host builds on it.
+3. The Linux app with GTK4 and WebKitGTK, the cheaper port since the bridge carries over.
+4. The Windows app, the largest step: paths with drive letters and backslashes, case-insensitive file systems and CRLF; finding Git for Windows; WebView2's COM API from Swift, on Swift's least mature toolchain; a signing certificate.
+
+Linux takes several pull requests; Windows takes more.
