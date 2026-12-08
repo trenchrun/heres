@@ -1,1 +1,1 @@
-{ "mcpServers": { "heres": { "command": "heres", "args": ["mcp"] } } }
+{ "mcpServers": { "heres": { "command": "bash", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/mcp.sh"] } } }

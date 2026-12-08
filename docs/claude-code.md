@@ -40,7 +40,7 @@ For [push](mcp.md#push), start Claude Code with `claude --dangerously-load-devel
 2. Run `claude mcp remove heres --scope <scope>`, with the scope you added the server in.
 3. Remove the skill links `~/.claude/skills/heres` and `~/.claude/skills/heres-links`, as `install.sh` does.
 
-Until then, the hooks run twice, each Send still arriving once, and the `heres` skill is listed twice. A hand-added server with the same command makes Claude Code skip the plugin's.
+Until then, the hooks and the MCP server run twice, each Send still arriving once, and the `heres` skill and Heres' tools are listed twice.
 
 ### Uninstalling
 
@@ -63,10 +63,9 @@ For organizations that block third-party marketplaces or command sources, or to 
       "SessionStart": [{ "hooks": [{ "type": "command", "command": "heres hook" }] }],
       "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "heres hook" }] }],
       "PreToolUse": [{ "matcher": "AskUserQuestion", "hooks": [{ "type": "command", "command": "heres hook" }] }],
-      "PermissionRequest": [{ "hooks": [{ "type": "command", "command": "heres hook" }] }],
       "PostToolUse": [{ "hooks": [{ "type": "command", "command": "heres hook" }] }],
       "PostToolUseFailure": [{ "hooks": [{ "type": "command", "command": "heres hook" }] }],
-      "Notification": [{ "matcher": "idle_prompt", "hooks": [{ "type": "command", "command": "heres hook" }] }],
+      "Notification": [{ "matcher": "idle_prompt|permission_prompt", "hooks": [{ "type": "command", "command": "heres hook" }] }],
       "Stop": [{ "hooks": [{ "type": "command", "command": "heres hook" }] }],
       "SessionEnd": [{ "hooks": [{ "type": "command", "command": "heres hook" }] }]
     }
