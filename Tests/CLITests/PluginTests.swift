@@ -163,10 +163,10 @@ private func temporaryApp() throws -> URL {
         #expect(try CLI.pluginFolder(app: app).path == folder.path)
     }
 
-    @Test func theSkillsFolderHoldsTheFourCommandsWithoutHeres() throws {
+    @Test func theSkillsFolderHoldsTheFourCommandsAndHeres() throws {
         let folders = try FileManager.default.contentsOfDirectory(atPath: pluginFile("skills").path).filter { !$0.hasPrefix(".") }
 
-        #expect(folders.sorted() == commands)
+        #expect(folders.sorted() == (commands + ["heres"]).sorted())
     }
 
     @Test(arguments: commands) func aCommandsFrontmatterNamesItsFolderAndOnlyTheUserInvokesIt(_ name: String) throws {
@@ -205,7 +205,7 @@ private func temporaryApp() throws -> URL {
 
         #expect(!files.isEmpty)
         for file in files {
-            #expect(FileManager.default.fileExists(atPath: root.appendingPathComponent("skills/heres/\(file)").path), "\(file)")
+            #expect(FileManager.default.fileExists(atPath: pluginFile("skills/heres/\(file)").path), "\(file)")
         }
     }
 }

@@ -2,12 +2,16 @@ import Foundation
 import Testing
 import GitCore
 
-private let skills = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-    .appendingPathComponent("skills", isDirectory: true)
+private let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
 private let references = ["opening.md", "notes.md", "selection.md", "reviews.md", "mcp.md"]
 
+/// A skill's folder in the repo: `heres` lives in the plugin, `heres-links` in `skills/`.
+private func skillFolder(_ name: String) -> URL {
+    root.appendingPathComponent(name == "heres" ? "plugin/skills" : "skills", isDirectory: true).appendingPathComponent(name, isDirectory: true)
+}
+
 private func skillFile(_ name: String, _ file: String = "SKILL.md") -> URL {
-    skills.appendingPathComponent(name, isDirectory: true).appendingPathComponent(file, isDirectory: false)
+    skillFolder(name).appendingPathComponent(file, isDirectory: false)
 }
 
 private func text(_ url: URL) throws -> String {
@@ -36,7 +40,7 @@ private func coreFiles() throws -> Set<String> {
 }
 
 private func heresFiles() throws -> [String] {
-    try FileManager.default.contentsOfDirectory(atPath: skills.appendingPathComponent("heres").path).filter { !$0.hasPrefix(".") && $0 != "SKILL.md" }
+    try FileManager.default.contentsOfDirectory(atPath: skillFolder("heres").path).filter { !$0.hasPrefix(".") && $0 != "SKILL.md" }
 }
 
 private func bytes(_ url: URL) throws -> Int {
