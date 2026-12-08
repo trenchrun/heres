@@ -1,9 +1,11 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="branding/wordmark-dark.svg">
-  <img src="branding/wordmark-light.svg" alt="Heres" height="72">
+  <img src="branding/wordmark-light.svg" alt="Heres, a Git client for macOS" height="72">
 </picture>
 
 A lightweight Git client for macOS, made for working beside AI coding agents.
+
+When agents work in parallel, Heres shows what each worktree holds and where they overlap. An agent walks you through its changes with notes, and takes your review of its diffs, replying to every comment. Underneath is a fast Git client: the commit graph with its branch lanes, each commit's changed files, word-level diffs and branch switching.
 
 From Latin *hērēs*, heir: every commit inherits from the ones before it.
 
