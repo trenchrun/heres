@@ -223,6 +223,8 @@ export const WORDS = {
       deleted: { one: 'deleted {count} branch', other: 'deleted {count} branches' },
     },
     cleanupView: { worktrees: 'Worktrees', branches: 'Branches' },
+    drafts: { branch: '{name}', detached: '{name} (detached)' },
+    timeline: { you: 'You', combined: 'Merged {name}', range: 'Commits in the range' },
     notices: {
       notInHistory: "Commit {version} isn't in the loaded history: no branch or tag reaches it, or it's past the commit limit.",
       fileUnchanged: "{file} isn't changed in {version}.",
@@ -477,6 +479,8 @@ export const WORDS = {
       deleted: { one: 'deleted {count} draft', other: 'deleted {count} drafts' },
     },
     cleanupView: { worktrees: "Drafts' folders", branches: 'Drafts' },
+    drafts: { branch: 'Draft: {name}', detached: 'Draft: {name}' },
+    timeline: { you: 'You', combined: 'Combined {name}', range: 'Versions in the range' },
     notices: {
       notInHistory: "This version isn't in the history Heres loaded: no draft or tag reaches it, or it's past the version limit.",
       fileUnchanged: "{file} isn't changed in this version.",

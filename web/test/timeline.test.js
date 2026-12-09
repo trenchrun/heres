@@ -1,0 +1,533 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { logAgents, parseAgentPatterns } from '../js/agents.js';
+import { changesOf } from '../js/labels.js';
+import { parseLog, parseOriginHead, parseRefs, parseUserEmail, parseWorktrees } from '../js/parse.js';
+import { combinedName, layoutTimeline, mainBranch, whoMadeIt } from '../js/timeline.js';
+import { WORDS } from '../js/words.js';
+import { loadFixtures, recorded } from './helpers.js';
+
+const git = WORDS.gitTerms;
+const plain = WORDS.plainWords;
+const ROOT = '/repo/site';
+
+function history(...lines) {
+  return lines.map((line) => {
+    const [hash, ...parents] = line.split(' ');
+    return { hash, parents, author: 'Ana Lima', email: 'ana@example.com', time: 1700000000, subject: `Change ${hash}`, coauthors: [] };
+  });
+}
+
+function withSubjects(commits, subjects) {
+  return commits.map((commit) => (subjects[commit.hash] === undefined ? commit : { ...commit, subject: subjects[commit.hash] }));
+}
+
+const ref = (kind, prefix) => (short, hash, current = false) => ({ name: `${prefix}${short}`, short, kind, hash, current });
+const branch = ref('branch', 'refs/heads/');
+const remote = ref('remote', 'refs/remotes/');
+const tag = ref('tag', 'refs/tags/');
+const worktree = (path, head, fields = {}) => ({ path, head, branch: null, detached: false, bare: false, locked: null, prunable: false, ...fields });
+
+function layout(commits, options = {}, words = git) {
+  const refs = options.refs ?? [branch('main', commits[0].hash, true)];
+  const current = refs.find((entry) => entry.current);
+  const head = options.head ?? { hash: current?.hash ?? null, ref: current?.name ?? null };
+  const worktrees = options.worktrees ?? [worktree(ROOT, head.hash, { branch: head.ref })];
+  return layoutTimeline(
+    {
+      commits,
+      agents: options.agents ?? commits.map(() => []),
+      refs,
+      head,
+      originHead: options.originHead ?? null,
+      worktrees,
+      root: options.root ?? ROOT,
+      userEmail: options.userEmail ?? null,
+      unsaved: options.unsaved ?? [],
+      expanded: options.expanded ?? new Set(),
+      range: options.range ?? false,
+      target: options.target ?? null,
+    },
+    words,
+  );
+}
+
+const cardKey = (card) => (card.kind === 'version' ? card.hash : card.kind === 'unsaved' ? `unsaved:${card.path}` : `pinned:${card.hash}`);
+const placed = (timeline) => timeline.cards.map((card) => `${cardKey(card)}@${card.column}`);
+const trackSpans = (timeline) => timeline.tracks.map(({ id, column, rows, start }) => ({ id, column, rows, start }));
+const cardOf = (timeline, hash) => timeline.cards.find((card) => card.hash === hash);
+
+test('a linear history is the main track in column 0, newest first', () => {
+  const commits = history('C B', 'B A', 'A');
+  const timeline = layout(commits, { refs: [branch('main', 'C', true), tag('launch', 'B')] });
+
+  assert.deepEqual(timeline.tracks, [
+    { id: 'main', kind: 'main', name: 'main', ref: 'refs/heads/main', worktree: ROOT, column: 0, rows: [0, 2], start: null, combinedBy: null },
+  ]);
+  assert.deepEqual(timeline.cards[1], {
+    kind: 'version',
+    hash: 'B',
+    track: 'main',
+    row: 1,
+    column: 0,
+    who: 'Ana Lima',
+    agents: [],
+    time: 1700000000,
+    summary: 'Change B',
+    combines: null,
+    current: false,
+    names: [],
+    tags: ['launch'],
+  });
+  assert.deepEqual(
+    { placed: placed(timeline), current: timeline.cards.map((card) => card.current), columns: timeline.columns },
+    { placed: ['C@0', 'B@0', 'A@0'], current: [true, false, false], columns: 1 },
+  );
+  assert.deepEqual([[...timeline.rows], [...timeline.folders]], [[['C', 0], ['B', 1], ['A', 2]], [[ROOT, 'main']]]);
+});
+
+test('the main track is named by the main worktree\'s folder in plain words', () => {
+  assert.equal(layout(history('B A', 'A'), {}, plain).tracks[0].name, 'site');
+});
+
+test('a draft forking from the main track is a side track that starts at its fork point', () => {
+  const commits = history('F2 F1', 'F1 B', 'C B', 'B A', 'A');
+  const timeline = layout(commits, { refs: [branch('feature', 'F2'), branch('main', 'C', true)] }, plain);
+
+  assert.deepEqual(placed(timeline), ['F2@1', 'F1@1', 'C@0', 'B@0', 'A@0']);
+  assert.deepEqual(timeline.tracks[1], {
+    id: 'draft:refs/heads/feature',
+    kind: 'draft',
+    name: 'Draft: feature',
+    ref: 'refs/heads/feature',
+    worktree: null,
+    column: 1,
+    rows: [0, 3],
+    start: 'B',
+    combinedBy: null,
+  });
+  assert.equal(timeline.columns, 2);
+});
+
+test('a merge on the main track folds its combined draft into its card, with the count and the draft\'s name', () => {
+  const commits = withSubjects(history('M B F2', 'F2 F1', 'F1 A', 'B A', 'A'), { M: "Merge branch 'new-footer'" });
+  const timeline = layout(commits);
+  const merge = cardOf(timeline, 'M');
+
+  assert.deepEqual(placed(timeline), ['M@0', 'B@0', 'A@0']);
+  assert.deepEqual(merge.combines, { name: 'new footer', count: 2, expanded: false });
+  assert.deepEqual([merge.summary, cardOf(layout(commits, {}, plain), 'M').summary], ['Merged new-footer', 'Combined Draft: new footer']);
+  assert.deepEqual(timeline.tracks.map((track) => track.id), ['main']);
+});
+
+test('a merge whose subject names no draft keeps its subject and is marked as combining', () => {
+  const commits = withSubjects(history('M B F1', 'F1 A', 'B A', 'A'), { M: 'Bring in the footer work' });
+  const merge = cardOf(layout(commits, {}, plain), 'M');
+
+  assert.deepEqual(
+    { summary: merge.summary, combines: merge.combines },
+    { summary: 'Bring in the footer work', combines: { name: null, count: 1, expanded: false } },
+  );
+});
+
+test('a later merge counts only the versions an earlier merge didn\'t combine', () => {
+  const commits = history('M2 C G1', 'G1 F1', 'C M1', 'M1 B F1', 'F1 A', 'B A', 'A');
+  const timeline = layout(commits);
+
+  assert.deepEqual(placed(timeline), ['M2@0', 'C@0', 'M1@0', 'B@0', 'A@0']);
+  assert.deepEqual([cardOf(timeline, 'M2').combines.count, cardOf(timeline, 'M1').combines.count], [1, 1]);
+});
+
+test('a draft that merged the main track in is combined whole, its own merge a plain version', () => {
+  const commits = history('M C D2', 'D2 Dm', 'Dm D1 B', 'D1 A', 'C B', 'B A', 'A');
+  const timeline = layout(commits, { expanded: new Set(['M']) });
+
+  assert.deepEqual(placed(timeline), ['M@0', 'D2@1', 'Dm@1', 'D1@1', 'C@0', 'B@0', 'A@0']);
+  assert.deepEqual([cardOf(timeline, 'M').combines, cardOf(timeline, 'Dm').combines], [{ name: null, count: 3, expanded: true }, null]);
+  assert.deepEqual(trackSpans(timeline)[1], { id: 'combined:M', column: 1, rows: [1, 6], start: 'A' });
+  assert.equal(timeline.tracks[1].combinedBy, 'M');
+});
+
+test('a squash merge is a plain version', () => {
+  const commits = withSubjects(history('S B', 'B A', 'A'), { S: 'Add the footer (#3)' });
+  const squash = cardOf(layout(commits, {}, plain), 'S');
+
+  assert.deepEqual({ summary: squash.summary, combines: squash.combines }, { summary: 'Add the footer (#3)', combines: null });
+});
+
+test('of stacked drafts the newer one claims the versions and the older one is a name on its tip', () => {
+  const commits = history('B2 B1', 'B1 A1', 'A1 C', 'C');
+  const timeline = layout(commits, { refs: [branch('a', 'A1'), branch('b', 'B2'), branch('main', 'C', true)] }, plain);
+
+  assert.deepEqual(placed(timeline), ['B2@1', 'B1@1', 'A1@1', 'C@0']);
+  assert.deepEqual(trackSpans(timeline), [
+    { id: 'main', column: 0, rows: [3, 3], start: null },
+    { id: 'draft:refs/heads/b', column: 1, rows: [0, 3], start: 'C' },
+  ]);
+  assert.deepEqual(cardOf(timeline, 'A1').names, ['Draft: a']);
+});
+
+test('a worktree\'s draft with no versions is an empty track at its tip\'s card', () => {
+  const commits = history('C B', 'B A', 'A');
+  const worktrees = [worktree(ROOT, 'C', { branch: 'refs/heads/main' }), worktree('/repo/new-idea', 'C', { branch: 'refs/heads/worktree-new-idea' })];
+  const timeline = layout(commits, { refs: [branch('main', 'C', true), branch('worktree-new-idea', 'C')], worktrees }, plain);
+
+  assert.deepEqual(timeline.tracks[1], {
+    id: 'draft:refs/heads/worktree-new-idea',
+    kind: 'draft',
+    name: 'Draft: new idea',
+    ref: 'refs/heads/worktree-new-idea',
+    worktree: '/repo/new-idea',
+    column: 1,
+    rows: [0, 0],
+    start: 'C',
+    combinedBy: null,
+  });
+  assert.deepEqual(cardOf(timeline, 'C').names, []);
+  assert.deepEqual([...timeline.folders], [[ROOT, 'main'], ['/repo/new-idea', 'draft:refs/heads/worktree-new-idea']]);
+});
+
+test('a worktree\'s draft inside a combined draft is an empty track at the merge, and the merge\'s own draft is no name', () => {
+  const commits = withSubjects(history('M B F2', 'F2 F1', 'F1 A', 'B A', 'A'), { M: "Merge branch 'new-footer'" });
+  const refs = [branch('main', 'M', true), branch('new-footer', 'F2'), branch('old-footer', 'F1')];
+  const worktrees = [worktree(ROOT, 'M', { branch: 'refs/heads/main' }), worktree('/repo/footer', 'F1', { detached: true })];
+  const timeline = layout(commits, { refs, worktrees });
+
+  assert.deepEqual(trackSpans(timeline)[1], { id: 'worktree:/repo/footer', column: 1, rows: [0, 0], start: 'M' });
+  assert.equal(timeline.tracks[1].combinedBy, 'M');
+  assert.deepEqual(cardOf(timeline, 'M').names, ['old-footer']);
+});
+
+test('a detached worktree\'s draft is named by its folder', () => {
+  const commits = history('T1 B', 'C B', 'B A', 'A');
+  const worktrees = [worktree(ROOT, 'C', { branch: 'refs/heads/main' }), worktree('/repo/quiet-river', 'T1', { detached: true })];
+  const tracks = (words) => layout(commits, { refs: [branch('main', 'C', true)], worktrees }, words).tracks;
+
+  assert.deepEqual(tracks(git)[1], {
+    id: 'worktree:/repo/quiet-river',
+    kind: 'draft',
+    name: 'quiet-river (detached)',
+    ref: null,
+    worktree: '/repo/quiet-river',
+    column: 1,
+    rows: [0, 2],
+    start: 'B',
+    combinedBy: null,
+  });
+  assert.equal(tracks(plain)[1].name, 'Draft: quiet river');
+});
+
+test('a bare, prunable or unborn worktree has no draft', () => {
+  const commits = history('T1 B', 'C B', 'B A', 'A');
+  const worktrees = [
+    worktree(ROOT, 'C', { branch: 'refs/heads/main' }),
+    worktree('/repo/stale', 'T1', { detached: true, prunable: true }),
+    worktree('/repo/unborn', null, { branch: 'refs/heads/unborn' }),
+  ];
+  const timeline = layout(commits, { refs: [branch('main', 'C', true)], worktrees });
+
+  assert.deepEqual([placed(timeline), [...timeline.folders]], [['C@0', 'B@0', 'A@0'], [[ROOT, 'main'], ['/repo/unborn', 'main']]]);
+});
+
+test('versions only remote branches or tags reach are left out', () => {
+  const commits = history('R1 C', 'T1 C', 'C');
+  const timeline = layout(commits, { refs: [branch('main', 'C', true), remote('origin/feature', 'R1'), tag('old', 'T1'), tag('launch', 'C')] });
+
+  assert.deepEqual([placed(timeline), cardOf(timeline, 'C').tags, [...timeline.rows]], [['C@0'], ['launch'], [['C', 0]]]);
+});
+
+test('a parent outside the loaded versions ends a track without a start, and a merge with nothing loaded to combine counts 0', () => {
+  const commits = history('M B Z', 'F1 Y', 'B X');
+  const timeline = layout(commits, { refs: [branch('main', 'M', true), branch('feature', 'F1')] });
+
+  assert.deepEqual(trackSpans(timeline), [
+    { id: 'main', column: 0, rows: [0, 2], start: null },
+    { id: 'draft:refs/heads/feature', column: 1, rows: [1, 1], start: null },
+  ]);
+  assert.deepEqual(cardOf(timeline, 'M').combines, { name: null, count: 0, expanded: false });
+});
+
+test('a side track takes the leftmost column free from its first row to its start', () => {
+  const commits = history('E D', 'P1 D', 'D C', 'R1 A', 'C B', 'Q1 B', 'B A', 'A');
+  const refs = [branch('main', 'E', true), branch('p', 'P1'), branch('q', 'Q1'), branch('r', 'R1')];
+  const timeline = layout(commits, { refs });
+
+  assert.deepEqual(trackSpans(timeline), [
+    { id: 'main', column: 0, rows: [0, 7], start: null },
+    { id: 'draft:refs/heads/p', column: 1, rows: [1, 2], start: 'D' },
+    { id: 'draft:refs/heads/r', column: 1, rows: [3, 7], start: 'A' },
+    { id: 'draft:refs/heads/q', column: 2, rows: [5, 6], start: 'B' },
+  ]);
+  assert.equal(timeline.columns, 3);
+});
+
+test('the unsaved cards come first, the shown folder\'s first, each in its folder\'s track', () => {
+  const commits = history('F1 B', 'C B', 'B A', 'A');
+  const refs = [branch('feature', 'F1', true), branch('main', 'C')];
+  const worktrees = [
+    worktree(ROOT, 'C', { branch: 'refs/heads/main' }),
+    worktree('/repo/try', 'B', { detached: true }),
+    worktree('/repo/feature', 'F1', { branch: 'refs/heads/feature' }),
+  ];
+  const unsaved = [
+    { hash: 'C', path: ROOT, count: 2 },
+    { hash: 'B', path: '/repo/try', count: 3 },
+    { hash: 'F1', path: '/repo/feature', count: 1 },
+  ];
+  const timeline = layout(commits, { refs, worktrees, root: '/repo/feature', unsaved });
+
+  assert.deepEqual(placed(timeline), ['unsaved:/repo/feature@1', `unsaved:${ROOT}@0`, 'unsaved:/repo/try@2', 'F1@1', 'C@0', 'B@0', 'A@0']);
+  assert.deepEqual(timeline.cards[0], { kind: 'unsaved', path: '/repo/feature', track: 'draft:refs/heads/feature', row: 0, column: 1, count: 1 });
+  assert.deepEqual(trackSpans(timeline), [
+    { id: 'main', column: 0, rows: [1, 6], start: null },
+    { id: 'draft:refs/heads/feature', column: 1, rows: [0, 5], start: 'B' },
+    { id: 'worktree:/repo/try', column: 2, rows: [2, 5], start: 'B' },
+  ]);
+  assert.equal(cardOf(timeline, 'F1').current, true);
+});
+
+test('an expanded combined draft is a side track from its newest version to its start, combined by its merge', () => {
+  const commits = history('M2 C G1', 'G1 F1', 'C M1', 'M1 B F1', 'F1 A', 'B A', 'A');
+  const timeline = layout(commits, { expanded: new Set(['M2']) });
+
+  assert.deepEqual(placed(timeline), ['M2@0', 'G1@1', 'C@0', 'M1@0', 'B@0', 'A@0']);
+  assert.deepEqual(timeline.tracks[1], {
+    id: 'combined:M2',
+    kind: 'combined',
+    name: 'Change M2',
+    ref: null,
+    worktree: null,
+    column: 1,
+    rows: [1, 3],
+    start: 'M1',
+    combinedBy: 'M2',
+  });
+  assert.equal(cardOf(timeline, 'G1').track, 'combined:M2');
+});
+
+test('an expanded combined draft keeps its column free up to its merge', () => {
+  const commits = withSubjects(history('M B F1', 'P1 B', 'F1 A', 'B A', 'A'), { M: "Merge branch 'footer'" });
+  const timeline = layout(commits, { refs: [branch('main', 'M', true), branch('p', 'P1')], expanded: new Set(['M']) });
+
+  assert.deepEqual(trackSpans(timeline), [
+    { id: 'main', column: 0, rows: [0, 4], start: null },
+    { id: 'combined:M', column: 1, rows: [2, 4], start: 'A' },
+    { id: 'draft:refs/heads/p', column: 2, rows: [1, 3], start: 'B' },
+  ]);
+  assert.equal(timeline.tracks[1].name, 'footer');
+});
+
+test('a target inside a combined draft expands it', () => {
+  const commits = history('M2 C G1', 'G1 F1', 'C M1', 'M1 B F1', 'F1 A', 'B A', 'A');
+  const timeline = layout(commits, { target: 'F1' });
+
+  assert.deepEqual(placed(timeline), ['M2@0', 'C@0', 'M1@0', 'F1@1', 'B@0', 'A@0']);
+  assert.deepEqual([cardOf(timeline, 'M1').combines.expanded, cardOf(timeline, 'M2').combines.expanded], [true, false]);
+  assert.deepEqual(trackSpans(timeline)[1], { id: 'combined:M1', column: 1, rows: [3, 5], start: 'A' });
+});
+
+test('a target on no track is a pinned card at the top', () => {
+  const commits = history('R1 C', 'C B', 'B');
+  const timeline = layout(commits, { refs: [branch('main', 'C', true), remote('origin/main', 'R1')], target: 'R1' });
+
+  assert.deepEqual(placed(timeline), ['pinned:R1@0', 'C@0', 'B@0']);
+  assert.deepEqual(timeline.cards[0], { kind: 'pinned', hash: 'R1', row: 0, column: 0, who: 'Ana Lima', agents: [], time: 1700000000, summary: 'Change R1' });
+  assert.deepEqual([...timeline.rows], [['R1', 0], ['C', 1], ['B', 2]]);
+});
+
+test('a target that isn\'t loaded pins nothing', () => {
+  assert.deepEqual(placed(layout(history('C B', 'B'), { target: 'Z' })), ['C@0', 'B@0']);
+});
+
+test('a range is one track of every version in log order, without drafts, unsaved cards or combined drafts', () => {
+  const commits = withSubjects(history('M B F1', 'F1 A', 'B A', 'A'), { M: "Merge branch 'footer'" });
+  const worktrees = [worktree(ROOT, 'M', { branch: 'refs/heads/main' }), worktree('/repo/footer', 'F1', { branch: 'refs/heads/footer' })];
+  const unsaved = [{ hash: 'M', path: ROOT, count: 1 }];
+  const timeline = layout(commits, { refs: [branch('main', 'M', true), branch('footer', 'F1')], worktrees, unsaved, range: true }, plain);
+
+  assert.deepEqual(placed(timeline), ['M@0', 'F1@0', 'B@0', 'A@0']);
+  assert.deepEqual(timeline.tracks, [
+    { id: 'range', kind: 'range', name: 'Versions in the range', ref: null, worktree: null, column: 0, rows: [0, 3], start: null, combinedBy: null },
+  ]);
+  assert.deepEqual([cardOf(timeline, 'M').combines, cardOf(timeline, 'M').summary, cardOf(timeline, 'F1').names], [null, "Merge branch 'footer'", []]);
+});
+
+test('without commits the timeline is empty', () => {
+  const timeline = layoutTimeline(
+    { commits: [], agents: [], refs: [], head: { hash: null, ref: 'refs/heads/main' }, originHead: null, worktrees: [], root: ROOT, userEmail: null,
+      unsaved: [], expanded: new Set(), range: false, target: null },
+    plain,
+  );
+
+  assert.deepEqual(timeline, { tracks: [], cards: [], columns: 0, rows: new Map(), folders: new Map() });
+});
+
+test('without a main branch the main track is HEAD\'s, and its branch is no draft', () => {
+  const commits = history('F1 B', 'C B', 'B A', 'A');
+  const timeline = layout(commits, { refs: [branch('feature', 'F1'), branch('trunk', 'C', true)] });
+
+  assert.deepEqual(
+    timeline.tracks.map(({ id, name, ref }) => ({ id, name, ref })),
+    [{ id: 'main', name: 'trunk', ref: 'refs/heads/trunk' }, { id: 'draft:refs/heads/feature', name: 'feature', ref: 'refs/heads/feature' }],
+  );
+});
+
+test('a detached HEAD without a main branch is the main track, named HEAD in git terms', () => {
+  const commits = history('C B', 'B A', 'A');
+  const timeline = layout(commits, { refs: [], head: { hash: 'B', ref: null }, worktrees: [worktree(ROOT, 'B', { detached: true })] });
+
+  assert.deepEqual([placed(timeline), timeline.tracks[0].name, timeline.tracks[0].worktree], [['B@0', 'A@0'], 'HEAD', null]);
+});
+
+const someone = { name: 'x', short: 'x', kind: 'branch', current: false };
+
+test('mainBranch prefers origin/HEAD\'s branch as a local branch, then the remote branch, then main, then master', () => {
+  const local = { ...someone, name: 'refs/heads/develop', hash: '1' };
+  const tracking = { ...someone, name: 'refs/remotes/origin/develop', kind: 'remote', hash: '2' };
+  const main = { ...someone, name: 'refs/heads/main', hash: '3' };
+  const master = { ...someone, name: 'refs/heads/master', hash: '4' };
+  const origin = 'refs/remotes/origin/develop';
+
+  assert.deepEqual(
+    [
+      mainBranch([master, main, tracking, local], origin),
+      mainBranch([master, main, tracking], origin),
+      mainBranch([master, main], origin),
+      mainBranch([master, main], null),
+      mainBranch([master], null),
+      mainBranch([], origin),
+    ],
+    [
+      { ref: 'refs/heads/develop', hash: '1' },
+      { ref: 'refs/remotes/origin/develop', hash: '2' },
+      { ref: 'refs/heads/main', hash: '3' },
+      { ref: 'refs/heads/main', hash: '3' },
+      { ref: 'refs/heads/master', hash: '4' },
+      null,
+    ],
+  );
+});
+
+const agent = { name: 'Claude', role: 'co-author', identity: 'Claude <noreply@anthropic.com>' };
+const sam = { author: 'Sam Rivera', email: 'Sam@Example.com' };
+
+test('whoMadeIt names an agent commit by its agents', () => {
+  const codex = { name: 'Codex', role: 'author', identity: 'Codex <noreply@openai.com>' };
+
+  assert.deepEqual(
+    [whoMadeIt(sam, [agent], 'sam@example.com', plain), whoMadeIt(sam, [codex, agent], null, plain)],
+    ['Claude', 'Codex and Claude'],
+  );
+});
+
+test('whoMadeIt says You for the user.email in another case, else the author', () => {
+  assert.deepEqual(
+    [whoMadeIt(sam, [], 'sam@EXAMPLE.com', plain), whoMadeIt(sam, [], 'ana@example.com', plain), whoMadeIt(sam, [], null, plain)],
+    ['You', 'Sam Rivera', 'Sam Rivera'],
+  );
+});
+
+test('combinedName reads the draft from git\'s and GitHub\'s merge subjects', () => {
+  assert.deepEqual(
+    [
+      combinedName("Merge branch 'faq-page'"),
+      combinedName("Merge branch 'faq-page' into develop"),
+      combinedName("Merge remote-tracking branch 'origin/sam/dark-theme'"),
+      combinedName('Merge pull request #3 from sam/new-footer'),
+      combinedName('Merge pull request #12 from sam/feature/new-footer'),
+    ],
+    ['faq-page', 'faq-page', 'sam/dark-theme', 'new-footer', 'feature/new-footer'],
+  );
+});
+
+test('combinedName reads null for near misses', () => {
+  const subjects = [
+    "Merge branch 'main' of github.com:sam/site",
+    "Merge branches 'a' and 'b'",
+    "merge branch 'faq-page'",
+    "Merge tag 'v1.0'",
+    'Merge pull request from sam/new-footer',
+    'Merge pull request #3 from new-footer',
+    "Merge remote-tracking branch 'origin'",
+    "Merge branch 'faq-page' and more",
+  ];
+
+  assert.deepEqual(subjects.map(combinedName), subjects.map(() => null));
+});
+
+const website = loadFixtures('website');
+const refsReply = recorded(website, 'refs');
+const { refs, head } = parseRefs(refsReply);
+const { commits } = parseLog(website.requests.find((entry) => entry.kind === 'log').reply.data);
+const overview = recorded(website, 'worktrees', { full: false }).overview;
+const number = new Map(
+  [
+    'Start the pet insurance site', 'Add the plans page', 'Fix the footer links', 'Redesign the footer', 'Add social links to the footer',
+    'Make the footer smaller on phones', 'Update the cat prices', 'Merge pull request #3 from sam/new-footer', 'Add the FAQ page',
+    "Merge branch 'faq-page'", 'Add a contact form', 'Add the spring sale banner', 'Shorten the sale text', 'Change the hero text',
+    'Try a darker theme', 'Reword the dog plans', 'Add the new pricing page', 'Compare plans in a table', 'Fix a typo on the plans page',
+    'Add the dog breed list',
+  ].map((subject, index) => [commits.find((commit) => commit.subject === subject).hash, index + 1]),
+);
+const websiteLayout = (words) =>
+  layoutTimeline(
+    {
+      commits,
+      agents: logAgents(commits, parseAgentPatterns(refsReply).patterns),
+      refs,
+      head,
+      originHead: parseOriginHead(refsReply),
+      worktrees: parseWorktrees(refsReply),
+      root: '/fixtures/website',
+      userEmail: parseUserEmail(refsReply),
+      unsaved: changesOf(overview, '/fixtures/website', { head: head.hash, count: 2 }),
+      expanded: new Set(),
+      range: false,
+      target: null,
+    },
+    words,
+  );
+const numbered = (card) => (card.kind === 'unsaved' ? card.path : number.get(card.hash));
+
+test('the website fixture\'s main track, combined drafts, side tracks and unsaved cards', () => {
+  const timeline = websiteLayout(git);
+  const byNumber = (n) => timeline.cards.find((card) => card.hash !== undefined && number.get(card.hash) === n);
+  const onTrack = (id) => timeline.cards.filter((card) => card.track === id).map(numbered);
+
+  assert.deepEqual(onTrack('main'), ['/fixtures/website', 16, 14, 11, 10, 8, 7, 3, 2, 1]);
+  assert.deepEqual(
+    [byNumber(8).combines, byNumber(10).combines],
+    [{ name: 'new footer', count: 3, expanded: false }, { name: 'faq page', count: 1, expanded: false }],
+  );
+  assert.deepEqual(
+    timeline.tracks.slice(1).map((track) => ({ name: track.name, column: track.column, start: number.get(track.start), cards: onTrack(track.id) })),
+    [
+      { name: 'worktree-bright-running-fox', column: 1, start: 16, cards: ['/fixtures/bright-running-fox'] },
+      { name: 'worktree-new-pricing-page', column: 2, start: 16, cards: ['/fixtures/new-pricing-page', 18, 17] },
+      { name: 'quiet-river (detached)', column: 1, start: 14, cards: [15] },
+      { name: 'spring-sale', column: 1, start: 11, cards: [13, 12] },
+    ],
+  );
+  assert.deepEqual(byNumber(12).names, ['sale-banner']);
+  assert.deepEqual(timeline.cards.slice(0, 3).map(numbered), ['/fixtures/website', '/fixtures/bright-running-fox', '/fixtures/new-pricing-page']);
+  assert.deepEqual([byNumber(19), byNumber(20), timeline.columns], [undefined, undefined, 3]);
+});
+
+test('the website fixture\'s cards say who made each version and mark the folder\'s', () => {
+  const timeline = websiteLayout(plain);
+  const card = (n) => timeline.cards.find((entry) => entry.hash !== undefined && number.get(entry.hash) === n);
+
+  assert.deepEqual(
+    [16, 15, 13, 8].map((n) => ({ who: card(n).who, summary: card(n).summary, current: card(n).current })),
+    [
+      { who: 'Claude', summary: 'Reword the dog plans', current: true },
+      { who: 'Codex', summary: 'Try a darker theme', current: false },
+      { who: 'Ana Lima', summary: 'Shorten the sale text', current: false },
+      { who: 'You', summary: 'Combined Draft: new footer', current: false },
+    ],
+  );
+  assert.deepEqual(
+    [timeline.tracks[0].name, card(12).names, card(10).tags, timeline.tracks.map((track) => track.name).slice(1)],
+    ['website', ['Draft: sale banner'], ['launch'], ['Draft: bright running fox', 'Draft: new pricing page', 'Draft: quiet river', 'Draft: spring sale']],
+  );
+});

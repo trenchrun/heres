@@ -53,6 +53,16 @@ export function parseRefs({ forEachRef, head }) {
   return { refs, head: { hash: head.trim() || null, ref: refs.find((ref) => ref.current)?.name ?? null } };
 }
 
+/** The ref origin/HEAD points at, such as refs/remotes/origin/main, from the refs reply's for-each-ref output; null without one. */
+export function parseOriginHead({ forEachRef }) {
+  for (const line of lineRecords(forEachRef, 'parseOriginHead')) {
+    const fields = line.split('\0');
+    if (fields.length !== 5) throw malformed('parseOriginHead', `5 NUL-separated fields per ref, got ${fields.length}`);
+    if (fields[2] === 'refs/remotes/origin/HEAD' && fields[3] !== '') return fields[3];
+  }
+  return null;
+}
+
 /** Reads each local branch's upstream ref, or null when it has none. */
 export function parseUpstreams({ upstreams }) {
   const map = new Map();

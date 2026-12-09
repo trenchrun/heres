@@ -6,6 +6,7 @@ import {
   parseChanges,
   parseCommit,
   parseLog,
+  parseOriginHead,
   parseRefs,
   parseRemotes,
   parseTracks,
@@ -176,6 +177,29 @@ test('parseRefs rejects a ref line without 5 fields', () => {
     () => parseRefs({ forEachRef: 'a1b2c3d4\0refs/heads/main\0 \n', head: '' }),
     /^Error: parseRefs: expected 5 NUL-separated fields per ref, got 3/,
   );
+});
+
+test('parseOriginHead reads the ref origin/HEAD points at', () => {
+  assert.equal(parseOriginHead(recorded(website, 'refs')), 'refs/remotes/origin/main');
+});
+
+test('parseOriginHead reads null without origin/HEAD', () => {
+  assert.equal(parseOriginHead({ forEachRef: 'a1b2c3d4\0\0refs/heads/main\0\0*\n' }), null);
+});
+
+test('parseOriginHead reads null for a repo without refs', () => {
+  assert.equal(parseOriginHead({ forEachRef: '' }), null);
+});
+
+test('parseOriginHead rejects a ref line without 5 fields', () => {
+  assert.throws(
+    () => parseOriginHead({ forEachRef: 'a1b2c3d4\0refs/remotes/origin/HEAD\0refs/remotes/origin/main\n' }),
+    /^Error: parseOriginHead: expected 5 NUL-separated fields per ref, got 3/,
+  );
+});
+
+test('parseOriginHead rejects output that does not end in a newline', () => {
+  assert.throws(() => parseOriginHead({ forEachRef: 'a1b2c3d4\0\0refs/heads/main\0\0*' }), /^Error: parseOriginHead: expected output ending in a newline/);
 });
 
 test('parseUpstreams maps main and b to their upstreams, squashed, abandoned and z to their gone upstreams and the other branches to null', () => {
