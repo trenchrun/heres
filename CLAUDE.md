@@ -44,7 +44,7 @@ Plans live in `feature-plans/<feature-id>/` as public design records: a `summary
 - `Sources/make-fixtures`: builds a scripted repo and records GitCore's command outputs into `web/test/fixtures/`.
 - `Sources/make-icon`: renders an SVG into an iconset with AppKit and builds an `.icns` with `iconutil`; dev-only, the built app uses the committed `resources/AppIcon.icns`.
 - `branding/`: the logo mark, app icon and wordmark sources, and the palette.
-- `plugin/`: the whole Claude Code plugin: its manifest, hooks, server entry, slash commands and the `heres` skill. `scripts/build.sh` bundles it at `Contents/Resources/plugin`.
+- `plugin/`: the whole Claude Code plugin: its manifest, hooks, server entry, the scripts those two run, slash commands and the `heres` skill. `scripts/build.sh` bundles it at `Contents/Resources/plugin`.
 - `.claude-plugin/marketplace.json`: the marketplace whose command source, `heres plugin path`, installs the plugin.
 - `plugin/skills/heres/` and `skills/heres-links/`: the global Claude Code skills that teach any session the `heres` command, on request, and linking to history, unprompted. The app bundles both in `Contents/Resources/skills` and writes them to Application Support at launch for the hand-added route.
 - `web/js/`: pure modules (parsers, graph layout, diff, word diff, filtering, formatting) that import no DOM and run under node, and view modules that render their results.

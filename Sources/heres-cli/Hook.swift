@@ -24,7 +24,7 @@ struct HookResult: Equatable {
 extension CLI {
     /// How long a Send waits for a prompt to take it.
     static let sendLifetime: TimeInterval = 30 * 60
-    /// The Claude Code hook events `heres hook` takes.
+    /// The Claude Code hook events `heres hook` takes; the plugin registers all but `PermissionRequest`, which hand-added hooks may still run on.
     static let hookEvents = [
         "SessionStart", "UserPromptSubmit", "PreToolUse", "PermissionRequest", "PostToolUse", "PostToolUseFailure", "Notification", "Stop", "SessionEnd",
     ]
@@ -172,6 +172,7 @@ extension CLI {
             // a subagent can still run after the main conversation stopped
             if agentID != nil, let current, current == .idle || current == .done { return current }
             return .working
+        case .notification("permission_prompt"): return .needsYou
         case .notification(let type): return type == "idle_prompt" && current == .working ? .idle : current ?? .idle
         case .stop: return .done
         }

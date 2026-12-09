@@ -472,7 +472,10 @@ import Testing
         (.notification(type: "idle_prompt"), nil, .working, .idle),
         (.notification(type: "idle_prompt"), nil, .needsYou, .needsYou),
         (.notification(type: "idle_prompt"), nil, nil, .idle),
-        (.notification(type: "permission_prompt"), nil, .working, .working),
+        (.notification(type: "permission_prompt"), nil, .working, .needsYou),
+        (.notification(type: "permission_prompt"), nil, .done, .needsYou),
+        (.notification(type: "permission_prompt"), nil, nil, .needsYou),
+        (.notification(type: "auth_success"), nil, .working, .working),
         (.stop, nil, .working, .done),
         (.stop, nil, .needsYou, .done),
     ] as [(HookEvent.Kind, String?, AgentSession.State?, AgentSession.State?)])

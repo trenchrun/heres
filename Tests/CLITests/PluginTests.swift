@@ -7,6 +7,8 @@ private let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().d
 private let plugin = root.appendingPathComponent("plugin", isDirectory: true)
 private let commands = ["review", "this", "walkthrough", "worktrees"]
 private let argumentHints = ["review": "[focus]", "walkthrough": "[what]", "this": "<request>"]
+/// The events the plugin and the hand-added setup register: every one `heres hook` takes but `PermissionRequest`.
+private let registeredEvents = Set(CLI.hookEvents).subtracting(["PermissionRequest"])
 
 private func json(_ url: URL) throws -> [String: Any] {
     try #require(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any], "\(url.path) isn't a JSON object")
@@ -99,37 +101,55 @@ private func temporaryApp() throws -> URL {
         #expect(try json(pluginFile("hooks/hooks.json")).keys.sorted() == ["hooks"])
     }
 
-    @Test func eachOfTheHooksEventsRunsHeresHookOnce() throws {
+    @Test func eachRegisteredEventRunsTheHookScriptOnceWithoutAShell() throws {
         let groups = try hookGroups()
 
-        #expect(Set(groups.keys) == Set(CLI.hookEvents))
+        #expect(Set(groups.keys) == registeredEvents)
         for (event, entries) in groups {
             #expect(entries.count == 1, "\(event)")
-            let hooks = entries.first?["hooks"] as? [[String: String]]
-            #expect(hooks == [["type": "command", "command": "heres hook"]], "\(event)")
+            let hooks = try #require(entries.first?["hooks"] as? [[String: Any]], "\(event)")
+            #expect(hooks.count == 1, "\(event)")
+            #expect(hooks.first?.keys.sorted() == ["args", "command", "type"], "\(event)")
+            #expect(hooks.first?["type"] as? String == "command", "\(event)")
+            #expect(hooks.first?["command"] as? String == "bash", "\(event)")
+            #expect(hooks.first?["args"] as? [String] == ["${CLAUDE_PLUGIN_ROOT}/scripts/hook.sh"], "\(event)")
         }
     }
 
-    @Test func onlyAskUserQuestionAndIdlePromptAreMatched() throws {
+    @Test func onlyAskUserQuestionAndTheIdleAndPermissionPromptsAreMatched() throws {
         let matchers = try hookGroups().compactMapValues { $0.first?["matcher"] as? String }
 
-        #expect(matchers == ["PreToolUse": "AskUserQuestion", "Notification": "idle_prompt"])
+        #expect(matchers == ["PreToolUse": "AskUserQuestion", "Notification": "idle_prompt|permission_prompt"])
     }
 
-    @Test func theHooksFileIsTheClaudeCodeDocsHooksBlock() throws {
+    @Test func theClaudeCodeDocsHooksBlockRegistersThePluginsEventsAndMatchersWithHeresHook() throws {
         let block = try #require(try claudeCodeDocJSONBlocks().first { $0.keys.sorted() == ["hooks"] })
+        let documented = try #require(block["hooks"] as? [String: [[String: Any]]])
+        let plugin = try hookGroups()
 
-        #expect(NSDictionary(dictionary: try json(pluginFile("hooks/hooks.json"))) == NSDictionary(dictionary: block))
+        #expect(Set(documented.keys) == Set(plugin.keys))
+        for (event, entries) in documented {
+            #expect(entries.count == 1, "\(event)")
+            #expect(entries.first?["matcher"] as? String == plugin[event]?.first?["matcher"] as? String, "\(event)")
+            #expect(entries.first?["hooks"] as? [[String: String]] == [["type": "command", "command": "heres hook"]], "\(event)")
+        }
     }
 
-    @Test func theServerRunsTheClaudeCodeDocsCommand() throws {
+    @Test func theServerRunsTheServerScriptWithoutAShell() throws {
         let servers = try #require(json(pluginFile(".mcp.json"))["mcpServers"] as? [String: [String: Any]])
 
         #expect(servers.keys.sorted() == ["heres"])
         #expect(servers["heres"]?.keys.sorted() == ["args", "command"])
-        #expect(servers["heres"]?["command"] as? String == "heres")
-        #expect(servers["heres"]?["args"] as? [String] == ["mcp"])
+        #expect(servers["heres"]?["command"] as? String == "bash")
+        #expect(servers["heres"]?["args"] as? [String] == ["${CLAUDE_PLUGIN_ROOT}/scripts/mcp.sh"])
         #expect(try claudeCodeDoc().contains("claude mcp add --scope user heres -- heres mcp"))
+    }
+
+    @Test(arguments: [("hook.sh", "heres hook"), ("mcp.sh", "heres mcp")]) func aScriptReplacesItselfWithItsHeresCommand(_ script: String, _ command: String) throws {
+        let lines = try String(contentsOf: pluginFile("scripts/\(script)"), encoding: .utf8).split(separator: "\n").map(String.init)
+
+        #expect(lines.first == "#!/bin/bash")
+        #expect(lines.filter { !$0.hasPrefix("#") } == ["exec \(command)"])
     }
 
     @Test func theMarketplaceIsNamedHeresWithAnOwner() throws {
