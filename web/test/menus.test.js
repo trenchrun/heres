@@ -29,7 +29,7 @@ const branchFacts = {
   busy: null,
 };
 const tipOf = (name) => refs.find((ref) => ref.name === name).hash;
-const labelMenu = (ref, text, { facts = branchFacts, busy = null } = {}) => refMenu({ ref, text }, { row: labelRow(ref, branchRows(facts)), busy }, git);
+const labelMenu = (ref, text, { facts = branchFacts, busy = null } = {}) => refMenu({ ref, text }, { row: labelRow(ref, branchRows(facts, git)), busy }, git);
 
 test('worktreeMenu for the shown worktree disables Switch to Worktree and lists the rest enabled', () => {
   assert.deepEqual(worktreeMenu(entryOf(root), { ...known, count: 16 }, git).items, [

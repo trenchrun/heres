@@ -2,12 +2,15 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cleanupButton, cleanupItems, cleanupRequest, cleanupResults, toggleItem } from '../js/cleanup.js';
 import { loadFixtures, recorded } from './helpers.js';
+import { WORDS } from '../js/words.js';
 
+const git = WORDS.gitTerms;
+const plain = WORDS.plainWords;
 const { candidates } = recorded(loadFixtures(), 'cleanupCandidates');
 const root = '/fixtures/scripted';
 const SHOWN = 'Shown in this window: switch to another worktree to remove it';
 const session = { state: 'working', since: 0, at: 0, task: null, count: 1 };
-const itemsFrom = (options = {}, from = candidates, page = root) => cleanupItems(from, page, options).items;
+const itemsFrom = (options = {}, from = candidates, page = root) => cleanupItems(from, page, options, git).items;
 const itemOf = (items, id) => items.find((item) => item.id === id);
 const summaryOf = (items) => items.map(({ title, section, ticked, enabled }) => [title, section, ticked, enabled]);
 const squashedTip = 'c85b346f0516a1ec1b5e3d0b7d6e3792524deb77';
@@ -88,7 +91,7 @@ test('cleanupItems ties a branch to the listed worktree that has it checked out'
 });
 
 test('cleanupItems names the base, and says why without one, listing only the folder-missing and gone-upstream worktrees and gone branches', () => {
-  const { header, items } = cleanupItems(noBase, root);
+  const { header, items } = cleanupItems(noBase, root, {}, git);
 
   assert.deepEqual({ header, items: items.map((item) => [item.title, item.detail]) }, {
     header: "No base branch: origin/HEAD, main and master don't exist",
@@ -102,11 +105,11 @@ test('cleanupItems names the base, and says why without one, listing only the fo
 });
 
 test('cleanupItems compares with the base', () => {
-  assert.equal(cleanupItems(candidates, root).header, 'Compared with origin/main');
+  assert.equal(cleanupItems(candidates, root, {}, git).header, 'Compared with origin/main');
 });
 
 test('cleanupItems notes the branches past the squash check\'s cap, and nothing when all were checked', () => {
-  const notes = [0, 1, 3].map((unchecked) => cleanupItems({ ...candidates, unchecked }, root).note);
+  const notes = [0, 1, 3].map((unchecked) => cleanupItems({ ...candidates, unchecked }, root, {}, git).note);
 
   assert.deepEqual(notes, [null, "1 older branch wasn't checked for squash merges.", "3 older branches weren't checked for squash merges."]);
 });
@@ -255,7 +258,7 @@ test('cleanupResults reads removed worktrees and deleted branches with their tip
     ],
   };
 
-  const { lines, summary, failure } = cleanupResults(items, reply);
+  const { lines, summary, failure } = cleanupResults(items, reply, git);
 
   assert.deepEqual({ lines: [...lines], summary, failure }, {
     lines: [
@@ -278,7 +281,7 @@ test('cleanupResults shows a failed item\'s error and counts the failures', () =
     branches: [{ name: 'refs/heads/b', tip: tips.b, error: null }],
   };
 
-  const { lines, summary, failure } = cleanupResults(itemsFrom(), reply);
+  const { lines, summary, failure } = cleanupResults(itemsFrom(), reply, git);
 
   assert.deepEqual({ squashed: lines.get('worktree:/fixtures/squashed'), summary, failure }, {
     squashed: { done: false, text: error },
@@ -297,7 +300,7 @@ test('cleanupResults leaves out the zero parts of the summary', () => {
   const allFailed = { worktrees: [{ path: '/fixtures/stale', error: 'stale is locked.' }], branches: [] };
 
   assert.deepEqual(
-    [branchesOnly, worktreesOnly, allFailed].map((reply) => cleanupResults(items, reply).summary),
+    [branchesOnly, worktreesOnly, allFailed].map((reply) => cleanupResults(items, reply, git).summary),
     ['Deleted 1 branch.', 'Removed 2 worktrees. 1 failed.', '1 failed.'],
   );
 });
@@ -316,4 +319,41 @@ test('cleanupButton counts the ticked items, and is disabled with none or while 
       { label: 'Clean Up 7 Items', enabled: false, reason: 'A fetch is running.' },
     ],
   );
+});
+
+test('cleanupItems words the header, note, details and reasons in plain words', () => {
+  const shown = cleanupItems(candidates, '/fixtures/squashed', {}, plain);
+  const detailOf = (items, id) => itemOf(items, id).detail;
+
+  assert.deepEqual(
+    {
+      header: cleanupItems(noBase, root, {}, plain).header,
+      notes: [1, 3].map((unchecked) => cleanupItems({ ...candidates, unchecked }, root, {}, plain).note),
+      details: ['worktree:/fixtures/stale', 'worktree:/fixtures/z', 'branch:refs/heads/b', 'branch:refs/heads/squashed'].map((id) => detailOf(shown.items, id)),
+      shown: itemOf(shown.items, 'worktree:/fixtures/squashed').reason,
+    },
+    {
+      header: "No main draft: there's no main or master draft, and the online copy names none",
+      notes: [
+        "1 older draft wasn't checked for being combined as a single version.",
+        "3 older drafts weren't checked for being combined as a single version.",
+      ],
+      details: [
+        'not on a draft · Folder missing',
+        'z · Its online copy origin/z is gone · 1 version not combined into origin/main',
+        'febaf12d · All its versions are combined into origin/main',
+        'c85b346f · Its changes are in origin/main · Open in squashed: removed with it',
+      ],
+      shown: "Open in this window: open another draft's folder to remove it",
+    },
+  );
+});
+
+test('cleanupResults sums up in plain words', () => {
+  const reply = {
+    worktrees: [{ path: '/fixtures/squashed', error: null }, { path: '/fixtures/stale', error: null }],
+    branches: [{ name: 'refs/heads/b', tip: tips.b, error: null }],
+  };
+
+  assert.equal(cleanupResults(itemsFrom(), reply, plain).summary, "Removed 2 drafts' folders and deleted 1 draft.");
 });

@@ -91,7 +91,7 @@ final class RepoWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
         shownKey = worktree
         page.webView.isHidden = false
         window?.makeFirstResponder(page.webView)
-        startWatching(page, subject: "worktree")
+        startWatching(page, title: .refreshOffWorktree)
         setSubtitle()
         if window?.isKeyWindow == true { selections.focus(worktree) }
         if existing != nil { page.send(.shown) }
@@ -111,7 +111,7 @@ final class RepoWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
             window?.orderFront(nil)
         }
         readWorktrees()
-        startWatching(shown, subject: "repository")
+        startWatching(shown, title: .refreshOffRepository)
     }
 
     /// Tells every page, shown or hidden, that the repository's agent statuses changed.
@@ -133,7 +133,7 @@ final class RepoWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
             guard let window, case .failure(_, let message) = BridgeReply(error) else { return }
             let alert = NSAlert()
             alert.alertStyle = .warning
-            alert.messageText = "Heres couldn't change this repository's mode."
+            alert.messageText = AppWords.text(.modeFailed, tools)
             alert.informativeText = message
             alert.beginSheetModal(for: window)
         }
@@ -302,10 +302,10 @@ final class RepoWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
         }
     }
 
-    private func startWatching(_ page: WorktreePage, subject: String) {
+    private func startWatching(_ page: WorktreePage, title: AppText) {
         guard !page.startWatching(), let window else { return }
         let alert = NSAlert()
-        alert.messageText = "Automatic refresh is off for this \(subject)."
+        alert.messageText = AppWords.text(title, tools)
         alert.informativeText = "FSEvents couldn't watch \(ListFormatter.localizedString(byJoining: page.watchedFolders)). Refresh with ⌘R."
         alert.beginSheetModal(for: window)
     }

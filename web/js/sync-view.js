@@ -1,6 +1,7 @@
 /** The footer's tracking indicator with the Fetch and Pull buttons, and the banner above the footer that shows an action's error. */
 
 import { trackingLabel } from './sync.js';
+import { WORDS } from './words.js';
 
 /** Creates the controls in `root` and the error banner in `banner`; the handlers get the button clicks. */
 export function createSyncView(root, banner, { onFetch = () => {}, onPull = () => {}, onDismissError = () => {} } = {}) {
@@ -12,6 +13,8 @@ export function createSyncView(root, banner, { onFetch = () => {}, onPull = () =
   root.classList.add('sync');
   root.replaceChildren(indicator, fetchButton, pullButton);
   root.hidden = true;
+  let words = WORDS.gitTerms;
+  let shown = null;
 
   const message = element('pre', 'sync-error-message');
   const dismiss = element('button', 'sync-error-dismiss', 'Dismiss');
@@ -30,9 +33,10 @@ export function createSyncView(root, banner, { onFetch = () => {}, onPull = () =
   return {
     /** Shows the tracking and action states, or no controls while they are null, the Fetch and Pull buttons that are on, and an action's error or none. */
     show({ tracking, actions, error, fetch = true, pull = true }) {
+      shown = { tracking, actions, error, fetch, pull };
       root.hidden = actions === null;
       if (actions !== null) {
-        const label = trackingLabel(tracking);
+        const label = trackingLabel(tracking, words);
         indicator.hidden = label === null;
         indicator.textContent = label?.text ?? '';
         indicator.title = label?.title ?? '';
@@ -45,6 +49,11 @@ export function createSyncView(root, banner, { onFetch = () => {}, onPull = () =
       }
       banner.hidden = error === null;
       message.textContent = error ?? '';
+    },
+    /** Redraws the tracking indicator in the window's words; the actions' labels and reasons stay until the next `show`. */
+    setWords(next) {
+      words = next;
+      if (shown !== null) this.show(shown);
     },
   };
 }

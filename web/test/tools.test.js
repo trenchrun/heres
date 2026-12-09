@@ -34,7 +34,7 @@ const rows = branchRows({
   worktrees: parseWorktrees(refsReply),
   root,
   busy: null,
-});
+}, git);
 const labelMenu = (ref, text) => refMenu({ ref, text }, { row: labelRow(ref, rows), busy: null }, git);
 const commitPlace = { kind: 'commit', hash: commit.hash, parent: commit.parents[0], firstParent: commit.parents[0] };
 const diffFile = { path: 'src/app/main.txt', oldPath: null };

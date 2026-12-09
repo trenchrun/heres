@@ -2,15 +2,13 @@
 
 import { formatDate, shortHash } from './format.js';
 import { folderName } from './labels.js';
-import { WORDS, fill } from './words.js';
+import { fill } from './words.js';
 
 /** @typedef {{ label: string, command: string }} Hint */
 /** @typedef {{ enabled: boolean, reason: string|null, missing: boolean }} Removal */
 /** @typedef {{ path: string, title: string, branch: string, head: string|null, current: boolean, switchable: boolean, reviewable: boolean, stats: string,
     agent: { state: string, text: string }|null, description: string|null, notes: string[], remove: Removal|null, hints: Hint[], error: string|null }} Row */
 
-/** The header when no base branch exists, in git terms. */
-export const NO_BASE = WORDS.gitTerms.overview.noBase;
 const OVERLAP_PATHS = 5;
 const STATE_LABELS = { needsYou: 'needs you', working: 'working', done: 'done', idle: 'idle' };
 

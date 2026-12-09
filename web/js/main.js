@@ -433,6 +433,11 @@ function showWords() {
   details.setWords(words);
   files.setWords(words);
   diff.setWords(words);
+  sync.setWords(words);
+  branches.setWords(words);
+  newBranch.setWords(words);
+  relabelCleanup();
+  cleanup.setWords(words);
   showToggles();
   if (state.refs !== null) showScopes(scopeOptions(state.refs.refs, words));
   if (!state.ready) return;
@@ -638,7 +643,7 @@ async function loadCounts(upstream) {
 function syncStates() {
   if (state.upstreams === null) return { tracking: null, actions: null };
   const tracking = trackingState({ ...state.refs, upstreams: state.upstreams, counts: state.counts });
-  return { tracking, actions: actionStates({ tracking, remotes: state.remotes, running: state.running }) };
+  return { tracking, actions: actionStates({ tracking, remotes: state.remotes, running: state.running }, state.words) };
 }
 
 function showSync() {
@@ -685,19 +690,19 @@ function finishAction(loaded) {
   Object.assign(state, { finished: null, running: null });
   const { name, before, reply, error, auto } = finished;
   if (auto) {
-    const result = error !== null || loaded ? autoFetchNotice({ before: before.refs, after: state.refs.refs, error }) : null;
+    const result = error !== null || loaded ? autoFetchNotice({ before: before.refs, after: state.refs.refs, error }, state.words) : null;
     if (result !== null) showNotice(result.text, { failure: result.failure });
   } else if (error !== null) {
     state.actionError = error;
   } else if (name === 'checkout') {
-    const result = switchNotice({ ...before, reply, after: loaded ? state.refs.head.hash : null });
+    const result = switchNotice({ ...before, reply, after: loaded ? state.refs.head.hash : null }, state.words);
     state.actionError = result.banner;
     showNotice(result.text, { failure: result.failure });
   } else if (loaded && name === 'fetch') {
-    showNotice(fetchNotice(before.refs, state.refs.refs));
+    showNotice(fetchNotice(before.refs, state.refs.refs, state.words));
   } else if (loaded) {
     const { branch, upstream } = before.tracking;
-    showNotice(pullNotice({ branch, upstream, before: before.head, after: state.refs.head.hash }));
+    showNotice(pullNotice({ branch, upstream, before: before.head, after: state.refs.head.hash }, state.words));
   }
 }
 
@@ -1269,7 +1274,7 @@ function showBranches() {
     head: state.refs?.head ?? { hash: null, ref: null },
     action: actions?.checkout ?? null,
     switching: state.running === 'checkout',
-    rows: actions === null ? { local: [], remote: [] } : branchRows({ ...branchFacts(state.tracks), busy: actions.checkout.reason }),
+    rows: actions === null ? { local: [], remote: [] } : branchRows({ ...branchFacts(state.tracks), busy: actions.checkout.reason }, state.words),
     countsError: state.tracksError,
     shown: { switching: active('switch'), newBranch: active('newBranch'), pull: active('pull') },
   });
@@ -1395,8 +1400,8 @@ async function loadCleanup() {
   }
   if (state.cleanup !== loading) return;
   const statuses = worktreeStatuses(state.sessions ?? [], state.worktrees);
-  const { header, note, items } = cleanupItems(candidates, state.root, { statuses });
-  state.cleanup = items.length === 0 ? { phase: 'empty' } : { phase: 'list', header, note, items };
+  const { header, note, items } = cleanupItems(candidates, state.root, { statuses }, state.words);
+  state.cleanup = items.length === 0 ? { phase: 'empty' } : { phase: 'list', header, note, items, candidates, statuses, toggles: [] };
   showCleanup();
 }
 
@@ -1407,9 +1412,20 @@ function showCleanup() {
   cleanup.show(listed ? { ...shown, button: cleanupButton(shown.items, actionBlocker('cleanUp')) } : shown);
 }
 
+// the overlay's texts in the window's words: its items as listed and then ticked, and its results' lines
+function relabelCleanup() {
+  const shown = state.cleanup;
+  if (shown?.candidates === undefined) return;
+  const listed = cleanupItems(shown.candidates, state.root, { statuses: shown.statuses }, state.words);
+  const items = shown.toggles.reduce((current, [id, ticked]) => toggleItem(current, id, ticked), listed.items);
+  const lines = shown.reply === undefined ? {} : { lines: cleanupResults(items, shown.reply, state.words).lines };
+  state.cleanup = { ...shown, header: listed.header, note: listed.note, items, ...lines };
+}
+
 function toggleCleanup(id, ticked) {
   if (state.cleanup?.phase !== 'list') return;
-  state.cleanup = { ...state.cleanup, items: toggleItem(state.cleanup.items, id, ticked) };
+  const { items, toggles } = state.cleanup;
+  state.cleanup = { ...state.cleanup, items: toggleItem(items, id, ticked), toggles: [...toggles, [id, ticked]] };
   showCleanup();
 }
 
@@ -1423,8 +1439,9 @@ async function runCleanup() {
   showSync();
   let results = null;
   try {
-    results = cleanupResults(listed.items, await bridge.request('cleanUp', cleanupRequest(listed.items)));
-    state.cleanup = { ...listed, phase: 'results', lines: results.lines };
+    const reply = await bridge.request('cleanUp', cleanupRequest(listed.items));
+    results = cleanupResults(listed.items, reply, state.words);
+    state.cleanup = { ...listed, phase: 'results', lines: results.lines, reply };
   } catch (error) {
     state.cleanup = { phase: 'failure', error: error.message };
   }
@@ -1501,7 +1518,7 @@ async function labelRefMenu(label) {
   }
   const { actions } = syncStates();
   if (actions === null) return refMenu(label, {}, state.words);
-  const row = labelRow(label.ref, branchRows({ ...branchFacts(tracks), busy: null }));
+  const row = labelRow(label.ref, branchRows({ ...branchFacts(tracks), busy: null }, state.words));
   return refMenu(label, { row, busy: actions.checkout.reason }, state.words);
 }
 
