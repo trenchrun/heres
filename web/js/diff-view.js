@@ -68,6 +68,7 @@ export function createDiffView(
   let editor = null;
   let currentComment = null;
   let drawnEditor = null;
+  let commenting = true;
 
   // cards under rows take their scroller's visible width, which leaves out a scroll bar, and their heights follow it
   const fitting = new ResizeObserver((entries) => {
@@ -251,7 +252,7 @@ export function createDiffView(
       target = result.state === 'text' || result.state === 'large' ? lineTarget : null;
       setCards(cards);
       showHeader(change);
-      commentButton.hidden = false;
+      commentButton.hidden = !commenting;
       render();
     },
     /** Redraws the shown file with a new patch and its cards, keeping the scroll position and a large diff the user showed, and dropping a text selection. */
@@ -260,7 +261,7 @@ export function createDiffView(
       target = null;
       setCards(cards);
       showHeader(change);
-      commentButton.hidden = false;
+      commentButton.hidden = !commenting;
       redraw();
     },
     /** Replaces the shown file's notes, of a set of `count`, and redraws in place as `update` does; does nothing when they are the same. */
@@ -276,6 +277,11 @@ export function createDiffView(
       [comments, editor] = [fileComments, editorState];
       if (same && before?.key === after?.key && before?.place === after?.place) return;
       if (current !== null) redraw();
+    },
+    /** Shows the Comment button on a shown diff while `on`, else never. */
+    setCommenting(on) {
+      commenting = on;
+      commentButton.hidden = !on || current === null;
     },
     /** Highlights the card of comment `key`, or none for null, without redrawing. */
     setCurrentComment(key) {

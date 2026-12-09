@@ -63,7 +63,7 @@ public struct AgentSettings: Sendable, Equatable {
         ]
     }
 
-    private static func storedObject(_ url: URL) throws(GitError) -> [String: JSONValue]? {
+    static func storedObject(_ url: URL) throws(GitError) -> [String: JSONValue]? {
         let data: Data
         do {
             data = try Data(contentsOf: url)
@@ -114,7 +114,7 @@ public struct AgentSettings: Sendable, Equatable {
         return settings
     }
 
-    private static func store(_ values: [String: JSONValue], to url: URL) throws(GitError) {
+    static func store(_ values: [String: JSONValue], to url: URL) throws(GitError) {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         do {

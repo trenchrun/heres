@@ -1,0 +1,323 @@
+{
+  "name" : "modes",
+  "requests" : [
+    {
+      "kind" : "mode",
+      "params" : {
+        "mode" : "engineering"
+      },
+      "reply" : {
+        "data" : {
+          "choices" : {
+            "changes" : "lineDiff",
+            "details" : "commitPane",
+            "history" : "laneGraph",
+            "words" : "gitTerms"
+          },
+          "error" : null,
+          "mode" : "engineering",
+          "on" : [
+            "cleanUp",
+            "fetch",
+            "newBranch",
+            "notes",
+            "pull",
+            "ranges",
+            "reviews",
+            "selection",
+            "status",
+            "switch",
+            "uncommitted",
+            "worktrees"
+          ],
+          "own" : false
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "mode",
+      "params" : {
+        "mode" : "product"
+      },
+      "reply" : {
+        "data" : {
+          "choices" : {
+            "changes" : "lineDiff",
+            "details" : "commitPane",
+            "history" : "laneGraph",
+            "words" : "gitTerms"
+          },
+          "error" : null,
+          "mode" : "product",
+          "on" : [
+            "fetch",
+            "notes",
+            "pull",
+            "reviews",
+            "status",
+            "uncommitted",
+            "worktrees"
+          ],
+          "own" : true
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "modes",
+      "params" : {
+
+      },
+      "reply" : {
+        "data" : {
+          "defaultMode" : null,
+          "modes" : [
+            {
+              "customized" : false,
+              "id" : "engineering",
+              "regions" : [
+                {
+                  "customized" : false,
+                  "id" : "words",
+                  "kind" : "choice",
+                  "options" : [
+                    "gitTerms"
+                  ],
+                  "value" : "gitTerms"
+                },
+                {
+                  "customized" : false,
+                  "id" : "history",
+                  "kind" : "choice",
+                  "options" : [
+                    "laneGraph"
+                  ],
+                  "value" : "laneGraph"
+                },
+                {
+                  "customized" : false,
+                  "id" : "details",
+                  "kind" : "choice",
+                  "options" : [
+                    "commitPane"
+                  ],
+                  "value" : "commitPane"
+                },
+                {
+                  "customized" : false,
+                  "id" : "changes",
+                  "kind" : "choice",
+                  "options" : [
+                    "lineDiff"
+                  ],
+                  "value" : "lineDiff"
+                },
+                {
+                  "id" : "workingState",
+                  "kind" : "switches",
+                  "tools" : [
+                    {
+                      "customized" : false,
+                      "id" : "uncommitted",
+                      "on" : true
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "worktrees",
+                      "on" : true
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "ranges",
+                      "on" : true
+                    }
+                  ]
+                },
+                {
+                  "id" : "agent",
+                  "kind" : "switches",
+                  "tools" : [
+                    {
+                      "customized" : false,
+                      "id" : "status",
+                      "on" : true
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "notes",
+                      "on" : true
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "selection",
+                      "on" : true
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "reviews",
+                      "on" : true
+                    }
+                  ]
+                },
+                {
+                  "id" : "actions",
+                  "kind" : "switches",
+                  "tools" : [
+                    {
+                      "customized" : false,
+                      "id" : "fetch",
+                      "on" : true
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "pull",
+                      "on" : true
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "switch",
+                      "on" : true
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "newBranch",
+                      "on" : true
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "cleanUp",
+                      "on" : true
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "customized" : false,
+              "id" : "product",
+              "regions" : [
+                {
+                  "customized" : false,
+                  "id" : "words",
+                  "kind" : "choice",
+                  "options" : [
+                    "gitTerms"
+                  ],
+                  "value" : "gitTerms"
+                },
+                {
+                  "customized" : false,
+                  "id" : "history",
+                  "kind" : "choice",
+                  "options" : [
+                    "laneGraph"
+                  ],
+                  "value" : "laneGraph"
+                },
+                {
+                  "customized" : false,
+                  "id" : "details",
+                  "kind" : "choice",
+                  "options" : [
+                    "commitPane"
+                  ],
+                  "value" : "commitPane"
+                },
+                {
+                  "customized" : false,
+                  "id" : "changes",
+                  "kind" : "choice",
+                  "options" : [
+                    "lineDiff"
+                  ],
+                  "value" : "lineDiff"
+                },
+                {
+                  "id" : "workingState",
+                  "kind" : "switches",
+                  "tools" : [
+                    {
+                      "customized" : false,
+                      "id" : "uncommitted",
+                      "on" : true
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "worktrees",
+                      "on" : true
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "ranges",
+                      "on" : false
+                    }
+                  ]
+                },
+                {
+                  "id" : "agent",
+                  "kind" : "switches",
+                  "tools" : [
+                    {
+                      "customized" : false,
+                      "id" : "status",
+                      "on" : true
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "notes",
+                      "on" : true
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "selection",
+                      "on" : false
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "reviews",
+                      "on" : true
+                    }
+                  ]
+                },
+                {
+                  "id" : "actions",
+                  "kind" : "switches",
+                  "tools" : [
+                    {
+                      "customized" : false,
+                      "id" : "fetch",
+                      "on" : true
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "pull",
+                      "on" : true
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "switch",
+                      "on" : false
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "newBranch",
+                      "on" : false
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "cleanUp",
+                      "on" : false
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "ok" : true
+      }
+    }
+  ],
+  "version" : 1
+}

@@ -99,7 +99,7 @@ Heres has no telemetry and no accounts. It contacts a remote only through git: w
 - [Claude Code](docs/claude-code.md): the plugin, its skills and hooks, agent status, and the setup without the plugin.
 - [MCP server](docs/mcp.md): `heres mcp`'s tools for any MCP client, and push notices.
 - [Agent commits](docs/agent-commits.md): the agents Heres recognizes, and adding your own.
-- [Settings](docs/settings.md): what Heres adds to an agent's context.
+- [Settings](docs/settings.md): modes and their tools, and what Heres adds to an agent's context.
 - [Install](docs/install.md): Homebrew, building from source, what Heres needs to build and to run, updating and uninstalling.
 - [Development](docs/development.md): tests, mock mode and fixtures.
 - [Contributing](CONTRIBUTING.md): pull requests, the project's rules, and review.

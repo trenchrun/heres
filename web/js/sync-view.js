@@ -28,8 +28,8 @@ export function createSyncView(root, banner, { onFetch = () => {}, onPull = () =
   }
 
   return {
-    /** Shows the tracking and action states, or no controls while they are null, and an action's error message or none. */
-    show({ tracking, actions, error }) {
+    /** Shows the tracking and action states, or no controls while they are null, the Fetch and Pull buttons that are on, and an action's error or none. */
+    show({ tracking, actions, error, fetch = true, pull = true }) {
       root.hidden = actions === null;
       if (actions !== null) {
         const label = trackingLabel(tracking);
@@ -37,6 +37,8 @@ export function createSyncView(root, banner, { onFetch = () => {}, onPull = () =
         indicator.textContent = label?.text ?? '';
         indicator.title = label?.title ?? '';
         indicator.classList.toggle('muted', label?.muted === true);
+        fetchButton.hidden = !fetch;
+        pullButton.hidden = !pull;
         showAction(fetchButton, actions.fetch);
         showAction(pullButton, actions.pull);
         pullButton.classList.toggle('emphasised', actions.pull.emphasised);

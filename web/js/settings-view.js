@@ -1,10 +1,11 @@
-/** The Settings page: an introduction at first launch, a row for each agent setting with its savings, and the page's loading and failure states. */
+/** The Settings page: an introduction at first launch, the Modes section, and a row for each agent setting with its savings, and their failure states. */
 
 const INTRODUCTION_TITLE = 'Welcome to Heres';
 const INTRODUCTION = [
   'Heres works with coding agents: they link to history in Heres, read what you select and address the reviews you send.',
   "These settings choose what Heres adds to an agent's context, and Heres ▸ Settings… opens them again.",
 ];
+const AGENT_TITLE = 'Agent context';
 const LEGEND = "The savings show how much of an agent's context each setting frees, at most, when turned off or lowered.";
 const FOOTER = [
   'No setting turns off the heres skill: its description is in every session, and it loads only when you ask for Heres.',
@@ -12,16 +13,20 @@ const FOOTER = [
 ];
 const SKILLS_FAILURE = "Heres couldn't update its skills:";
 
-/** Creates the page in `root`, with the introduction when `first`; `onChange` gets a setting's id and value, `onReset` runs on Reset to Defaults. */
-export function createSettingsView(root, { first, onChange, onReset }) {
+/** Creates the page in `root`: the introduction when `first`, the `modes` node, then the agent settings; `onChange` gets a setting's id and value. */
+export function createSettingsView(root, { first, modes, onChange, onReset }) {
   root.classList.add('settings');
   const rows = new Map();
-  const ready = element('div', 'settings-ready');
+  const page = [];
   if (first) {
     const introduction = element('section', 'settings-introduction');
     introduction.append(element('h1', null, INTRODUCTION_TITLE), ...INTRODUCTION.map((text) => element('p', null, text)));
-    ready.append(introduction);
+    page.push(introduction);
   }
+  const agent = element('div', 'settings-agent');
+  page.push(modes, element('h1', 'settings-title', AGENT_TITLE), agent);
+  root.replaceChildren(...page);
+  const ready = element('div', 'settings-ready');
   const list = element('div', 'settings-rows');
   ready.append(element('p', 'settings-legend', LEGEND), list, ...FOOTER.map((text) => element('p', 'settings-footer', text)));
 
@@ -93,10 +98,18 @@ export function createSettingsView(root, { first, onChange, onReset }) {
   }
 
   return {
-    /** Shows one state: loading, ready with the rows, unreadable with Reset to Defaults, or failed with a message. */
+    /** Shows `node` alone in place of the page, until `uncover`. */
+    cover(node) {
+      root.replaceChildren(node);
+    },
+    /** Shows the page again. */
+    uncover() {
+      root.replaceChildren(...page);
+    },
+    /** Shows the agent settings' state: loading, ready with the rows, unreadable with Reset to Defaults, or failed with a message. */
     show(state) {
       if (state.kind === 'loading') {
-        root.replaceChildren();
+        agent.replaceChildren();
       } else if (state.kind === 'ready') {
         holdFocus(state.busy, () => {
           let section = null;
@@ -109,17 +122,17 @@ export function createSettingsView(root, { first, onChange, onReset }) {
             });
             section = setting.section;
           }
-          if (root.firstChild !== ready) root.replaceChildren(ready);
+          if (agent.firstChild !== ready) agent.replaceChildren(ready);
         });
       } else if (state.kind === 'unreadable') {
         holdFocus(state.busy, () => {
           unreadableMessage.textContent = state.message;
           reset.disabled = state.busy;
-          if (root.firstChild !== unreadable) root.replaceChildren(unreadable);
+          if (agent.firstChild !== unreadable) agent.replaceChildren(unreadable);
         });
       } else {
         failed.textContent = state.message;
-        root.replaceChildren(failed);
+        agent.replaceChildren(failed);
       }
     },
   };

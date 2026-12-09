@@ -21,6 +21,7 @@ import { followTarget, navigationStep } from './navigate.js';
 import { isShowing, keepsRange, notesByPane, notesOn, reportedNote } from './notes.js';
 import { createNewBranchView } from './new-branch-view.js';
 import { createNotesBar } from './notes-view.js';
+import { createOfferBar } from './offer-view.js';
 import { overviewRows } from './overview.js';
 import { createPanes } from './panes.js';
 import {
@@ -61,6 +62,7 @@ import {
 import { createReviewBar } from './review-view.js';
 import { actionStates, autoFetchNotice, fetchNotice, pullNotice, trackingState } from './sync.js';
 import { createSyncView } from './sync-view.js';
+import { TOOL_NAMES, activeItems, isActive, keyTool, offerText, parseModeReply, shownControls, targetTool } from './tools.js';
 import { followUncommitted, toggleState, uncommittedSummary } from './uncommitted.js';
 import { createWorktreesView } from './worktrees-view.js';
 
@@ -71,6 +73,28 @@ const SENT_NOTICE = 'Selection sent to your agent.';
 const NO_RANGE_CHANGES = 'No changes in this range';
 const NO_NOTES = 'There are no notes from your agent.';
 const NO_COMMENTS = 'There are no comments in your review.';
+// the tools before the mode is read: none is active
+const NO_TOOLS = { mode: 'engineering', own: false, choices: {}, on: new Set(), error: null };
+// the tool each menu command belongs to
+const COMMAND_TOOLS = {
+  toggleUncommitted: 'uncommitted',
+  focusSearch: 'laneGraph',
+  toggleDiffLayout: 'lineDiff',
+  fetch: 'fetch',
+  pull: 'pull',
+  cleanUp: 'cleanUp',
+  switchBranch: 'switch',
+  newBranch: 'newBranch',
+  sendSelection: 'selection',
+  nextNote: 'notes',
+  previousNote: 'notes',
+  addComment: 'reviews',
+  sendReview: 'reviews',
+  nextComment: 'reviews',
+  previousComment: 'reviews',
+};
+// what arrived, as offers name it, for the switch a target needs
+const TARGET_ARRIVALS = { notes: 'notes', ranges: 'range', uncommitted: 'uncommitted' };
 const bridge = createBridge(window.location);
 const worktreeButton = document.querySelector('#worktree');
 const worktreeLabel = worktreeButton.querySelector('.worktree-label');
@@ -122,6 +146,7 @@ const reviewBar = createReviewBar(document.querySelector('#review'), {
     showReviewBar();
   },
 });
+const offerBar = createOfferBar(document.querySelector('#offer'), { onTurnOn: turnOnOffered, onDismiss: dismissOffer });
 const files = createFilesView(document.querySelector('#files'), {
   onSelectFile: selectFile,
   onSelectParent: (index) => loadChanges(state.selected, index),
@@ -167,6 +192,12 @@ const cleanup = createCleanupView(document.querySelector('#cleanup'), {
 
 const state = {
   ready: false,
+  // the window's mode's tools, from the mode reply, and the view a tool turned off left, shown again once it's back on
+  tools: NO_TOOLS,
+  hiddenView: null,
+  modeNotice: '',
+  // the offer of a tool that's off: what arrived, the tool, the bar's phase and failure, and what shows once the tool is on
+  offer: null,
   // the repo's top level, which tells the window's own worktree from the others
   root: null,
   scope: 'all',
@@ -272,6 +303,7 @@ const fetchTracks = latest(async () => parseTracks(await bridge.request('tracks'
 const fetchOverview = latest(async (reply) => (await reply).overview);
 const fetchAgentStatus = latest(async () => parseAgentStatus(await bridge.request('agentStatus')));
 const fetchCandidates = latest(async () => (await bridge.request('cleanupCandidates')).candidates);
+const fetchMode = latest(async () => parseModeReply(await bridge.request('mode')));
 const sendSelection = latest((report) => bridge.request('setSelection', report));
 const shareReview = latest((params) => bridge.request('setReview', params));
 const fetchUncommitted = latest(async () => {
@@ -330,7 +362,8 @@ function shownDiff(change, diff, blobs, working) {
 async function start() {
   log.showLoading();
   try {
-    const [info, prefs] = await Promise.all([bridge.request('repoInfo'), bridge.request('prefs')]);
+    const [info, prefs, mode] = await Promise.all([bridge.request('repoInfo'), bridge.request('prefs'), bridge.request('mode')]);
+    applyTools(parseModeReply(mode));
     document.title = info.name;
     state.root = info.root;
     if (typeof prefs.repo.scope === 'string') state.scope = prefs.repo.scope;
@@ -351,9 +384,123 @@ async function start() {
   await load();
 }
 
+function active(id) {
+  return isActive(state.tools, id);
+}
+
+// applies the mode's tools: a tool turned off hides its controls, closes its dialog and leaves its view, keeping its state for when it's back on
+function applyTools(tools) {
+  const before = state.tools;
+  state.tools = tools;
+  showModeNotice(tools.error);
+  const shown = shownControls(tools);
+  uncommittedToggle.hidden = !shown.uncommittedToggle;
+  diff.setCommenting(shown.comments);
+  if (!state.ready) return;
+  if (!shown.newBranch) newBranch.close();
+  if (!shown.cleanUp) cleanup.close();
+  showWorktrees(worktreeOptions(state.worktrees, state.root));
+  showAgentStatus();
+  showSync();
+  showNotes();
+  showReviewBar();
+  showToolViews(before);
+  applyOffered();
+}
+
+// the Uncommitted or range view a tool turned off leaves shows again once it's back on; the log lists or drops an open range as Ranges turns
+function showToolViews(before) {
+  const leaving = (state.view === 'uncommitted' && !active('uncommitted')) || (state.view === 'range' && !active('ranges'));
+  if (leaving) {
+    const { view } = state;
+    leaveView(log.selected());
+    state.hiddenView = view;
+  } else if (state.view === 'commit' && state.hiddenView === 'uncommitted' && active('uncommitted')) {
+    enterMode();
+  } else if (state.view === 'commit' && state.hiddenView === 'range' && state.range !== null && active('ranges')) {
+    showRange();
+  }
+  showRangeControl();
+  if (state.range !== null && isActive(before, 'ranges') !== active('ranges')) load();
+}
+
+// a failed read keeps the current tools, and lets an offer waiting for the read be tried again
+async function reloadMode() {
+  try {
+    applyTools(await fetchMode());
+  } catch (error) {
+    showNotice(`The window's mode couldn't be read: ${error.message}`, { failure: true });
+    if (state.offer?.phase !== 'busy') return;
+    state.offer = { ...state.offer, phase: 'failed', message: error.message };
+    showOffer();
+  }
+}
+
+// the modes' failure stays in the footer while the mode reply carries it: showNotice('') shows it again
+function showModeNotice(error) {
+  const previous = state.modeNotice;
+  state.modeNotice = error === null ? '' : `Heres couldn't read its modes: ${error}`;
+  if (state.modeNotice !== '') showNotice(state.modeNotice, { failure: true });
+  else if (previous !== '' && notice.textContent === previous) showNotice('');
+}
+
+// offers the tool something that arrived needs, replacing an earlier offer; `kind` is navigation, replies or key, and `apply` shows what arrived
+// false, as a target that needs no loads
+function offer(fields) {
+  state.offer = { kind: 'key', apply: null, ...fields, phase: 'offering', message: null };
+  showOffer();
+  return false;
+}
+
+function offerTarget(tool, apply) {
+  return offer({ kind: 'navigation', arrived: TARGET_ARRIVALS[tool], tool, apply });
+}
+
+function showOffer() {
+  if (state.offer === null) {
+    offerBar.show({ kind: 'hidden' });
+    return;
+  }
+  const { arrived, tool, phase, message } = state.offer;
+  offerBar.show({ kind: phase, ...offerText({ arrived, tool, mode: state.tools.mode }), message });
+}
+
+// the modeChanged that follows a success shows what arrived; a failure for an offer replaced meanwhile shows as a notice
+async function turnOnOffered() {
+  const busy = { ...state.offer, phase: 'busy' };
+  state.offer = busy;
+  showOffer();
+  try {
+    await bridge.request('turnOnTool', { tool: busy.tool });
+  } catch (error) {
+    if (state.offer !== busy) {
+      showNotice(`${TOOL_NAMES[busy.tool]} couldn't be turned on: ${error.message}`, { failure: true });
+      return;
+    }
+    state.offer = { ...busy, phase: 'failed', message: error.message };
+    showOffer();
+  }
+}
+
+function dismissOffer() {
+  state.offer = null;
+  showOffer();
+}
+
+// what an offer holds shows once its tool is on, however it was turned on; a key's offer only closes, for the next press to send
+function applyOffered() {
+  const { offer: offered } = state;
+  if (offered === null || !active(offered.tool)) {
+    showOffer();
+    return;
+  }
+  dismissOffer();
+  offered.apply?.();
+}
+
 async function load(full = null) {
   try {
-    const history = await fetchHistory(state.scope, state.range, full);
+    const history = await fetchHistory(state.scope, listedRange(), full);
     const { raw } = state;
     const same = raw && raw.range === history.range && raw.log === history.log.log;
     const refsChanged = ['forEachRef', 'head', 'agentPatterns', 'worktrees'].some((key) => raw?.refs[key] !== history.refs[key]);
@@ -388,7 +535,7 @@ async function fetchOnOpen() {
     showNotice(`Fetch on open couldn't start: ${error.message}`, { failure: true });
     return;
   }
-  if (fetch && syncStates().actions?.fetch.enabled) runAction('fetch', { auto: true });
+  if (fetch && active('fetch') && syncStates().actions?.fetch.enabled) runAction('fetch', { auto: true });
 }
 
 function showHistory(history) {
@@ -460,8 +607,9 @@ function syncStates() {
 
 function showSync() {
   const states = syncStates();
-  sync.show({ ...states, error: state.actionError });
-  cleanupOpen.hidden = states.actions === null;
+  const shown = shownControls(state.tools);
+  sync.show({ ...states, error: state.actionError, fetch: shown.fetch, pull: shown.pull });
+  cleanupOpen.hidden = states.actions === null || !shown.cleanUp;
   cleanupOpen.disabled = states.actions?.cleanUp.enabled === false;
   cleanupOpen.title = states.actions?.cleanUp.reason ?? '';
   if (state.overview !== null) overview.redraw(overviewContent(worktreeStatuses(state.sessions ?? [], state.worktrees)));
@@ -520,12 +668,25 @@ function finishAction(loaded) {
 // takes what to show: a target, or a note set whose first note shows; true when that needs a navigation's loads
 async function takeNavigation() {
   try {
-    const reply = await bridge.request('takeNavigation');
-    return reply.notes === undefined ? applyTarget(reply) : receiveNotes(reply.notes);
+    return applyNavigation(await bridge.request('takeNavigation'));
   } catch (error) {
     showNotice(`What to show couldn't be read: ${error.message}`, { failure: true });
     return false;
   }
+}
+
+// shows a target or a note set, or offers the tool it needs; either replaces an offered navigation, as it replaces the current one
+function applyNavigation(reply) {
+  const tool = targetTool(reply);
+  if (tool !== null && !active(tool)) return offerTarget(tool, () => showNavigation(reply));
+  const shows = reply.notes !== undefined || reply.commit !== undefined || reply.uncommitted === true;
+  if (shows && state.offer?.kind === 'navigation') dismissOffer();
+  return reply.notes === undefined ? applyTarget(reply) : receiveNotes(reply.notes);
+}
+
+function showNavigation(reply) {
+  const hadRange = state.range !== null;
+  if (applyNavigation(reply)) loadTarget(hadRange);
 }
 
 // a commit target waits for the history to load, and an uncommitted one turns the mode on and waits for the next load of the changes
@@ -574,6 +735,12 @@ function showNote(number) {
     return false;
   }
   state.noteReveal = number;
+  const tool = targetTool(note);
+  if (tool !== null && !active(tool)) {
+    return offerTarget(tool, () => {
+      if (state.notes?.notes[number - 1] === note) goToNote(number);
+    });
+  }
   // a note carries a target's fields, so it applies as one
   if (keepsRange(note, { range: state.range, isLoaded: (hash) => state.byHash.has(hash) })) {
     state.target = note;
@@ -612,7 +779,7 @@ function closeNotes() {
 // the bar and the cards' highlight follow the set and its current note, and the cards and the report's note follow what the window shows
 function showNotes() {
   const current = state.notes?.current ?? null;
-  if (state.notes === null) notesBar.hide();
+  if (state.notes === null || !active('notes')) notesBar.hide();
   else notesBar.show({ title: state.notes.title, current, count: state.notes.notes.length });
   details.setCurrentNote(current);
   diff.setCurrentNote(current);
@@ -634,7 +801,7 @@ function placeNotes() {
 
 function notePlacement() {
   const shown = shownPlace();
-  const notes = state.notes === null || shown === null ? [] : notesOn(state.notes.notes, shown);
+  const notes = state.notes === null || shown === null || !active('notes') ? [] : notesOn(state.notes.notes, shown);
   return { kind: shown?.kind ?? null, ...notesByPane(notes, shownChanges()) };
 }
 
@@ -654,8 +821,8 @@ function revealPendingNote() {
 // the review's comments on what the window shows, and a new comment's editor in the place of its card
 function commentPlacement() {
   const shown = shownPlace();
-  const comments = state.review?.comments ?? [];
-  const items = state.editor?.key === null ? [...comments, state.editor.place] : comments;
+  const comments = active('reviews') ? (state.review?.comments ?? []) : [];
+  const items = state.editor?.key === null && active('reviews') ? [...comments, state.editor.place] : comments;
   return { kind: shown?.kind ?? null, ...commentsByPane(shown === null ? [] : notesOn(items, shown), shownChanges()) };
 }
 
@@ -839,7 +1006,7 @@ function endReview() {
   showReview();
 }
 
-// takes the replies the app holds, applying each batch in the order it arrived
+// takes the replies the app holds; with Reviews off, they join the replies an offer holds
 async function takeReplies() {
   let batches;
   try {
@@ -848,6 +1015,16 @@ async function takeReplies() {
     showNotice(`Your agent's replies couldn't be read: ${error.message}`, { failure: true });
     return;
   }
+  if (batches.length > 0 && !active('reviews')) {
+    const held = [...(state.offer?.kind === 'replies' ? state.offer.batches : []), ...batches];
+    offer({ kind: 'replies', arrived: 'replies', tool: 'reviews', batches: held, apply: () => applyReplyBatches(held) });
+    return;
+  }
+  applyReplyBatches(batches);
+}
+
+// applies each batch in the order it arrived
+function applyReplyBatches(batches) {
   const outcomes = batches.map((batch) => {
     const outcome = applyReplies(state.review, batch);
     state.review = outcome.review;
@@ -870,7 +1047,7 @@ function showReview() {
 
 function showReviewBar() {
   const { review } = state;
-  if (review === null) {
+  if (review === null || !active('reviews')) {
     reviewBar.hide();
     return;
   }
@@ -967,11 +1144,12 @@ function showAgentStatus() {
   const statuses = worktreeStatuses(state.sessions ?? [], state.worktrees);
   if (state.overview !== null) overview.redraw(overviewContent(statuses));
   const status = toolbarStatus(statuses, state.root, Date.now());
-  agentStatus.hidden = status.hidden;
+  const hidden = status.hidden || !active('status');
+  agentStatus.hidden = hidden;
   agentStatus.textContent = status.text;
   agentStatus.title = status.title;
   agentStatus.dataset.state = status.state ?? '';
-  if (status.hidden) {
+  if (hidden) {
     clearInterval(statusTimer);
     statusTimer = null;
   } else {
@@ -980,8 +1158,8 @@ function showAgentStatus() {
 }
 
 function showWorktrees({ hidden, options }) {
-  worktreeButton.hidden = hidden;
-  if (hidden) overview.close();
+  worktreeButton.hidden = hidden || !active('worktrees');
+  if (worktreeButton.hidden) overview.close();
   worktreeLabel.textContent = options.find((option) => option.current)?.label ?? state.root;
   worktreeButton.title = state.root;
 }
@@ -997,7 +1175,9 @@ async function loadOverview(reply = bridge.request('worktrees', { full: true }))
 }
 
 function overviewContent(statuses) {
-  return overviewRows(state.overview, state.root, Date.now(), { statuses, busy: actionBlocker('remove') });
+  const { reviewWork, removeWorktree } = shownControls(state.tools);
+  const shown = active('status') ? statuses : new Map();
+  return { ...overviewRows(state.overview, state.root, Date.now(), { statuses: shown, busy: actionBlocker('remove') }), reviewWork, removeWorktree };
 }
 
 // why the action can't run now, or null
@@ -1033,7 +1213,7 @@ async function removeWorktree({ path, head, agentSession }) {
 function openBranches() {
   Object.assign(state, { tracks: null, tracksError: null });
   showBranches();
-  loadTracks();
+  if (active('switch')) loadTracks();
 }
 
 async function loadTracks() {
@@ -1054,6 +1234,7 @@ function showBranches() {
     switching: state.running === 'checkout',
     rows: actions === null ? { local: [], remote: [] } : branchRows({ ...branchFacts(state.tracks), busy: actions.checkout.reason }),
     countsError: state.tracksError,
+    shown: { switching: active('switch'), newBranch: active('newBranch'), pull: active('pull') },
   });
   newBranch.update({ refs: state.refs?.refs ?? [], busy: actionBlocker('checkout') });
 }
@@ -1233,8 +1414,9 @@ function showChanges() {
   if (state.view === 'commit' && state.details !== null && state.details.hash === log.selected()) showDetails();
 }
 
-// shows `text` in the footer, red when it reports a failure, in full in its tooltip; an empty text clears it
+// shows `text` in the footer, red when it reports a failure, in full in its tooltip; an empty text clears it, back to the modes' failure if any
 function showNotice(text, { failure = false } = {}) {
+  if (text === '' && state.modeNotice !== '') [text, failure] = [state.modeNotice, true];
   notice.textContent = text;
   notice.title = text;
   notice.classList.toggle('failure', failure);
@@ -1270,6 +1452,7 @@ async function showLogMenu({ hash, label, x, y }) {
 
 // a local branch's counts, read first, decide its Switch and Pull; a failed read leaves them unknown, and the menu offers Switch alone
 async function labelRefMenu(label) {
+  if (!active('switch')) return refMenu(label);
   let tracks = null;
   if (label.kind === 'local') {
     try {
@@ -1322,7 +1505,9 @@ function showDetailsMenu({ x, y, hasText }) {
   showMenu(detailsMenu({ place: shownPlace(), commit: state.selected, hasText }), x, y);
 }
 
-async function showMenu({ items, actions }, x, y) {
+async function showMenu(menu, x, y) {
+  const { items, actions } = activeItems(menu, state.tools);
+  if (items.length === 0) return;
   let chosen;
   try {
     ({ chosen } = await bridge.request('contextMenu', { items, x, y }));
@@ -1613,8 +1798,9 @@ async function loadUncommitted() {
   showChanges();
   const count = state.uncommitted?.changes.length ?? 0;
   const mode = state.view !== 'commit';
+  const follows = followUncommitted({ enabled: followHead.checked, mode, previousCount, count, selected: log.selected(), head: state.head });
   if (state.uncommittedTarget !== null) showUncommittedTarget();
-  else if (followUncommitted({ enabled: followHead.checked, mode, previousCount, count, selected: log.selected(), head: state.head })) enterMode();
+  else if (follows && active('uncommitted')) enterMode();
   else if (state.view === 'uncommitted') showUncommitted();
 }
 
@@ -1646,7 +1832,7 @@ function showToggles() {
 }
 
 function enterMode() {
-  Object.assign(state, { view: 'uncommitted', rangeTarget: null, listed: null, shown: null, file: null });
+  Object.assign(state, { view: 'uncommitted', rangeTarget: null, listed: null, shown: null, file: null, hiddenView: null });
   log.setInactive(true);
   showToggles();
   showUncommitted();
@@ -1700,8 +1886,7 @@ function listChanges(loaded, error, base, emptyText, preferred) {
 function openRange(target) {
   const range = { base: target.base, head: target.uncommitted === true ? null : target.commit };
   Object.assign(state, { range, rangeTarget: target, rangeLoad: null, rangeError: null, target: null, uncommittedTarget: null });
-  scopeSelect.hidden = true;
-  rangeControl.hidden = false;
+  showRangeControl();
   showRange();
 }
 
@@ -1709,9 +1894,20 @@ function openRange(target) {
 function closeRange() {
   const shown = state.view === 'range';
   Object.assign(state, { range: null, rangeTarget: null, rangeLoad: null, rangeError: null });
-  rangeControl.hidden = true;
-  scopeSelect.hidden = false;
+  if (state.hiddenView === 'range') state.hiddenView = null;
+  showRangeControl();
   if (shown) leaveView(log.selected());
+}
+
+function showRangeControl() {
+  const shown = state.range !== null && active('ranges');
+  rangeControl.hidden = !shown;
+  scopeSelect.hidden = shown;
+}
+
+// the open range, which the log lists while Ranges is on
+function listedRange() {
+  return active('ranges') ? state.range : null;
 }
 
 function toggleRange() {
@@ -1721,7 +1917,7 @@ function toggleRange() {
 
 // a commit range's ends are fixed, so its loaded changes show again without loading; a working-tree range's show, then load again
 function showRange() {
-  Object.assign(state, { view: 'range', uncommittedTarget: null, listed: null, shown: null, file: null });
+  Object.assign(state, { view: 'range', uncommittedTarget: null, listed: null, shown: null, file: null, hiddenView: null });
   const fixed = state.range.head !== null;
   if (fixed && state.rangeLoad === null) state.rangeError = null;
   log.setInactive(true);
@@ -1835,7 +2031,8 @@ function selectLines(positions) {
 // the report's note follows what the window shows
 function updateReport(changes) {
   Object.assign(state.report, changes);
-  state.report.note = state.notes === null ? null : reportedNote(state.notes.notes, state.notes.current, shownPlace(), state.report.file);
+  const notes = active('notes') ? state.notes : null;
+  state.report.note = notes === null ? null : reportedNote(notes.notes, notes.current, shownPlace(), state.report.file);
   clearTimeout(shareTimer);
   shareTimer = setTimeout(shareSelection, SHARE_DELAY);
 }
@@ -1878,7 +2075,7 @@ async function sendToAgent() {
 async function sendNarrowed(scope) {
   const sent = narrowReport(state.report, scope);
   const shown = ['commit', 'parent', 'uncommitted', 'range'].every((key) => sent[key] === state.report[key]);
-  if (shown && state.notes !== null) sent.note = reportedNote(state.notes.notes, state.notes.current, shownPlace(), sent.file);
+  if (shown && state.notes !== null && active('notes')) sent.note = reportedNote(state.notes.notes, state.notes.current, shownPlace(), sent.file);
   clearTimeout(shareTimer);
   try {
     await bridge.request('sendSelection', sent);
@@ -1957,7 +2154,7 @@ function reload() {
   loadUncommitted();
   refreshRange();
   if (full !== null) loadOverview(full);
-  if (branches.isOpen()) loadTracks();
+  if (branches.isOpen() && active('switch')) loadTracks();
 }
 
 scopeSelect.addEventListener('change', async () => {
@@ -1999,22 +2196,25 @@ search.addEventListener('keydown', (event) => {
 document.addEventListener('keydown', (event) => {
   if (!event.metaKey || event.altKey || event.ctrlKey || event.key.toLowerCase() !== 'f') return;
   event.preventDefault();
-  focusSearch();
+  if (active('laneGraph')) focusSearch();
 });
 
 // a focused text field keeps ⌘↩ and ⇧⌘↩ from reaching the menu; a key the page handles doesn't reach it either, so each press sends once
-// the editor saves on ⌘↩
+// the editor saves on ⌘↩; a key whose tool is off offers it, and before the mode is read does nothing
 document.addEventListener('keydown', (event) => {
   if (!event.metaKey || event.altKey || event.ctrlKey || event.key !== 'Enter') return;
-  if (event.shiftKey) {
-    if (!event.target.matches?.('textarea, input[type="search"]')) return;
+  const shift = event.shiftKey;
+  if (!shift && event.target.closest?.('.comment-editor')) return;
+  const tool = keyTool({ shift });
+  if (!active(tool)) {
     event.preventDefault();
-    sendReview();
+    if (state.ready) offer({ arrived: shift ? 'review' : 'selection', tool });
     return;
   }
-  if (event.target.closest?.('.comment-editor')) return;
+  if (shift && !event.target.matches?.('textarea, input[type="search"]')) return;
   event.preventDefault();
-  sendToAgent();
+  if (shift) sendReview();
+  else sendToAgent();
 });
 
 // WebKit's menu stays only in the text fields; the views that show Heres' menus have already prevented it
@@ -2022,7 +2222,10 @@ document.addEventListener('contextmenu', (event) => {
   if (!event.target.matches?.('textarea, input[type="search"]')) event.preventDefault();
 });
 
+// a command for a tool that isn't active does nothing
 bridge.onEvent((event) => {
+  if (event.type === 'command' && Object.hasOwn(COMMAND_TOOLS, event.name) && !active(COMMAND_TOOLS[event.name])) return;
+  if (event.type === 'modeChanged') reloadMode();
   if (event.type === 'refresh' && state.ready) reload();
   if (event.type === 'shown' && state.ready) showAgain();
   if (event.type === 'workingTree' && state.ready) {
