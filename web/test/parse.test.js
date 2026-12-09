@@ -11,6 +11,7 @@ import {
   parseTracks,
   parseUncommitted,
   parseUpstreams,
+  parseUserEmail,
   parseWorking,
   parseWorktrees,
   statusCount,
@@ -18,6 +19,7 @@ import {
 import { loadFixtures, recorded, recordedUncommitted } from './helpers.js';
 
 const scripted = loadFixtures();
+const website = loadFixtures('website');
 const { commits } = parseLog(recorded(scripted, 'log', { scope: 'all' }));
 const bySubject = (subject) => commits.find((commit) => commit.subject === subject);
 
@@ -225,6 +227,21 @@ test('parseRemotes reads a repo without remotes as none', () => {
 
 test('parseRemotes rejects an empty remote name', () => {
   assert.throws(() => parseRemotes({ remotes: 'origin\n\n' }), /^Error: parseRemotes: expected a remote name on each line, got ""/);
+});
+
+test('parseUserEmail reads the website repo\'s user.email', () => {
+  assert.equal(parseUserEmail(recorded(website, 'refs')), 'you@example.com');
+});
+
+test('parseUserEmail reads the scripted repo\'s unset user.email as null', () => {
+  assert.equal(parseUserEmail(recorded(scripted, 'refs')), null);
+});
+
+test('parseUserEmail rejects output that does not end in a NUL', () => {
+  assert.throws(
+    () => parseUserEmail({ userEmail: 'you@example.com\n' }),
+    /^Error: parseUserEmail: expected the value followed by a NUL, got "you@example.com\\n"/,
+  );
 });
 
 const worktree = (fields) => ({ head: null, branch: null, detached: false, bare: false, locked: null, prunable: false, ...fields });

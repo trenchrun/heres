@@ -73,6 +73,13 @@ export function parseRemotes({ remotes }) {
   return names;
 }
 
+/** Reads the refs reply's user.email: the value, or null when it's unset; throws for output that doesn't end in NUL. */
+export function parseUserEmail({ userEmail }) {
+  if (userEmail === '') return null;
+  if (!/^[^\0]*\0$/.test(userEmail)) throw malformed('parseUserEmail', `the value followed by a NUL, got ${JSON.stringify(userEmail)}`);
+  return userEmail.slice(0, -1);
+}
+
 /** Reads `worktree list --porcelain -z` output. */
 export function parseWorktrees({ worktrees }) {
   const list = [];

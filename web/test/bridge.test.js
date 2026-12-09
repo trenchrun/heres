@@ -686,6 +686,24 @@ test('mock sessions=squashed adds a working session in the squashed worktree to 
   });
 });
 
+test('mock sessions in the website set put the shown worktree, x, y and squashed sessions in its own folders', async () => {
+  const bridge = statusBridge('?mock=website&sessions=squashed');
+  const changed = nextEvent(bridge, 'agentStatus');
+
+  const reply = await bridge.request('agentStatus');
+  await changed;
+
+  assert.deepEqual(reply, {
+    sessions: [
+      mockSession('/fixtures/website', 'working', 25, 1, MOCK_TASK),
+      mockSession('/fixtures/new-pricing-page', 'needsYou', 4),
+      mockSession('/fixtures/bright-running-fox', 'done', 60),
+      mockSession('/fixtures/bright-running-fox', 'done', 180),
+      mockSession('/fixtures/quiet-river', 'working', 10),
+    ],
+  });
+});
+
 test('mock sessions with an unknown case fails agentStatus, naming sessions', async () => {
   await assert.rejects(statusBridge('?mock&sessions=asleep').request('agentStatus'), {
     code: 'invalidRequest',

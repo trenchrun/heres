@@ -82,8 +82,11 @@ const MODES_ERROR = `Invalid tools.product.notes in ${SUPPORT}/modes.json: expec
 const SETTINGS_KINDS = new Set(['settings', 'setSettings', 'resetSettings']);
 const MODES_KINDS = new Set(['modes', 'setDefaultMode', 'setTools', 'resetTools', 'resetModes']);
 const MODES = ['engineering', 'product'];
-// the scripted fixture's worktrees, in which ?sessions gives agent sessions, and the task of the shown worktree's session
-const SCRIPTED_WORKTREES = { shown: '/fixtures/scripted', x: '/fixtures/x', y: '/fixtures/y', squashed: '/fixtures/squashed' };
+// each recorded set's worktrees, in which ?sessions gives agent sessions, the scripted set's for other sets, and the task of the shown worktree's session
+const SESSION_WORKTREES = {
+  scripted: { shown: '/fixtures/scripted', x: '/fixtures/x', y: '/fixtures/y', squashed: '/fixtures/squashed' },
+  website: { shown: '/fixtures/website', x: '/fixtures/new-pricing-page', y: '/fixtures/bright-running-fox', squashed: '/fixtures/quiet-river' },
+};
 const SESSIONS_TASK = 'agent-status step 3/4: Statuses and their settings on the page';
 const SESSION_CASES = ['working', 'needsYou', 'done', 'idle', 'others', 'squashed'];
 const MINUTE_MS = 60_000;
@@ -167,7 +170,7 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay, now }) {
   const settings = mockSettings(location, fetch, query);
   const mode = mockMode(location, fetch, query);
   const modes = mockModes(location, fetch, query);
-  const agentStatus = mockAgentStatus(query, { agentDelay, now });
+  const agentStatus = mockAgentStatus(query, SESSION_WORKTREES[set] ?? SESSION_WORKTREES.scripted, { agentDelay, now });
   // ?notDownloaded fails every changes request until a download of its hash and parent succeeds
   const downloaded = query.has('notDownloaded') ? new Set() : null;
   let navigation = () => mockNavigation(location, set, fetch);
@@ -459,8 +462,8 @@ function mockModes(location, fetch, query) {
   };
 }
 
-// ?sessions=<case> replies with sessions in the scripted worktrees, timed before page load; one delay after the first request, x turns to working
-function mockAgentStatus(query, { agentDelay, now }) {
+// ?sessions=<case> replies with sessions in the set's worktrees, timed before page load; one delay after the first request, x turns to working
+function mockAgentStatus(query, worktrees, { agentDelay, now }) {
   const name = query.get('sessions');
   const second = () => Math.floor(now() / 1000) * 1000;
   const loaded = second();
@@ -484,7 +487,7 @@ function mockAgentStatus(query, { agentDelay, now }) {
         globalThis.heres.onEvent({ type: 'agentStatus' });
       }, agentDelay);
     }
-    const { shown, x, y, squashed } = SCRIPTED_WORKTREES;
+    const { shown, x, y, squashed } = worktrees;
     const inX =
       changed === null ? session(x, 'needsYou', 4 * MINUTE_MS) : { worktree: x, state: 'working', since: time(changed), at: time(changed), task: null };
     if (name === 'others') return { ok: true, data: { sessions: [inX, session(y, 'needsYou', 2 * MINUTE_MS)] } };

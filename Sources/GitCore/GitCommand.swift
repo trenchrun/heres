@@ -169,6 +169,9 @@ public struct GitCommand: Sendable, Hashable {
     /// Prints each `heres.agent` value from every config file git reads, each followed by NUL, or nothing with exit code 1 when it is unset.
     public static let agentPatterns = GitCommand(.config, ["-z", "--get-all", "heres.agent"], allowedExitCodes: [0, 1])
 
+    /// Prints `user.email` from every config file git reads, followed by NUL, or nothing with exit code 1 when it is unset.
+    public static let userEmail = GitCommand(.config, ["-z", "--get", "user.email"], allowedExitCodes: [0, 1])
+
     /// Lists origin/HEAD, main and master, those that exist, as their ref, symref target and commit, NUL-separated, one ref per line.
     public static let baseRefs = GitCommand(.forEachRef, [
         "--format=%(refname)%00%(symref)%00%(objectname)", "refs/remotes/origin/HEAD", "refs/heads/main", "refs/heads/master",
