@@ -41,6 +41,55 @@ private func reply(_ data: [String: JSONValue], _ key: String) -> [String: JSONV
         #expect(try SettingsRequest.decode(kind: "resetSettings", params: [:]) == .reset)
     }
 
+    @Test func modesDecodes() throws {
+        #expect(try SettingsRequest.decode(kind: "modes", params: [:]) == .modes)
+    }
+
+    @Test(arguments: Mode.allCases)
+    func setDefaultModeDecodesItsMode(mode: Mode) throws {
+        #expect(try SettingsRequest.decode(kind: "setDefaultMode", params: ["mode": .string(mode.rawValue)]) == .setDefaultMode(mode))
+    }
+
+    @Test func setToolsDecodesItsModeAndChanges() throws {
+        let changes: [String: JSONValue] = ["history": .string("laneGraph"), "notes": .bool(false), "switch": .bool(true)]
+
+        let request = try SettingsRequest.decode(kind: "setTools", params: ["mode": .string("product"), "changes": .object(changes)])
+
+        #expect(request == .setTools(mode: .product, changes: changes))
+    }
+
+    @Test(arguments: Mode.allCases)
+    func resetToolsDecodesItsMode(mode: Mode) throws {
+        #expect(try SettingsRequest.decode(kind: "resetTools", params: ["mode": .string(mode.rawValue)]) == .resetTools(mode))
+    }
+
+    @Test func resetModesDecodes() throws {
+        #expect(try SettingsRequest.decode(kind: "resetModes", params: [:]) == .resetModes)
+    }
+
+    @Test(arguments: [
+        ("modes", ["mode": .string("product")], "mode"),
+        ("setDefaultMode", [:], "mode"),
+        ("setDefaultMode", ["mode": .string("design")], "mode"),
+        ("setDefaultMode", ["mode": .bool(true)], "mode"),
+        ("setDefaultMode", ["mode": .string("product"), "repo": .string("/a")], "repo"),
+        ("setTools", ["changes": .object(["notes": .bool(false)])], "mode"),
+        ("setTools", ["mode": .string("design"), "changes": .object(["notes": .bool(false)])], "mode"),
+        ("setTools", ["mode": .string("product")], "changes"),
+        ("setTools", ["mode": .string("product"), "changes": .object([:])], "changes"),
+        ("setTools", ["mode": .string("product"), "changes": .array([])], "changes"),
+        ("setTools", ["mode": .string("product"), "changes": .object(["timeline": .bool(true)])], "changes.timeline"),
+        ("setTools", ["mode": .string("product"), "changes": .object(["notes": .string("off")])], "changes.notes"),
+        ("setTools", ["mode": .string("product"), "changes": .object(["history": .string("timeline")])], "changes.history"),
+        ("setTools", ["mode": .string("product"), "changes": .object(["notes": .bool(false)]), "all": .bool(true)], "all"),
+        ("resetTools", [:], "mode"),
+        ("resetTools", ["mode": .string("design")], "mode"),
+        ("resetModes", ["mode": .string("product")], "mode"),
+    ] as [(String, [String: JSONValue], String)])
+    func anInvalidModesRequestThrowsNamingItsField(kind: String, params: [String: JSONValue], field: String) {
+        #expect { try SettingsRequest.decode(kind: kind, params: params) } throws: { invalidField($0) == field }
+    }
+
     @Test(arguments: [
         ("setSettings", [:], "params"),
         ("setSettings", ["theme": .string("dark")], "theme"),

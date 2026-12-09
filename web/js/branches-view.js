@@ -25,6 +25,7 @@ export function createBranchesView(button, root, { onOpen = () => {}, onPick = (
   let content = null;
   let shownKey = null;
   let highlighted = null;
+  let controls = { switching: true, newBranch: true, pull: true };
 
   root.addEventListener('beforetoggle', (event) => {
     if (event.newState === 'open') place();
@@ -35,7 +36,7 @@ export function createBranchesView(button, root, { onOpen = () => {}, onPick = (
       filter.value = '';
       highlighted = null;
       render();
-      filter.focus();
+      focusFirst();
       onOpen();
     } else if (document.activeElement === null || document.activeElement === document.body || root.contains(document.activeElement)) {
       button.focus();
@@ -80,6 +81,10 @@ export function createBranchesView(button, root, { onOpen = () => {}, onPick = (
     if (isOpen()) root.hidePopover();
   }
 
+  function focusFirst() {
+    (controls.switching ? filter : list.querySelector('.branches-new .branches-main'))?.focus();
+  }
+
   function pick(action) {
     close();
     onPick(action);
@@ -91,7 +96,7 @@ export function createBranchesView(button, root, { onOpen = () => {}, onPick = (
   }
 
   function shownRows() {
-    if (content === null) return { local: [], remote: [] };
+    if (content === null || !controls.switching) return { local: [], remote: [] };
     return { local: filterRows(content.rows.local, filter.value), remote: filterRows(content.rows.remote, filter.value) };
   }
 
@@ -100,9 +105,9 @@ export function createBranchesView(button, root, { onOpen = () => {}, onPick = (
     return [...local, ...remote].filter((row) => row.action !== null);
   }
 
-  // the enabled rows' refs, then New Branch…, which is always shown
+  // the enabled rows' refs, then New Branch…, which shows while its tool is on
   function highlightable() {
-    return [...enabledRows().map((row) => row.ref), NEW_BRANCH];
+    return [...enabledRows().map((row) => row.ref), ...(controls.newBranch ? [NEW_BRANCH] : [])];
   }
 
   // the highlighted row while it stays enabled and shown, else the first enabled row
@@ -121,15 +126,18 @@ export function createBranchesView(button, root, { onOpen = () => {}, onPick = (
 
   function render() {
     const { local, remote } = shownRows();
-    const key = JSON.stringify({ local, remote, countsError: content?.countsError ?? null });
+    const key = JSON.stringify({ local, remote, countsError: content?.countsError ?? null, controls });
     if (key !== shownKey) {
       shownKey = key;
+      filter.hidden = !controls.switching;
       const nodes = [];
-      if (content?.countsError != null) nodes.push(element('pre', 'branches-message error', content.countsError));
-      if (local.length > 0) nodes.push(element('div', 'branches-header', 'Local branches'), section(local));
-      if (remote.length > 0) nodes.push(element('div', 'branches-header', 'Remote branches'), section(remote));
-      if (local.length === 0 && remote.length === 0) nodes.push(element('div', 'branches-message', 'No branches match'));
-      nodes.push(newBranchNode());
+      if (controls.switching) {
+        if (content?.countsError != null) nodes.push(element('pre', 'branches-message error', content.countsError));
+        if (local.length > 0) nodes.push(element('div', 'branches-header', 'Local branches'), section(local));
+        if (remote.length > 0) nodes.push(element('div', 'branches-header', 'Remote branches'), section(remote));
+        if (local.length === 0 && remote.length === 0) nodes.push(element('div', 'branches-message', 'No branches match'));
+      }
+      if (controls.newBranch) nodes.push(newBranchNode());
       list.replaceChildren(...nodes);
     }
     showHighlight();
@@ -196,7 +204,7 @@ export function createBranchesView(button, root, { onOpen = () => {}, onPick = (
       showHighlight();
     });
     item.append(main);
-    if (row.kind === 'local' && row.pull !== null) {
+    if (row.kind === 'local' && row.pull !== null && controls.pull) {
       const pull = element('button', 'branches-pull', row.pull.label);
       pull.type = 'button';
       pull.tabIndex = -1;
@@ -210,19 +218,26 @@ export function createBranchesView(button, root, { onOpen = () => {}, onPick = (
   return {
     isOpen,
     close,
-    /** Opens the popover with focus in its filter, or moves focus there while it's open; nothing while the button is hidden. */
+    /** Opens the popover with focus in its filter, or moves focus there while it's open; nothing while the button is hidden or shows the name alone. */
     open() {
-      if (button.hidden) return;
-      if (isOpen()) filter.focus();
+      if (button.hidden || !button.hasAttribute('popovertarget')) return;
+      if (isOpen()) focusFirst();
       else root.showPopover();
     },
-    /** Shows the head on the button, hidden while the checkout `action` state is null or HEAD is unborn, and the rows with the counts' failure. */
-    show({ head, action, switching, rows, countsError }) {
+    /** Shows the head on the button, hidden while the checkout `action` is null or HEAD is unborn, the rows, the counts' failure and the `shown` tools. */
+    show({ head, action, switching, rows, countsError, shown = { switching: true, newBranch: true, pull: true } }) {
+      controls = shown;
+      const popover = shown.switching || shown.newBranch;
       button.hidden = action === null || head.hash === null;
-      if (button.hidden) close();
-      if (switching) label.textContent = 'Switching…';
-      else label.textContent = head.ref === null ? `Detached at ${shortHash(head.hash ?? '')}` : head.ref.replace(/^refs\/heads\//, '');
-      button.title = head.ref === null ? 'HEAD is detached. Switch to a branch' : 'Switch to another branch';
+      if (popover) button.setAttribute('popovertarget', root.id);
+      else button.removeAttribute('popovertarget');
+      button.classList.toggle('name-only', !popover);
+      if (button.hidden || !popover) close();
+      const name = head.ref === null ? `Detached at ${shortHash(head.hash ?? '')}` : head.ref.replace(/^refs\/heads\//, '');
+      label.textContent = switching ? 'Switching…' : name;
+      if (shown.switching) button.title = head.ref === null ? 'HEAD is detached. Switch to a branch' : 'Switch to another branch';
+      else if (shown.newBranch) button.title = "Create a branch at HEAD's commit";
+      else button.title = head.ref === null ? 'HEAD is detached' : `${name} is checked out`;
       content = { rows, countsError };
       if (isOpen()) render();
     },

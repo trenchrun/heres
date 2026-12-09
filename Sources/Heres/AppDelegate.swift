@@ -14,7 +14,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         bundled: Bundle.main.resourceURL!.appendingPathComponent("skills", isDirectory: true), folder: AgentSkills.folder(besides: SelectionSnapshot.fileURL)
     )
     private let agentStatus = AgentStatusStore(folder: AgentSession.folder(besides: SelectionSnapshot.fileURL), settingsFile: AppDelegate.settingsFile)
-    private lazy var settingsBridge = SettingsBridge(fileURL: Self.settingsFile, skills: skills, agentStatus: agentStatus)
+    private let modes = ModeStore(fileURL: ModeSettings.fileURL(besides: SelectionSnapshot.fileURL))
+    private lazy var settingsBridge = SettingsBridge(fileURL: Self.settingsFile, skills: skills, agentStatus: agentStatus, modes: modes)
     private lazy var settingsWindow = SettingsWindowController(bridge: settingsBridge)
     private var openPanel: NSOpenPanel?
     private var opening = 0
@@ -24,6 +25,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         installSkills()
         agentStatus.onChange = { [weak self] keys in self?.agentStatusChanged(keys) }
         agentStatus.start()
+        modes.onChange = { [weak self] in self?.modesChanged() }
+        NotificationCenter.default.addObserver(forName: NSWindow.didBecomeMainNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { MainMenu.updateToolItems() }
+        }
         // without window tabs, AppKit adds no tab items to the View and Window menus
         NSWindow.allowsAutomaticWindowTabbing = false
         NSApp.mainMenu = MainMenu.make()
@@ -33,15 +38,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    // without a settings file, Heres writes the defaults and shows the settings with their introduction
+    // without a settings file, Heres writes the defaults and it's a first launch; the settings show at a first launch and while no mode is chosen
     func applicationDidFinishLaunching(_ notification: Notification) {
-        guard !FileManager.default.fileExists(atPath: Self.settingsFile.path) else { return }
-        do throws(GitError) {
-            try AgentSettings.reset(Self.settingsFile)
-        } catch {
-            if case .failure(_, let message) = BridgeReply(error) { NSLog("Heres couldn't write its default settings: %@", message) }
+        let isFirstLaunch = !FileManager.default.fileExists(atPath: Self.settingsFile.path)
+        if isFirstLaunch {
+            do throws(GitError) {
+                try AgentSettings.reset(Self.settingsFile)
+            } catch {
+                if case .failure(_, let message) = BridgeReply(error) { NSLog("Heres couldn't write its default settings: %@", message) }
+            }
         }
-        settingsWindow.show(first: true)
+        if isFirstLaunch || modes.needsModeChoice { settingsWindow.show(first: isFirstLaunch, chooseMode: modes.needsModeChoice) }
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
@@ -121,7 +128,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Shows the Settings window, or brings it forward when it is already showing.
     @objc func showSettings(_ sender: Any?) {
-        settingsWindow.show(first: false)
+        settingsWindow.show(first: false, chooseMode: false)
     }
 
     /// Opens the folder an Open Recent item stands for.
@@ -139,6 +146,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if case .failure(_, let message) = BridgeReply(error) { NSLog("Heres couldn't read its settings and uses the default links: %@", message) }
         }
         skills.install(links: links)
+    }
+
+    // any change can reach any repository, through the default mode or a mode's tools
+    private func modesChanged() {
+        for window in windows.values { window.modeChanged() }
+        MainMenu.updateToolItems()
     }
 
     private func agentStatusChanged(_ keys: Set<RepoKey>) {
@@ -206,7 +219,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             page = existing.show(client)
             if !background { existing.showWindow(nil) }
         } else {
-            let controller = RepoWindowController(client: client, selections: selections, agentStatus: agentStatus) { [weak self] key in
+            let controller = RepoWindowController(client: client, selections: selections, agentStatus: agentStatus, modes: modes) { [weak self] key in
                 self?.windows[key] = nil
             }
             windows[key] = controller

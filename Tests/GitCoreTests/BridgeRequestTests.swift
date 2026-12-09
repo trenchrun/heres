@@ -536,6 +536,30 @@ private func switchParams(
         #expect { try BridgeRequest.decode(kind: "takeAutoFetch", params: ["fetch": .bool(true)]) } throws: { invalidField($0) == "fetch" }
     }
 
+    @Test func modeDecodesWithoutParams() throws {
+        #expect(try BridgeRequest.decode(kind: "mode", params: [:]) == .mode)
+    }
+
+    @Test func modeRejectsAParamNamingIt() {
+        #expect { try BridgeRequest.decode(kind: "mode", params: ["mode": .string("product")]) } throws: { invalidField($0) == "mode" }
+    }
+
+    @Test(arguments: ["uncommitted", "notes", "selection", "reviews", "cleanUp"])
+    func turnOnToolDecodesASwitch(tool: String) throws {
+        #expect(try BridgeRequest.decode(kind: "turnOnTool", params: ["tool": .string(tool)]) == .turnOnTool(tool))
+    }
+
+    @Test(arguments: [
+        ([:], "tool"),
+        (["tool": JSONValue.bool(true)], "tool"),
+        (["tool": .string("laneGraph")], "tool"),
+        (["tool": .string("timeline")], "tool"),
+        (["tool": .string("notes"), "mode": .string("product")], "mode"),
+    ] as [([String: JSONValue], String)])
+    func turnOnToolRefusesNamingItsField(params: [String: JSONValue], field: String) {
+        #expect { try BridgeRequest.decode(kind: "turnOnTool", params: params) } throws: { invalidField($0) == field }
+    }
+
     @Test func removeWorktreeDecodesItsTargetAndWhetherASessionIsOpen() throws {
         #expect(try BridgeRequest.decode(kind: "removeWorktree", params: ["path": .string("/work/a"), "head": .string(hashA), "agentSession": .bool(true)])
             == .removeWorktree(WorktreeTarget(path: "/work/a", head: try CommitHash(hashA)), agentSession: true))

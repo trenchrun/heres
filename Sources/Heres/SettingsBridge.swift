@@ -2,7 +2,7 @@ import Foundation
 import GitCore
 import WebKit
 
-/// Answers the Settings page's requests: reads and writes the agent settings file, and applies the changes to the skills and agent statuses.
+/// Answers the Settings page's requests: reads and writes the agent settings file, applying its changes to the skills and agent statuses, and the modes.
 @MainActor
 final class SettingsBridge: NSObject, WKScriptMessageHandlerWithReply {
     private static let agentStatusKeys: Set = ["agentStatus", "taskDescriptions", "dockBadge"]
@@ -10,11 +10,13 @@ final class SettingsBridge: NSObject, WKScriptMessageHandlerWithReply {
     private let fileURL: URL
     private let skills: AgentSkills
     private let agentStatus: AgentStatusStore
+    private let modes: ModeStore
 
-    init(fileURL: URL, skills: AgentSkills, agentStatus: AgentStatusStore) {
+    init(fileURL: URL, skills: AgentSkills, agentStatus: AgentStatusStore, modes: ModeStore) {
         self.fileURL = fileURL
         self.skills = skills
         self.agentStatus = agentStatus
+        self.modes = modes
     }
 
     func userContentController(
@@ -46,6 +48,8 @@ final class SettingsBridge: NSObject, WKScriptMessageHandlerWithReply {
                 settings = try AgentSettings.reset(fileURL)
                 skills.install(links: settings.links)
                 agentStatus.refresh()
+            case .modes, .setDefaultMode, .setTools, .resetTools, .resetModes:
+                return modes.reply(to: request)
             }
         } catch {
             var message = "\(error)"

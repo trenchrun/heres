@@ -1,0 +1,135 @@
+/** The Settings page's modes: checks the `modes` reply, and builds the mode question and each mode's rows. */
+
+import { MODE_NAMES, TOOL_NAMES } from './tools.js';
+
+const REGION_KINDS = ['choice', 'switches'];
+const CHOICE_LABEL = 'Tool';
+
+// one line per region and tool; a switch's says what it shows
+const DESCRIPTIONS = {
+  words: 'The words the window uses for commits, branches and changes.',
+  gitTerms: "Git's own terms: commit, branch, worktree and diff.",
+  history: 'The list of commits and how it is drawn.',
+  laneGraph: 'The commit graph with branch lanes, the branches menu, Follow HEAD, the Agents filter and search.',
+  details: 'What the window shows of the selected commit.',
+  commitPane: 'The message, author and committer, hash, parents and refs.',
+  changes: "The selected commit's changed files and how their changes show.",
+  lineDiff: 'The changed files, and the diff with word highlights and its side-by-side layout, with Download in a partial clone.',
+  workingState: 'The work beside the commits.',
+  uncommitted: 'The Uncommitted toggle and Show Uncommitted Changes, for the changes not yet committed.',
+  worktrees: 'The worktree switcher and its popover, and Switch to Worktree.',
+  ranges: "The range control and Review Work, for a branch's commits since its base.",
+  agent: 'What the window shows of your agents, and what it sends them.',
+  status: "Each agent's status in the toolbar and the worktree switcher.",
+  notes: "An agent's notes: the notes bar, the notes in the panes, and Previous Note and Next Note.",
+  selection: 'Send Selection to Agent (⌘↩), and the Send … to Agent items of the context menus.',
+  reviews: 'Comments in the panes, the review bar, Add Comment, Send Review (⇧⌘↩), and Previous Comment and Next Comment.',
+  actions: 'What the window does with git.',
+  fetch: 'The Fetch button and Repository ▸ Fetch, and the fetch when a window opens.',
+  pull: 'The Pull button and Repository ▸ Pull, and Switch and Pull.',
+  switch: 'Switching in the branch popover, Repository ▸ Switch Branch…, and the Switch to and Check Out items.',
+  newBranch: 'New Branch from Here…, Repository ▸ New Branch…, and New Branch in the branch popover.',
+  cleanUp: 'Remove Worktree…, Repository ▸ Clean Up…, and the Clean Up… button.',
+};
+
+/** The mode question's heading, one choice per mode with its description, and the footer. */
+export const QUESTION = {
+  heading: 'How will you use Heres?',
+  modes: [
+    {
+      id: 'engineering',
+      label: MODE_NAMES.engineering,
+      description:
+        "For software engineers: the commit graph with branch lanes, each commit's changed files and their line diffs, and actions on branches and worktrees.",
+    },
+    {
+      id: 'product',
+      label: MODE_NAMES.product,
+      description: 'For anyone who lets an AI agent work on their files: what changed in each version, in plain words, and comments that reach the agent.',
+    },
+  ],
+  footer: "Each repository can use the other mode from View ▸ Mode, and Settings changes the default and each mode's tools.",
+};
+
+/** Checks the `modes` reply; throws naming the first field that isn't as expected. */
+export function parseModesReply(data) {
+  if (!isObject(data)) throw malformed('the reply', 'an object', data);
+  const { defaultMode, modes } = data;
+  if (defaultMode !== null && !Object.hasOwn(MODE_NAMES, defaultMode)) throw malformed('defaultMode', oneOf([...Object.keys(MODE_NAMES), 'null']), defaultMode);
+  if (!Array.isArray(modes)) throw malformed('modes', 'an array', modes);
+  modes.forEach((mode, index) => checkMode(mode, `modes[${index}]`));
+  return data;
+}
+
+/** A mode's rows: a heading per region, then a choice row or a switch row per tool, each with its name and description. */
+export function modeRows(reply, modeId) {
+  const mode = reply.modes.find((candidate) => candidate.id === modeId);
+  if (mode === undefined) throw new Error(`modeRows: no mode ${JSON.stringify(modeId)} in the reply`);
+  return mode.regions.flatMap((region) => {
+    const heading = { id: region.id, ...named(region.id) };
+    if (region.kind === 'choice') {
+      const options = region.options.map((id) => ({ value: id, ...named(id) }));
+      const chosen = options.find((option) => option.value === region.value);
+      const { value, customized } = region;
+      return [{ id: region.id, region: heading, kind: 'choice', label: CHOICE_LABEL, description: chosen.description, value, options, customized }];
+    }
+    return region.tools.map(({ id, on, customized }) => ({ id, region: heading, kind: 'switch', ...named(id), value: on, options: null, customized }));
+  });
+}
+
+/** The mode's Reset to Defaults button: its title, enabled while the mode is customized. */
+export function resetButton(reply, modeId) {
+  const mode = reply.modes.find((candidate) => candidate.id === modeId);
+  return { label: `Reset ${MODE_NAMES[modeId]} to Defaults`, enabled: mode?.customized === true };
+}
+
+function checkMode(mode, field) {
+  if (!isObject(mode)) throw malformed(field, 'an object', mode);
+  if (!Object.hasOwn(MODE_NAMES, mode.id)) throw malformed(`${field}.id`, oneOf(Object.keys(MODE_NAMES)), mode.id);
+  if (typeof mode.customized !== 'boolean') throw malformed(`${field}.customized`, 'true or false', mode.customized);
+  if (!Array.isArray(mode.regions)) throw malformed(`${field}.regions`, 'an array', mode.regions);
+  mode.regions.forEach((region, index) => checkRegion(region, `${field}.regions[${index}]`));
+}
+
+function checkRegion(region, field) {
+  if (!isObject(region)) throw malformed(field, 'an object', region);
+  if (!isNamed(region.id)) throw malformed(`${field}.id`, 'a region Heres names', region.id);
+  if (!REGION_KINDS.includes(region.kind)) throw malformed(`${field}.kind`, 'choice or switches', region.kind);
+  if (region.kind === 'choice') {
+    if (!Array.isArray(region.options)) throw malformed(`${field}.options`, 'an array', region.options);
+    region.options.forEach((id, index) => {
+      if (!isNamed(id)) throw malformed(`${field}.options[${index}]`, 'a tool Heres names', id);
+    });
+    if (!region.options.includes(region.value)) throw malformed(`${field}.value`, 'one of its options', region.value);
+    if (typeof region.customized !== 'boolean') throw malformed(`${field}.customized`, 'true or false', region.customized);
+    return;
+  }
+  if (!Array.isArray(region.tools)) throw malformed(`${field}.tools`, 'an array', region.tools);
+  region.tools.forEach((tool, index) => {
+    const at = `${field}.tools[${index}]`;
+    if (!isObject(tool)) throw malformed(at, 'an object', tool);
+    if (!isNamed(tool.id)) throw malformed(`${at}.id`, 'a tool Heres names', tool.id);
+    if (typeof tool.on !== 'boolean') throw malformed(`${at}.on`, 'true or false', tool.on);
+    if (typeof tool.customized !== 'boolean') throw malformed(`${at}.customized`, 'true or false', tool.customized);
+  });
+}
+
+function named(id) {
+  return { label: TOOL_NAMES[id], description: DESCRIPTIONS[id] };
+}
+
+function isNamed(id) {
+  return typeof id === 'string' && Object.hasOwn(TOOL_NAMES, id) && Object.hasOwn(DESCRIPTIONS, id);
+}
+
+function oneOf(values) {
+  return `${values.slice(0, -1).join(', ')} or ${values.at(-1)}`;
+}
+
+function isObject(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function malformed(field, expected, value) {
+  return new Error(`parseModesReply: expected ${field} to be ${expected}, got ${JSON.stringify(value)}`);
+}

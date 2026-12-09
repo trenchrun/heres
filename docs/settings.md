@@ -1,6 +1,21 @@
 # Settings
 
-Heres shows its settings at first launch, and Heres ▸ Settings… (⌘,) opens them again. They choose what Heres adds to an agent's context, and each change applies as you make it. Each setting shows how much of an agent's context it frees, at most, when turned off or lowered.
+Heres shows its settings at first launch, and Heres ▸ Settings… (⌘,) opens them again. They hold the modes and their tools, then what Heres adds to an agent's context, and each change applies as you make it.
+
+## Modes
+
+A mode is a choice of tool for every region of the window. Engineering mode is for software engineers: the commit graph with branch lanes, each commit's changed files and their line diffs, and actions on branches and worktrees. Product mode is for anyone who lets an AI agent work on their files. It uses Engineering's tools for now, with Ranges, Send Selection, Switch, New Branch and Remove and Clean Up off.
+
+- **The first-launch question:** while no default mode is chosen, Settings opens at launch and asks how you will use Heres, before the introduction and the settings. The mode you choose becomes the default. Closing the window without choosing asks again at the next launch.
+- **Default mode:** the mode of every repository without its own. View ▸ Mode gives the front window's repository its own mode, and choosing the default's mode there removes it. Every open window applies a change at once.
+- **Tools for:** each region's tools in the mode you pick. Words, History, Details and Changes each use one tool. Working state, Agent and Actions hold switches, and a switch that's off hides its controls, menu items and keys; what it holds, such as review drafts or notes, is kept and shows again when it's turned on. A tool changed from the mode's default is marked Changed, and Reset to Defaults brings back the mode's defaults.
+- **Offers:** when something arrives for a tool that's off in the window's mode (an agent's notes, a range or the uncommitted changes from `heres diff`, review replies, ⌘↩ or ⇧⌘↩), the window offers the tool instead. Turn On turns it on in that mode and shows what arrived, and Dismiss drops it.
+
+Heres keeps the modes in `modes.json` beside `settings.json`, each mode with only the tools that differ from its defaults; the `heres` command doesn't read it. When the file can't be read, windows use Engineering's defaults and show why, launch asks no question, and Settings shows the error with Reset Modes, which rewrites the file empty.
+
+## Agent context
+
+These settings choose what Heres adds to an agent's context. Each shows how much of an agent's context it frees, at most, when turned off or lowered.
 
 - **Links unprompted**, on by default: agents cite commits, files and lines as links that open in Heres without being asked. It costs a short description in every session, the linking skill's or a line of the MCP server's instructions in plugin sessions, and the linking skill each time an agent cites history. Off, agents link only when you ask for Heres, from new sessions on.
 - **Prompt hook**, on by default: a selection or review you send reaches your next prompt to an agent in that repository. It costs only what you send, within the size limit. Off, a Send reaches only an agent waiting for one, or `heres review`.

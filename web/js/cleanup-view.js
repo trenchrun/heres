@@ -107,6 +107,8 @@ export function createCleanupView(dialog, { onToggle, onCleanUp, onRetry, onClos
     isOpen() {
       return dialog.open;
     },
+    /** Closes the dialog, unless the cleanup runs. */
+    close,
   };
 }
 

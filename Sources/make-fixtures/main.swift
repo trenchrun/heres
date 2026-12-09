@@ -5,8 +5,8 @@ import RepoBuilder
 let usage = """
     Usage: make-fixtures
                Records the scripted repo into web/test/fixtures/scripted.json, its note set into scripted-notes.json,
-               its work tree after an agent's edits into scripted-edited.json, and the Settings page's reply on the
-               default settings into settings.json.
+               its work tree after an agent's edits into scripted-edited.json, the Settings page's reply on the
+               default settings into settings.json, and the modes replies into modes.json.
            make-fixtures --from <repo> [--commits <n>] [--name <name>]
                Records a repo's refs, log and newest n commits (default 200) into web/dev-fixtures/<name>.json,
                named after the repo's folder by default.
@@ -101,7 +101,7 @@ final class Recorder {
         case .git(let request):
             reply = await BridgeReply.run(request, on: client)
         case .prefs, .setPrefs, .copyText, .takeNavigation, .showWorktree, .setSelection, .sendSelection, .setReview, .sendReview, .takeReplies, .contextMenu,
-             .revealInFinder, .link, .agentStatus, .takeAutoFetch:
+             .revealInFinder, .link, .agentStatus, .takeAutoFetch, .mode, .turnOnTool:
             throw ToolError(description: "\(kind) is answered by the bridge itself and isn't recorded.")
         case .action, .removeWorktree, .cleanUp, .switchBranch, .createBranch:
             throw ToolError(description: "\(kind) is an action that writes to the repo and isn't recorded.")
@@ -375,6 +375,26 @@ func recordSettings() throws {
     print("Wrote \(file.path)")
 }
 
+/// Records the Settings page's `modes` reply on an empty modes file, and the window page's `mode` reply of a repository in each mode.
+func recordModes() throws {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("heres-modes-\(UUID().uuidString)", isDirectory: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let url = folder.appendingPathComponent("modes.json"), commonDir = "/fixtures/scripted/.git"
+    func entry(_ kind: String, _ params: [String: JSONValue], _ data: [String: JSONValue]) -> JSONValue {
+        .object(["kind": .string(kind), "params": .object(params), "reply": BridgeReply.success(data).json])
+    }
+
+    let settings = try ModeSettings.read(from: url)
+    let modes = entry("modes", [:], settings.settingsReply())
+    let engineering = entry("mode", ["mode": .string("engineering")], settings.windowReply(commonDir: commonDir))
+    let product = entry(
+        "mode", ["mode": .string("product")], try ModeSettings.setRepositoryMode(.product, commonDir: commonDir, in: url).windowReply(commonDir: commonDir)
+    )
+    let file = webRoot.appendingPathComponent("test/fixtures/modes.json")
+    try writeFixture(JSONValue.object(["version": .number(1), "name": .string("modes"), "requests": .array([engineering, product, modes])]), to: file)
+    print("Wrote \(file.path)")
+}
+
 /// Writes a value as pretty-printed JSON with sorted keys and plain slashes, ending in a newline, as the fixture files are.
 func writeFixture(_ value: some Encodable, to file: URL) throws {
     let encoder = JSONEncoder()
@@ -412,6 +432,7 @@ do {
     } else {
         try await recordScripted()
         try recordSettings()
+        try recordModes()
     }
 } catch {
     FileHandle.standardError.write(Data("make-fixtures: \(error)\n".utf8))

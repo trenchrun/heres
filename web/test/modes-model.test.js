@@ -1,0 +1,201 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { QUESTION, modeRows, parseModesReply, resetButton } from '../js/modes-model.js';
+import { loadFixtures, recorded } from './helpers.js';
+
+const fixture = recorded(loadFixtures('modes'), 'modes');
+
+function reply() {
+  return structuredClone(fixture);
+}
+
+function summary(rows) {
+  return rows.map((row) => [row.region.id, row.kind, row.id, row.value]);
+}
+
+function withTool(data, modeId, toolId, change) {
+  const mode = data.modes.find((candidate) => candidate.id === modeId);
+  for (const region of mode.regions) {
+    if (region.id === toolId) Object.assign(region, change);
+    for (const tool of region.tools ?? []) if (tool.id === toolId) Object.assign(tool, change);
+  }
+  return data;
+}
+
+test('parseModesReply accepts the recorded reply', () => {
+  assert.deepEqual(parseModesReply(reply()), fixture);
+});
+
+test('parseModesReply accepts a chosen default mode', () => {
+  assert.equal(parseModesReply({ ...reply(), defaultMode: 'product' }).defaultMode, 'product');
+});
+
+const malformed = [
+  [
+    'a reply that isn\'t an object',
+    () => [],
+    /expected the reply to be an object/,
+  ],
+  [
+    'an unknown default mode',
+    (data) => ({ ...data, defaultMode: 'design' }),
+    /expected defaultMode to be engineering, product or null, got "design"/,
+  ],
+  [
+    'modes that aren\'t an array',
+    (data) => ({ ...data, modes: {} }),
+    /expected modes to be an array/,
+  ],
+  [
+    'an unknown mode',
+    (data) => (data.modes[1].id = 'design', data),
+    /expected modes\[1\]\.id to be engineering or product, got "design"/,
+  ],
+  [
+    'a mode without customized',
+    (data) => (delete data.modes[0].customized, data),
+    /expected modes\[0\]\.customized to be true or false/,
+  ],
+  [
+    'a mode without regions',
+    (data) => (delete data.modes[0].regions, data),
+    /expected modes\[0\]\.regions to be an array/,
+  ],
+  [
+    'a region id without a name',
+    (data) => (data.modes[0].regions[1].id = 'timeline', data),
+    /expected modes\[0\]\.regions\[1\]\.id to be a region Heres names, got "timeline"/,
+  ],
+  [
+    'an unknown region kind',
+    (data) => (data.modes[0].regions[0].kind = 'tabs', data),
+    /expected modes\[0\]\.regions\[0\]\.kind to be choice or switches, got "tabs"/,
+  ],
+  [
+    'an option without a name',
+    (data) => (data.modes[0].regions[1].options.push('timeline'), data),
+    /expected modes\[0\]\.regions\[1\]\.options\[1\] to be a tool Heres names, got "timeline"/,
+  ],
+  [
+    'a choice outside its options',
+    (data) => (data.modes[0].regions[1].value = 'lineDiff', data),
+    /expected modes\[0\]\.regions\[1\]\.value to be one of its options, got "lineDiff"/,
+  ],
+  [
+    'a choice without customized',
+    (data) => (delete data.modes[0].regions[1].customized, data),
+    /expected modes\[0\]\.regions\[1\]\.customized to be true or false/,
+  ],
+  [
+    'switches without tools',
+    (data) => (delete data.modes[0].regions[4].tools, data),
+    /expected modes\[0\]\.regions\[4\]\.tools to be an array/,
+  ],
+  [
+    'a switch id without a name',
+    (data) => (data.modes[0].regions[4].tools[2].id = 'timeline', data),
+    /expected modes\[0\]\.regions\[4\]\.tools\[2\]\.id to be a tool Heres names, got "timeline"/,
+  ],
+  [
+    'a switch without on',
+    (data) => (delete data.modes[1].regions[5].tools[0].on, data),
+    /expected modes\[1\]\.regions\[5\]\.tools\[0\]\.on to be true or false/,
+  ],
+  [
+    'a switch without customized',
+    (data) => (data.modes[1].regions[6].tools[0].customized = 'no', data),
+    /expected modes\[1\]\.regions\[6\]\.tools\[0\]\.customized to be true or false/,
+  ],
+];
+
+for (const [name, change, message] of malformed) {
+  test(`parseModesReply rejects ${name}, naming the field`, () => {
+    assert.throws(() => parseModesReply(change(reply())), (error) => error.message.startsWith('parseModesReply: ') && message.test(error.message));
+  });
+}
+
+test('modeRows gives Engineering a heading per region, a choice row per choice region and a switch row per tool, every switch on', () => {
+  assert.deepEqual(summary(modeRows(parseModesReply(reply()), 'engineering')), [
+    ['words', 'choice', 'words', 'gitTerms'],
+    ['history', 'choice', 'history', 'laneGraph'],
+    ['details', 'choice', 'details', 'commitPane'],
+    ['changes', 'choice', 'changes', 'lineDiff'],
+    ['workingState', 'switch', 'uncommitted', true],
+    ['workingState', 'switch', 'worktrees', true],
+    ['workingState', 'switch', 'ranges', true],
+    ['agent', 'switch', 'status', true],
+    ['agent', 'switch', 'notes', true],
+    ['agent', 'switch', 'selection', true],
+    ['agent', 'switch', 'reviews', true],
+    ['actions', 'switch', 'fetch', true],
+    ['actions', 'switch', 'pull', true],
+    ['actions', 'switch', 'switch', true],
+    ['actions', 'switch', 'newBranch', true],
+    ['actions', 'switch', 'cleanUp', true],
+  ]);
+});
+
+test('modeRows gives Product its switches, with Ranges, Send Selection, Switch, New Branch and Remove and Clean Up off', () => {
+  const off = modeRows(parseModesReply(reply()), 'product').filter((row) => row.kind === 'switch' && !row.value);
+
+  assert.deepEqual(off.map((row) => row.label), ['Ranges', 'Send Selection', 'Switch', 'New Branch', 'Remove and Clean Up']);
+});
+
+test('modeRows names a choice row\'s region and options', () => {
+  const [words] = modeRows(parseModesReply(reply()), 'engineering');
+
+  assert.deepEqual(
+    { region: words.region.label, label: words.label, options: words.options.map(({ value, label }) => ({ value, label })) },
+    { region: 'Words', label: 'Tool', options: [{ value: 'gitTerms', label: 'Git terms' }] },
+  );
+});
+
+test('modeRows marks only the customized rows of the mode asked for', () => {
+  const data = withTool(withTool(reply(), 'product', 'notes', { on: false, customized: true }), 'engineering', 'history', { customized: true });
+
+  const customized = (modeId) => modeRows(parseModesReply(data), modeId).filter((row) => row.customized).map((row) => [row.id, row.value]);
+
+  assert.deepEqual({ engineering: customized('engineering'), product: customized('product') }, {
+    engineering: [['history', 'laneGraph']],
+    product: [['notes', false]],
+  });
+});
+
+test('modeRows throws for a mode the reply doesn\'t hold', () => {
+  assert.throws(() => modeRows(parseModesReply(reply()), 'design'), /modeRows: no mode "design" in the reply/);
+});
+
+test('every region, tool and option in the reply has a name and a description', () => {
+  const rows = ['engineering', 'product'].flatMap((modeId) => modeRows(parseModesReply(reply()), modeId));
+  const options = (row) => (row.options ?? []).flatMap((option) => [option.label, option.description]);
+  const texts = rows.flatMap((row) => [row.region.label, row.region.description, row.label, row.description, ...options(row)]);
+
+  assert.deepEqual(texts.filter((text) => typeof text !== 'string' || text.length === 0), []);
+});
+
+test('a switch row\'s description is its own, and a choice row\'s is its chosen tool\'s', () => {
+  const rows = modeRows(parseModesReply(reply()), 'engineering');
+  const history = rows.find((row) => row.id === 'history');
+  const descriptions = new Set(rows.map((row) => row.description));
+
+  assert.deepEqual([history.description === history.options[0].description, descriptions.size], [true, rows.length]);
+});
+
+test('resetButton names the mode and is enabled only while the mode is customized', () => {
+  const data = reply();
+  data.modes[1].customized = true;
+
+  const parsed = parseModesReply(data);
+
+  assert.deepEqual([resetButton(parsed, 'engineering'), resetButton(parsed, 'product')], [
+    { label: 'Reset Engineering to Defaults', enabled: false },
+    { label: 'Reset Product to Defaults', enabled: true },
+  ]);
+});
+
+test('the question offers each mode by name, with a description', () => {
+  assert.deepEqual(
+    QUESTION.modes.map(({ id, label, description }) => [id, label, description.length > 0]),
+    [['engineering', 'Engineering', true], ['product', 'Product', true]],
+  );
+});

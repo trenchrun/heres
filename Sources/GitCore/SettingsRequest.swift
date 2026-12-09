@@ -3,6 +3,11 @@ public enum SettingsRequest: Sendable, Equatable {
     case read
     case update([String: JSONValue])
     case reset
+    case modes
+    case setDefaultMode(Mode)
+    case setTools(mode: Mode, changes: [String: JSONValue])
+    case resetTools(Mode)
+    case resetModes
 
     private static let toggles: Set = [
         "links", "promptHook", "quotedLines", "mcpPush", "mcpPlaceTools", "mcpSelectionTools", "mcpReviewTools", "mcpWorktreeTools", "agentStatus",
@@ -32,12 +37,41 @@ public enum SettingsRequest: Sendable, Equatable {
         case "resetSettings":
             try rejectParams(params)
             return .reset
+        case "modes":
+            try rejectParams(params)
+            return .modes
+        case "setDefaultMode":
+            try rejectParams(params, except: ["mode"])
+            return .setDefaultMode(try mode(params))
+        case "setTools":
+            try rejectParams(params, except: ["mode", "changes"])
+            let mode = try mode(params)
+            guard case .object(let changes) = params["changes"], !changes.isEmpty else {
+                throw .invalidRequest(field: "changes", reason: "expected an object with one or more tools")
+            }
+            do {
+                try ToolCatalog.validate(changes)
+            } catch .invalidRequest(let key, let reason) {
+                throw .invalidRequest(field: "changes.\(key)", reason: reason)
+            }
+            return .setTools(mode: mode, changes: changes)
+        case "resetTools":
+            try rejectParams(params, except: ["mode"])
+            return .resetTools(try mode(params))
+        case "resetModes":
+            try rejectParams(params)
+            return .resetModes
         default: throw .invalidRequest(field: "kind", reason: "unknown kind \"\(kind)\"")
         }
     }
 
-    private static func rejectParams(_ params: [String: JSONValue]) throws(GitError) {
-        if let key = params.keys.min() { throw .invalidRequest(field: key, reason: "isn't a param this request takes") }
+    private static func rejectParams(_ params: [String: JSONValue], except known: Set<String> = []) throws(GitError) {
+        if let key = params.keys.filter({ !known.contains($0) }).min() { throw .invalidRequest(field: key, reason: "isn't a param this request takes") }
+    }
+
+    private static func mode(_ params: [String: JSONValue]) throws(GitError) -> Mode {
+        guard case .string(let raw) = params["mode"], let mode = Mode(rawValue: raw) else { throw .invalidRequest(field: "mode", reason: Mode.expected) }
+        return mode
     }
 }
 
