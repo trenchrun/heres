@@ -45,6 +45,7 @@
   --note-border: #cddaf0;
   --note-current-bg: #e2edfd;
   --review-bar-bg: #fbf1dc;
+  --offer-bar-bg: #eef0f3;
   --comment-bg: #fffaf0;
   --comment-border: #ead6a8;
   --comment-current-bg: #fcefd2;
@@ -107,6 +108,7 @@
     --note-border: #3b4658;
     --note-current-bg: #233249;
     --review-bar-bg: #342b1b;
+    --offer-bar-bg: #2b2d31;
     --comment-bg: #2a261e;
     --comment-border: #5a4a2c;
     --comment-current-bg: #3a3020;
@@ -731,6 +733,63 @@ select {
 
 .review-position:disabled {
   color: var(--fg);
+}
+
+/* the offer bar: a tool that's off, offered when something arrives that needs it */
+
+.offer-bar {
+  padding: 3px 8px;
+  border-bottom: 1px solid var(--border);
+  background: var(--offer-bar-bg);
+}
+
+.offer-bar[hidden],
+.offer-bar [hidden] {
+  display: none;
+}
+
+.offer-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.offer-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.offer-turn-on,
+.offer-dismiss {
+  flex: none;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--fg);
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.offer-turn-on {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-fg);
+  font-weight: 600;
+}
+
+.offer-turn-on:disabled,
+.offer-dismiss:disabled {
+  opacity: 0.5;
+}
+
+.offer-failure {
+  margin-top: 3px;
+  color: var(--error);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 /* note cards, in the diff and details panes; they are left out of text selections, so neither copied nor counted in the report's lines */

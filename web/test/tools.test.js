@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MODE_NAMES, TOOL_NAMES, actionTool, activeItems, isActive, parseModeReply, shownControls } from '../js/tools.js';
+import { MODE_NAMES, TOOL_NAMES, actionTool, activeItems, isActive, keyTool, offerText, parseModeReply, shownControls, targetTool } from '../js/tools.js';
 import { branchRows, labelRow } from '../js/branches.js';
 import { commitMenu, detailsMenu, diffMenu, fileMenu, joinMenus, refMenu, worktreeMenu } from '../js/menus.js';
 import { parseLog, parseRefs, parseRemotes, parseTracks, parseUpstreams, parseWorktrees } from '../js/parse.js';
@@ -222,4 +222,42 @@ test('MODE_NAMES and TOOL_NAMES name every mode, region and tool id in the modes
 
   assert.deepEqual(listed.map((mode) => MODE_NAMES[mode.id]), ['Engineering', 'Product']);
   assert.deepEqual([...ids].filter((id) => typeof TOOL_NAMES[id] !== 'string'), []);
+});
+
+const hash = '16c33b17543517e10cdb58d18be3b1380048dcf5';
+const base = '78981922613b2afb6025042ff6bd878ac1994e85';
+
+for (const [name, target, tool] of [
+  ['a commit', { commit: hash }, null],
+  ['a commit with a file and lines', { commit: hash, file: 'src/util.txt', lines: { side: 'new', start: 3, end: 5 } }, null],
+  ['a commit with a base', { commit: hash, base }, 'ranges'],
+  ['an uncommitted target with a base', { uncommitted: true, base }, 'ranges'],
+  ['an uncommitted target without a base', { uncommitted: true, file: 'src/util.txt' }, 'uncommitted'],
+  ['a note set', { notes: { version: 1, notes: [{ commit: hash, text: 'Here.' }] } }, 'notes'],
+  ['nothing to show', {}, null],
+]) {
+  test(`targetTool needs ${tool ?? 'no switch'} for ${name}`, () => {
+    assert.equal(targetTool(target), tool);
+  });
+}
+
+test('keyTool needs Send Selection for ⌘↩ and Reviews for ⇧⌘↩', () => {
+  assert.deepEqual([keyTool({ shift: false }), keyTool({ shift: true })], ['selection', 'reviews']);
+});
+
+for (const [arrived, tool, mode, text] of [
+  ['notes', 'notes', 'product', 'Notes from your agent, but Notes is off in Product mode.'],
+  ['range', 'ranges', 'product', 'A range of commits, but Ranges is off in Product mode.'],
+  ['uncommitted', 'uncommitted', 'engineering', 'The uncommitted changes, but Uncommitted is off in Engineering mode.'],
+  ['replies', 'reviews', 'engineering', 'Replies from your agent, but Reviews is off in Engineering mode.'],
+  ['selection', 'selection', 'product', '⌘↩ to send a selection, but Send Selection is off in Product mode.'],
+  ['review', 'reviews', 'engineering', '⇧⌘↩ to send a review, but Reviews is off in Engineering mode.'],
+]) {
+  test(`offerText says what ${arrived} needs in ${MODE_NAMES[mode]} mode`, () => {
+    assert.deepEqual(offerText({ arrived, tool, mode }), { text, turnOn: `Turn On ${TOOL_NAMES[tool]}` });
+  });
+}
+
+test('offerText throws naming an arrival it doesn\'t know', () => {
+  assert.throws(() => offerText({ arrived: 'links', tool: 'notes', mode: 'product' }), /offerText: no text for the arrival "links"/);
 });

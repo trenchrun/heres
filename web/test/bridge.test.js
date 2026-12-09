@@ -271,6 +271,31 @@ test('mock off fails with invalidRequest naming a switch the mode doesn\'t have 
   });
 });
 
+test('mock turnOnTool answers {}, then sends modeChanged with the tool on in the mode\'s reply', async () => {
+  const bridge = mockBridge('?mock&mode=product&off=notes');
+  const changed = nextEvent(bridge, 'modeChanged');
+
+  const reply = await bridge.request('turnOnTool', { tool: 'ranges' });
+  await changed;
+
+  assert.deepEqual([reply, (await bridge.request('mode')).on.toSorted()], [{}, ['fetch', 'pull', 'ranges', 'reviews', 'status', 'uncommitted', 'worktrees']]);
+});
+
+test('mock modesSaveError fails turnOnTool with modesFailed and sends no modeChanged', async () => {
+  const bridge = mockBridge('?mock&off=notes&modesSaveError');
+  const events = [];
+  bridge.onEvent((event) => events.push(event.type));
+
+  await assert.rejects(bridge.request('turnOnTool', { tool: 'notes' }), {
+    code: 'modesFailed',
+    message:
+      'Invalid /Users/you/Library/Application Support/io.github.trenchrun.heres/modes.json: couldn\'t be written: ' +
+      'You don’t have permission to save the file “modes.json” in the folder “io.github.trenchrun.heres”.',
+  });
+  await settled();
+  assert.deepEqual([events, (await bridge.request('mode')).on.includes('notes')], [[], false]);
+});
+
 test('mock takeNavigation returns the URL\'s commit and file once, then nothing', async () => {
   const bridge = mockBridge('?mock&navigate=16c33b17543517e10cdb58d18be3b1380048dcf5&file=src/util.txt');
 

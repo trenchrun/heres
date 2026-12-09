@@ -73,6 +73,10 @@ const SAVE_ERROR =
 const SKILLS_FAILURE =
   `Heres couldn't write its Claude Code skills to ${SUPPORT}/skills: ` +
   'You don’t have permission to save the file “SKILL.md” in the folder “heres-links”.';
+// ?modesSaveError's failed write of the modes file
+const MODES_SAVE_ERROR =
+  `Invalid ${SUPPORT}/modes.json: couldn't be written: ` +
+  'You don’t have permission to save the file “modes.json” in the folder “io.github.trenchrun.heres”.';
 const SETTINGS_KINDS = new Set(['settings', 'setSettings', 'resetSettings']);
 const MODES = ['engineering', 'product'];
 // the scripted fixture's worktrees, in which ?sessions gives agent sessions, and the task of the shown worktree's session
@@ -204,7 +208,7 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay, now }) {
       return actionError === 'createBranch' ? failure('gitFailed', createBranchError(params.name)) : { ok: true, data: {} };
     }
     if (SETTINGS_KINDS.has(kind)) return settings(kind, params);
-    if (kind === 'mode') return mode();
+    if (kind === 'mode' || kind === 'turnOnTool') return mode(kind, params);
     if (kind === 'agentStatus') return agentStatus();
     if (kind === 'changes' && downloaded?.has(`${params.hash} ${params.parent}`) === false) {
       return failure('contentsNotDownloaded', NOT_DOWNLOADED);
@@ -359,11 +363,19 @@ function mockSettings(location, fetch, query) {
 }
 
 // the modes fixture's reply for ?mode=engineering or product, Engineering's without it, less the switches ?off=<tool>[,<tool>…] names
+// and with the ones turnOnTool turned on, which then sends modeChanged
 function mockMode(location, fetch, query) {
   const name = query.get('mode') ?? 'engineering';
   const off = query.get('off')?.split(',') ?? [];
+  const turnedOn = new Set();
   let recorded;
-  return async () => {
+  return async (kind, params) => {
+    if (kind === 'turnOnTool') {
+      if (query.has('modesSaveError')) return failure('modesFailed', MODES_SAVE_ERROR);
+      turnedOn.add(params.tool);
+      setTimeout(() => globalThis.heres.onEvent({ type: 'modeChanged' }));
+      return { ok: true, data: {} };
+    }
     if (!MODES.includes(name)) return failure('invalidRequest', 'Invalid mode: expected engineering or product.');
     recorded ??= loadReplies(location, 'modes', fetch);
     const request = requestKey('mode', { mode: name });
@@ -371,7 +383,8 @@ function mockMode(location, fetch, query) {
     if (!reply.ok) return reply;
     const missing = off.find((tool) => !reply.data.on.includes(tool));
     if (missing !== undefined) return failure('invalidRequest', `Invalid off: ${JSON.stringify(missing)} isn't a switch that's on in ${name} mode.`);
-    return { ok: true, data: { ...reply.data, on: reply.data.on.filter((tool) => !off.includes(tool)) } };
+    const on = new Set([...reply.data.on.filter((tool) => !off.includes(tool)), ...turnedOn]);
+    return { ok: true, data: { ...reply.data, on: [...on] } };
   };
 }
 

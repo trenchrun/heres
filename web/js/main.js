@@ -21,6 +21,7 @@ import { followTarget, navigationStep } from './navigate.js';
 import { isShowing, keepsRange, notesByPane, notesOn, reportedNote } from './notes.js';
 import { createNewBranchView } from './new-branch-view.js';
 import { createNotesBar } from './notes-view.js';
+import { createOfferBar } from './offer-view.js';
 import { overviewRows } from './overview.js';
 import { createPanes } from './panes.js';
 import {
@@ -61,7 +62,7 @@ import {
 import { createReviewBar } from './review-view.js';
 import { actionStates, autoFetchNotice, fetchNotice, pullNotice, trackingState } from './sync.js';
 import { createSyncView } from './sync-view.js';
-import { MODE_NAMES, TOOL_NAMES, activeItems, isActive, parseModeReply, shownControls } from './tools.js';
+import { TOOL_NAMES, activeItems, isActive, keyTool, offerText, parseModeReply, shownControls, targetTool } from './tools.js';
 import { followUncommitted, toggleState, uncommittedSummary } from './uncommitted.js';
 import { createWorktreesView } from './worktrees-view.js';
 
@@ -92,6 +93,8 @@ const COMMAND_TOOLS = {
   nextComment: 'reviews',
   previousComment: 'reviews',
 };
+// what arrived, as offers name it, for the switch a target needs
+const TARGET_ARRIVALS = { notes: 'notes', ranges: 'range', uncommitted: 'uncommitted' };
 const bridge = createBridge(window.location);
 const worktreeButton = document.querySelector('#worktree');
 const worktreeLabel = worktreeButton.querySelector('.worktree-label');
@@ -143,6 +146,7 @@ const reviewBar = createReviewBar(document.querySelector('#review'), {
     showReviewBar();
   },
 });
+const offerBar = createOfferBar(document.querySelector('#offer'), { onTurnOn: turnOnOffered, onDismiss: dismissOffer });
 const files = createFilesView(document.querySelector('#files'), {
   onSelectFile: selectFile,
   onSelectParent: (index) => loadChanges(state.selected, index),
@@ -192,6 +196,8 @@ const state = {
   tools: NO_TOOLS,
   hiddenView: null,
   modeNotice: '',
+  // the offer of a tool that's off: what arrived, the tool, the bar's phase and failure, and what shows once the tool is on
+  offer: null,
   // the repo's top level, which tells the window's own worktree from the others
   root: null,
   scope: 'all',
@@ -399,6 +405,7 @@ function applyTools(tools) {
   showNotes();
   showReviewBar();
   showToolViews(before);
+  applyOffered();
 }
 
 // the Uncommitted or range view a tool turned off leaves shows again once it's back on; the log lists or drops an open range as Ranges turns
@@ -417,12 +424,15 @@ function showToolViews(before) {
   if (state.range !== null && isActive(before, 'ranges') !== active('ranges')) load();
 }
 
-// a failed read keeps the current tools
+// a failed read keeps the current tools, and lets an offer waiting for the read be tried again
 async function reloadMode() {
   try {
     applyTools(await fetchMode());
   } catch (error) {
     showNotice(`The window's mode couldn't be read: ${error.message}`, { failure: true });
+    if (state.offer?.phase !== 'busy') return;
+    state.offer = { ...state.offer, phase: 'failed', message: error.message };
+    showOffer();
   }
 }
 
@@ -434,10 +444,58 @@ function showModeNotice(error) {
   else if (previous !== '' && notice.textContent === previous) showNotice('');
 }
 
-// says that what arrived doesn't show because its tool is off; false, as a target that needs no loads
-function showToolOff(tool, what) {
-  showNotice(`${TOOL_NAMES[tool]} is off in ${MODE_NAMES[state.tools.mode]} mode, so ${what} didn't show.`);
+// offers the tool something that arrived needs, replacing an earlier offer; `kind` is navigation, replies or key, and `apply` shows what arrived
+// false, as a target that needs no loads
+function offer(fields) {
+  state.offer = { kind: 'key', apply: null, ...fields, phase: 'offering', message: null };
+  showOffer();
   return false;
+}
+
+function offerTarget(tool, apply) {
+  return offer({ kind: 'navigation', arrived: TARGET_ARRIVALS[tool], tool, apply });
+}
+
+function showOffer() {
+  if (state.offer === null) {
+    offerBar.show({ kind: 'hidden' });
+    return;
+  }
+  const { arrived, tool, phase, message } = state.offer;
+  offerBar.show({ kind: phase, ...offerText({ arrived, tool, mode: state.tools.mode }), message });
+}
+
+// the modeChanged that follows a success shows what arrived; a failure for an offer replaced meanwhile shows as a notice
+async function turnOnOffered() {
+  const busy = { ...state.offer, phase: 'busy' };
+  state.offer = busy;
+  showOffer();
+  try {
+    await bridge.request('turnOnTool', { tool: busy.tool });
+  } catch (error) {
+    if (state.offer !== busy) {
+      showNotice(`${TOOL_NAMES[busy.tool]} couldn't be turned on: ${error.message}`, { failure: true });
+      return;
+    }
+    state.offer = { ...busy, phase: 'failed', message: error.message };
+    showOffer();
+  }
+}
+
+function dismissOffer() {
+  state.offer = null;
+  showOffer();
+}
+
+// what an offer holds shows once its tool is on, however it was turned on; a key's offer only closes, for the next press to send
+function applyOffered() {
+  const { offer: offered } = state;
+  if (offered === null || !active(offered.tool)) {
+    showOffer();
+    return;
+  }
+  dismissOffer();
+  offered.apply?.();
 }
 
 async function load(full = null) {
@@ -610,23 +668,31 @@ function finishAction(loaded) {
 // takes what to show: a target, or a note set whose first note shows; true when that needs a navigation's loads
 async function takeNavigation() {
   try {
-    const reply = await bridge.request('takeNavigation');
-    if (reply.notes === undefined) return applyTarget(reply);
-    if (active('notes')) return receiveNotes(reply.notes);
-    showToolOff('notes', "your agent's notes");
-    return false;
+    return applyNavigation(await bridge.request('takeNavigation'));
   } catch (error) {
     showNotice(`What to show couldn't be read: ${error.message}`, { failure: true });
     return false;
   }
 }
 
+// shows a target or a note set, or offers the tool it needs; either replaces an offered navigation, as it replaces the current one
+function applyNavigation(reply) {
+  const tool = targetTool(reply);
+  if (tool !== null && !active(tool)) return offerTarget(tool, () => showNavigation(reply));
+  const shows = reply.notes !== undefined || reply.commit !== undefined || reply.uncommitted === true;
+  if (shows && state.offer?.kind === 'navigation') dismissOffer();
+  return reply.notes === undefined ? applyTarget(reply) : receiveNotes(reply.notes);
+}
+
+function showNavigation(reply) {
+  const hadRange = state.range !== null;
+  if (applyNavigation(reply)) loadTarget(hadRange);
+}
+
 // a commit target waits for the history to load, and an uncommitted one turns the mode on and waits for the next load of the changes
-// a target with a base opens its range, and one without closes an open range first; one whose tool is off doesn't show
+// a target with a base opens its range, and one without closes an open range first
 function applyTarget(target) {
   if (target.commit === undefined && target.uncommitted !== true) return false;
-  if (target.base !== undefined && !active('ranges')) return showToolOff('ranges', 'the range');
-  if (target.base === undefined && target.uncommitted === true && !active('uncommitted')) return showToolOff('uncommitted', 'the uncommitted changes');
   showNotice('');
   if (target.base !== undefined) {
     openRange(target);
@@ -669,6 +735,12 @@ function showNote(number) {
     return false;
   }
   state.noteReveal = number;
+  const tool = targetTool(note);
+  if (tool !== null && !active(tool)) {
+    return offerTarget(tool, () => {
+      if (state.notes?.notes[number - 1] === note) goToNote(number);
+    });
+  }
   // a note carries a target's fields, so it applies as one
   if (keepsRange(note, { range: state.range, isLoaded: (hash) => state.byHash.has(hash) })) {
     state.target = note;
@@ -934,7 +1006,7 @@ function endReview() {
   showReview();
 }
 
-// takes the replies the app holds, applying each batch in the order it arrived
+// takes the replies the app holds; with Reviews off, they join the replies an offer holds
 async function takeReplies() {
   let batches;
   try {
@@ -943,6 +1015,16 @@ async function takeReplies() {
     showNotice(`Your agent's replies couldn't be read: ${error.message}`, { failure: true });
     return;
   }
+  if (batches.length > 0 && !active('reviews')) {
+    const held = [...(state.offer?.kind === 'replies' ? state.offer.batches : []), ...batches];
+    offer({ kind: 'replies', arrived: 'replies', tool: 'reviews', batches: held, apply: () => applyReplyBatches(held) });
+    return;
+  }
+  applyReplyBatches(batches);
+}
+
+// applies each batch in the order it arrived
+function applyReplyBatches(batches) {
   const outcomes = batches.map((batch) => {
     const outcome = applyReplies(state.review, batch);
     state.review = outcome.review;
@@ -2118,18 +2200,21 @@ document.addEventListener('keydown', (event) => {
 });
 
 // a focused text field keeps ⌘↩ and ⇧⌘↩ from reaching the menu; a key the page handles doesn't reach it either, so each press sends once
-// the editor saves on ⌘↩; each key sends only while its tool is on
+// the editor saves on ⌘↩; a key whose tool is off offers it, and before the mode is read does nothing
 document.addEventListener('keydown', (event) => {
   if (!event.metaKey || event.altKey || event.ctrlKey || event.key !== 'Enter') return;
-  if (event.shiftKey) {
-    if (!event.target.matches?.('textarea, input[type="search"]')) return;
+  const shift = event.shiftKey;
+  if (!shift && event.target.closest?.('.comment-editor')) return;
+  const tool = keyTool({ shift });
+  if (!active(tool)) {
     event.preventDefault();
-    if (active('reviews')) sendReview();
+    if (state.ready) offer({ arrived: shift ? 'review' : 'selection', tool });
     return;
   }
-  if (event.target.closest?.('.comment-editor')) return;
+  if (shift && !event.target.matches?.('textarea, input[type="search"]')) return;
   event.preventDefault();
-  if (active('selection')) sendToAgent();
+  if (shift) sendReview();
+  else sendToAgent();
 });
 
 // WebKit's menu stays only in the text fields; the views that show Heres' menus have already prevented it

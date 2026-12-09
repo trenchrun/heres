@@ -1,4 +1,4 @@
-/** The modes' tools on the page: their names, the `mode` reply, and the controls, context-menu items and actions each tool owns. */
+/** The modes' tools on the page: their names, the `mode` reply, the controls and actions each tool owns, and what needs a tool that's off. */
 
 /** @typedef {{ mode: string, own: boolean, choices: Record<string, string>, on: Set<string>, error: string|null }} Tools */
 
@@ -48,6 +48,16 @@ const ACTION_TOOLS = {
   copy: null,
   link: null,
   reveal: null,
+};
+
+// what arrived, as an offer names it
+const ARRIVALS = {
+  notes: 'Notes from your agent',
+  range: 'A range of commits',
+  uncommitted: 'The uncommitted changes',
+  replies: 'Replies from your agent',
+  selection: '⌘↩ to send a selection',
+  review: '⇧⌘↩ to send a review',
 };
 
 /** Checks the `mode` reply; throws naming the first field that isn't as expected. */
@@ -109,6 +119,25 @@ export function activeItems({ items, actions }, tools) {
   const shown = tidy[0]?.separator ? tidy.slice(1) : tidy;
   const ids = new Set(shown.map((item) => item.id).filter((id) => id !== undefined));
   return { items: shown, actions: new Map([...actions].filter(([id]) => ids.has(id))) };
+}
+
+/** The switch a navigation target needs: notes, ranges for a target with a base, uncommitted for one without; null when every mode has it. */
+export function targetTool(target) {
+  if (target.notes !== undefined) return 'notes';
+  if (target.base !== undefined) return 'ranges';
+  return target.uncommitted === true ? 'uncommitted' : null;
+}
+
+/** The switch ⌘↩ or ⇧⌘↩ needs. */
+export function keyTool({ shift }) {
+  return shift ? 'reviews' : 'selection';
+}
+
+/** The offer's text and button title for what arrived, the tool it needs and the window's mode; throws for an arrival it doesn't know. */
+export function offerText({ arrived, tool, mode }) {
+  if (!Object.hasOwn(ARRIVALS, arrived)) throw new Error(`offerText: no text for the arrival ${JSON.stringify(arrived)}`);
+  const name = TOOL_NAMES[tool];
+  return { text: `${ARRIVALS[arrived]}, but ${name} is off in ${MODE_NAMES[mode]} mode.`, turnOn: `Turn On ${name}` };
 }
 
 function isObject(value) {
