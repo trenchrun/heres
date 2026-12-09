@@ -456,6 +456,7 @@ select {
   color: var(--error);
 }
 
+.uncommitted-toggle[hidden],
 .uncommitted-badge[hidden],
 .uncommitted-warning[hidden],
 .range-badge[hidden],
@@ -1112,6 +1113,15 @@ select {
 
 .branch-button[hidden] {
   display: none;
+}
+
+/* the branch name alone, without the switcher */
+.branch-button.name-only {
+  cursor: default;
+}
+
+.branch-button.name-only::after {
+  content: none;
 }
 
 .branch-label {

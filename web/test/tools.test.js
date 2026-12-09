@@ -1,0 +1,225 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { MODE_NAMES, TOOL_NAMES, actionTool, activeItems, isActive, parseModeReply, shownControls } from '../js/tools.js';
+import { branchRows, labelRow } from '../js/branches.js';
+import { commitMenu, detailsMenu, diffMenu, fileMenu, joinMenus, refMenu, worktreeMenu } from '../js/menus.js';
+import { parseLog, parseRefs, parseRemotes, parseTracks, parseUpstreams, parseWorktrees } from '../js/parse.js';
+import { loadFixtures, recorded } from './helpers.js';
+
+const modes = loadFixtures('modes');
+const engineeringReply = recorded(modes, 'mode', { mode: 'engineering' });
+const productReply = recorded(modes, 'mode', { mode: 'product' });
+const engineering = parseModeReply(engineeringReply);
+const product = parseModeReply(productReply);
+const without = (...off) => ({ ...engineering, on: new Set([...engineering.on].filter((tool) => !off.includes(tool))) });
+const hidden = (tools) => Object.entries(shownControls(tools)).filter(([, shown]) => !shown).map(([control]) => control);
+const titles = (menu) => menu.items.map((item) => (item.separator ? '—' : item.copy ? '[Copy]' : item.title));
+
+const scripted = loadFixtures();
+const root = '/fixtures/scripted';
+const { commits } = parseLog(recorded(scripted, 'log', { scope: 'all' }));
+const commit = commits.find((candidate) => candidate.subject === 'Rename util');
+const { overview } = recorded(scripted, 'worktrees', { full: true });
+const removable = overview.worktrees.find((entry) => entry.hints.some((hint) => hint.kind === 'remove'));
+const refsReply = recorded(scripted, 'refs');
+const { refs, head } = parseRefs(refsReply);
+const rows = branchRows({
+  refs,
+  head,
+  upstreams: parseUpstreams(refsReply),
+  tracks: parseTracks(recorded(scripted, 'tracks')),
+  remotes: parseRemotes(refsReply),
+  worktrees: parseWorktrees(refsReply),
+  root,
+  busy: null,
+});
+const labelMenu = (ref, text) => refMenu({ ref, text }, { row: labelRow(ref, rows), busy: null });
+const commitPlace = { kind: 'commit', hash: commit.hash, parent: commit.parents[0], firstParent: commit.parents[0] };
+const diffFile = { path: 'src/app/main.txt', oldPath: null };
+const otherWorktreeMenu = () =>
+  worktreeMenu(removable, { root, baseName: 'origin/main', count: 2, hints: removable.hints, agentSession: false, busy: null });
+
+test('parseModeReply reads the fixture\'s Engineering reply: every switch on and each region\'s one tool chosen', () => {
+  assert.deepEqual(engineering, {
+    mode: 'engineering',
+    own: false,
+    choices: { changes: 'lineDiff', details: 'commitPane', history: 'laneGraph', words: 'gitTerms' },
+    on: new Set(['cleanUp', 'fetch', 'newBranch', 'notes', 'pull', 'ranges', 'reviews', 'selection', 'status', 'switch', 'uncommitted', 'worktrees']),
+    error: null,
+  });
+});
+
+test('parseModeReply reads the fixture\'s Product reply: the repository\'s own mode without Ranges, Send Selection, Switch, New Branch or Clean Up', () => {
+  assert.deepEqual(product, {
+    mode: 'product',
+    own: true,
+    choices: { changes: 'lineDiff', details: 'commitPane', history: 'laneGraph', words: 'gitTerms' },
+    on: new Set(['fetch', 'notes', 'pull', 'reviews', 'status', 'uncommitted', 'worktrees']),
+    error: null,
+  });
+});
+
+test('parseModeReply keeps an unreadable modes file\'s error', () => {
+  const message = 'Invalid defaultMode in /x/modes.json: expected engineering or product.';
+
+  assert.equal(parseModeReply({ ...engineeringReply, error: message }).error, message);
+});
+
+for (const [name, data, message] of [
+  ['a reply that is not an object', null, /parseModeReply: expected the reply to be an object, got null/],
+  ['an array reply', [], /parseModeReply: expected the reply to be an object/],
+  ['an unknown mode', { ...engineeringReply, mode: 'design' }, /expected mode to be engineering or product, got "design"/],
+  ['a mode inherited from Object', { ...engineeringReply, mode: 'toString' }, /expected mode to be engineering or product/],
+  ['an own that is not a boolean', { ...engineeringReply, own: 'yes' }, /expected own to be true or false, got "yes"/],
+  ['choices that are an array', { ...engineeringReply, choices: ['lineDiff'] }, /expected choices to be an object of tool ids/],
+  ['a choice that is not a string', { ...engineeringReply, choices: { changes: 3 } }, /expected choices to be an object of tool ids, got \{"changes":3\}/],
+  ['on that is not an array', { ...engineeringReply, on: 'fetch' }, /expected on to be an array of tool ids, got "fetch"/],
+  ['on holding a number', { ...engineeringReply, on: ['fetch', 1] }, /expected on to be an array of tool ids/],
+  ['an error that is a number', { ...engineeringReply, error: 1 }, /expected error to be a message or null, got 1/],
+  ['a missing error', { ...engineeringReply, error: undefined }, /expected error to be a message or null, got undefined/],
+]) {
+  test(`parseModeReply rejects ${name}, naming the field`, () => {
+    assert.throws(() => parseModeReply(data), message);
+  });
+}
+
+test('isActive is true for a switch that is on and a chosen choice tool, and false for a switch that is off', () => {
+  assert.deepEqual([isActive(product, 'notes'), isActive(product, 'lineDiff'), isActive(product, 'ranges')], [true, true, false]);
+});
+
+test('Engineering\'s defaults show every control', () => {
+  assert.deepEqual(hidden(engineering), []);
+});
+
+for (const [tool, controls] of [
+  ['uncommitted', ['uncommittedToggle']],
+  ['worktrees', ['worktreeSwitcher']],
+  ['ranges', ['rangeControl', 'reviewWork']],
+  ['status', ['agentStatus']],
+  ['notes', ['notes']],
+  ['selection', []],
+  ['reviews', ['comments']],
+  ['fetch', ['fetch']],
+  ['pull', ['pull']],
+  ['switch', ['switching']],
+  ['newBranch', ['newBranch']],
+  ['cleanUp', ['cleanUp', 'removeWorktree']],
+]) {
+  test(`${tool} off hides exactly ${controls.length === 0 ? 'no control' : controls.join(' and ')}`, () => {
+    assert.deepEqual(hidden(without(tool)), controls);
+  });
+}
+
+test('Switch and New Branch both off leave the branch name without its popover', () => {
+  assert.deepEqual(hidden(without('switch', 'newBranch')), ['switching', 'newBranch', 'branchPopover']);
+});
+
+test('Product\'s defaults hide the range control, switching, New Branch, Clean Up and the switcher\'s Review Work and Remove', () => {
+  assert.deepEqual(hidden(product), ['rangeControl', 'switching', 'newBranch', 'branchPopover', 'cleanUp', 'reviewWork', 'removeWorktree']);
+});
+
+test('actionTool gives each menu action kind its tool, and none for copying, links and Finder', () => {
+  const kinds = ['switch', 'work', 'uncommitted', 'remove', 'send', 'sendSelection', 'addComment', 'commentFile', 'sendReview', 'switchBranch', 'newBranch'];
+
+  assert.deepEqual(Object.fromEntries([...kinds, 'copy', 'link', 'reveal'].map((kind) => [kind, actionTool({ kind })])), {
+    switch: 'worktrees',
+    work: 'ranges',
+    uncommitted: 'uncommitted',
+    remove: 'cleanUp',
+    send: 'selection',
+    sendSelection: 'selection',
+    addComment: 'reviews',
+    commentFile: 'reviews',
+    sendReview: 'reviews',
+    switchBranch: 'switch',
+    newBranch: 'newBranch',
+    copy: null,
+    link: null,
+    reveal: null,
+  });
+});
+
+test('actionTool covers every action kind the menus emit', () => {
+  const menus = [
+    otherWorktreeMenu(),
+    worktreeMenu({ ...removable, prunable: false }, { root, baseName: 'origin/main', count: 2, hints: [{ kind: 'unlock', command: 'git worktree unlock' }] }),
+    commitMenu(commit),
+    labelMenu('refs/heads/b', 'b'),
+    labelMenu('refs/remotes/origin/remote-only', 'origin/remote-only'),
+    diffMenu({ place: commitPlace, file: diffFile, lines: [], column: null, hasText: true, drafts: 1 }),
+    fileMenu(diffFile, { place: commitPlace, drafts: 1 }),
+    detailsMenu({ place: { kind: 'uncommitted' }, commit: null, hasText: false }),
+  ];
+  const kinds = new Set(menus.flatMap((menu) => [...menu.actions.values()].filter((action) => action !== null).map((action) => action.kind)));
+
+  assert.deepEqual([...kinds].sort(), ['addComment', 'commentFile', 'copy', 'link', 'newBranch', 'remove', 'reveal', 'send', 'sendReview',
+    'sendSelection', 'switch', 'switchBranch', 'uncommitted', 'work']);
+  for (const kind of kinds) assert.doesNotThrow(() => actionTool({ kind }), kind);
+});
+
+test('actionTool throws naming a kind it doesn\'t know', () => {
+  assert.throws(() => actionTool({ kind: 'merge' }), /actionTool: no tool for the menu action kind "merge"/);
+});
+
+test('activeItems on Engineering\'s defaults keeps every item of a joined menu', () => {
+  const menu = joinMenus(labelMenu('refs/heads/b', 'b'), commitMenu(commit));
+
+  assert.deepEqual(activeItems(menu, engineering), menu);
+});
+
+test('activeItems on Product\'s defaults drops a commit\'s Send and New Branch with the separators after them', () => {
+  const menu = activeItems(commitMenu(commit), product);
+
+  assert.deepEqual(
+    { titles: titles(menu), ids: [...menu.actions.keys()] },
+    { titles: ['Copy Hash', 'Copy Subject', 'Copy Link'], ids: ['copy-hash', 'copy-subject', 'copy-link'] },
+  );
+});
+
+test('activeItems on Product\'s defaults drops another worktree\'s Review Work and Remove Worktree… with the separator before it', () => {
+  assert.deepEqual(titles(activeItems(otherWorktreeMenu(), product)), [
+    'Switch to Worktree',
+    'Show Uncommitted Changes',
+    '—',
+    'Copy Path',
+    'Copy Branch Name',
+    'Reveal in Finder',
+  ]);
+});
+
+test('activeItems on Product\'s defaults drops a branch label\'s Switch items, leaving Copy Name', () => {
+  assert.deepEqual(titles(activeItems(labelMenu('refs/heads/b', 'b'), product)), ['Copy Name']);
+});
+
+test('activeItems on Product\'s defaults drops the diff\'s Send, keeping Comment, Send Review and Copy', () => {
+  const menu = diffMenu({ place: commitPlace, file: diffFile, lines: [], column: null, hasText: true, drafts: 1 });
+
+  assert.deepEqual(titles(activeItems(menu, product)), ['Comment on File', 'Send Review to Agent', '—', '[Copy]', 'Copy Link to File', 'Copy Path']);
+});
+
+test('activeItems with Pull off drops Switch and Pull, keeping Switch', () => {
+  assert.deepEqual(titles(activeItems(labelMenu('refs/heads/b', 'b'), without('pull'))), ['Switch to b', '—', 'Copy Name']);
+});
+
+test('activeItems with Reviews off drops a file\'s Comment and Send Review', () => {
+  assert.deepEqual(titles(activeItems(fileMenu(diffFile, { place: commitPlace, drafts: 1 }), without('reviews'))), [
+    'Send File to Agent',
+    '—',
+    'Copy Path',
+    'Copy Link to File',
+  ]);
+});
+
+test('MODE_NAMES and TOOL_NAMES name every mode, region and tool id in the modes fixture', () => {
+  const { modes: listed } = recorded(modes, 'modes');
+  const ids = new Set([...Object.keys(engineering.choices), ...Object.values(engineering.choices), ...engineering.on]);
+  for (const mode of listed) {
+    for (const region of mode.regions) {
+      ids.add(region.id);
+      for (const id of region.options ?? region.tools.map((tool) => tool.id)) ids.add(id);
+    }
+  }
+
+  assert.deepEqual(listed.map((mode) => MODE_NAMES[mode.id]), ['Engineering', 'Product']);
+  assert.deepEqual([...ids].filter((id) => typeof TOOL_NAMES[id] !== 'string'), []);
+});

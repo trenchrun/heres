@@ -95,6 +95,10 @@ export function createNewBranchView(dialog, { onCreate }) {
       dialog.showModal();
       name.focus();
     },
+    /** Closes the dialog, unless the branch is being created. */
+    close() {
+      if (!creating) dialog.close();
+    },
     /** Checks the name against the current refs and shows the busy reason, the running action's or null. */
     update({ refs: shownRefs, busy: reason }) {
       refs = shownRefs;

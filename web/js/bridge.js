@@ -74,6 +74,7 @@ const SKILLS_FAILURE =
   `Heres couldn't write its Claude Code skills to ${SUPPORT}/skills: ` +
   'You don’t have permission to save the file “SKILL.md” in the folder “heres-links”.';
 const SETTINGS_KINDS = new Set(['settings', 'setSettings', 'resetSettings']);
+const MODES = ['engineering', 'product'];
 // the scripted fixture's worktrees, in which ?sessions gives agent sessions, and the task of the shown worktree's session
 const SCRIPTED_WORKTREES = { shown: '/fixtures/scripted', x: '/fixtures/x', y: '/fixtures/y', squashed: '/fixtures/squashed' };
 const SESSIONS_TASK = 'agent-status step 3/4: Statuses and their settings on the page';
@@ -157,6 +158,7 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay, now }) {
   const menuChoice = query.get('menu');
   const agent = query.has('agent');
   const settings = mockSettings(location, fetch, query);
+  const mode = mockMode(location, fetch, query);
   const agentStatus = mockAgentStatus(query, { agentDelay, now });
   // ?notDownloaded fails every changes request until a download of its hash and parent succeeds
   const downloaded = query.has('notDownloaded') ? new Set() : null;
@@ -202,6 +204,7 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay, now }) {
       return actionError === 'createBranch' ? failure('gitFailed', createBranchError(params.name)) : { ok: true, data: {} };
     }
     if (SETTINGS_KINDS.has(kind)) return settings(kind, params);
+    if (kind === 'mode') return mode();
     if (kind === 'agentStatus') return agentStatus();
     if (kind === 'changes' && downloaded?.has(`${params.hash} ${params.parent}`) === false) {
       return failure('contentsNotDownloaded', NOT_DOWNLOADED);
@@ -352,6 +355,23 @@ function mockSettings(location, fetch, query) {
       unreadable = false;
     }
     return reply();
+  };
+}
+
+// the modes fixture's reply for ?mode=engineering or product, Engineering's without it, less the switches ?off=<tool>[,<tool>…] names
+function mockMode(location, fetch, query) {
+  const name = query.get('mode') ?? 'engineering';
+  const off = query.get('off')?.split(',') ?? [];
+  let recorded;
+  return async () => {
+    if (!MODES.includes(name)) return failure('invalidRequest', 'Invalid mode: expected engineering or product.');
+    recorded ??= loadReplies(location, 'modes', fetch);
+    const request = requestKey('mode', { mode: name });
+    const reply = (await recorded).get(request) ?? failure('notRecorded', `No recorded reply for ${request}.`);
+    if (!reply.ok) return reply;
+    const missing = off.find((tool) => !reply.data.on.includes(tool));
+    if (missing !== undefined) return failure('invalidRequest', `Invalid off: ${JSON.stringify(missing)} isn't a switch that's on in ${name} mode.`);
+    return { ok: true, data: { ...reply.data, on: reply.data.on.filter((tool) => !off.includes(tool)) } };
   };
 }
 

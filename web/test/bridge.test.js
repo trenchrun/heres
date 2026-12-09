@@ -239,6 +239,38 @@ test('mock takeAutoFetch says to fetch once with ?autoFetch', async () => {
   assert.deepEqual(replies, [{ fetch: true }, { fetch: false }]);
 });
 
+const modes = loadFixtures('modes');
+
+test('mock mode answers the modes fixture\'s Engineering reply without mode', async () => {
+  assert.deepEqual(await mockBridge().request('mode'), recorded(modes, 'mode', { mode: 'engineering' }));
+});
+
+test('mock mode answers the fixture\'s reply for mode=engineering and mode=product', async () => {
+  const replies = await Promise.all(['engineering', 'product'].map((mode) => mockBridge(`?mock&mode=${mode}`).request('mode')));
+
+  assert.deepEqual(replies, [recorded(modes, 'mode', { mode: 'engineering' }), recorded(modes, 'mode', { mode: 'product' })]);
+});
+
+test('mock off removes the switches it names from the mode\'s reply', async () => {
+  const reply = await mockBridge('?mock&mode=product&off=notes,status').request('mode');
+
+  assert.deepEqual(reply, { ...recorded(modes, 'mode', { mode: 'product' }), on: ['fetch', 'pull', 'reviews', 'uncommitted', 'worktrees'] });
+});
+
+test('mock mode fails with invalidRequest for a mode other than engineering or product', async () => {
+  await assert.rejects(mockBridge('?mock&mode=design').request('mode'), {
+    code: 'invalidRequest',
+    message: 'Invalid mode: expected engineering or product.',
+  });
+});
+
+test('mock off fails with invalidRequest naming a switch the mode doesn\'t have on', async () => {
+  await assert.rejects(mockBridge('?mock&mode=product&off=notes,ranges').request('mode'), {
+    code: 'invalidRequest',
+    message: 'Invalid off: "ranges" isn\'t a switch that\'s on in product mode.',
+  });
+});
+
 test('mock takeNavigation returns the URL\'s commit and file once, then nothing', async () => {
   const bridge = mockBridge('?mock&navigate=16c33b17543517e10cdb58d18be3b1380048dcf5&file=src/util.txt');
 

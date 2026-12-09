@@ -1,0 +1,120 @@
+/** The modes' tools on the page: their names, the `mode` reply, and the controls, context-menu items and actions each tool owns. */
+
+/** @typedef {{ mode: string, own: boolean, choices: Record<string, string>, on: Set<string>, error: string|null }} Tools */
+
+/** The modes' names, by id. */
+export const MODE_NAMES = { engineering: 'Engineering', product: 'Product' };
+
+/** Each region's and tool's name, by id, as offers and Settings show it. */
+export const TOOL_NAMES = {
+  words: 'Words',
+  gitTerms: 'Git terms',
+  history: 'History',
+  laneGraph: 'Lane graph',
+  details: 'Details',
+  commitPane: 'Commit pane',
+  changes: 'Changes',
+  lineDiff: 'Files and line diff',
+  workingState: 'Working state',
+  uncommitted: 'Uncommitted',
+  worktrees: 'Worktrees',
+  ranges: 'Ranges',
+  agent: 'Agent',
+  status: 'Status',
+  notes: 'Notes',
+  selection: 'Send Selection',
+  reviews: 'Reviews',
+  actions: 'Actions',
+  fetch: 'Fetch',
+  pull: 'Pull',
+  switch: 'Switch',
+  newBranch: 'New Branch',
+  cleanUp: 'Remove and Clean Up',
+};
+
+// menus.js's action kinds and the switch each belongs to; null for the ones every mode keeps
+const ACTION_TOOLS = {
+  switch: 'worktrees',
+  work: 'ranges',
+  uncommitted: 'uncommitted',
+  remove: 'cleanUp',
+  send: 'selection',
+  sendSelection: 'selection',
+  addComment: 'reviews',
+  commentFile: 'reviews',
+  sendReview: 'reviews',
+  switchBranch: 'switch',
+  newBranch: 'newBranch',
+  copy: null,
+  link: null,
+  reveal: null,
+};
+
+/** Checks the `mode` reply; throws naming the first field that isn't as expected. */
+export function parseModeReply(data) {
+  if (!isObject(data)) throw malformed('the reply', 'an object', data);
+  const { mode, own, choices, on, error } = data;
+  if (!Object.hasOwn(MODE_NAMES, mode)) throw malformed('mode', Object.keys(MODE_NAMES).join(' or '), mode);
+  if (typeof own !== 'boolean') throw malformed('own', 'true or false', own);
+  if (!isObject(choices) || !Object.values(choices).every((tool) => typeof tool === 'string')) {
+    throw malformed('choices', 'an object of tool ids', choices);
+  }
+  if (!Array.isArray(on) || !on.every((tool) => typeof tool === 'string')) throw malformed('on', 'an array of tool ids', on);
+  if (error !== null && typeof error !== 'string') throw malformed('error', 'a message or null', error);
+  return { mode, own, choices: { ...choices }, on: new Set(on), error };
+}
+
+/** Whether a switch is on or a choice tool is chosen. */
+export function isActive(tools, id) {
+  return tools.on.has(id) || Object.values(tools.choices).includes(id);
+}
+
+/** The window's controls each shown or not; `branchPopover` is false when the branch button shows its name alone. */
+export function shownControls(tools) {
+  const on = (id) => isActive(tools, id);
+  return {
+    worktreeSwitcher: on('worktrees'),
+    agentStatus: on('status'),
+    rangeControl: on('ranges'),
+    uncommittedToggle: on('uncommitted'),
+    notes: on('notes'),
+    comments: on('reviews'),
+    fetch: on('fetch'),
+    pull: on('pull'),
+    switching: on('switch'),
+    newBranch: on('newBranch'),
+    branchPopover: on('switch') || on('newBranch'),
+    cleanUp: on('cleanUp'),
+    reviewWork: on('ranges'),
+    removeWorktree: on('cleanUp'),
+  };
+}
+
+/** The tool a context-menu action belongs to, null for the actions every mode keeps; throws for a kind it doesn't know. */
+export function actionTool(action) {
+  if (!Object.hasOwn(ACTION_TOOLS, action.kind)) throw new Error(`actionTool: no tool for the menu action kind ${JSON.stringify(action.kind)}`);
+  return ACTION_TOOLS[action.kind];
+}
+
+/** The menu with only the items whose actions' tools are active, a Switch and Pull also needing `pull`, and no separator left at an end or doubled. */
+export function activeItems({ items, actions }, tools) {
+  const kept = items.filter((item) => {
+    const action = item.id === undefined ? null : actions.get(item.id);
+    if (action == null) return true;
+    const tool = actionTool(action);
+    if (tool !== null && !isActive(tools, tool)) return false;
+    return !(action.kind === 'switchBranch' && action.pull && !isActive(tools, 'pull'));
+  });
+  const tidy = kept.filter((item, index) => !item.separator || (index > 0 && index < kept.length - 1 && !kept[index + 1].separator));
+  const shown = tidy[0]?.separator ? tidy.slice(1) : tidy;
+  const ids = new Set(shown.map((item) => item.id).filter((id) => id !== undefined));
+  return { items: shown, actions: new Map([...actions].filter(([id]) => ids.has(id))) };
+}
+
+function isObject(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function malformed(field, expected, value) {
+  return new Error(`parseModeReply: expected ${field} to be ${expected}, got ${JSON.stringify(value)}`);
+}

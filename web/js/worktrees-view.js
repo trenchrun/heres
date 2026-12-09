@@ -70,7 +70,7 @@ export function createWorktreesView(root, button, handlers = {}) {
     (same ?? root).focus();
   }
 
-  function rowNode(row) {
+  function rowNode(row, { reviewWork, removeWorktree }) {
     const item = element('li', row.current ? 'worktrees-row current' : 'worktrees-row');
     const main = control('button', 'worktrees-switch', ['switch', row.path]);
     main.title = row.path;
@@ -100,20 +100,22 @@ export function createWorktreesView(root, button, handlers = {}) {
       onContextMenu({ path: row.path, x: event.clientX, y: event.clientY });
     });
     item.append(main);
-    if (!row.reviewable && row.remove === null && row.hints.length === 0) return item;
+    const reviewable = row.reviewable && reviewWork;
+    const removal = removeWorktree ? row.remove : null;
+    if (!reviewable && removal === null && row.hints.length === 0) return item;
 
     const actions = element('div', 'worktrees-actions');
-    if (row.reviewable) {
+    if (reviewable) {
       const review = control('button', 'worktrees-action', ['review', row.path], 'Review');
       review.title = "Show this worktree's work since the base: its changes from the merge base to its working tree";
       review.addEventListener('click', () => run(() => onReview(row.path)));
       actions.append(review);
     }
-    if (row.remove !== null) {
+    if (removal !== null) {
       const remove = control('button', 'worktrees-action', ['remove', row.path], 'Remove');
-      remove.disabled = !row.remove.enabled;
-      const purpose = row.remove.missing ? "Remove this worktree's record; its folder is gone" : "Delete this worktree's folder and its record";
-      remove.title = row.remove.reason ?? purpose;
+      remove.disabled = !removal.enabled;
+      const purpose = removal.missing ? "Remove this worktree's record; its folder is gone" : "Delete this worktree's folder and its record";
+      remove.title = removal.reason ?? purpose;
       remove.addEventListener('click', () => onRemove(row));
       actions.append(remove);
     }
@@ -138,13 +140,13 @@ export function createWorktreesView(root, button, handlers = {}) {
       if (shown !== null) return;
       replace(element('div', 'worktrees-message', 'Loading worktrees…'));
     },
-    /** Shows the header and a row per worktree. */
-    show({ header, rows }) {
-      const key = JSON.stringify({ header, rows });
+    /** Shows the header and a row per worktree, with Review while `reviewWork` and Remove while `removeWorktree`. */
+    show({ header, rows, reviewWork = true, removeWorktree = true }) {
+      const key = JSON.stringify({ header, rows, reviewWork, removeWorktree });
       if (key === shown) return;
       shown = key;
       const list = element('ul', 'worktrees-rows');
-      list.append(...rows.map(rowNode));
+      list.append(...rows.map((row) => rowNode(row, { reviewWork, removeWorktree })));
       replace(element('div', 'worktrees-header', header), list);
     },
     /** Shows the header and rows in place of rows already shown, as after an agent status change; a loading or failed popover stays as it is. */
