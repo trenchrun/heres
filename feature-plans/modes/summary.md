@@ -4,7 +4,7 @@
 
 Heres has two built-in modes, each a choice of tool for every region of the window. Engineering mode is today's Heres, unchanged. Product mode (a working name) applies its defaults to today's tools until the later Modes plans add its own. First launch asks for the app's mode, View ▸ Mode gives a repository its own, Settings lists every tool per mode with Reset to Defaults, and a tool that's off offers itself when something arrives for it.
 
-This is step 1, "Tools and modes", of [the roadmap's Modes](../../docs/roadmap.md#modes).
+This is step 1, "Tools and modes", of [the roadmap's Modes](../../docs/modes-roadmap.md).
 
 ## Scope
 
