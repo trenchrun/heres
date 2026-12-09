@@ -231,7 +231,10 @@ Needed:
 
 ### Order
 
-The steps land on the `modes` branch, through pull requests into it, and `modes` merges into `main` once every step has landed. Each plan is written in `feature-plans/<id>/` when its work starts, from this list and the plans before it.
+The `modes` branch is the base of every step: each plan is written and run on it, and lands on it through pull requests into it. `modes` merges into `main` once every step has landed.
+
+- On `modes`, `.claude/run-plan.toml` starts each run from `origin/modes`, and CI runs for `modes` and the pull requests into it. The merge into `main` removes both.
+- Each plan is written in `feature-plans/<id>/` when its work starts, from this list and the plans before it.
 
 1. `modes`, tools and modes: the tool model, the first-launch choice, a repository's own mode, tools offering themselves, Settings.
 2. Product mode for the reference user, after the first test in [Open](#open):
