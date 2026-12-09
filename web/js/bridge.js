@@ -77,7 +77,10 @@ const SKILLS_FAILURE =
 const MODES_SAVE_ERROR =
   `Invalid ${SUPPORT}/modes.json: couldn't be written: ` +
   'You don’t have permission to save the file “modes.json” in the folder “io.github.trenchrun.heres”.';
+// ?modesError's unreadable modes file
+const MODES_ERROR = `Invalid tools.product.notes in ${SUPPORT}/modes.json: expected true or false.`;
 const SETTINGS_KINDS = new Set(['settings', 'setSettings', 'resetSettings']);
+const MODES_KINDS = new Set(['modes', 'setDefaultMode', 'setTools', 'resetTools', 'resetModes']);
 const MODES = ['engineering', 'product'];
 // the scripted fixture's worktrees, in which ?sessions gives agent sessions, and the task of the shown worktree's session
 const SCRIPTED_WORKTREES = { shown: '/fixtures/scripted', x: '/fixtures/x', y: '/fixtures/y', squashed: '/fixtures/squashed' };
@@ -163,6 +166,7 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay, now }) {
   const agent = query.has('agent');
   const settings = mockSettings(location, fetch, query);
   const mode = mockMode(location, fetch, query);
+  const modes = mockModes(location, fetch, query);
   const agentStatus = mockAgentStatus(query, { agentDelay, now });
   // ?notDownloaded fails every changes request until a download of its hash and parent succeeds
   const downloaded = query.has('notDownloaded') ? new Set() : null;
@@ -208,6 +212,7 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay, now }) {
       return actionError === 'createBranch' ? failure('gitFailed', createBranchError(params.name)) : { ok: true, data: {} };
     }
     if (SETTINGS_KINDS.has(kind)) return settings(kind, params);
+    if (MODES_KINDS.has(kind)) return modes(kind, params);
     if (kind === 'mode' || kind === 'turnOnTool') return mode(kind, params);
     if (kind === 'agentStatus') return agentStatus();
     if (kind === 'changes' && downloaded?.has(`${params.hash} ${params.parent}`) === false) {
@@ -385,6 +390,59 @@ function mockMode(location, fetch, query) {
     if (missing !== undefined) return failure('invalidRequest', `Invalid off: ${JSON.stringify(missing)} isn't a switch that's on in ${name} mode.`);
     const on = new Set([...reply.data.on.filter((tool) => !off.includes(tool)), ...turnedOn]);
     return { ok: true, data: { ...reply.data, on: [...on] } };
+  };
+}
+
+// the modes fixture's Settings reply with the default and the tool values the writes stored in memory, each resolved against the reply's defaults
+function mockModes(location, fetch, query) {
+  let unreadable = query.has('modesError');
+  let defaultMode;
+  let changes = { engineering: {}, product: {} };
+  let recorded;
+  function resolved(data) {
+    const modes = data.modes.map(({ id: mode, regions }) => {
+      const stored = (id, fallback) => changes[mode][id] ?? fallback;
+      const shown = regions.map(({ id, kind, value, options, tools }) => {
+        if (kind === 'choice') return { id, kind, value: stored(id, value), options, customized: stored(id, value) !== value };
+        const switches = tools.map((tool) => ({ id: tool.id, on: stored(tool.id, tool.on), customized: stored(tool.id, tool.on) !== tool.on }));
+        return { id, kind, tools: switches };
+      });
+      const customized = shown.some((region) => region.customized || region.tools?.some((tool) => tool.customized));
+      return { id: mode, customized, regions: shown };
+    });
+    return { defaultMode: defaultMode === undefined ? data.defaultMode : defaultMode, modes };
+  }
+  // a change's key and value as ToolCatalog.validate checks them, against the reply's regions
+  function invalidChange(data, mode, key, value) {
+    const regions = data.modes.find((entry) => entry.id === mode).regions;
+    const choice = regions.find((entry) => entry.kind === 'choice' && entry.id === key);
+    if (choice !== undefined) return choice.options.includes(value) ? null : `expected ${choice.options.join(', ')}`;
+    if (!regions.some((entry) => entry.tools?.some((tool) => tool.id === key))) return "isn't a tool Heres knows";
+    return typeof value === 'boolean' ? null : 'expected true or false';
+  }
+  return async (kind, params) => {
+    if (kind !== 'modes' && query.has('modesSaveError')) return failure('modesFailed', MODES_SAVE_ERROR);
+    if (kind === 'resetModes') {
+      unreadable = false;
+      defaultMode = null;
+      changes = { engineering: {}, product: {} };
+    }
+    if (unreadable) return failure('modesFailed', MODES_ERROR);
+    if (params.mode !== undefined && !MODES.includes(params.mode)) return failure('invalidRequest', 'Invalid mode: expected engineering or product.');
+    recorded ??= loadReplies(location, 'modes', fetch);
+    const request = requestKey('modes', {});
+    const reply = (await recorded).get(request) ?? failure('notRecorded', `No recorded reply for ${request}.`);
+    if (!reply.ok) return reply;
+    if (kind === 'setTools') {
+      for (const [key, value] of Object.entries(params.changes).sort(([a], [b]) => (a < b ? -1 : 1))) {
+        const reason = invalidChange(reply.data, params.mode, key, value);
+        if (reason !== null) return failure('invalidRequest', `Invalid changes.${key}: ${reason}.`);
+      }
+      changes[params.mode] = { ...changes[params.mode], ...params.changes };
+    }
+    if (kind === 'setDefaultMode') defaultMode = params.mode;
+    if (kind === 'resetTools') changes[params.mode] = {};
+    return { ok: true, data: resolved(reply.data) };
   };
 }
 

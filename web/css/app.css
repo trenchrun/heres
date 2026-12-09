@@ -2513,3 +2513,93 @@ select {
   color: var(--error);
   overflow-wrap: anywhere;
 }
+
+.settings-title {
+  margin: 28px 0 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.settings > .modes:first-child > .settings-title {
+  margin-top: 0;
+}
+
+.modes-region-description,
+.mode-choice-description,
+.mode-question-footer {
+  color: var(--fg-dim);
+}
+
+.modes-region .modes-region-description {
+  margin: 4px 0 0;
+}
+
+.mode-changed {
+  flex: none;
+  padding: 0 7px;
+  border: 1px solid var(--accent);
+  border-radius: 9px;
+  color: var(--accent);
+  font-size: 11px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.modes-reset-row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 12px 0 0;
+}
+
+.modes .settings-unreadable,
+.modes .settings-failed {
+  margin: 12px 0 0;
+}
+
+.mode-question h1 {
+  margin: 8px 0 14px;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.mode-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mode-choice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--fg);
+  text-align: left;
+}
+
+.mode-choice:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.mode-choice:disabled {
+  opacity: 0.6;
+}
+
+.mode-choice-name {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.mode-question .setting-error {
+  margin: 12px 0 0;
+}
+
+.mode-question-footer {
+  margin: 16px 0 0;
+}

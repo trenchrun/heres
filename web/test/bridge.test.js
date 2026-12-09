@@ -955,6 +955,102 @@ test('mock skillsFailure gives every settings reply a skills failure message', a
   });
 });
 
+const defaultModes = recorded(modes, 'modes');
+
+// the reply's switches and choices of a mode as [id, value, customized], and whether the mode is customized
+function modeTools(reply, modeId) {
+  const mode = reply.modes.find((candidate) => candidate.id === modeId);
+  const tools = mode.regions.flatMap((region) =>
+    region.kind === 'choice' ? [[region.id, region.value, region.customized]] : region.tools.map((tool) => [tool.id, tool.on, tool.customized]),
+  );
+  return { customized: mode.customized, changed: tools.filter(([, , customized]) => customized) };
+}
+
+test('mock modes replies with the recorded modes reply', async () => {
+  assert.deepEqual(await settingsBridge().request('modes'), defaultModes);
+});
+
+test('mock setDefaultMode stores the default, which the next modes reply holds', async () => {
+  const bridge = settingsBridge();
+
+  const reply = await bridge.request('setDefaultMode', { mode: 'product' });
+
+  assert.deepEqual([reply.defaultMode, (await bridge.request('modes')).defaultMode], ['product', 'product']);
+});
+
+test('mock setTools marks a changed switch and its mode customized, and only that mode', async () => {
+  const reply = await settingsBridge().request('setTools', { mode: 'product', changes: { notes: false, ranges: true } });
+
+  assert.deepEqual([modeTools(reply, 'product'), modeTools(reply, 'engineering')], [
+    { customized: true, changed: [['ranges', true, true], ['notes', false, true]] },
+    { customized: false, changed: [] },
+  ]);
+});
+
+test('mock setTools back to a default value clears its customized mark', async () => {
+  const bridge = settingsBridge();
+  await bridge.request('setTools', { mode: 'engineering', changes: { fetch: false } });
+
+  const reply = await bridge.request('setTools', { mode: 'engineering', changes: { fetch: true } });
+
+  assert.deepEqual(modeTools(reply, 'engineering'), { customized: false, changed: [] });
+});
+
+test('mock resetTools clears one mode\'s changes and keeps the other\'s', async () => {
+  const bridge = settingsBridge();
+  await bridge.request('setTools', { mode: 'engineering', changes: { fetch: false } });
+  await bridge.request('setTools', { mode: 'product', changes: { notes: false } });
+
+  const reply = await bridge.request('resetTools', { mode: 'product' });
+
+  assert.deepEqual([modeTools(reply, 'engineering').customized, modeTools(reply, 'product').customized], [true, false]);
+});
+
+test('mock resetModes clears the default and every mode\'s changes', async () => {
+  const bridge = settingsBridge();
+  await bridge.request('setDefaultMode', { mode: 'product' });
+  await bridge.request('setTools', { mode: 'engineering', changes: { fetch: false } });
+
+  assert.deepEqual(await bridge.request('resetModes'), defaultModes);
+});
+
+test('mock setTools fails with invalidRequest for a key that isn\'t a tool, and setDefaultMode for an unknown mode', async () => {
+  const bridge = settingsBridge();
+
+  await assert.rejects(bridge.request('setTools', { mode: 'product', changes: { timeline: true } }), {
+    code: 'invalidRequest',
+    message: "Invalid changes.timeline: isn't a tool Heres knows.",
+  });
+  await assert.rejects(bridge.request('setDefaultMode', { mode: 'design' }), {
+    code: 'invalidRequest',
+    message: 'Invalid mode: expected engineering or product.',
+  });
+});
+
+test('mock modesError fails modes and the writes with modesFailed, naming modes.json, until a resetModes', async () => {
+  const bridge = settingsBridge('?mock&modesError');
+  const unreadable = (error) => error.code === 'modesFailed' && /in .*\/modes\.json/.test(error.message);
+
+  await assert.rejects(bridge.request('modes'), unreadable);
+  await assert.rejects(bridge.request('setTools', { mode: 'product', changes: { notes: false } }), unreadable);
+  await bridge.request('resetModes');
+  assert.deepEqual(await bridge.request('modes'), defaultModes);
+});
+
+test('mock modesSaveError fails every modes write with modesFailed and still answers modes', async () => {
+  const bridge = settingsBridge('?mock&modesSaveError');
+  const writes = [
+    ['setDefaultMode', { mode: 'product' }],
+    ['setTools', { mode: 'product', changes: { notes: false } }],
+    ['resetTools', { mode: 'product' }],
+    ['resetModes', {}],
+  ];
+
+  const codes = await Promise.all(writes.map(([kind, params]) => bridge.request(kind, params).then(() => 'ok', (error) => error.code)));
+
+  assert.deepEqual([codes, await bridge.request('modes')], [['modesFailed', 'modesFailed', 'modesFailed', 'modesFailed'], defaultModes]);
+});
+
 test('the WebKit bridge posts the kind and params and resolves with the reply data', async () => {
   const posted = [];
   const postMessage = async (message) => {
