@@ -104,6 +104,7 @@ const worktreeLabel = worktreeButton.querySelector('.worktree-label');
 const agentStatus = document.querySelector('#agent-status');
 const scopeSelect = document.querySelector('#scope');
 const followHead = document.querySelector('#follow-head');
+const followHeadLabel = document.querySelector('.follow-head-label');
 const uncommittedToggle = document.querySelector('#uncommitted');
 const uncommittedLabel = uncommittedToggle.querySelector('.uncommitted-label');
 const uncommittedBadge = uncommittedToggle.querySelector('.uncommitted-badge');
@@ -291,7 +292,7 @@ let fileLoads = 0;
 // `full` is the open popover's pending worktrees reply, which then serves the changes marks too
 const fetchHistory = latest(async (scope, range, full) => {
   const refs = await bridge.request('refs');
-  const options = scopeOptions(parseRefs(refs).refs);
+  const options = scopeOptions(parseRefs(refs).refs, state.words);
   const available = options.some((option) => option.value === scope) ? scope : 'all';
   const worktrees = parseWorktrees(refs);
   const marks = worktreeMarks(worktrees, state.root);
@@ -337,7 +338,7 @@ const fetchDiff = latest(async (change, { uncommitted, hash, parent }) => {
 
 // the overview giving the other worktrees' changes marks, or why it failed; the history loads either way
 async function otherChanges(worktrees, full) {
-  if (worktreeOptions(worktrees, state.root).hidden) return { overview: null, error: null };
+  if (worktreeOptions(worktrees, state.root, state.words).hidden) return { overview: null, error: null };
   try {
     return { overview: (await (full ?? bridge.request('worktrees', { full: false }))).overview, error: null };
   } catch (error) {
@@ -408,7 +409,7 @@ function applyTools(tools) {
   if (!state.ready) return;
   if (!shown.newBranch) newBranch.close();
   if (!shown.cleanUp) cleanup.close();
-  showWorktrees(worktreeOptions(state.worktrees, state.root));
+  showWorktrees(worktreeOptions(state.worktrees, state.root, state.words));
   showAgentStatus();
   showSync();
   showNotes();
@@ -419,13 +420,26 @@ function applyTools(tools) {
 
 // redraws the texts the page shows in the window's words; a notice already showing keeps its words, and applyTools redraws the bars
 function showWords() {
-  uncommittedLabel.textContent = state.words.uncommitted.toggle;
-  for (const [key, selector] of Object.entries(PANE_LABELS)) document.querySelector(selector).setAttribute('aria-label', state.words.panes[key]);
-  details.setWords(state.words);
-  files.setWords(state.words);
-  diff.setWords(state.words);
+  const { words } = state;
+  uncommittedLabel.textContent = words.uncommitted.toggle;
+  for (const [key, selector] of Object.entries(PANE_LABELS)) document.querySelector(selector).setAttribute('aria-label', words.panes[key]);
+  followHeadLabel.textContent = words.laneGraph.follow;
+  scopeSelect.setAttribute('aria-label', words.laneGraph.scope);
+  agentsToggle.title = words.laneGraph.agents;
+  search.placeholder = words.laneGraph.search;
+  search.setAttribute('aria-label', words.laneGraph.searchLabel);
+  log.setWords(words);
+  overview.setWords(words);
+  details.setWords(words);
+  files.setWords(words);
+  diff.setWords(words);
   showToggles();
-  if (!state.ready || state.view !== 'uncommitted') return;
+  if (state.refs !== null) showScopes(scopeOptions(state.refs.refs, words));
+  if (!state.ready) return;
+  // the commit's labels come from the log, which has redrawn them
+  if (state.view === 'commit' && state.details !== null && state.details.hash === log.selected()) showDetails();
+  if (state.view === 'range') showRangeSummary();
+  if (state.view !== 'uncommitted') return;
   // the files pane's text without changes, and the summary, come from the words
   state.listed = null;
   showUncommitted();
@@ -571,13 +585,12 @@ function showHistory(history) {
   const raw = { refs: history.refs, log: history.log.log, range: history.range };
   Object.assign(state, { raw, refs: { refs, head }, commits, agents, byHash, truncated, scope: history.scope, loggedRange: history.range });
   state.worktrees = history.worktrees;
-  showWorktrees(worktreeOptions(history.worktrees, state.root));
+  showWorktrees(worktreeOptions(history.worktrees, state.root, state.words));
   showAgentStatus();
   showScopes(history.options);
-  const emptyText = history.range === null ? undefined : 'No commits in this range';
   const changes = currentChanges();
   state.changesKey = JSON.stringify(changes);
-  log.setData({ commits, agents, graph, refs, head, marks: history.marks, changes, truncated, limit: history.log.limit, emptyText });
+  log.setData({ commits, agents, graph, refs, head, marks: history.marks, changes, truncated, limit: history.log.limit, inRange: history.range !== null });
   showAgentsToggle();
   applyFilter();
   showPatternsNotice(ignoredPatternsNotice(ignored));
@@ -1166,7 +1179,7 @@ async function loadAgentStatus() {
 function showAgentStatus() {
   const statuses = worktreeStatuses(state.sessions ?? [], state.worktrees);
   if (state.overview !== null) overview.redraw(overviewContent(statuses));
-  const status = toolbarStatus(statuses, state.root, Date.now());
+  const status = toolbarStatus(statuses, state.root, Date.now(), {}, state.words);
   const hidden = status.hidden || !active('status');
   agentStatus.hidden = hidden;
   agentStatus.textContent = status.text;
@@ -1200,7 +1213,8 @@ async function loadOverview(reply = bridge.request('worktrees', { full: true }))
 function overviewContent(statuses) {
   const { reviewWork, removeWorktree } = shownControls(state.tools);
   const shown = active('status') ? statuses : new Map();
-  return { ...overviewRows(state.overview, state.root, Date.now(), { statuses: shown, busy: actionBlocker('remove') }), reviewWork, removeWorktree };
+  const content = overviewRows(state.overview, state.root, Date.now(), { statuses: shown, busy: actionBlocker('remove') }, state.words);
+  return { ...content, reviewWork, removeWorktree };
 }
 
 // why the action can't run now, or null
@@ -1844,7 +1858,7 @@ function showToggles() {
   uncommittedBadge.hidden = badge === '';
   uncommittedWarning.hidden = !warning;
   if (state.range === null) return;
-  const toggle = rangeToggle(rangeFacts());
+  const toggle = rangeToggle(rangeFacts(), state.words);
   rangeButton.setAttribute('aria-pressed', String(state.view === 'range'));
   rangeButton.title = toggle.title;
   rangeLabel.textContent = toggle.label;
@@ -1994,7 +2008,7 @@ function showRangeChanges() {
 }
 
 function showRangeSummary() {
-  details.setRange(rangeSummary({ ...rangeFacts(), changes: state.rangeLoad?.changes ?? null }));
+  details.setRange(rangeSummary({ ...rangeFacts(), changes: state.rangeLoad?.changes ?? null }, state.words));
 }
 
 // the open range's ends, the refs, and its commit count once the log lists it, as range.js takes them

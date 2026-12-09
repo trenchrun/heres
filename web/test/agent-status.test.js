@@ -1,12 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { formatDuration, parseAgentStatus, toolbarStatus, worktreeStatuses } from '../js/agent-status.js';
+import { WORDS } from '../js/words.js';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 const NOW = Date.parse('2026-12-03T14:30:00Z');
 const UTC = { locale: 'en-US', timeZone: 'UTC' };
+const git = WORDS.gitTerms;
 const worktree = (path, { bare = false, prunable = false } = {}) => ({
   path,
   head: 'a'.repeat(40),
@@ -121,7 +123,7 @@ const statuses = (entries) => new Map(entries);
 test('toolbarStatus shows the shown worktree\'s state and how long it has been in it, with the task and times in the tooltip', () => {
   const shown = statuses([['/repo/main', status('needsYou', 25 * MINUTE, { atAgo: MINUTE, task: 'agent-status step 2/4: Routing' })]]);
 
-  assert.deepEqual(toolbarStatus(shown, '/repo/main', NOW, UTC), {
+  assert.deepEqual(toolbarStatus(shown, '/repo/main', NOW, UTC, git), {
     hidden: false,
     state: 'needsYou',
     text: 'Needs you · 25 min',
@@ -130,7 +132,7 @@ test('toolbarStatus shows the shown worktree\'s state and how long it has been i
 });
 
 test('toolbarStatus names each state', () => {
-  const texts = ['working', 'done', 'idle'].map((state) => toolbarStatus(statuses([['/repo/main', status(state, 0)]]), '/repo/main', NOW, UTC).text);
+  const texts = ['working', 'done', 'idle'].map((state) => toolbarStatus(statuses([['/repo/main', status(state, 0)]]), '/repo/main', NOW, UTC, git).text);
 
   assert.deepEqual(texts, ['Working · now', 'Done · now', 'Idle · now']);
 });
@@ -138,13 +140,13 @@ test('toolbarStatus names each state', () => {
 test('toolbarStatus leaves the task out of the tooltip without one, and names earlier days as the log does', () => {
   const shown = statuses([['/repo/main', status('done', 20 * HOUR, { atAgo: 19 * HOUR })]]);
 
-  assert.equal(toolbarStatus(shown, '/repo/main', NOW, UTC).title, 'Since yesterday 18:30, last activity yesterday 19:30');
+  assert.equal(toolbarStatus(shown, '/repo/main', NOW, UTC, git).title, 'Since yesterday 18:30, last activity yesterday 19:30');
 });
 
 test('toolbarStatus counts several sessions in the tooltip', () => {
   const shown = statuses([['/repo/main', status('working', HOUR, { count: 3 })]]);
 
-  assert.equal(toolbarStatus(shown, '/repo/main', NOW, UTC).title, 'Since today 13:30, last activity today 13:30\n3 sessions');
+  assert.equal(toolbarStatus(shown, '/repo/main', NOW, UTC, git).title, 'Since today 13:30, last activity today 13:30\n3 sessions');
 });
 
 test('toolbarStatus appends the one other worktree that needs you, which the tooltip names', () => {
@@ -154,7 +156,7 @@ test('toolbarStatus appends the one other worktree that needs you, which the too
     ['/repo/y', status('done', 2 * MINUTE)],
   ]);
 
-  assert.deepEqual(toolbarStatus(shown, '/repo/main', NOW, UTC), {
+  assert.deepEqual(toolbarStatus(shown, '/repo/main', NOW, UTC, git), {
     hidden: false,
     state: 'working',
     text: 'Working · 4 min · 1 other worktree needs you',
@@ -169,7 +171,7 @@ test('toolbarStatus appends how many other worktrees need you, naming each in th
     ['/repo/y', status('needsYou', 2 * MINUTE)],
   ]);
 
-  assert.deepEqual(toolbarStatus(shown, '/repo/main', NOW, UTC), {
+  assert.deepEqual(toolbarStatus(shown, '/repo/main', NOW, UTC, git), {
     hidden: false,
     state: 'needsYou',
     text: 'Needs you · 4 min · 2 other worktrees need you',
@@ -180,22 +182,42 @@ test('toolbarStatus appends how many other worktrees need you, naming each in th
 test('toolbarStatus without a session in the shown worktree counts the one other worktree that needs you', () => {
   const shown = statuses([['/repo/x', status('needsYou', 2 * MINUTE)], ['/repo/y', status('working', 2 * MINUTE)]]);
 
-  assert.deepEqual(toolbarStatus(shown, '/repo/main', NOW, UTC), { hidden: false, state: 'needsYou', text: '1 worktree needs you', title: 'Needs you: x' });
+  assert.deepEqual(toolbarStatus(shown, '/repo/main', NOW, UTC, git), {
+    hidden: false,
+    state: 'needsYou',
+    text: '1 worktree needs you',
+    title: 'Needs you: x',
+  });
 });
 
 test('toolbarStatus without a session in the shown worktree counts the other worktrees that need you', () => {
   const shown = statuses([['/repo/x', status('needsYou', 2 * MINUTE)], ['/repo/y', status('needsYou', 4 * MINUTE)]]);
 
-  assert.deepEqual(toolbarStatus(shown, '/repo/main', NOW, UTC), { hidden: false, state: 'needsYou', text: '2 worktrees need you', title: 'Needs you: x, y' });
+  assert.deepEqual(toolbarStatus(shown, '/repo/main', NOW, UTC, git), {
+    hidden: false,
+    state: 'needsYou',
+    text: '2 worktrees need you',
+    title: 'Needs you: x, y',
+  });
 });
 
 test('toolbarStatus is hidden without a session in the shown worktree and none needing you elsewhere', () => {
   const others = statuses([['/repo/x', status('working', MINUTE)], ['/repo/y', status('done', MINUTE)]]);
 
-  const shown = [others, new Map()].map((each) => toolbarStatus(each, '/repo/main', NOW, UTC));
+  const shown = [others, new Map()].map((each) => toolbarStatus(each, '/repo/main', NOW, UTC, git));
 
   assert.deepEqual(shown, [
     { hidden: true, state: null, text: '', title: '' },
     { hidden: true, state: null, text: '', title: '' },
   ]);
+});
+
+test('toolbarStatus counts the other drafts that need you in plain words', () => {
+  const plain = (shown) => toolbarStatus(statuses(shown), '/repo/main', NOW, UTC, WORDS.plainWords).text;
+  const needing = [['/repo/x', status('needsYou', 2 * MINUTE)], ['/repo/y', status('needsYou', 2 * MINUTE)]];
+
+  assert.deepEqual(
+    [plain([['/repo/main', status('needsYou', 4 * MINUTE)], ...needing]), plain(needing.slice(0, 1)), plain(needing)],
+    ['Needs you · 4 min · 2 other drafts need you', '1 draft needs you', '2 drafts need you'],
+  );
 });

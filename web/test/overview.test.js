@@ -2,12 +2,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { overviewRows } from '../js/overview.js';
 import { loadFixtures, recorded } from './helpers.js';
+import { WORDS } from '../js/words.js';
 
+const git = WORDS.gitTerms;
 const scripted = loadFixtures();
 const { overview } = recorded(scripted, 'worktrees', { full: true });
 const now = Date.UTC(2023, 10, 14, 23, 0);
 const utc = { locale: 'en-US', timeZone: 'UTC' };
-const rowsFrom = (edited, root = '/fixtures/scripted') => overviewRows(edited, root, now, utc).rows;
+const rowsFrom = (edited, root = '/fixtures/scripted') => overviewRows(edited, root, now, utc, git).rows;
 const rowOf = (path, root) => rowsFrom(overview, root).find((row) => row.path === path);
 const editing = (path, changes) => ({
   ...overview,
@@ -15,11 +17,11 @@ const editing = (path, changes) => ({
 });
 
 test('overviewRows names the base the worktrees are compared with', () => {
-  assert.equal(overviewRows(overview, '/fixtures/scripted', now, utc).header, 'Compared with origin/main');
+  assert.equal(overviewRows(overview, '/fixtures/scripted', now, utc, git).header, 'Compared with origin/main');
 });
 
 test('overviewRows says no base branch exists when the overview has none', () => {
-  const { header } = overviewRows({ ...overview, base: null }, '/fixtures/scripted', now, utc);
+  const { header } = overviewRows({ ...overview, base: null }, '/fixtures/scripted', now, utc, git);
 
   assert.equal(header, "No base branch: origin/HEAD, main and master don't exist");
 });
@@ -89,7 +91,8 @@ test('overviewRows disables the page\'s own worktree\'s Remove, saying to switch
 
 test('overviewRows disables every Remove while an action runs, with its reason', () => {
   const busy = 'A fetch is running.';
-  const removes = overviewRows(overview, '/fixtures/scripted', now, { ...utc, busy }).rows.filter((row) => row.remove !== null).map((row) => row.remove);
+  const rows = overviewRows(overview, '/fixtures/scripted', now, { ...utc, busy }, git).rows;
+  const removes = rows.filter((row) => row.remove !== null).map((row) => row.remove);
 
   assert.deepEqual(removes, [
     { enabled: false, reason: busy, missing: false },
@@ -179,7 +182,7 @@ test('overviewRows gives each row its worktree\'s agent state, and none to workt
     ['/fixtures/y', { ...status('idle'), count: 2 }],
   ]);
 
-  const agents = overviewRows(overview, '/fixtures/scripted', now, { ...utc, statuses }).rows.map(({ path, agent }) => [path, agent]);
+  const agents = overviewRows(overview, '/fixtures/scripted', now, { ...utc, statuses }, git).rows.map(({ path, agent }) => [path, agent]);
 
   assert.deepEqual(agents, [
     ['/fixtures/scripted', { state: 'needsYou', text: 'needs you' }],
@@ -194,4 +197,31 @@ test('overviewRows gives each row its worktree\'s agent state, and none to workt
 
 test('overviewRows gives no row an agent state without statuses', () => {
   assert.ok(rowsFrom(overview).every((row) => row.agent === null));
+});
+
+test('overviewRows words the header, branches, stats, notes and Remove in plain words', () => {
+  const plain = (edited, root = '/fixtures/scripted') => overviewRows(edited, root, now, utc, WORDS.plainWords);
+  const rowIn = (shown, path) => shown.rows.find((row) => row.path === path);
+  const ancestry = { ...overview.worktrees[6].comparison, merged: { by: 'ancestry' } };
+  const shown = plain(overview, '/fixtures/squashed');
+  const unborn = rowIn(plain(editing('/fixtures/z', { head: null, comparison: null, lastActivity: null, overlaps: [] })), '/fixtures/z');
+
+  assert.deepEqual(
+    {
+      noBase: plain({ ...overview, base: null }).header,
+      detached: rowIn(shown, '/fixtures/agent-detached').branch,
+      unborn: [unborn.branch, unborn.stats],
+      dirty: rowIn(shown, '/fixtures/y').stats,
+      squashed: [rowIn(shown, '/fixtures/squashed').notes, rowIn(shown, '/fixtures/squashed').remove.reason],
+      ancestry: rowIn(plain(editing('/fixtures/z', { comparison: ancestry, overlaps: [] })), '/fixtures/z').notes,
+    },
+    {
+      noBase: "No main draft: there's no main or master draft, and the online copy names none",
+      detached: 'not on a draft',
+      unborn: ['no versions yet', 'all saved'],
+      dirty: '↑3 ↓4 · 4 files · 2 not saved · Today 22:27',
+      squashed: [['Its changes are in origin/main', 'Its online copy is gone'], "Open another draft's folder to remove this one."],
+      ancestry: ['All its versions are combined into origin/main', 'Its online copy is gone'],
+    },
+  );
 });

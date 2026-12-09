@@ -6,7 +6,7 @@ import { noteLabel } from './notes.js';
 import { noteCard } from './notes-view.js';
 import { commentLabel } from './review.js';
 import { commentNode } from './review-view.js';
-import { WORDS } from './words.js';
+import { WORDS, fill } from './words.js';
 
 const COPIED_MS = 1500;
 
@@ -27,11 +27,13 @@ export function createDetailsView(
   let commentsBlock = null;
   let currentComment = null;
   let content = null;
+  let cleared = false;
 
   // the content alone is replaced, so an editor among the cards keeps its focus
   function show(shown, shownSummary = null, isContent = true) {
     showing = isContent;
     summary = shownSummary;
+    cleared = false;
     if (content?.parentNode === root) content.replaceWith(shown);
     else root.prepend(shown);
     content = shown;
@@ -141,7 +143,7 @@ export function createDetailsView(
     for (const parent of parents) {
       const button = element('button', 'details-parent', shortHash(parent));
       button.disabled = !isLoaded(parent);
-      button.title = button.disabled ? `${parent} (not in the loaded commits)` : parent;
+      button.title = button.disabled ? fill(words.details.notLoaded, { version: parent }) : parent;
       button.addEventListener('click', () => onSelectParent(parent));
       value.append(button);
     }
@@ -160,7 +162,8 @@ export function createDetailsView(
   return {
     /** Shows that no commit is selected. */
     clear() {
-      showMessage('Select a commit');
+      showMessage(words.details.select);
+      cleared = true;
     },
     /** Shows a loading indicator in place of the details. */
     showLoading() {
@@ -172,20 +175,21 @@ export function createDetailsView(
     },
     /** Shows a commit's details with its ref labels and agents; `isLoaded` tells which parents the log can select. */
     setCommit(commit, { labels = [], agents = [], isLoaded = () => false } = {}) {
+      const texts = words.details;
       const content = element('div', 'details-content');
       const { subject, body } = splitMessage(commit.message);
       const message = element('div', 'details-message');
-      message.append(element('div', subject === '' ? 'details-subject empty' : 'details-subject', subject || '(no message)'));
+      message.append(element('div', subject === '' ? 'details-subject empty' : 'details-subject', subject || words.log.noMessage));
       if (body !== '') message.append(element('div', 'details-body', body));
 
       const meta = element('dl', 'details-meta');
-      meta.append(element('dt', '', 'Author'), person(commit.author, commit.authorEmail, commit.authorTime));
+      meta.append(element('dt', '', texts.author), person(commit.author, commit.authorEmail, commit.authorTime));
       const sameCommitter =
         commit.committer === commit.author && commit.committerEmail === commit.authorEmail && commit.committerTime === commit.authorTime;
-      if (!sameCommitter) meta.append(element('dt', '', 'Committer'), person(commit.committer, commit.committerEmail, commit.committerTime));
+      if (!sameCommitter) meta.append(element('dt', '', texts.committer), person(commit.committer, commit.committerEmail, commit.committerTime));
       if (agents.length > 0) meta.append(element('dt', '', agents.length > 1 ? 'Agents' : 'Agent'), agentsValue(agents));
-      meta.append(element('dt', '', 'Hash'), hashValue(commit.hash));
-      meta.append(element('dt', '', commit.parents.length > 1 ? 'Parents' : 'Parent'), parentsValue(commit.parents, isLoaded));
+      meta.append(element('dt', '', texts.hash), hashValue(commit.hash));
+      meta.append(element('dt', '', commit.parents.length > 1 ? texts.parents : texts.parent), parentsValue(commit.parents, isLoaded));
       if (labels.length > 0) {
         const refs = element('dd', 'details-refs');
         for (const label of labels) {
@@ -194,7 +198,7 @@ export function createDetailsView(
           ref.title = label.title;
           refs.append(ref);
         }
-        meta.append(element('dt', '', labels.length > 1 ? 'Refs' : 'Ref'), refs);
+        meta.append(element('dt', '', labels.length > 1 ? texts.refs : texts.ref), refs);
       }
       content.append(message, meta);
       show(content);
@@ -220,9 +224,10 @@ export function createDetailsView(
       if (same) return;
       drawComments();
     },
-    /** Redraws the cards' labels in the window's words; the uncommitted summary takes them from its next `setUncommitted`. */
+    /** Redraws the message without a commit and the cards' labels in the window's words; a commit or a summary takes them from its next call. */
     setWords(next) {
       words = next;
+      if (cleared) this.clear();
       drawNotes();
       drawComments();
     },

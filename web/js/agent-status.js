@@ -2,6 +2,7 @@
 
 import { formatDate } from './format.js';
 import { folderName } from './labels.js';
+import { fill } from './words.js';
 
 /** @typedef {{ worktree: string, state: 'idle'|'working'|'needsYou'|'done', since: number, at: number, task: string|null }} AgentSession */
 /** @typedef {{ state: AgentSession['state'], since: number, at: number, task: string|null, count: number }} WorktreeStatus */
@@ -49,17 +50,17 @@ export function worktreeStatuses(sessions, worktrees) {
 }
 
 /** The toolbar's status for the shown worktree `root`: { hidden, state, text, title }. */
-export function toolbarStatus(statuses, root, nowMs, { locale, timeZone } = {}) {
+export function toolbarStatus(statuses, root, nowMs, { locale, timeZone } = {}, words) {
   const needing = [...statuses].filter(([path, status]) => path !== root && status.state === 'needsYou').map(([path]) => folderName(path));
   const needingLine = needing.length === 0 ? [] : [`Needs you: ${needing.join(', ')}`];
   const own = statuses.get(root);
   if (own === undefined) {
     if (needing.length === 0) return HIDDEN;
-    return { hidden: false, state: 'needsYou', text: `${needing.length} ${worktreesNeed(needing.length)} you`, title: needingLine.join('\n') };
+    return { hidden: false, state: 'needsYou', text: fill(words.status.need, { count: needing.length }), title: needingLine.join('\n') };
   }
   const clock = (time) => formatDate(time / 1000, nowMs, { locale, timeZone }).replace(/^(Today|Yesterday)/, (word) => word.toLowerCase());
   const text = [STATE_TEXT[own.state], formatDuration(nowMs - own.since)];
-  if (needing.length > 0) text.push(`${needing.length} other ${worktreesNeed(needing.length)} you`);
+  if (needing.length > 0) text.push(fill(words.status.othersNeed, { count: needing.length }));
   const title = [
     ...(own.task === null ? [] : [own.task]),
     `Since ${clock(own.since)}, last activity ${clock(own.at)}`,
@@ -80,10 +81,6 @@ export function formatDuration(ms) {
 function moreUrgent(session, top) {
   const rank = STATES.indexOf(session.state) - STATES.indexOf(top.state);
   return rank < 0 || (rank === 0 && session.since > top.since);
-}
-
-function worktreesNeed(count) {
-  return count === 1 ? 'worktree needs' : 'worktrees need';
 }
 
 function isObject(value) {

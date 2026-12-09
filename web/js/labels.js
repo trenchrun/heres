@@ -1,5 +1,7 @@
 /** The ref labels the log and the details pane show on commits, with the marks of other worktrees, and the worktree switcher's labels. */
 
+import { fill } from './words.js';
+
 /** @typedef {{ branches: Map<string, { path: string, locked: string|null }>,
                detached: { hash: string, path: string, locked: string|null }[] }} WorktreeMarks */
 /** @typedef {{ kind: 'changes'|'head'|'current'|'local'|'remote'|'tag'|'worktree', text: string, title: string, worktree: boolean,
@@ -22,13 +24,13 @@ export function worktreeMarks(worktrees, root) {
 }
 
 /** The worktree switcher's options: worktrees except bare and prunable ones, in list order; `hidden` with fewer than two. */
-export function worktreeOptions(worktrees, root) {
+export function worktreeOptions(worktrees, root, words) {
   const options = worktrees
     .filter((worktree) => !worktree.bare && !worktree.prunable)
     .map(({ path, branch, detached, locked }) => {
       const parts = [folderName(path)];
       if (branch !== null) parts.push(branch.replace(/^refs\/heads\//, ''));
-      else if (detached) parts.push('detached');
+      else if (detached) parts.push(words.labels.detachedOption);
       if (locked !== null) parts.push('locked');
       return { path, label: parts.join(' · '), current: path === root };
     });
@@ -52,25 +54,27 @@ export function changesOf(overview, root, own) {
 }
 
 /** The labels each commit shows, by hash: the changes marks first, then HEAD and the refs; `ref`, `worktreePath` and `count` serve their menus. */
-export function refLabels(refs, head, marks = NO_MARKS, changes = []) {
+export function refLabels(refs, head, marks = NO_MARKS, changes = [], words) {
+  const texts = words.labels;
   const labels = new Map();
   const add = (hash, label) => labels.set(hash, [...(labels.get(hash) ?? []), { worktree: false, ref: null, worktreePath: null, count: null, ...label }]);
   for (const { hash, path, count } of changes) {
-    const title = `${count} ${count === 1 ? 'uncommitted change' : 'uncommitted changes'} in ${path}`;
-    add(hash, { kind: 'changes', text: String(count), title, worktreePath: path, count });
+    add(hash, { kind: 'changes', text: String(count), title: fill(texts.changes, { count, path }), worktreePath: path, count });
   }
-  if (head.hash !== null && head.ref === null) add(head.hash, { kind: 'head', text: 'HEAD', title: 'HEAD (detached)' });
-  for (const ref of refs) if (ref.current) add(ref.hash, { kind: 'current', text: ref.short, title: `${ref.name} (HEAD)`, ref: ref.name });
+  if (head.hash !== null && head.ref === null) add(head.hash, { kind: 'head', text: texts.head, title: texts.detached });
+  for (const ref of refs) if (ref.current) add(ref.hash, { kind: 'current', text: ref.short, title: fill(texts.current, { name: ref.name }), ref: ref.name });
   for (const { hash, path, locked } of marks.detached) {
     const lock = lockText(locked);
-    add(hash, { kind: 'worktree', text: folderName(path), title: `Detached HEAD of the worktree at ${path}${lock && ` (${lock})`}`, worktreePath: path });
+    const title = fill(texts.detachedWorktree, { path, lock: lock && ` (${lock})` });
+    add(hash, { kind: 'worktree', text: folderName(path), title, worktreePath: path });
   }
   for (const [kind, labelKind] of [['branch', 'local'], ['remote', 'remote'], ['tag', 'tag']]) {
     for (const ref of refs) {
       if (ref.kind !== kind || ref.current) continue;
       const checkedOut = kind === 'branch' ? marks.branches.get(ref.name) : undefined;
       const lock = lockText(checkedOut?.locked ?? null);
-      const title = checkedOut === undefined ? ref.name : `${ref.name} (checked out in ${checkedOut.path}${lock && `, ${lock}`})`;
+      const values = { name: ref.name, path: checkedOut?.path, lock: lock && `, ${lock}` };
+      const title = fill(checkedOut === undefined ? texts[labelKind] : texts.checkedOut, values);
       add(ref.hash, { kind: labelKind, text: ref.short, title, worktree: checkedOut !== undefined, ref: ref.name, worktreePath: checkedOut?.path ?? null });
     }
   }
