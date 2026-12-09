@@ -113,7 +113,7 @@ Static sites (HTML, CSS, JavaScript, images), first:
 
 Sites that need a server (frameworks, build steps):
 
-- `.claude/launch.json`, which Claude writes for the desktop app's preview, is the only configuration Heres reads. Its documented fields include `name`, `runtimeExecutable`, `runtimeArgs`, `port`, `cwd`, `env`, `autoPort` and `url`; check them against Claude Code's desktop documentation before relying on them.
+- `.claude/launch.json`, which Claude writes for the desktop app's preview, is the only configuration Heres reads. Claude Code's desktop documentation gives each entry of its `configurations` array a `name`; the command as `runtimeExecutable` and `runtimeArgs`, or a Node script as `program` and `args`; and `port`, `cwd`, `env`, `autoPort` and `url`. The file may hold comments.
 - Heres connects to a server already running: the one `launch.json` names, or a local server whose process works in the worktree, found with `ProcessLookup`, which also tells two worktrees' servers apart. It previews the uncommitted work, while the server runs.
 - Past versions aren't built. Whenever a version is saved while a preview is live, Heres takes screenshots of the pages that changed, kept in Application Support by version within a size limit, so these sites get a visual history too. Screenshots the agent takes are a fallback.
 - Later, a Start Preview button runs the command `launch.json` names, after showing it, without a shell, on a free port. Heres stops it when the window closes and shows its output when it fails. An app opened from the Dock may lack the shell's PATH and not find `node`, and Heres doesn't install a project's dependencies.
@@ -153,11 +153,11 @@ What Claude's documentation said in December 2026:
 | Where the agent runs | What Heres can use |
 |---|---|
 | Claude Code CLI | the plugin, hooks, MCP, channels |
-| Code tab of the Claude desktop app, local session | plugins installed from the app's + menu, and `.claude/launch.json` previews; hooks, channels and adding a marketplace not documented |
-| Cloud sessions, from claude.ai, the desktop app or a phone | the repository's `.claude/settings.json` hooks and `.mcp.json`, and the environment's setup script; the user's own plugins and hooks don't carry over; work arrives as a pushed branch |
-| Cowork | folders connected to it; plugins with skills and local MCP servers, while the desktop app is open; hooks and git not documented |
-| Claude chat in the desktop app | local MCP servers as `.mcpb` extensions, installed by opening the file |
-| Cursor, Codex | MCP; hooks vary |
+| Code tab of the Claude desktop app, local session | its own copy of Claude Code, reading the CLI's settings: their hooks, user-scope plugins installed from the app's + menu or the CLI, MCP servers, and `.claude/launch.json` previews; plugin hooks implied but not stated; adding a marketplace in the tab not documented, though one added on claude.ai syncs; channels not documented |
+| Cloud sessions, from claude.ai, the desktop app or a phone | the repository's `.claude/settings.json` hooks and `.mcp.json`, and the environment's setup script; the user's own plugins and hooks don't carry over; a project's cloud threads don't run the repository's hooks; work arrives as a pushed branch |
+| Cowork | folders connected to it; the plugins enabled on the claude.ai account, with their skills, hooks, and local MCP servers when the session runs on the Mac; it doesn't read `~/.claude`; git not documented |
+| Claude chat in the desktop app | local MCP servers as standalone `.mcpb` extensions, installed by opening the file; a plugin's local servers are ignored |
+| Cursor, Codex | MCP; hooks vary (their own documentation, not checked) |
 | Lovable, Bolt, v0, Replit | nothing local; they sync to GitHub |
 
 Nothing documented lets a local app put a message into a desktop app or Cowork session; channels are documented for the CLI only.
@@ -167,7 +167,7 @@ Every agent needs four things:
 1. **Versions exist**: see [Versions](#versions).
 2. **Heres sees them**: local folders as today; cloud sessions' and hosted builders' work after Fetch.
 3. **Comments reach the agent**:
-   - The prompt hook: the Claude Code CLI, and the desktop Code tab if its hooks run.
+   - The prompt hook: the Claude Code CLI, and the desktop Code tab and Cowork if the plugin's hooks run there.
    - The agent reading them through MCP: Cowork, Claude chat, the desktop Code tab, Cursor. After Send, Heres shows "Tell Claude: *Check my Heres comments*" with a copy button, and the server's instructions do the rest.
    - Copy as message: anything with a chat box, including cloud sessions and hosted builders.
    - The [mailbox relay](#mailbox): cloud sessions and phones.
@@ -223,8 +223,8 @@ Needed:
 - The modes' names. Names describing what the user sees (Preview, Source) contradict themselves once tools are mixed; names describing the work survive mixing.
 - Tests that settle the table in [Agents outside the Claude Code CLI](#agents-outside-the-claude-code-cli), the first for the reference user:
   1. The plugin in the desktop app's Code tab: whether it installs from Heres' marketplace there, and whether its hook delivers a Send.
-  2. A Cowork plugin with Heres' MCP server.
-  3. A `.mcpb` in Claude chat. A note in Claude's documentation suggests directory listings of extensions are deprecated.
+  2. A Cowork plugin with Heres' MCP server and hooks.
+  3. A `.mcpb` in Claude chat. Claude's documentation says the directory's listings of extensions are deprecated: it lists local servers only inside plugins.
 - How Heres tells that files have settled, and whether it also records a version at the end of an agent's turn where hooks run.
 - The retention of Heres' versions, and the screenshots' size limit.
 - Quick Look: its views are native, beside the web view, so whether they fit the one scroll, and comments on them take the whole file only.
