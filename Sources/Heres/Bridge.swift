@@ -11,7 +11,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     /// An event for the page's `window.heres.onEvent`.
     enum Event {
         case refresh, shown, workingTree, focusSearch, toggleDiffLayout, toggleUncommitted, fetch, pull, navigate, sendSelection, previousNote, nextNote, replies
-        case addComment, sendReview, previousComment, nextComment, agentStatus, cleanUp, switchBranch, newBranch
+        case addComment, sendReview, previousComment, nextComment, agentStatus, cleanUp, switchBranch, newBranch, modeChanged
     }
 
     private enum Navigation {
@@ -25,6 +25,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     private let client: GitClient
     private let selections: SelectionStore
     private let agentStatus: AgentStatusStore
+    private let modes: ModeStore
     private let defaults: UserDefaults
     private let showWorktree: @MainActor (String, WorktreeOpen?) async -> BridgeReply
     private let readWorktrees: @MainActor () -> Void
@@ -38,12 +39,13 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
 
     /// Builds the bridge of a client's page; `fetchOnOpen` is its one `takeAutoFetch` answer, and the closures switch and re-read the window's worktrees.
     init(
-        client: GitClient, selections: SelectionStore, agentStatus: AgentStatusStore, fetchOnOpen: Bool, defaults: UserDefaults = .standard,
+        client: GitClient, selections: SelectionStore, agentStatus: AgentStatusStore, modes: ModeStore, fetchOnOpen: Bool, defaults: UserDefaults = .standard,
         showWorktree: @escaping @MainActor (String, WorktreeOpen?) async -> BridgeReply, readWorktrees: @escaping @MainActor () -> Void
     ) {
         self.client = client
         self.selections = selections
         self.agentStatus = agentStatus
+        self.modes = modes
         self.fetchOnOpen = fetchOnOpen
         self.defaults = defaults
         self.showWorktree = showWorktree
@@ -90,6 +92,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         case .cleanUp: ["type": "command", "name": "cleanUp"]
         case .switchBranch: ["type": "command", "name": "switchBranch"]
         case .newBranch: ["type": "command", "name": "newBranch"]
+        case .modeChanged: ["type": "modeChanged"]
         }
         webView?.callAsyncJavaScript("window.heres?.onEvent(event)", arguments: ["event": payload], in: nil, in: .page, completionHandler: nil)
     }
@@ -234,8 +237,17 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             } catch {
                 return BridgeReply(error)
             }
-        case .mode, .turnOnTool:
-            return .failure(code: "modesFailed", message: "Heres doesn't answer modes requests yet.")
+        case .mode:
+            return .success(modes.windowReply(forRepository: RepoKey(root: client.repo.commonDir)))
+        case .turnOnTool(let tool):
+            do throws(GitError) {
+                try modes.turnOn(tool, forRepository: RepoKey(root: client.repo.commonDir))
+                return .success([:])
+            } catch {
+                var message = "\(error)"
+                if case .failure(_, let text) = BridgeReply(error) { message = text }
+                return .failure(code: "modesFailed", message: message)
+            }
         }
     }
 
