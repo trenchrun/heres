@@ -11,7 +11,8 @@ This is step 1, "Tools and modes", of [the roadmap's Modes](../../docs/roadmap.m
 - **Branch.** Every Modes plan lands on `modes`, a branch from `main`, through pull requests into it. `modes` merges into `main` once every Modes plan has landed, so this plan can offer Product mode before its own tools exist.
   - On `modes`, `.claude/run-plan.toml` sets `base` to `origin/modes` and its `finish` advice names `modes`. `run_plan.sh` reads that file from the main checkout, so the checkout stays on `modes` while a Modes plan runs.
   - Each run fetches `origin/modes` and starts from it, so plan edits and merged steps are pushed before the next run.
-  - The merge into `main` removes `base` and `finish`.
+  - CI runs for `modes` and the pull requests into it too.
+  - The merge into `main` removes `base` and `finish`, and `modes` from CI's branches.
 - **The tool catalog**, in GitCore. A region is either a **choice**, one tool among several, or **switches**, each tool on or off:
 
   | Region | Kind | Tools | Engineering | Product |
@@ -104,9 +105,6 @@ None added. Minimum macOS stays 14.
 ## Open questions and defaults
 
 - **The modes' names** (Open in the roadmap): the working names ship on `modes`. Renaming changes the two name tables and the docs, and the ids stay.
-- **CI on `modes`:** `.github/workflows/ci.yml` runs on `main` only.
-  - Default: unchanged. `run-plan`'s gates run `swift test`, the web tests and a debug build for each step, and CI runs on the pull request from `modes` to `main`.
-  - Adding `modes` to the workflow's branches would run CI on each step's pull request, which is worth it if others open pull requests into `modes`.
 - **The first-launch texts** describe each mode as it will be when finished, since they ship only on `modes` until Product mode's plans have landed.
 
 ## Risk and rollback

@@ -1,10 +1,11 @@
 name: CI
 
+# modes holds the Modes plans until it merges into main, which removes it here
 on:
   push:
-    branches: [main]
+    branches: [main, modes]
   pull_request:
-    branches: [main]
+    branches: [main, modes]
 
 permissions:
   contents: read
