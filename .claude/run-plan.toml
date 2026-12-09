@@ -1,3 +1,6 @@
+# The Modes plans run on the modes branch: remove base and finish when modes merges into main.
+base = "origin/modes"
+finish = "Review the commits on {branch}, then open a pull request from it into modes."
 tools = ["swift", "node"]
 notification_example = "step 5: review the log view"
 

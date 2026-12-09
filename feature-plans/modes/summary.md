@@ -9,6 +9,9 @@ This is step 1, "Tools and modes", of [the roadmap's Modes](../../docs/roadmap.m
 ## Scope
 
 - **Branch.** Every Modes plan lands on `modes`, a branch from `main`, through pull requests into it. `modes` merges into `main` once every Modes plan has landed, so this plan can offer Product mode before its own tools exist.
+  - On `modes`, `.claude/run-plan.toml` sets `base` to `origin/modes` and its `finish` advice names `modes`. `run_plan.sh` reads that file from the main checkout, so the checkout stays on `modes` while a Modes plan runs.
+  - Each run fetches `origin/modes` and starts from it, so plan edits and merged steps are pushed before the next run.
+  - The merge into `main` removes `base` and `finish`.
 - **The tool catalog**, in GitCore. A region is either a **choice**, one tool among several, or **switches**, each tool on or off:
 
   | Region | Kind | Tools | Engineering | Product |
