@@ -5,7 +5,9 @@ import { branchRows, labelRow } from '../js/branches.js';
 import { commitMenu, detailsMenu, diffMenu, fileMenu, joinMenus, refMenu, worktreeMenu } from '../js/menus.js';
 import { parseLog, parseRefs, parseRemotes, parseTracks, parseUpstreams, parseWorktrees } from '../js/parse.js';
 import { loadFixtures, recorded } from './helpers.js';
+import { WORDS } from '../js/words.js';
 
+const git = WORDS.gitTerms;
 const modes = loadFixtures('modes');
 const engineeringReply = recorded(modes, 'mode', { mode: 'engineering' });
 const productReply = recorded(modes, 'mode', { mode: 'product' });
@@ -33,11 +35,11 @@ const rows = branchRows({
   root,
   busy: null,
 });
-const labelMenu = (ref, text) => refMenu({ ref, text }, { row: labelRow(ref, rows), busy: null });
+const labelMenu = (ref, text) => refMenu({ ref, text }, { row: labelRow(ref, rows), busy: null }, git);
 const commitPlace = { kind: 'commit', hash: commit.hash, parent: commit.parents[0], firstParent: commit.parents[0] };
 const diffFile = { path: 'src/app/main.txt', oldPath: null };
 const otherWorktreeMenu = () =>
-  worktreeMenu(removable, { root, baseName: 'origin/main', count: 2, hints: removable.hints, agentSession: false, busy: null });
+  worktreeMenu(removable, { root, baseName: 'origin/main', count: 2, hints: removable.hints, agentSession: false, busy: null }, git);
 
 test('parseModeReply reads the fixture\'s Engineering reply: every switch on and each region\'s one tool chosen', () => {
   assert.deepEqual(engineering, {
@@ -142,13 +144,17 @@ test('actionTool gives each menu action kind its tool, and none for copying, lin
 test('actionTool covers every action kind the menus emit', () => {
   const menus = [
     otherWorktreeMenu(),
-    worktreeMenu({ ...removable, prunable: false }, { root, baseName: 'origin/main', count: 2, hints: [{ kind: 'unlock', command: 'git worktree unlock' }] }),
-    commitMenu(commit),
+    worktreeMenu(
+      { ...removable, prunable: false },
+      { root, baseName: 'origin/main', count: 2, hints: [{ kind: 'unlock', command: 'git worktree unlock' }] },
+      git,
+    ),
+    commitMenu(commit, git),
     labelMenu('refs/heads/b', 'b'),
     labelMenu('refs/remotes/origin/remote-only', 'origin/remote-only'),
     diffMenu({ place: commitPlace, file: diffFile, lines: [], column: null, hasText: true, drafts: 1 }),
     fileMenu(diffFile, { place: commitPlace, drafts: 1 }),
-    detailsMenu({ place: { kind: 'uncommitted' }, commit: null, hasText: false }),
+    detailsMenu({ place: { kind: 'uncommitted' }, commit: null, hasText: false }, git),
   ];
   const kinds = new Set(menus.flatMap((menu) => [...menu.actions.values()].filter((action) => action !== null).map((action) => action.kind)));
 
@@ -162,13 +168,13 @@ test('actionTool throws naming a kind it doesn\'t know', () => {
 });
 
 test('activeItems on Engineering\'s defaults keeps every item of a joined menu', () => {
-  const menu = joinMenus(labelMenu('refs/heads/b', 'b'), commitMenu(commit));
+  const menu = joinMenus(labelMenu('refs/heads/b', 'b'), commitMenu(commit, git));
 
   assert.deepEqual(activeItems(menu, engineering), menu);
 });
 
 test('activeItems on Product\'s defaults drops a commit\'s Send and New Branch with the separators after them', () => {
-  const menu = activeItems(commitMenu(commit), product);
+  const menu = activeItems(commitMenu(commit, git), product);
 
   assert.deepEqual(
     { titles: titles(menu), ids: [...menu.actions.keys()] },
@@ -254,10 +260,17 @@ for (const [arrived, tool, mode, text] of [
   ['review', 'reviews', 'engineering', '⇧⌘↩ to send a review, but Reviews is off in Engineering mode.'],
 ]) {
   test(`offerText says what ${arrived} needs in ${MODE_NAMES[mode]} mode`, () => {
-    assert.deepEqual(offerText({ arrived, tool, mode }), { text, turnOn: `Turn On ${TOOL_NAMES[tool]}` });
+    assert.deepEqual(offerText({ arrived, tool, mode }, git), { text, turnOn: `Turn On ${TOOL_NAMES[tool]}` });
   });
 }
 
+test('offerText names what arrived in plain words, and the tool as Settings names it', () => {
+  assert.deepEqual(offerText({ arrived: 'range', tool: 'ranges', mode: 'product' }, WORDS.plainWords), {
+    text: 'Some versions to review, but Ranges is off in Product mode.',
+    turnOn: 'Turn On Ranges',
+  });
+});
+
 test('offerText throws naming an arrival it doesn\'t know', () => {
-  assert.throws(() => offerText({ arrived: 'links', tool: 'notes', mode: 'product' }), /offerText: no text for the arrival "links"/);
+  assert.throws(() => offerText({ arrived: 'links', tool: 'notes', mode: 'product' }, git), /offerText: no text for the arrival "links"/);
 });

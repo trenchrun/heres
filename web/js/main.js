@@ -64,6 +64,7 @@ import { actionStates, autoFetchNotice, fetchNotice, pullNotice, trackingState }
 import { createSyncView } from './sync-view.js';
 import { TOOL_NAMES, activeItems, isActive, keyTool, offerText, parseModeReply, shownControls, targetTool } from './tools.js';
 import { followUncommitted, toggleState, uncommittedSummary } from './uncommitted.js';
+import { fill, vocabulary } from './words.js';
 import { createWorktreesView } from './worktrees-view.js';
 
 const SHARE_DELAY = 300;
@@ -93,6 +94,8 @@ const COMMAND_TOOLS = {
   nextComment: 'reviews',
   previousComment: 'reviews',
 };
+// the panes whose labels take the window's words, by their words' keys
+const PANE_LABELS = { log: '#log', details: '#details', diff: '#diff' };
 // what arrived, as offers name it, for the switch a target needs
 const TARGET_ARRIVALS = { notes: 'notes', ranges: 'range', uncommitted: 'uncommitted' };
 const bridge = createBridge(window.location);
@@ -102,6 +105,7 @@ const agentStatus = document.querySelector('#agent-status');
 const scopeSelect = document.querySelector('#scope');
 const followHead = document.querySelector('#follow-head');
 const uncommittedToggle = document.querySelector('#uncommitted');
+const uncommittedLabel = uncommittedToggle.querySelector('.uncommitted-label');
 const uncommittedBadge = uncommittedToggle.querySelector('.uncommitted-badge');
 const uncommittedWarning = uncommittedToggle.querySelector('.uncommitted-warning');
 const rangeControl = document.querySelector('#range');
@@ -160,8 +164,8 @@ const log = createLogView(document.querySelector('#log'), {
 });
 const overview = createWorktreesView(document.querySelector('#worktrees'), worktreeButton, {
   onOpen: loadOverview,
-  onSwitch: (path) => showWorktree({ path }, "The worktree couldn't be shown"),
-  onReview: (path) => showWorktree({ path, open: 'work' }, "The worktree's work couldn't be opened"),
+  onSwitch: (path) => showWorktree({ path }, 'showWorktree'),
+  onReview: (path) => showWorktree({ path, open: 'work' }, 'openWork'),
   onRemove: ({ path, head, agent }) => removeWorktree({ path, head, agentSession: agent !== null }),
   onCopy: (text) => bridge.request('copyText', { text }),
   onRetry: () => loadOverview(),
@@ -195,6 +199,8 @@ const state = {
   // the window's mode's tools, from the mode reply, and the view a tool turned off left, shown again once it's back on
   tools: NO_TOOLS,
   hiddenView: null,
+  // the texts in the window's words, from its tools
+  words: vocabulary(NO_TOOLS),
   modeNotice: '',
   // the offer of a tool that's off: what arrived, the tool, the bar's phase and failure, and what shows once the tool is on
   offer: null,
@@ -355,7 +361,7 @@ async function uncommittedDiff(change, parent) {
 
 function shownDiff(change, diff, blobs, working) {
   const file = findPatch(parsePatch(diff), change.path);
-  if (file === null) throw new Error(`git diff returned no patch for ${change.path}.`);
+  if (file === null) throw new Error(fill(state.words.notices.noPatch, { file: change.path }));
   return { change, file, result: classify(change, file, blobs === null ? new Map() : parseBlobs(blobs), diff.length, working) };
 }
 
@@ -391,11 +397,14 @@ function active(id) {
 // applies the mode's tools: a tool turned off hides its controls, closes its dialog and leaves its view, keeping its state for when it's back on
 function applyTools(tools) {
   const before = state.tools;
-  state.tools = tools;
+  const words = vocabulary(tools);
+  const wordsChanged = words !== state.words;
+  Object.assign(state, { tools, words });
   showModeNotice(tools.error);
   const shown = shownControls(tools);
   uncommittedToggle.hidden = !shown.uncommittedToggle;
   diff.setCommenting(shown.comments);
+  if (wordsChanged) showWords();
   if (!state.ready) return;
   if (!shown.newBranch) newBranch.close();
   if (!shown.cleanUp) cleanup.close();
@@ -406,6 +415,20 @@ function applyTools(tools) {
   showReviewBar();
   showToolViews(before);
   applyOffered();
+}
+
+// redraws the texts the page shows in the window's words; a notice already showing keeps its words, and applyTools redraws the bars
+function showWords() {
+  uncommittedLabel.textContent = state.words.uncommitted.toggle;
+  for (const [key, selector] of Object.entries(PANE_LABELS)) document.querySelector(selector).setAttribute('aria-label', state.words.panes[key]);
+  details.setWords(state.words);
+  files.setWords(state.words);
+  diff.setWords(state.words);
+  showToggles();
+  if (!state.ready || state.view !== 'uncommitted') return;
+  // the files pane's text without changes, and the summary, come from the words
+  state.listed = null;
+  showUncommitted();
 }
 
 // the Uncommitted or range view a tool turned off leaves shows again once it's back on; the log lists or drops an open range as Ranges turns
@@ -462,7 +485,7 @@ function showOffer() {
     return;
   }
   const { arrived, tool, phase, message } = state.offer;
-  offerBar.show({ kind: phase, ...offerText({ arrived, tool, mode: state.tools.mode }), message });
+  offerBar.show({ kind: phase, ...offerText({ arrived, tool, mode: state.tools.mode }, state.words), message });
 }
 
 // the modeChanged that follows a success shows what arrived; a failure for an offer replaced meanwhile shows as a notice
@@ -532,7 +555,7 @@ async function fetchOnOpen() {
   try {
     ({ fetch } = await bridge.request('takeAutoFetch'));
   } catch (error) {
-    showNotice(`Fetch on open couldn't start: ${error.message}`, { failure: true });
+    showNotice(fill(state.words.notices.fetchOnOpen, { error: error.message }), { failure: true });
     return;
   }
   if (fetch && active('fetch') && syncStates().actions?.fetch.enabled) runAction('fetch', { auto: true });
@@ -834,7 +857,7 @@ function addComment() {
     showNotice(refusal);
     return;
   }
-  const result = commentFromSelection(shownPlace(), state.diffShown?.change ?? null, state.diffShown?.file, diff.selectedRows());
+  const result = commentFromSelection(shownPlace(), state.diffShown?.change ?? null, state.diffShown?.file, diff.selectedRows(), state.words);
   if (result.refused !== undefined) {
     showNotice(result.refused);
     return;
@@ -850,7 +873,7 @@ function commentOnFile(path) {
     return;
   }
   const change = shownChanges()?.find((candidate) => candidate.path === path) ?? null;
-  const result = commentFromSelection(shownPlace(), change, null, { positions: [], column: null });
+  const result = commentFromSelection(shownPlace(), change, null, { positions: [], column: null }, state.words);
   if (result.refused !== undefined) {
     showNotice(result.refused);
     return;
@@ -1115,7 +1138,7 @@ function navigate() {
   // kept until the target file's diff shows
   state.lineTarget = step.kind === 'missing' || target.lines === undefined ? null : { commit: target.commit, base: null, file: target.file, lines: target.lines };
   if (step.kind === 'missing') {
-    showNotice(`Commit ${shortHash(target.commit)} isn't in the loaded history: no branch or tag reaches it, or it's past the commit limit.`);
+    showNotice(fill(state.words.notices.notInHistory, { version: shortHash(target.commit) }));
     return;
   }
   if (step.clearFilter) clearFiltersHiding(target.commit);
@@ -1204,7 +1227,7 @@ async function removeWorktree({ path, head, agentSession }) {
   }
   state.running = null;
   showSync();
-  if (removed) showNotice(`Removed the worktree ${folderName(path)}.`);
+  if (removed) showNotice(fill(state.words.notices.removedWorktree, { folder: folderName(path) }));
   // an action clicked during the removal left the busy reason, and no result notice replaces it
   else if (notice.textContent === busy) showNotice('');
   reload();
@@ -1246,19 +1269,19 @@ function branchFacts(tracks) {
 // Repository › Switch Branch… opens the switcher as its button does, or says why the button is hidden
 function openSwitcher() {
   if (syncStates().actions === null) showNotice("The history hasn't loaded yet.");
-  else if (state.refs.head.hash === null) showNotice('HEAD is unborn: there are no branches to switch between until the first commit.');
+  else if (state.refs.head.hash === null) showNotice(state.words.notices.unbornSwitch);
   else branches.open();
 }
 
 function pickBranch(action) {
-  if (action.kind === 'showWorktree') showWorktree({ path: action.path }, "The worktree couldn't be shown");
+  if (action.kind === 'showWorktree') showWorktree({ path: action.path }, 'showWorktree');
   else switchBranch(action);
 }
 
 // Repository › New Branch… starts a branch at HEAD's commit, as the switcher's New Branch… does, or says why there's none
 function newBranchAtHead() {
   if (syncStates().actions === null) showNotice("The history hasn't loaded yet.");
-  else if (state.refs.head.hash === null) showNotice("HEAD is unborn: there's no commit to start a branch at until the first commit.");
+  else if (state.refs.head.hash === null) showNotice(state.words.notices.unbornNewBranch);
   else openNewBranch(state.refs.head.hash);
 }
 
@@ -1289,7 +1312,7 @@ async function createBranch({ name, start, switchTo }) {
     if (notice.textContent === busy) showNotice('');
     throw new Error(error);
   }
-  showNotice(`Created ${name} at ${shortHash(start)}.`);
+  showNotice(fill(state.words.notices.createdBranch, { name, version: shortHash(start) }));
   reload();
   return true;
 }
@@ -1423,19 +1446,19 @@ function showNotice(text, { failure = false } = {}) {
 }
 
 function showChangesNotice(error) {
-  const text = error === null ? null : `Other worktrees' changes couldn't be read: ${error.message}`;
+  const text = error === null ? null : fill(state.words.notices.otherChanges, { error: error.message });
   if (text !== null) showNotice(text, { failure: true });
   else if (state.changesFailure !== null && notice.textContent === state.changesFailure) showNotice('');
   state.changesFailure = text;
 }
 
-// true once the window shows the worktree, which hides this page unless it's this page's own
+// true once the window shows the worktree, which hides this page unless it's this page's own; `failure` is the key of its notice's text
 async function showWorktree(params, failure) {
   try {
     await bridge.request('showWorktree', params);
     return true;
   } catch (error) {
-    showNotice(`${failure}: ${error.message}`, { failure: true });
+    showNotice(fill(state.words.notices[failure], { error: error.message }), { failure: true });
     return false;
   }
 }
@@ -1447,12 +1470,13 @@ async function showLogMenu({ hash, label, x, y }) {
   let labelMenu = null;
   if (label?.worktreePath != null) labelMenu = labelWorktreeMenu(label);
   else if (label?.ref != null) labelMenu = await labelRefMenu(label);
-  showMenu(labelMenu === null ? commitMenu(commit) : joinMenus(labelMenu, commitMenu(commit)), x, y);
+  const commitItems = commitMenu(commit, state.words);
+  showMenu(labelMenu === null ? commitItems : joinMenus(labelMenu, commitItems), x, y);
 }
 
 // a local branch's counts, read first, decide its Switch and Pull; a failed read leaves them unknown, and the menu offers Switch alone
 async function labelRefMenu(label) {
-  if (!active('switch')) return refMenu(label);
+  if (!active('switch')) return refMenu(label, {}, state.words);
   let tracks = null;
   if (label.kind === 'local') {
     try {
@@ -1462,8 +1486,9 @@ async function labelRefMenu(label) {
     }
   }
   const { actions } = syncStates();
-  if (actions === null) return refMenu(label);
-  return refMenu(label, { row: labelRow(label.ref, branchRows({ ...branchFacts(tracks), busy: null })), busy: actions.checkout.reason });
+  if (actions === null) return refMenu(label, {}, state.words);
+  const row = labelRow(label.ref, branchRows({ ...branchFacts(tracks), busy: null }));
+  return refMenu(label, { row, busy: actions.checkout.reason }, state.words);
 }
 
 // the worktree's branch from the worktree list, its count from the changes marks, and the base from the history's overview, unknown without one
@@ -1472,7 +1497,7 @@ function labelWorktreeMenu({ worktreePath: path, count }) {
   const own = state.uncommittedError === null ? (state.uncommitted?.count ?? null) : null;
   const other = state.changesOverview?.worktrees.find((entry) => entry.path === path)?.uncommitted ?? null;
   const baseName = state.changesOverview === null ? undefined : (state.changesOverview.base?.name ?? null);
-  return worktreeMenu({ path, branch, prunable }, { root: state.root, baseName, count: count ?? (path === state.root ? own : other) });
+  return worktreeMenu({ path, branch, prunable }, { root: state.root, baseName, count: count ?? (path === state.root ? own : other) }, state.words);
 }
 
 function showOverviewMenu({ path, x, y }) {
@@ -1481,7 +1506,7 @@ function showOverviewMenu({ path, x, y }) {
   const agentSession = worktreeStatuses(state.sessions ?? [], state.worktrees).has(path);
   const baseName = state.overview.base?.name ?? null;
   const context = { root: state.root, baseName, count: entry.uncommitted, hints: entry.hints, agentSession, busy: actionBlocker('remove') };
-  showMenu(worktreeMenu(entry, context), x, y);
+  showMenu(worktreeMenu(entry, context, state.words), x, y);
 }
 
 // acts on the window's selection as the shortcuts do; no menu while no file's diff is shown
@@ -1502,7 +1527,7 @@ function showFileMenu({ change, x, y }) {
 
 function showDetailsMenu({ x, y, hasText }) {
   if (state.view === 'commit' && state.selected === null) return;
-  showMenu(detailsMenu({ place: shownPlace(), commit: state.selected, hasText }), x, y);
+  showMenu(detailsMenu({ place: shownPlace(), commit: state.selected, hasText }, state.words), x, y);
 }
 
 async function showMenu(menu, x, y) {
@@ -1521,11 +1546,7 @@ async function showMenu(menu, x, y) {
 
 // a switch, or the work or changes it opens, closes the overview once the window shows it, as the overview's own buttons do
 async function runMenuAction(action) {
-  const shows = {
-    switch: "The worktree couldn't be shown",
-    work: "The worktree's work couldn't be opened",
-    uncommitted: "The worktree's uncommitted changes couldn't be opened",
-  };
+  const shows = { switch: 'showWorktree', work: 'openWork', uncommitted: 'openUncommitted' };
   if (action.kind in shows) {
     const params = action.kind === 'switch' ? { path: action.path } : { path: action.path, open: action.kind };
     if (await showWorktree(params, shows[action.kind])) overview.close();
@@ -1556,7 +1577,7 @@ async function runMenuAction(action) {
     openNewBranch(action.start);
     return;
   }
-  const failures = { copy: "The text couldn't be copied", link: "The link couldn't be copied", reveal: "The worktree couldn't be shown in Finder" };
+  const failures = { copy: "The text couldn't be copied: {error}", link: "The link couldn't be copied: {error}", reveal: state.words.notices.reveal };
   try {
     if (action.kind === 'copy') await bridge.request('copyText', { text: action.text });
     if (action.kind === 'link') {
@@ -1565,7 +1586,7 @@ async function runMenuAction(action) {
     }
     if (action.kind === 'reveal') await bridge.request('revealInFinder', { path: action.path });
   } catch (error) {
-    showNotice(`${failures[action.kind]}: ${error.message}`, { failure: true });
+    showNotice(fill(failures[action.kind], { error: error.message }), { failure: true });
   }
 }
 
@@ -1678,7 +1699,7 @@ async function loadChanges(commit, index, preferred = null) {
     state.changes = changes;
     if (changes !== null && !files.setChanges(changes, index, preferred)) {
       state.lineTarget = null;
-      showNotice(`${preferred} isn't changed in ${shortHash(commit.hash)}.`);
+      showNotice(fill(state.words.notices.fileUnchanged, { file: preferred, version: shortHash(commit.hash) }));
     }
     placeNotes();
   } catch (error) {
@@ -1810,13 +1831,13 @@ function showUncommittedTarget() {
   Object.assign(state, { uncommittedTarget: null, listed: null, shown: null, lineTarget: lines === undefined ? null : { commit: null, base: null, file, lines } });
   const listed = showUncommitted(file);
   const changes = state.uncommittedError === null ? state.uncommitted.changes : null;
-  if (changes !== null && changes.length === 0) showNotice('There are no uncommitted changes.');
-  else if (changes !== null && !listed) showNotice(`${file} has no uncommitted changes.`);
+  if (changes !== null && changes.length === 0) showNotice(state.words.notices.noUncommitted);
+  else if (changes !== null && !listed) showNotice(fill(state.words.notices.fileNoUncommitted, { file }));
   if (changes === null || changes.length === 0 || !listed) state.lineTarget = null;
 }
 
 function showToggles() {
-  const { badge, title, warning } = toggleState({ changes: state.uncommitted?.changes ?? null, error: state.uncommittedError });
+  const { badge, title, warning } = toggleState({ changes: state.uncommitted?.changes ?? null, error: state.uncommittedError }, state.words);
   uncommittedToggle.setAttribute('aria-pressed', String(state.view === 'uncommitted'));
   uncommittedToggle.title = title;
   uncommittedBadge.textContent = badge;
@@ -1863,7 +1884,7 @@ function showUncommitted(preferred = null) {
   updateReport({ commit: null, parent: base, uncommitted: true, range: false });
   showSummary();
   placeNotes();
-  return listChanges(loaded, state.uncommittedError, base, 'No uncommitted changes', preferred);
+  return listChanges(loaded, state.uncommittedError, base, state.words.uncommitted.none, preferred);
 }
 
 // lists loaded changes against `base`: the files pane redraws when the load's key changed, else the shown diff of live changes loads again
@@ -1987,7 +2008,7 @@ function showSummary() {
   const loaded = state.uncommitted;
   const ref = state.refs?.head.ref ?? null;
   const branch = ref === null ? null : ref.replace(/^refs\/heads\//, '');
-  if (loaded !== null) details.setUncommitted(uncommittedSummary({ head: loaded.head, branch, changes: loaded.changes }));
+  if (loaded !== null) details.setUncommitted(uncommittedSummary({ head: loaded.head, branch, changes: loaded.changes }, state.words));
   else if (state.uncommittedError !== null) details.showError(state.uncommittedError.message);
   else details.showLoading();
 }
@@ -2008,18 +2029,19 @@ function lineSelection({ change, file, result }, lines) {
   const single = start === end;
   const name = `${side === 'old' ? 'old ' : ''}${single ? `line ${start}` : `lines ${start}–${end}`}`;
   const subject = name[0].toUpperCase() + name.slice(1);
+  const { notices: texts } = state.words;
   if ((result.state !== 'text' && result.state !== 'large') || file.hunks.length === 0) {
-    showNotice(`${change.path} has no text diff to select ${name} in.`);
+    showNotice(fill(texts.noTextDiff, { file: change.path, lines: name }));
     return null;
   }
   const { positions, shown } = targetPositions(file, lines);
-  const context = 'the diff, which shows changed lines and the lines around them';
+  const count = single ? 1 : 2;
   if (shown === 'none') {
-    showNotice(`${subject} ${single ? "isn't" : "aren't"} in ${context}.`);
+    showNotice(fill(texts.linesNotInDiff, { lines: subject, count }));
     return null;
   }
-  const notices = shown === 'some' ? [`Only some of ${name} are in ${context}.`] : [];
-  if (result.state === 'large') notices.push(`${shown === 'some' ? 'They' : subject} ${single ? 'is' : 'are'} selected once you show the diff.`);
+  const notices = shown === 'some' ? [fill(texts.someLinesInDiff, { lines: name })] : [];
+  if (result.state === 'large') notices.push(fill(texts.selectedOnShow, { lines: shown === 'some' ? 'They' : subject, count }));
   if (notices.length > 0) showNotice(notices.join(' '));
   return { side, positions };
 }
@@ -2057,7 +2079,7 @@ async function shareSelection() {
 async function sendToAgent() {
   diff.flushSelection();
   if (state.report.commit === null && !state.report.uncommitted) {
-    showNotice('Select a commit or turn on Uncommitted to send it to your agent.');
+    showNotice(fill(state.words.notices.selectToSend, { tool: TOOL_NAMES.uncommitted }));
     return;
   }
   clearTimeout(shareTimer);
@@ -2094,7 +2116,7 @@ async function saveLayout(diffLayout) {
     await bridge.request('setPrefs', { global: { diffLayout } });
     showNotice('');
   } catch (error) {
-    showNotice(`The diff layout couldn't be saved: ${error.message}`, { failure: true });
+    showNotice(fill(state.words.notices.layoutNotSaved, { error: error.message }), { failure: true });
   }
 }
 
@@ -2103,7 +2125,7 @@ async function saveScope() {
     await bridge.request('setPrefs', { repo: { scope: state.scope } });
     return true;
   } catch (error) {
-    showNotice(`The branch choice couldn't be saved: ${error.message}`, { failure: true });
+    showNotice(fill(state.words.notices.scopeNotSaved, { error: error.message }), { failure: true });
     return false;
   }
 }
@@ -2169,7 +2191,7 @@ followHead.addEventListener('change', async () => {
     await bridge.request('setPrefs', { repo: { followHead: followHead.checked } });
     showNotice('');
   } catch (error) {
-    showNotice(`The Follow HEAD choice couldn't be saved: ${error.message}`, { failure: true });
+    showNotice(fill(state.words.notices.followNotSaved, { error: error.message }), { failure: true });
   }
 });
 

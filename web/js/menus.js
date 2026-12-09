@@ -1,6 +1,7 @@
 /** The context menus' items and the action each item stands for, by what was right-clicked, and the report a Send of it carries. */
 
 import { lineRange } from './diff-selection.js';
+import { fill } from './words.js';
 
 /** @typedef {import('./branches.js').SwitchTarget} SwitchTarget */
 /** @typedef {{ id: string, title: string, enabled?: boolean, shortcut?: 'sendSelection'|'addComment'|'sendReview' } | { copy: true }
@@ -14,52 +15,52 @@ import { lineRange } from './diff-selection.js';
 /** @typedef {{ items: MenuItem[], actions: Map<string, MenuAction|null> }} Menu */
 
 /** A worktree's menu; `hints` only from an overview row, `count` its uncommitted paths or null, `baseName` null without a base or undefined when unknown. */
-export function worktreeMenu({ path, branch, prunable, head = null }, { root, baseName, count = null, hints = [], agentSession = false, busy = null }) {
+export function worktreeMenu({ path, branch, prunable, head = null }, { root, baseName, count = null, hints = [], agentSession = false, busy = null }, words) {
   const menu = builder();
   if (!prunable) {
-    menu.add('switch', 'Switch to Worktree', { kind: 'switch', path }, path !== root);
+    menu.add('switch', words.menus.switchWorktree, { kind: 'switch', path }, path !== root);
     menu.add('work', typeof baseName === 'string' ? `Review Work Since ${baseName}` : 'Review Work', { kind: 'work', path }, baseName !== null);
-    menu.add('uncommitted', 'Show Uncommitted Changes', { kind: 'uncommitted', path }, count !== 0);
+    menu.add('uncommitted', words.menus.showUncommitted, { kind: 'uncommitted', path }, count !== 0);
     menu.separator();
   }
   menu.add('copy-path', 'Copy Path', { kind: 'copy', text: path });
   if (!prunable) {
-    if (branch !== null) menu.add('copy-branch', 'Copy Branch Name', { kind: 'copy', text: branch.replace(/^refs\/heads\//, '') });
+    if (branch !== null) menu.add('copy-branch', words.menus.copyBranch, { kind: 'copy', text: branch.replace(/^refs\/heads\//, '') });
     menu.add('reveal', 'Reveal in Finder', { kind: 'reveal', path });
   }
   if (hints.length > 0) menu.separator();
   for (const { kind, command } of hints) {
     if (kind === 'unlock') menu.add('copy-unlock', 'Copy Unlock Command', { kind: 'copy', text: command });
-    else menu.add('remove', 'Remove Worktree…', { kind: 'remove', path, head, agentSession }, path !== root && busy === null);
+    else menu.add('remove', words.menus.removeWorktree, { kind: 'remove', path, head, agentSession }, path !== root && busy === null);
   }
   return menu.result;
 }
 
 /** A commit's menu: Send Commit to Agent, New Branch from Here…, then its full hash, its subject and its `heres://open` link to copy. */
-export function commitMenu({ hash, subject, parents }) {
+export function commitMenu({ hash, subject, parents }, words) {
   const menu = builder();
-  menu.add('send-commit', 'Send Commit to Agent', { kind: 'send', scope: { commit: { hash, parents } } });
+  menu.add('send-commit', words.menus.sendCommit, { kind: 'send', scope: { commit: { hash, parents } } });
   menu.separator();
-  menu.add('new-branch', 'New Branch from Here…', { kind: 'newBranch', start: hash });
+  menu.add('new-branch', words.menus.newBranch, { kind: 'newBranch', start: hash });
   menu.separator();
-  menu.add('copy-hash', 'Copy Hash', { kind: 'copy', text: hash });
-  menu.add('copy-subject', 'Copy Subject', { kind: 'copy', text: subject }, subject !== '');
+  menu.add('copy-hash', words.menus.copyHash, { kind: 'copy', text: hash });
+  menu.add('copy-subject', words.menus.copySubject, { kind: 'copy', text: subject }, subject !== '');
   menu.add('copy-link', 'Copy Link', { kind: 'link', commit: hash });
   return menu.result;
 }
 
 /** A ref label's menu: the switch items of its `row`, as branchRows gives it with no action running, disabled while `busy`, then the name to copy. */
-export function refMenu({ ref, text }, { row = null, busy = null } = {}) {
+export function refMenu({ ref, text }, { row = null, busy = null }, words) {
   const menu = builder();
   const enabled = busy === null;
   if (row?.kind === 'remote') {
     if (row.action === null) menu.add('check-out', row.reason, null, false);
-    else menu.add('check-out', `Check Out ${row.name}`, { ...row.action, kind: 'switchBranch' }, enabled);
+    else menu.add('check-out', fill(words.menus.checkOut, { name: row.name }), { ...row.action, kind: 'switchBranch' }, enabled);
   } else if (row?.action?.kind === 'switch') {
     menu.add('switch-branch', `Switch to ${row.name}`, { ...row.action, kind: 'switchBranch' }, enabled);
     // a remote label acts on the local branch tracking it, whose counts its menu doesn't read
     if (row.pull !== null && row.ref === ref) {
-      const title = `Switch to ${row.name} and Pull${row.behind > 0 ? ` ↓${row.behind}` : ''}`;
+      const title = fill(words.menus.switchAndPull, { name: row.name, behind: row.behind > 0 ? ` ↓${row.behind}` : '' });
       menu.add('switch-pull', title, { ...row.pull.action, kind: 'switchBranch' }, enabled);
     }
   }
@@ -100,8 +101,8 @@ export function fileMenu({ path, oldPath }, { place, drafts }) {
 }
 
 /** The details pane's menu: Copy with a text selection, then the commit's menu, or a Send of the uncommitted changes or the range. */
-export function detailsMenu({ place, commit, hasText }) {
-  const shown = place?.kind === 'uncommitted' || place?.kind === 'range' ? placeMenu(place) : commitMenu(commit);
+export function detailsMenu({ place, commit, hasText }, words) {
+  const shown = place?.kind === 'uncommitted' || place?.kind === 'range' ? placeMenu(place, words) : commitMenu(commit, words);
   if (!hasText) return shown;
   const copy = builder();
   copy.copy();
@@ -140,9 +141,9 @@ export function joinMenus(...menus) {
   return joined.result;
 }
 
-function placeMenu(place) {
+function placeMenu(place, words) {
   const menu = builder();
-  menu.add('send-place', `Send ${place.kind === 'range' ? 'Range' : 'Uncommitted Changes'} to Agent`, { kind: 'send', scope: { place: true } });
+  menu.add('send-place', place.kind === 'range' ? 'Send Range to Agent' : words.menus.sendUncommitted, { kind: 'send', scope: { place: true } });
   const linked = linkedPlace(place);
   if (linked !== null) {
     menu.separator();

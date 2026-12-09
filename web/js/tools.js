@@ -57,16 +57,6 @@ const ACTION_TOOLS = {
   reveal: null,
 };
 
-// what arrived, as an offer names it
-const ARRIVALS = {
-  notes: 'Notes from your agent',
-  range: 'A range of commits',
-  uncommitted: 'The uncommitted changes',
-  replies: 'Replies from your agent',
-  selection: '⌘↩ to send a selection',
-  review: '⇧⌘↩ to send a review',
-};
-
 /** Checks the `mode` reply; throws naming the first field that isn't as expected. */
 export function parseModeReply(data) {
   if (!isObject(data)) throw malformed('the reply', 'an object', data);
@@ -141,10 +131,10 @@ export function keyTool({ shift }) {
 }
 
 /** The offer's text and button title for what arrived, the tool it needs and the window's mode; throws for an arrival it doesn't know. */
-export function offerText({ arrived, tool, mode }) {
-  if (!Object.hasOwn(ARRIVALS, arrived)) throw new Error(`offerText: no text for the arrival ${JSON.stringify(arrived)}`);
+export function offerText({ arrived, tool, mode }, words) {
+  if (!Object.hasOwn(words.offers, arrived)) throw new Error(`offerText: no text for the arrival ${JSON.stringify(arrived)}`);
   const name = TOOL_NAMES[tool];
-  return { text: `${ARRIVALS[arrived]}, but ${name} is off in ${MODE_NAMES[mode]} mode.`, turnOn: `Turn On ${name}` };
+  return { text: `${words.offers[arrived]}, but ${name} is off in ${MODE_NAMES[mode]} mode.`, turnOn: `Turn On ${name}` };
 }
 
 function isObject(value) {

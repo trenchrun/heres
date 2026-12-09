@@ -25,7 +25,9 @@ import {
   updateDraft,
 } from '../js/review.js';
 import { loadFixtures, recorded, recordedDiff, recordedUncommitted } from './helpers.js';
+import { WORDS } from '../js/words.js';
 
+const git = WORDS.gitTerms;
 const scripted = loadFixtures();
 const edited = loadFixtures('scripted-edited');
 const { commits } = parseLog(recorded(scripted, 'log', { scope: 'all' }));
@@ -47,7 +49,7 @@ const unified = (positions) => ({ positions, column: null });
 const draftOn = (path, selection) => ({
   key: 1,
   number: null,
-  ...commentFromSelection(uncommitted, { path, oldPath: null }, before(path), selection).fields,
+  ...commentFromSelection(uncommitted, { path, oldPath: null }, before(path), selection, git).fields,
   text: 'Fix this.',
   reply: null,
 });
@@ -72,7 +74,7 @@ const review = (...comments) => ({ id: 'A1B2C3D4-0000-4000-8000-000000000001', c
 const reviewId = review().id;
 
 test('commentFromSelection puts a comment on "Edit main" on the commit, its file and the selected line', () => {
-  assert.deepEqual(commentFromSelection(onEdit, main, editMain, unified(at(0, 3))), {
+  assert.deepEqual(commentFromSelection(onEdit, main, editMain, unified(at(0, 3)), git), {
     fields: {
       commit: edit.hash,
       file: 'src/app/main.txt',
@@ -83,7 +85,7 @@ test('commentFromSelection puts a comment on "Edit main" on the commit, its file
 });
 
 test('commentFromSelection puts a comment in the Uncommitted mode on the uncommitted changes', () => {
-  assert.deepEqual(commentFromSelection(uncommitted, main, before('src/app/main.txt'), unified(at(0, 3))), {
+  assert.deepEqual(commentFromSelection(uncommitted, main, before('src/app/main.txt'), unified(at(0, 3)), git), {
     fields: {
       uncommitted: true,
       file: 'src/app/main.txt',
@@ -96,7 +98,7 @@ test('commentFromSelection puts a comment in the Uncommitted mode on the uncommi
 test('commentFromSelection puts a comment in a commit range on its base and head', () => {
   const file = patch(recorded(scripted, 'fileDiff', { hash: rangeHead, parent: rangeBase, path: 'src/app/main.txt' }).diff);
 
-  assert.deepEqual(commentFromSelection({ kind: 'range', base: rangeBase, head: rangeHead }, main, file, unified(at(0, 3))), {
+  assert.deepEqual(commentFromSelection({ kind: 'range', base: rangeBase, head: rangeHead }, main, file, unified(at(0, 3)), git), {
     fields: {
       base: rangeBase,
       commit: rangeHead,
@@ -110,7 +112,7 @@ test('commentFromSelection puts a comment in a commit range on its base and head
 test('commentFromSelection puts a comment in a range to the working tree on its base and the uncommitted changes', () => {
   const file = patch(recordedUncommitted(scripted, 'src/app/main.txt', rangeBase).diff);
 
-  assert.deepEqual(commentFromSelection({ kind: 'range', base: rangeBase, head: null }, main, file, unified(at(1, 3))), {
+  assert.deepEqual(commentFromSelection({ kind: 'range', base: rangeBase, head: null }, main, file, unified(at(1, 3)), git), {
     fields: {
       base: rangeBase,
       uncommitted: true,
@@ -122,7 +124,7 @@ test('commentFromSelection puts a comment in a range to the working tree on its 
 });
 
 test('commentFromSelection puts removed and added lines selected in the unified layout on the new side, quoting both', () => {
-  const { fields } = commentFromSelection(onEdit, main, editMain, unified(at(0, 2, 3)));
+  const { fields } = commentFromSelection(onEdit, main, editMain, unified(at(0, 2, 3)), git);
 
   assert.deepEqual([fields.lines, fields.diffLines], [
     { side: 'new', start: 3, end: 3 },
@@ -134,33 +136,49 @@ test('commentFromSelection puts removed and added lines selected in the unified 
 });
 
 test('commentFromSelection puts only removed lines selected in the unified layout on the old side', () => {
-  assert.deepEqual(commentFromSelection(onEdit, main, editMain, unified(at(0, 2))).fields.lines, { side: 'old', start: 3, end: 3 });
+  assert.deepEqual(commentFromSelection(onEdit, main, editMain, unified(at(0, 2)), git).fields.lines, { side: 'old', start: 3, end: 3 });
 });
 
 test('commentFromSelection puts a context row and a removed line selected in the split layout\'s old column on the old side', () => {
-  const { fields } = commentFromSelection(onEdit, main, editMain, { positions: at(0, 1, 2), column: 'old' });
+  const { fields } = commentFromSelection(onEdit, main, editMain, { positions: at(0, 1, 2), column: 'old' }, git);
 
   assert.deepEqual(fields.lines, { side: 'old', start: 2, end: 3 });
 });
 
 test('commentFromSelection without selected rows makes a comment on the file', () => {
-  assert.deepEqual(commentFromSelection(onEdit, main, editMain, unified([])), { fields: { commit: edit.hash, file: 'src/app/main.txt' } });
+  assert.deepEqual(commentFromSelection(onEdit, main, editMain, unified([]), git), { fields: { commit: edit.hash, file: 'src/app/main.txt' } });
 });
 
 test('commentFromSelection refuses without a shown place or file', () => {
   const refused = { refused: 'Select a file or lines in its diff to comment on them.' };
 
-  assert.deepEqual([commentFromSelection(null, main, editMain, unified([])), commentFromSelection(onEdit, null, null, unified([]))], [refused, refused]);
+  assert.deepEqual(
+    [commentFromSelection(null, main, editMain, unified([]), git), commentFromSelection(onEdit, null, null, unified([]), git)],
+    [refused, refused],
+  );
 });
 
 test('commentFromSelection refuses a commit shown against a parent other than its first', () => {
-  assert.deepEqual(commentFromSelection({ ...onEdit, parent: rangeBase }, main, editMain, unified(at(0, 3))), {
+  assert.deepEqual(commentFromSelection({ ...onEdit, parent: rangeBase }, main, editMain, unified(at(0, 3)), git), {
     refused: 'Comments on a merge go on its diff with its first parent.',
   });
 });
 
+test('commentFromSelection refuses in plain words', () => {
+  assert.deepEqual(
+    [
+      commentFromSelection({ ...onEdit, parent: rangeBase }, main, editMain, unified(at(0, 3)), WORDS.plainWords),
+      commentFromSelection(null, main, editMain, unified([]), WORDS.plainWords),
+    ],
+    [
+      { refused: 'Comments on a version that combined a draft go on what changed since its first previous version.' },
+      { refused: 'Select a file, or lines in what changed, to comment on them.' },
+    ],
+  );
+});
+
 test('commentFromSelection refuses lines in two hunks', () => {
-  assert.deepEqual(commentFromSelection(onEdit, main, editMain, unified([...at(0, 6), ...at(1, 0)])), {
+  assert.deepEqual(commentFromSelection(onEdit, main, editMain, unified([...at(0, 6), ...at(1, 0)]), git), {
     refused: 'Select lines within one hunk to comment on them.',
   });
 });
@@ -168,7 +186,7 @@ test('commentFromSelection refuses lines in two hunks', () => {
 test('commentFromSelection takes 400 lines and refuses 401', () => {
   const big = patch(recordedDiff(scripted, 'Large file', 'big.txt').diff);
   const rows = (count) => unified(at(0, ...Array.from({ length: count }, (_, index) => index)));
-  const selecting = (count) => commentFromSelection(onEdit, { path: 'big.txt', oldPath: null }, big, rows(count));
+  const selecting = (count) => commentFromSelection(onEdit, { path: 'big.txt', oldPath: null }, big, rows(count), git);
 
   assert.deepEqual([selecting(400).fields.lines, selecting(401)], [
     { side: 'new', start: 1, end: 400 },
@@ -262,29 +280,29 @@ test('commentLabel names a moved comment under its lines by its current lines', 
   const moved = comment({ lines: { side: 'new', start: 40, end: 42 } });
   const located = { state: 'moved', lines: { side: 'new', start: 45, end: 47 } };
 
-  assert.equal(commentLabel(moved, { placement: 'under', kind: 'uncommitted', located }), 'Lines 45–47');
+  assert.equal(commentLabel(moved, { placement: 'under', kind: 'uncommitted', located }, git), 'Lines 45–47');
 });
 
 test('commentLabel names an old line under it', () => {
   const lines = { side: 'old', start: 12, end: 12 };
 
-  assert.equal(commentLabel(comment({ lines }), { placement: 'under', kind: 'uncommitted', located: { state: 'inPlace', lines } }), 'Old line 12');
+  assert.equal(commentLabel(comment({ lines }), { placement: 'under', kind: 'uncommitted', located: { state: 'inPlace', lines } }, git), 'Old line 12');
 });
 
 test('commentLabel names a comment on the file at the top', () => {
-  assert.equal(commentLabel(comment({}), { placement: 'top', kind: 'uncommitted', located: { state: 'file' } }), 'File');
+  assert.equal(commentLabel(comment({}), { placement: 'top', kind: 'uncommitted', located: { state: 'file' } }, git), 'File');
 });
 
 test('commentLabel names an outdated comment at the top by the lines it was written on', () => {
   const outdated = comment({ lines: { side: 'new', start: 40, end: 42 } });
 
-  assert.equal(commentLabel(outdated, { placement: 'top', kind: 'uncommitted', located: { state: 'outdated' } }), 'Lines 40–42');
+  assert.equal(commentLabel(outdated, { placement: 'top', kind: 'uncommitted', located: { state: 'outdated' } }, git), 'Lines 40–42');
 });
 
 test('commentLabel names a comment in the details pane by its file, what doesn\'t change it, and its lines', () => {
   const onUtil = comment({ file: 'src/util.txt', lines: { side: 'new', start: 3, end: 4 } });
 
-  assert.equal(commentLabel(onUtil, { placement: 'details', kind: 'uncommitted' }), 'src/util.txt, which has no uncommitted changes · Lines 3–4');
+  assert.equal(commentLabel(onUtil, { placement: 'details', kind: 'uncommitted' }, git), 'src/util.txt, which has no uncommitted changes · Lines 3–4');
 });
 
 test('addDraft starts a review with an id from newId, then adds drafts to it without numbers and with distinct keys', () => {

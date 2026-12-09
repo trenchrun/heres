@@ -1,10 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { followUncommitted, toggleState, uncommittedSummary } from '../js/uncommitted.js';
+import { WORDS } from '../js/words.js';
 
 const HEAD = 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678';
 const OTHER = 'ffee0011223344556677889900aabbccddeeff00';
 const loadAfter = (fields = {}) => ({ enabled: true, mode: false, previousCount: 0, count: 2, selected: HEAD, head: HEAD, ...fields });
+const git = WORDS.gitTerms;
 const tracked = (fields = {}) => ({ path: 'f', untracked: false, conflicted: false, ...fields });
 
 test('followUncommitted turns the mode on when changes appear while HEAD is selected', () => {
@@ -40,25 +42,25 @@ test('followUncommitted keeps the mode off while there are still no changes', ()
 });
 
 test('uncommittedSummary compares with HEAD on its branch', () => {
-  assert.equal(uncommittedSummary({ head: HEAD, branch: 'main', changes: [] }).base, 'Compared with HEAD a1b2c3d4 on main');
+  assert.equal(uncommittedSummary({ head: HEAD, branch: 'main', changes: [] }, git).base, 'Compared with HEAD a1b2c3d4 on main');
 });
 
 test('uncommittedSummary compares with a detached HEAD', () => {
-  assert.equal(uncommittedSummary({ head: HEAD, branch: null, changes: [] }).base, 'Compared with HEAD a1b2c3d4, detached');
+  assert.equal(uncommittedSummary({ head: HEAD, branch: null, changes: [] }, git).base, 'Compared with HEAD a1b2c3d4, detached');
 });
 
 test('uncommittedSummary compares with an empty tree in a repo without commits', () => {
-  assert.equal(uncommittedSummary({ head: null, branch: 'main', changes: [] }).base, 'Compared with an empty tree: no commits yet');
+  assert.equal(uncommittedSummary({ head: null, branch: 'main', changes: [] }, git).base, 'Compared with an empty tree: no commits yet');
 });
 
 test('uncommittedSummary counts changed files with their untracked and conflicted ones', () => {
   const changes = [tracked(), tracked({ conflicted: true }), tracked({ untracked: true })];
 
-  assert.equal(uncommittedSummary({ head: HEAD, branch: 'main', changes }).counts, '3 changed files · 1 untracked · 1 conflicted');
+  assert.equal(uncommittedSummary({ head: HEAD, branch: 'main', changes }, git).counts, '3 changed files · 1 untracked · 1 conflicted');
 });
 
 test('uncommittedSummary leaves out zero counts and counts one file in the singular', () => {
-  const counts = (changes) => uncommittedSummary({ head: HEAD, branch: 'main', changes }).counts;
+  const counts = (changes) => uncommittedSummary({ head: HEAD, branch: 'main', changes }, git).counts;
 
   assert.deepEqual(
     [counts([tracked()]), counts([tracked({ untracked: true }), tracked({ untracked: true })])],
@@ -67,11 +69,11 @@ test('uncommittedSummary leaves out zero counts and counts one file in the singu
 });
 
 test('uncommittedSummary says when there are no uncommitted changes', () => {
-  assert.equal(uncommittedSummary({ head: HEAD, branch: 'main', changes: [] }).counts, 'No uncommitted changes');
+  assert.equal(uncommittedSummary({ head: HEAD, branch: 'main', changes: [] }, git).counts, 'No uncommitted changes');
 });
 
 test('toggleState shows the file count as the badge and in the title', () => {
-  assert.deepEqual(toggleState({ changes: [tracked(), tracked(), tracked()], error: null }), {
+  assert.deepEqual(toggleState({ changes: [tracked(), tracked(), tracked()], error: null }, git), {
     badge: '3',
     title: '3 uncommitted changes',
     warning: false,
@@ -79,19 +81,36 @@ test('toggleState shows the file count as the badge and in the title', () => {
 });
 
 test('toggleState counts one change in the singular', () => {
-  assert.equal(toggleState({ changes: [tracked()], error: null }).title, '1 uncommitted change');
+  assert.equal(toggleState({ changes: [tracked()], error: null }, git).title, '1 uncommitted change');
 });
 
 test('toggleState shows no badge without changes', () => {
-  assert.deepEqual(toggleState({ changes: [], error: null }), { badge: '', title: 'No uncommitted changes', warning: false });
+  assert.deepEqual(toggleState({ changes: [], error: null }, git), { badge: '', title: 'No uncommitted changes', warning: false });
 });
 
 test('toggleState shows no badge and a plain title before the first load', () => {
-  assert.deepEqual(toggleState({ changes: null, error: null }), { badge: '', title: 'Uncommitted changes', warning: false });
+  assert.deepEqual(toggleState({ changes: null, error: null }, git), { badge: '', title: 'Uncommitted changes', warning: false });
 });
 
 test('toggleState warns with the error\'s message when the changes can\'t be read', () => {
   const error = Object.assign(new Error('Git took too long and was stopped.'), { code: 'timeout' });
 
-  assert.deepEqual(toggleState({ changes: [tracked()], error }), { badge: '', title: 'Git took too long and was stopped.', warning: true });
+  assert.deepEqual(toggleState({ changes: [tracked()], error }, git), { badge: '', title: 'Git took too long and was stopped.', warning: true });
+});
+
+test('uncommittedSummary in plain words names the draft and new files, without a hash', () => {
+  const plain = WORDS.plainWords;
+  const summary = uncommittedSummary({ head: HEAD, branch: 'main', changes: [tracked(), tracked({ untracked: true })] }, plain);
+
+  assert.deepEqual(
+    [summary, uncommittedSummary({ head: HEAD, branch: null, changes: [] }, plain)],
+    [
+      { base: 'Compared with the latest version on main', counts: '2 changed files · 1 new' },
+      { base: 'Compared with the version the folder is on, not on a draft', counts: 'No unsaved changes' },
+    ],
+  );
+});
+
+test('toggleState in plain words counts the changes not saved as a version yet', () => {
+  assert.equal(toggleState({ changes: [tracked(), tracked(), tracked()], error: null }, WORDS.plainWords).title, '3 changes not saved as a version yet');
 });

@@ -18,9 +18,9 @@ const NUMBER = { old: 'oldLine', new: 'newLine' };
 const BLANK = /^\p{White_Space}*$/u;
 
 /** Makes a comment's place, file and lines from the selected rows of a shown file's diff, or the notice refusing it; no rows make it a file comment. */
-export function commentFromSelection(shown, change, file, { positions, column }) {
-  if (shown == null || change == null) return { refused: 'Select a file or lines in its diff to comment on them.' };
-  if (shown.kind === 'commit' && shown.parent !== shown.firstParent) return { refused: 'Comments on a merge go on its diff with its first parent.' };
+export function commentFromSelection(shown, change, file, { positions, column }, words) {
+  if (shown == null || change == null) return { refused: words.review.select };
+  if (shown.kind === 'commit' && shown.parent !== shown.firstParent) return { refused: words.review.merge };
   const fields = { ...place(shown), file: change.path };
   if (positions.length === 0) return { fields };
   if (new Set(positions.map(({ hunk }) => hunk)).size > 1) return { refused: 'Select lines within one hunk to comment on them.' };
@@ -137,9 +137,9 @@ export function commentsByPane(comments, changes) {
 }
 
 /** Names where a comment is, for its card: its current lines under them, else the lines it was written on. */
-export function commentLabel(comment, { placement, kind, located }) {
+export function commentLabel(comment, { placement, kind, located }, words) {
   const lines = placement === 'under' ? located.lines : comment.lines;
-  return noteLabel({ ...comment, lines }, { placement, kind, inDiff: true });
+  return noteLabel({ ...comment, lines }, { placement, kind, inDiff: true }, words);
 }
 
 /** Counts the review's drafts and sent comments, and the sent ones the agent addressed or answered without addressing. */

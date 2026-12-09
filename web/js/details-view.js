@@ -6,6 +6,7 @@ import { noteLabel } from './notes.js';
 import { noteCard } from './notes-view.js';
 import { commentLabel } from './review.js';
 import { commentNode } from './review-view.js';
+import { WORDS } from './words.js';
 
 const COPIED_MS = 1500;
 
@@ -16,6 +17,7 @@ export function createDetailsView(
 ) {
   root.replaceChildren();
   root.classList.add('details');
+  let words = WORDS.gitTerms;
   let summary = null;
   let showing = false;
   let notes = { entries: [], kind: null, count: 0 };
@@ -49,8 +51,32 @@ export function createDetailsView(
   // the details pane lists comments on files the shown changes don't, so their lines are nowhere to be found
   function commentItem(comment, kind) {
     const located = { state: 'unknown' };
-    const label = commentLabel(comment, { placement: 'details', kind, located });
+    const label = commentLabel(comment, { placement: 'details', kind, located }, words);
     return commentNode(comment, { label, located, current: comment.key === currentComment, quoted: true, editor: comments.editor, actions: commentActions });
+  }
+
+  function drawNotes() {
+    notesBlock?.remove();
+    notesBlock = null;
+    showCards();
+    if (notes.entries.length === 0) return;
+    notesBlock = element('div', 'details-notes');
+    for (const { note } of notes.entries) {
+      const label = noteLabel(note, { placement: 'details', kind: notes.kind }, words);
+      notesBlock.append(noteCard(note, { label, count: notes.count, current: note.number === currentNote, onSelect: onSelectNote }));
+    }
+    if (commentsBlock === null) root.append(notesBlock);
+    else commentsBlock.before(notesBlock);
+  }
+
+  function drawComments() {
+    commentsBlock?.remove();
+    commentsBlock = null;
+    showCards();
+    if (comments.entries.length === 0) return;
+    commentsBlock = element('div', 'details-notes');
+    commentsBlock.append(...comments.entries.map(({ note }) => commentItem(note, comments.kind)));
+    root.append(commentsBlock);
   }
 
   function showCards() {
@@ -175,7 +201,7 @@ export function createDetailsView(
     },
     /** Shows the uncommitted changes' heading and the summary's two lines, leaving the pane as it is when it shows the same summary. */
     setUncommitted({ base, counts }) {
-      showSummary('Uncommitted changes', base, counts);
+      showSummary(words.uncommitted.changes, base, counts);
     },
     /** Shows the range heading and `rangeSummary`'s two lines, leaving the pane as it is when it shows the same summary. */
     setRange({ ends, counts }) {
@@ -185,30 +211,20 @@ export function createDetailsView(
     setNotes(entries, kind, count = 0) {
       if (sameNotes(entries, kind, count)) return;
       notes = { entries, kind, count };
-      notesBlock?.remove();
-      notesBlock = null;
-      showCards();
-      if (entries.length === 0) return;
-      notesBlock = element('div', 'details-notes');
-      for (const { note } of entries) {
-        const label = noteLabel(note, { placement: 'details', kind });
-        notesBlock.append(noteCard(note, { label, count, current: note.number === currentNote, onSelect: onSelectNote }));
-      }
-      if (commentsBlock === null) root.append(notesBlock);
-      else commentsBlock.before(notesBlock);
+      drawNotes();
     },
     /** Draws a card for each `{ note: comment }` below the note cards, labelled for what `kind` shows, or the editor in place of the one it edits. */
     setComments(entries, kind, editor) {
       const same = sameComments(entries, kind, editor);
       comments = { entries, kind, editor };
       if (same) return;
-      commentsBlock?.remove();
-      commentsBlock = null;
-      showCards();
-      if (entries.length === 0) return;
-      commentsBlock = element('div', 'details-notes');
-      commentsBlock.append(...entries.map(({ note }) => commentItem(note, kind)));
-      root.append(commentsBlock);
+      drawComments();
+    },
+    /** Redraws the cards' labels in the window's words; the uncommitted summary takes them from its next `setUncommitted`. */
+    setWords(next) {
+      words = next;
+      drawNotes();
+      drawComments();
     },
     /** Highlights the card of comment `key`, or none for null. */
     setCurrentComment(key) {
