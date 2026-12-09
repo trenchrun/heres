@@ -367,11 +367,12 @@ function mockSettings(location, fetch, query) {
   };
 }
 
-// the modes fixture's reply for ?mode=engineering or product, Engineering's without it, less the switches ?off=<tool>[,<tool>…] names
-// and with the ones turnOnTool turned on, which then sends modeChanged
+// the modes fixture's reply for ?mode=engineering or product, Engineering's without it, less the switches ?off=<tool>[,<tool>…] names,
+// then with the switches and choice tools ?on=<tool>[,<tool>…] names, and with the ones turnOnTool turned on, which then sends modeChanged
 function mockMode(location, fetch, query) {
   const name = query.get('mode') ?? 'engineering';
   const off = query.get('off')?.split(',') ?? [];
+  const on = query.get('on')?.split(',') ?? [];
   const turnedOn = new Set();
   let recorded;
   return async (kind, params) => {
@@ -388,8 +389,20 @@ function mockMode(location, fetch, query) {
     if (!reply.ok) return reply;
     const missing = off.find((tool) => !reply.data.on.includes(tool));
     if (missing !== undefined) return failure('invalidRequest', `Invalid off: ${JSON.stringify(missing)} isn't a switch that's on in ${name} mode.`);
-    const on = new Set([...reply.data.on.filter((tool) => !off.includes(tool)), ...turnedOn]);
-    return { ok: true, data: { ...reply.data, on: [...on] } };
+    const modesRequest = requestKey('modes', {});
+    const modes = (await recorded).get(modesRequest) ?? failure('notRecorded', `No recorded reply for ${modesRequest}.`);
+    if (!modes.ok) return modes;
+    const { regions } = modes.data.modes.find((mode) => mode.id === name);
+    const choices = { ...reply.data.choices };
+    const switches = new Set(reply.data.on.filter((tool) => !off.includes(tool)));
+    for (const tool of on) {
+      const region = regions.find((entry) => entry.options?.includes(tool) || entry.tools?.some((candidate) => candidate.id === tool));
+      if (region === undefined) return failure('invalidRequest', `Invalid on: ${JSON.stringify(tool)} isn't a tool.`);
+      if (region.kind === 'choice') choices[region.id] = tool;
+      else switches.add(tool);
+    }
+    for (const tool of turnedOn) switches.add(tool);
+    return { ok: true, data: { ...reply.data, choices, on: [...switches] } };
   };
 }
 

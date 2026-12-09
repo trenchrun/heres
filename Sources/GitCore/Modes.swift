@@ -34,12 +34,16 @@ public enum ToolCatalog {
 
     /// The tools in display order, each region's together.
     public static let tools: [Tool] = [
-        Tool(id: "gitTerms", region: .words), Tool(id: "laneGraph", region: .history), Tool(id: "commitPane", region: .details),
+        Tool(id: "gitTerms", region: .words), Tool(id: "plainWords", region: .words),
+        Tool(id: "laneGraph", region: .history), Tool(id: "timeline", region: .history),
+        Tool(id: "commitPane", region: .details), Tool(id: "timelineCard", region: .details),
         Tool(id: "lineDiff", region: .changes),
-        Tool(id: "uncommitted", region: .workingState), Tool(id: "worktrees", region: .workingState), Tool(id: "ranges", region: .workingState),
-        Tool(id: "status", region: .agent), Tool(id: "notes", region: .agent), Tool(id: "selection", region: .agent), Tool(id: "reviews", region: .agent),
-        Tool(id: "fetch", region: .actions), Tool(id: "pull", region: .actions), Tool(id: "switch", region: .actions),
-        Tool(id: "newBranch", region: .actions), Tool(id: "cleanUp", region: .actions),
+        Tool(id: "uncommitted", region: .workingState), Tool(id: "unsaved", region: .workingState), Tool(id: "worktrees", region: .workingState),
+        Tool(id: "drafts", region: .workingState), Tool(id: "ranges", region: .workingState),
+        Tool(id: "status", region: .agent), Tool(id: "plainStatus", region: .agent), Tool(id: "notes", region: .agent),
+        Tool(id: "selection", region: .agent), Tool(id: "reviews", region: .agent),
+        Tool(id: "fetch", region: .actions), Tool(id: "pull", region: .actions), Tool(id: "getLatest", region: .actions),
+        Tool(id: "switch", region: .actions), Tool(id: "newBranch", region: .actions), Tool(id: "cleanUp", region: .actions),
     ]
 
     private static let switches = Set(tools.filter { kind(of: $0.region) == .switches }.map(\.id))
@@ -47,10 +51,12 @@ public enum ToolCatalog {
         ids(in: region).first.map { (region, $0) }
     })
 
+    private static let engineeringSwitches = switches.subtracting(["unsaved", "drafts", "plainStatus", "getLatest"])
+
     public static func defaults(_ mode: Mode) -> ResolvedTools {
         switch mode {
-        case .engineering: ResolvedTools(choices: firstChoices, on: switches)
-        case .product: ResolvedTools(choices: firstChoices, on: switches.subtracting(["ranges", "selection", "switch", "newBranch", "cleanUp"]))
+        case .engineering: ResolvedTools(choices: firstChoices, on: engineeringSwitches)
+        case .product: ResolvedTools(choices: firstChoices, on: engineeringSwitches.subtracting(["ranges", "selection", "switch", "newBranch", "cleanUp"]))
         }
     }
 

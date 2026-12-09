@@ -15,16 +15,22 @@ private func stored(_ url: URL) throws -> [String: JSONValue] {
     try JSONDecoder().decode([String: JSONValue].self, from: Data(contentsOf: url))
 }
 
-private let switches = ["uncommitted", "worktrees", "ranges", "status", "notes", "selection", "reviews", "fetch", "pull", "switch", "newBranch", "cleanUp"]
+private let switches = [
+    "uncommitted", "unsaved", "worktrees", "drafts", "ranges", "status", "plainStatus", "notes", "selection", "reviews",
+    "fetch", "pull", "getLatest", "switch", "newBranch", "cleanUp",
+]
 private let defaultChoices: [ToolRegion: String] = [.words: "gitTerms", .history: "laneGraph", .details: "commitPane", .changes: "lineDiff"]
-private let productOff: Set = ["ranges", "selection", "switch", "newBranch", "cleanUp"]
+private let engineeringOff: Set = ["unsaved", "drafts", "plainStatus", "getLatest"]
+private let engineeringOn = Set(switches).subtracting(engineeringOff)
+private let productOff = engineeringOff.union(["ranges", "selection", "switch", "newBranch", "cleanUp"])
 
 @Suite struct ToolCatalogTests {
     @Test func theToolsAreTheCatalogsInDisplayOrder() {
-        #expect(ToolCatalog.tools.map(\.id) == ["gitTerms", "laneGraph", "commitPane", "lineDiff"] + switches)
+        #expect(ToolCatalog.tools.map(\.id) == ["gitTerms", "plainWords", "laneGraph", "timeline", "commitPane", "timelineCard", "lineDiff"] + switches)
         #expect(ToolCatalog.tools.map(\.region) == [
-            .words, .history, .details, .changes, .workingState, .workingState, .workingState, .agent, .agent, .agent, .agent,
-            .actions, .actions, .actions, .actions, .actions,
+            .words, .words, .history, .history, .details, .details, .changes,
+            .workingState, .workingState, .workingState, .workingState, .workingState, .agent, .agent, .agent, .agent, .agent,
+            .actions, .actions, .actions, .actions, .actions, .actions,
         ])
     }
 
@@ -42,16 +48,16 @@ private let productOff: Set = ["ranges", "selection", "switch", "newBranch", "cl
         #expect(ToolRegion.allCases.map { ToolCatalog.kind(of: $0) } == [.choice, .choice, .choice, .choice, .switches, .switches, .switches])
     }
 
-    @Test func engineeringHasEverySwitchOn() {
-        #expect(ToolCatalog.defaults(.engineering).on == Set(switches))
+    @Test func engineeringHasEverySwitchOnButUnsavedDraftsPlainStatusAndGetLatest() {
+        #expect(ToolCatalog.defaults(.engineering).on == engineeringOn)
     }
 
-    @Test func productHasRangesSendSelectionSwitchNewBranchAndCleanUpOff() {
+    @Test func productHasItsDefaultSwitches() {
         #expect(ToolCatalog.defaults(.product).on == Set(switches).subtracting(productOff))
     }
 
     @Test(arguments: Mode.allCases)
-    func eachModeChoosesTheOneToolOfEachChoiceRegion(mode: Mode) {
+    func eachModeChoosesEachRegionsFirstTool(mode: Mode) {
         #expect(ToolCatalog.defaults(mode).choices == defaultChoices)
     }
 
@@ -65,14 +71,24 @@ private let productOff: Set = ["ranges", "selection", "switch", "newBranch", "cl
         try ToolCatalog.validate(["history": .string("laneGraph"), "notes": .bool(false), "fetch": .bool(true)])
     }
 
+    @Test func validateAcceptsEachChoiceRegionsSecondTool() throws {
+        try ToolCatalog.validate(["history": .string("timeline"), "details": .string("timelineCard"), "words": .string("plainWords")])
+    }
+
+    @Test func validateAcceptsTheNewSwitches() throws {
+        try ToolCatalog.validate(["unsaved": .bool(true), "drafts": .bool(true), "plainStatus": .bool(true), "getLatest": .bool(false)])
+    }
+
     @Test(arguments: [
         (["timeline": JSONValue.bool(true)], "timeline", "isn't a tool Heres knows"),
         (["agent": .bool(true)], "agent", "isn't a tool Heres knows"),
         (["laneGraph": .bool(true)], "laneGraph", "isn't a tool Heres knows"),
         (["notes": .string("on")], "notes", "expected true or false"),
         (["notes": .null], "notes", "expected true or false"),
-        (["history": .string("timeline")], "history", "expected laneGraph"),
-        (["history": .bool(true)], "history", "expected laneGraph"),
+        (["history": .string("filmstrip")], "history", "expected laneGraph or timeline"),
+        (["history": .bool(true)], "history", "expected laneGraph or timeline"),
+        (["details": .string("timeline")], "details", "expected commitPane or timelineCard"),
+        (["changes": .string("timeline")], "changes", "expected lineDiff"),
         (["fetch": .bool(true), "cleanUp": .number(1)], "cleanUp", "expected true or false"),
     ] as [([String: JSONValue], String, String)])
     func validateRefusesNamingTheFirstKeyAtFault(changes: [String: JSONValue], key: String, reason: String) {
@@ -108,7 +124,7 @@ private let productOff: Set = ["ranges", "selection", "switch", "newBranch", "cl
             #expect(settings.mode(ofRepository: "/a/.git") == (.engineering, true))
             #expect(settings.mode(ofRepository: "/b/.git") == (.product, false))
             #expect(settings.resolved(.product).on == Set(switches).subtracting(productOff).subtracting(["notes"]).union(["switch"]))
-            #expect(settings.resolved(.engineering).on == Set(switches).subtracting(["ranges"]))
+            #expect(settings.resolved(.engineering).on == engineeringOn.subtracting(["ranges"]))
             #expect(settings.resolved(.engineering).choices == defaultChoices)
             #expect(Mode.allCases.map(settings.isCustomized) == [true, true])
         }
@@ -120,8 +136,18 @@ private let productOff: Set = ["ranges", "selection", "switch", "newBranch", "cl
         }
     }
 
+    @Test func aStoredChoiceOfTheTimelineResolvesToTheTimeline() throws {
+        try withModesFile(#"{"version":1,"tools":{"engineering":{"history":"timeline"}}}"#) { url in
+            let settings = try ModeSettings.read(from: url)
+
+            #expect(settings.resolved(.engineering).choices[.history] == "timeline")
+            #expect(settings.resolved(.engineering).isActive("timeline"))
+            #expect(settings.isCustomized(.engineering))
+        }
+    }
+
     @Test func unknownKeysAndAnUnknownChoiceAreIgnored() throws {
-        let text = #"{"version":1,"theme":"dark","tools":{"design":{"x":1},"product":{"history":"timeline","plainWords":true,"notes":false}}}"#
+        let text = #"{"version":1,"theme":"dark","tools":{"design":{"x":1},"product":{"history":"filmstrip","pictures":true,"notes":false}}}"#
         try withModesFile(text) { url in
             let settings = try ModeSettings.read(from: url)
 
@@ -132,7 +158,7 @@ private let productOff: Set = ["ranges", "selection", "switch", "newBranch", "cl
 
     @Test func aWriteKeepsUnknownKeysAndAnUnknownChoice() throws {
         let text = #"{"version":1,"theme":"dark","repositories":{"/a/.git":"product"},"#
-            + #""tools":{"design":{"x":1},"product":{"history":"timeline","plainWords":true}}}"#
+            + #""tools":{"design":{"x":1},"product":{"history":"filmstrip","pictures":true}}}"#
         try withModesFile(text) { url in
             try ModeSettings.setTools(["notes": .bool(false)], mode: .product, in: url)
 
@@ -140,7 +166,7 @@ private let productOff: Set = ["ranges", "selection", "switch", "newBranch", "cl
                 "version": .number(1), "theme": .string("dark"), "repositories": .object(["/a/.git": .string("product")]),
                 "tools": .object([
                     "design": .object(["x": .number(1)]),
-                    "product": .object(["history": .string("timeline"), "plainWords": .bool(true), "notes": .bool(false)]),
+                    "product": .object(["history": .string("filmstrip"), "pictures": .bool(true), "notes": .bool(false)]),
                 ]),
             ])
         }
@@ -335,7 +361,7 @@ private let productOff: Set = ["ranges", "selection", "switch", "newBranch", "cl
 
             #expect(reply["mode"] == .string("engineering"))
             #expect(reply["own"] == .bool(false))
-            #expect(reply["on"] == .array(switches.sorted().map(JSONValue.string)))
+            #expect(reply["on"] == .array(engineeringOn.sorted().map(JSONValue.string)))
             #expect(reply["error"] == .null)
         }
     }
@@ -348,7 +374,7 @@ private let productOff: Set = ["ranges", "selection", "switch", "newBranch", "cl
             "choices": .object([
                 "words": .string("gitTerms"), "history": .string("laneGraph"), "details": .string("commitPane"), "changes": .string("lineDiff"),
             ]),
-            "on": .array(switches.sorted().map(JSONValue.string)), "error": .string("modes.json couldn't be read"),
+            "on": .array(engineeringOn.sorted().map(JSONValue.string)), "error": .string("modes.json couldn't be read"),
         ])
     }
 
@@ -356,8 +382,11 @@ private let productOff: Set = ["ranges", "selection", "switch", "newBranch", "cl
         try withModesFile(#"{"version":1,"defaultMode":"product","tools":{"product":{"notes":false}}}"#) { url in
             let reply = try ModeSettings.read(from: url).settingsReply()
 
-            func choice(_ id: String, _ tool: String) -> JSONValue {
-                .object(["id": .string(id), "kind": .string("choice"), "value": .string(tool), "options": .array([.string(tool)]), "customized": .bool(false)])
+            func choice(_ id: String, _ options: [String]) -> JSONValue {
+                .object([
+                    "id": .string(id), "kind": .string("choice"), "value": .string(options[0]), "options": .array(options.map(JSONValue.string)),
+                    "customized": .bool(false),
+                ])
             }
             func region(_ id: String, _ tools: [(String, Bool, Bool)]) -> JSONValue {
                 .object(["id": .string(id), "kind": .string("switches"), "tools": .array(tools.map {
@@ -367,16 +396,17 @@ private let productOff: Set = ["ranges", "selection", "switch", "newBranch", "cl
             func mode(_ id: String, customized: Bool, off: Set<String>, changed: Set<String>) -> JSONValue {
                 func tools(_ ids: [String]) -> [(String, Bool, Bool)] { ids.map { ($0, !off.contains($0), changed.contains($0)) } }
                 return .object(["id": .string(id), "customized": .bool(customized), "regions": .array([
-                    choice("words", "gitTerms"), choice("history", "laneGraph"), choice("details", "commitPane"), choice("changes", "lineDiff"),
-                    region("workingState", tools(["uncommitted", "worktrees", "ranges"])),
-                    region("agent", tools(["status", "notes", "selection", "reviews"])),
-                    region("actions", tools(["fetch", "pull", "switch", "newBranch", "cleanUp"])),
+                    choice("words", ["gitTerms", "plainWords"]), choice("history", ["laneGraph", "timeline"]),
+                    choice("details", ["commitPane", "timelineCard"]), choice("changes", ["lineDiff"]),
+                    region("workingState", tools(["uncommitted", "unsaved", "worktrees", "drafts", "ranges"])),
+                    region("agent", tools(["status", "plainStatus", "notes", "selection", "reviews"])),
+                    region("actions", tools(["fetch", "pull", "getLatest", "switch", "newBranch", "cleanUp"])),
                 ])])
             }
             #expect(reply == [
                 "defaultMode": .string("product"),
                 "modes": .array([
-                    mode("engineering", customized: false, off: [], changed: []),
+                    mode("engineering", customized: false, off: engineeringOff, changed: []),
                     mode("product", customized: true, off: productOff.union(["notes"]), changed: ["notes"]),
                 ]),
             ])

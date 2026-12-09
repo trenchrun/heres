@@ -271,6 +271,36 @@ test('mock off fails with invalidRequest naming a switch the mode doesn\'t have 
   });
 });
 
+test('mock on turns on the switches it names in the mode\'s reply', async () => {
+  const reply = await mockBridge('?mock&mode=product&on=drafts,plainStatus').request('mode');
+
+  assert.deepEqual(reply.on.toSorted(), ['drafts', 'fetch', 'notes', 'plainStatus', 'pull', 'reviews', 'status', 'uncommitted', 'worktrees']);
+});
+
+test('mock on chooses the choice tools it names in their regions', async () => {
+  const reply = await mockBridge('?mock&on=timeline,timelineCard,unsaved').request('mode');
+
+  assert.deepEqual([reply.choices, reply.on.includes('unsaved')], [
+    { words: 'gitTerms', history: 'timeline', details: 'timelineCard', changes: 'lineDiff' },
+    true,
+  ]);
+});
+
+test('mock on applies after off', async () => {
+  const reply = await mockBridge('?mock&mode=product&off=notes,status&on=notes').request('mode');
+
+  assert.deepEqual(reply.on.toSorted(), ['fetch', 'notes', 'pull', 'reviews', 'uncommitted', 'worktrees']);
+});
+
+for (const id of ['filmstrip', 'history']) {
+  test(`mock on fails with invalidRequest naming ${id}, which isn't a tool`, async () => {
+    await assert.rejects(mockBridge(`?mock&on=timeline,${id}`).request('mode'), {
+      code: 'invalidRequest',
+      message: `Invalid on: "${id}" isn't a tool.`,
+    });
+  });
+}
+
 test('mock turnOnTool answers {}, then sends modeChanged with the tool on in the mode\'s reply', async () => {
   const bridge = mockBridge('?mock&mode=product&off=notes');
   const changed = nextEvent(bridge, 'modeChanged');
