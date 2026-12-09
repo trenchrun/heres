@@ -78,17 +78,19 @@ export function cleanupResults(items, reply) {
   return { lines, summary, failure: failed > 0 };
 }
 
-function worktreeItem({ path, branch, head, reason, merged }, base, root, session) {
-  const why = reason === 'folderMissing' ? 'Folder missing' : mergedText(merged, base);
+function worktreeItem({ path, branch, head, reason, merged, upstream, unmerged }, base, root, session) {
+  const why = reason === 'folderMissing' ? 'Folder missing'
+    : reason === 'upstreamGone' ? goneText(upstream, unmerged, base) : mergedText(merged, base);
   const detail = [branch === null ? 'detached' : shortName(branch), why, ...(session ? [SESSION] : [])].join(' · ');
   const shown = path === root;
+  const check = session || reason === 'upstreamGone';
   return {
     id: `worktree:${path}`,
     kind: 'worktree',
-    section: session ? 'check' : 'worktrees',
+    section: check ? 'check' : 'worktrees',
     title: folderName(path),
     detail,
-    ticked: !session && !shown,
+    ticked: !check && !shown,
     enabled: !shown,
     reason: shown ? SHOWN : null,
     tiedTo: null,
