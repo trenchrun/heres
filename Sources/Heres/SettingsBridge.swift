@@ -46,6 +46,8 @@ final class SettingsBridge: NSObject, WKScriptMessageHandlerWithReply {
                 settings = try AgentSettings.reset(fileURL)
                 skills.install(links: settings.links)
                 agentStatus.refresh()
+            case .modes, .setDefaultMode, .setTools, .resetTools, .resetModes:
+                return .failure(code: "modesFailed", message: "Heres doesn't answer modes requests yet.")
             }
         } catch {
             var message = "\(error)"

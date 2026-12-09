@@ -234,6 +234,8 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             } catch {
                 return BridgeReply(error)
             }
+        case .mode, .turnOnTool:
+            return .failure(code: "modesFailed", message: "Heres doesn't answer modes requests yet.")
         }
     }
 
