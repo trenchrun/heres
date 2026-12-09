@@ -172,8 +172,10 @@ public enum ScriptedRepo {
         try y.write("y-notes.md", "# Notes on y\n")
         for path in ["src/app/main.txt", "y-notes.md"] { try y.touch(path) }
 
-        // from origin/main's commit, so z doesn't track it
+        // from origin/main's commit, so z doesn't track it; it tracks origin/z, which was deleted: Clean Up's unmerged worktree with a gone upstream
         try repo.branch("z", at: try repo.revParse("refs/remotes/origin/main"))
+        try repo.config("branch.z.remote", "origin")
+        try repo.config("branch.z.merge", "refs/heads/z")
         let z = repo.builder(forWorktree: try repo.addWorktree(checkingOut: "z", folder: "z"))
         main = try lines(of: "src/app/main.txt", in: z)
         main[9] = "line 10, edited in z\n"

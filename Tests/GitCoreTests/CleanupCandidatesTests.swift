@@ -16,7 +16,7 @@ import RepoBuilder
         ])
     }
 
-    @Test func aMergedWorktreeIsListedAndItsBranchTakesItsMergedStateAndNamesIt() async throws {
+    @Test func aMergedWorktreeWhoseUpstreamIsGoneIsListedAsMergedAndItsBranchTakesItsMergedStateAndNamesIt() async throws {
         let scenario = try Scenario.require()
 
         let candidates = try await scenario.client.cleanupCandidates()
@@ -37,6 +37,29 @@ import RepoBuilder
 
         #expect(!candidates.worktrees.contains { ["dirty", "kept-locked"].contains(folder($0.path)) })
         #expect(!candidates.branches.contains { ["refs/heads/dirty", "refs/heads/kept-locked"].contains($0.name) })
+    }
+
+    @Test func aCleanUnmergedWorktreeWhoseUpstreamIsGoneIsListedWithItsCommitsMissingFromTheBaseAndItsBranchTakesItsReason() async throws {
+        let scenario = try Scenario.require()
+
+        let candidates = try await scenario.client.cleanupCandidates()
+
+        let worktree = try #require(candidates.worktrees.first { folder($0.path) == "parked" })
+        #expect(worktree == CleanupWorktree(
+            path: worktree.path, branch: "refs/heads/parked", head: scenario.parked, reason: .upstreamGone(upstream: "refs/remotes/origin/parked", unmerged: 1)
+        ))
+        #expect(candidates.branches.first { $0.name == "refs/heads/parked" } == CleanupBranch(
+            name: "refs/heads/parked", tip: scenario.parked, reason: .upstreamGone(upstream: "refs/remotes/origin/parked", unmerged: 1), worktree: worktree.path
+        ))
+    }
+
+    @Test func anUnmergedWorktreeWhoseUpstreamIsGoneIsLeftOutWithItsBranchWhenDirtyOrLocked() async throws {
+        let scenario = try Scenario.require()
+
+        let candidates = try await scenario.client.cleanupCandidates()
+
+        #expect(!candidates.worktrees.contains { ["parked-dirty", "parked-locked"].contains(folder($0.path)) })
+        #expect(!candidates.branches.contains { ["refs/heads/parked-dirty", "refs/heads/parked-locked"].contains($0.name) })
     }
 
     @Test func mainMasterAndABranchTrackingTheBaseAreLeftOut() async throws {
@@ -88,9 +111,9 @@ import RepoBuilder
         let candidates = try await scenario.client.cleanupCandidates()
 
         #expect(candidates.base == WorktreeBase(ref: "refs/remotes/origin/main", name: "origin/main", commit: scenario.base))
-        #expect(candidates.worktrees.map { folder($0.path) } == ["done", "stale"])
+        #expect(candidates.worktrees.map { folder($0.path) } == ["done", "parked", "stale"])
         #expect(candidates.branches.map(\.name) == [
-            "refs/heads/ancestry", "refs/heads/done", "refs/heads/gone-merged", "refs/heads/gone-unmerged", "refs/heads/squashed",
+            "refs/heads/ancestry", "refs/heads/done", "refs/heads/gone-merged", "refs/heads/gone-unmerged", "refs/heads/parked", "refs/heads/squashed",
         ])
         #expect(candidates.unchecked == 0)
     }
@@ -109,6 +132,7 @@ import RepoBuilder
         let scenario = try Scenario.require()
         let candidates = try await scenario.client.cleanupCandidates()
         let done = try #require(candidates.worktrees.first { folder($0.path) == "done" }).path
+        let parked = try #require(candidates.worktrees.first { folder($0.path) == "parked" }).path
         let stale = try #require(candidates.worktrees.first { folder($0.path) == "stale" })
 
         #expect(candidates.json == .object([
@@ -118,11 +142,15 @@ import RepoBuilder
             "worktrees": .array([
                 .object([
                     "path": .string(done), "branch": .string("refs/heads/done"), "head": .string(scenario.done.value), "reason": .string("merged"),
-                    "merged": .object(["by": .string("content"), "commit": .string(scenario.doneSquash.value)]),
+                    "merged": .object(["by": .string("content"), "commit": .string(scenario.doneSquash.value)]), "upstream": .null, "unmerged": .null,
+                ]),
+                .object([
+                    "path": .string(parked), "branch": .string("refs/heads/parked"), "head": .string(scenario.parked.value), "reason": .string("upstreamGone"),
+                    "merged": .null, "upstream": .string("refs/remotes/origin/parked"), "unmerged": .number(1),
                 ]),
                 .object([
                     "path": .string(stale.path), "branch": .null, "head": .string(try #require(stale.head).value), "reason": .string("folderMissing"),
-                    "merged": .null,
+                    "merged": .null, "upstream": .null, "unmerged": .null,
                 ]),
             ]),
             "branches": .array([
@@ -134,6 +162,10 @@ import RepoBuilder
                 .object([
                     "name": .string("refs/heads/gone-unmerged"), "tip": .string(scenario.goneUnmerged.value), "reason": .string("upstreamGone"),
                     "merged": .null, "upstream": .string("refs/remotes/origin/gone-unmerged"), "unmerged": .number(2), "worktree": .null,
+                ]),
+                .object([
+                    "name": .string("refs/heads/parked"), "tip": .string(scenario.parked.value), "reason": .string("upstreamGone"),
+                    "merged": .null, "upstream": .string("refs/remotes/origin/parked"), "unmerged": .number(1), "worktree": .string(parked),
                 ]),
                 branchJSON("squashed", tip: scenario.squashed, merged: .object(["by": .string("content"), "commit": .string(scenario.squashCommit.value)])),
             ]),
@@ -151,7 +183,7 @@ import RepoBuilder
 }
 
 @Suite struct CleanupCandidatesWithoutTheSharedRepoTests {
-    @Test func withoutABaseOnlyWorktreesWhoseFolderIsGoneAndBranchesWhoseUpstreamIsGoneAreListed() async throws {
+    @Test func withoutABaseOnlyWorktreesWhoseFolderOrUpstreamIsGoneAndBranchesWhoseUpstreamIsGoneAreListed() async throws {
         let repo = try RepoBuilder()
         defer { try? repo.remove() }
         try repo.write("a.txt", "a\n")
@@ -160,6 +192,7 @@ import RepoBuilder
         try repo.checkout("trunk")
         try repo.deleteBranch("main")
         try repo.branch("merged")
+        let parked = try addParkedWorktree(repo, "parked")
         try FileManager.default.removeItem(at: try repo.addWorktree(detachedAt: "HEAD", folder: "stale"))
         let gone = try commitOnBranch(repo, "gone", file: "g.txt", from: "trunk")
         try repo.config("remote.origin.url", "/nowhere/origin.git")
@@ -169,11 +202,15 @@ import RepoBuilder
 
         let candidates = try await client.cleanupCandidates()
 
+        let parkedPath = try #require(candidates.worktrees.first { folder($0.path) == "parked" }).path
         #expect(candidates.base == nil)
-        #expect(candidates.worktrees.map { folder($0.path) } == ["stale"])
-        #expect(candidates.worktrees.map(\.reason) == [.folderMissing])
+        #expect(candidates.worktrees.map { folder($0.path) } == ["parked", "stale"])
+        #expect(candidates.worktrees.map(\.reason) == [.upstreamGone(upstream: "refs/remotes/origin/parked", unmerged: nil), .folderMissing])
         #expect(candidates.branches == [
             CleanupBranch(name: "refs/heads/gone", tip: gone, reason: .upstreamGone(upstream: "refs/remotes/origin/gone", unmerged: nil), worktree: nil),
+            CleanupBranch(
+                name: "refs/heads/parked", tip: parked.tip, reason: .upstreamGone(upstream: "refs/remotes/origin/parked", unmerged: nil), worktree: parkedPath
+            ),
         ])
     }
 
@@ -219,7 +256,7 @@ private struct Scenario: Sendable {
 
     let client: GitClient
     let base: CommitHash, ancestry: CommitHash, squashed: CommitHash, squashCommit: CommitHash, done: CommitHash, doneSquash: CommitHash
-    let goneMerged: CommitHash, goneUnmerged: CommitHash
+    let goneMerged: CommitHash, goneUnmerged: CommitHash, parked: CommitHash
 
     static func require() throws -> Scenario {
         try #require(current, "CleanupCandidatesTests needs the Scenario.Scope trait")
@@ -256,9 +293,13 @@ private struct Scenario: Sendable {
         try done.write("done.txt", "done\n")
         let doneTip = try done.commit("Done work")
         let doneSquash = try repo.squashMerge("done", message: "Squash done")
+        try configureGoneUpstream(repo, of: "done")
         let dirty = repo.builder(forWorktree: try repo.addWorktree(branch: "dirty"))
         try dirty.write("new.txt", "new\n")
         try repo.lockWorktree(try repo.addWorktree(branch: "kept-locked"), reason: nil)
+        let parked = try addParkedWorktree(repo, "parked")
+        try repo.builder(forWorktree: try addParkedWorktree(repo, "parked-dirty").folder).write("untracked.txt", "untracked\n")
+        try repo.lockWorktree(try addParkedWorktree(repo, "parked-locked").folder, reason: nil)
         try FileManager.default.removeItem(at: try repo.addWorktree(detachedAt: "HEAD", folder: "stale"))
         let staleLocked = try repo.addWorktree(detachedAt: "HEAD", folder: "stale-locked")
         try repo.lockWorktree(staleLocked, reason: nil)
@@ -280,7 +321,8 @@ private struct Scenario: Sendable {
         try repo.updateRef("refs/remotes/origin/main", to: base)
         return Scenario(
             client: try await open(repo), base: try CommitHash(base), ancestry: ancestry, squashed: squashed, squashCommit: try CommitHash(squashCommit),
-            done: try CommitHash(doneTip), doneSquash: try CommitHash(doneSquash), goneMerged: goneMerged, goneUnmerged: try CommitHash(goneUnmergedTip)
+            done: try CommitHash(doneTip), doneSquash: try CommitHash(doneSquash), goneMerged: goneMerged, goneUnmerged: try CommitHash(goneUnmergedTip),
+            parked: parked.tip
         )
     }
 }
@@ -306,6 +348,15 @@ private func commitOnBranch(_ repo: RepoBuilder, _ branch: String, file: String,
 private func configureGoneUpstream(_ repo: RepoBuilder, of branch: String) throws {
     try repo.config("branch.\(branch).remote", "origin")
     try repo.config("branch.\(branch).merge", "refs/heads/\(branch)")
+}
+
+private func addParkedWorktree(_ repo: RepoBuilder, _ branch: String) throws -> (folder: URL, tip: CommitHash) {
+    let folder = try repo.addWorktree(branch: branch)
+    let worktree = repo.builder(forWorktree: folder)
+    try worktree.write("\(branch).txt", "\(branch)\n")
+    let tip = try CommitHash(try worktree.commit("Work on \(branch)"))
+    try configureGoneUpstream(repo, of: branch)
+    return (folder, tip)
 }
 
 private func folder(_ path: String) -> String {

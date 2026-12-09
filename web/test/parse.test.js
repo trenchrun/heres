@@ -176,7 +176,7 @@ test('parseRefs rejects a ref line without 5 fields', () => {
   );
 });
 
-test('parseUpstreams maps main and b to their upstreams, squashed and abandoned to their gone upstreams and the other branches to null', () => {
+test('parseUpstreams maps main and b to their upstreams, squashed, abandoned and z to their gone upstreams and the other branches to null', () => {
   const upstreams = parseUpstreams(recorded(scripted, 'refs'));
 
   assert.deepEqual(Object.fromEntries(upstreams), {
@@ -189,7 +189,7 @@ test('parseUpstreams maps main and b to their upstreams, squashed and abandoned 
     'refs/heads/squashed': 'refs/remotes/origin/squashed',
     'refs/heads/x': null,
     'refs/heads/y': null,
-    'refs/heads/z': null,
+    'refs/heads/z': 'refs/remotes/origin/z',
   });
 });
 
@@ -308,7 +308,7 @@ test('parseAheadBehind rejects anything but 2 tab-separated counts on one line',
   }
 });
 
-test('parseTracks reads the recorded branches: b behind, main ahead, abandoned and squashed gone, the others level', () => {
+test('parseTracks reads the recorded branches: b behind, main ahead, abandoned, squashed and z gone, the others level', () => {
   const tracks = parseTracks(recorded(scripted, 'tracks'));
   const level = { ahead: 0, behind: 0, gone: false };
   const gone = { ahead: 0, behind: 0, gone: true };
@@ -323,7 +323,7 @@ test('parseTracks reads the recorded branches: b behind, main ahead, abandoned a
     'refs/heads/squashed': gone,
     'refs/heads/x': level,
     'refs/heads/y': level,
-    'refs/heads/z': level,
+    'refs/heads/z': gone,
   });
 });
 

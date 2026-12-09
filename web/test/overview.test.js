@@ -101,7 +101,7 @@ test('overviewRows notes a worktree merged by ancestry as having all its commits
   const comparison = { ...overview.worktrees[6].comparison, merged: { by: 'ancestry' } };
   const row = rowsFrom(editing('/fixtures/z', { comparison, overlaps: [] })).find((entry) => entry.path === '/fixtures/z');
 
-  assert.deepEqual(row.notes, ['All its commits are in origin/main']);
+  assert.deepEqual(row.notes, ['All its commits are in origin/main', 'Upstream gone']);
 });
 
 test('overviewRows notes a locked worktree\'s reason before its overlaps', () => {
@@ -123,7 +123,7 @@ test('overviewRows makes a prunable worktree neither switchable nor reviewable, 
 test('overviewRows notes each overlap on both worktrees, naming the other one and the shared paths', () => {
   assert.deepEqual([rowOf('/fixtures/y').notes, rowOf('/fixtures/z').notes], [
     ['Shares src/app/main.txt with scripted', 'Shares x.txt, y.txt with x', 'Shares src/app/main.txt with z'],
-    ['Shares src/app/main.txt with scripted', 'Shares src/app/main.txt with y'],
+    ['Upstream gone', 'Shares src/app/main.txt with scripted', 'Shares src/app/main.txt with y'],
   ]);
 });
 

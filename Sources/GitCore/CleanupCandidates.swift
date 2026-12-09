@@ -25,9 +25,10 @@ public struct CleanupCandidates: Sendable, Equatable {
     }
 }
 
-/// A linked worktree Clean Up can remove: merged, clean and unlocked, or unlocked with its folder gone.
+/// A linked worktree Clean Up can remove: merged, clean and unlocked; clean and unlocked with its upstream gone; or unlocked with its folder gone.
 public struct CleanupWorktree: Sendable, Equatable {
-    public enum Reason: Sendable, Equatable { case merged(WorktreeMerge), folderMissing }
+    /// `unmerged` counts HEAD's commits the base lacks; nil without a base.
+    public enum Reason: Sendable, Equatable { case merged(WorktreeMerge), folderMissing, upstreamGone(upstream: String, unmerged: Int?) }
 
     public let path: String
     public let branch: String?
@@ -73,7 +74,9 @@ extension GitClient {
     public func cleanupCandidates() async throws(GitError) -> CleanupCandidates {
         let overview = try await worktreeOverview(full: true)
         let base = overview.base
-        let worktrees = overview.entries.compactMap(Self.candidate)
+        let allTips = try Self.branchTips(parsing: try await git(.branchTips))
+        let goneUpstreams = Dictionary(allTips.filter(\.upstreamGone).map { ($0.name, $0.upstream) }) { first, _ in first }
+        let worktrees = overview.entries.compactMap { Self.candidate($0, goneUpstreams: goneUpstreams) }
         let removed = Set(worktrees.map(\.path))
         var excluded: Set<String> = ["refs/heads/main", "refs/heads/master"]
         if let base { excluded.insert(Self.ownBranch(of: base)) }
@@ -81,7 +84,7 @@ extension GitClient {
             if let branch = entry.worktree.branch { excluded.insert(branch) }
         }
         let tied = Dictionary(worktrees.compactMap { worktree in worktree.branch.map { ($0, worktree) } }) { first, _ in first }
-        let tips = try Self.branchTips(parsing: try await git(.branchTips)).filter { !excluded.contains($0.name) && $0.upstream != base?.ref }
+        let tips = allTips.filter { !excluded.contains($0.name) && $0.upstream != base?.ref }
 
         var merges: [String: WorktreeMerge] = [:], unchecked = 0
         if let base {
@@ -92,6 +95,8 @@ extension GitClient {
                     merges[tip.name] = .ancestor
                 } else if case .merged(let merge)? = tied[tip.name]?.reason {
                     merges[tip.name] = merge
+                } else if case .upstreamGone? = tied[tip.name]?.reason {
+                    continue
                 } else {
                     unmerged.append(tip)
                 }
@@ -106,6 +111,8 @@ extension GitClient {
             let reason: CleanupBranch.Reason
             if let merge = merges[tip.name] {
                 reason = .merged(merge)
+            } else if case .upstreamGone(let upstream, let unmerged)? = tied[tip.name]?.reason {
+                reason = .upstreamGone(upstream: upstream, unmerged: unmerged)
             } else if tip.upstreamGone {
                 let count = if let base { try Self.count(try await git(.unmergedCount(tip: tip.tip, base: base.commit))) } else { nil as Int? }
                 reason = .upstreamGone(upstream: tip.upstream, unmerged: count)
@@ -148,14 +155,20 @@ extension GitClient {
         return try await mergedByContent(tip, base: base, mergeBase: mergeBase, branchPaths: paths, in: folder)
     }
 
-    private static func candidate(_ entry: WorktreeEntry) -> CleanupWorktree? {
+    private static func candidate(_ entry: WorktreeEntry, goneUpstreams: [String: String]) -> CleanupWorktree? {
         let reason: CleanupWorktree.Reason
         switch entry.hints.first?.kind {
         case .remove?:
             guard let merge = entry.comparison?.merged else { return nil }
             reason = .merged(merge)
         case .prune?: reason = .folderMissing
-        case .unlock?, nil: return nil
+        case .unlock?: return nil
+        case nil:
+            let worktree = entry.worktree
+            guard !entry.isMain, let upstream = worktree.branch.flatMap({ goneUpstreams[$0] }), worktree.locked == nil, !worktree.isPrunable,
+                  entry.error == nil, entry.uncommitted == 0, entry.comparison?.merged == nil
+            else { return nil }
+            reason = .upstreamGone(upstream: upstream, unmerged: entry.comparison?.ahead)
         }
         return CleanupWorktree(path: entry.worktree.root, branch: entry.worktree.branch, head: entry.worktree.head, reason: reason)
     }
@@ -201,13 +214,14 @@ extension BridgeReply {
 
 extension CleanupWorktree {
     fileprivate var json: JSONValue {
-        let (reason, merged): (String, JSONValue) = switch self.reason {
-        case .merged(let merge): ("merged", merge.json)
-        case .folderMissing: ("folderMissing", .null)
+        let (reason, merged, upstream, unmerged): (String, JSONValue, JSONValue, JSONValue) = switch self.reason {
+        case .merged(let merge): ("merged", merge.json, .null, .null)
+        case .folderMissing: ("folderMissing", .null, .null, .null)
+        case .upstreamGone(let upstream, let unmerged): ("upstreamGone", .null, .string(upstream), unmerged.map { .number(Double($0)) } ?? .null)
         }
         return .object([
             "path": .string(path), "branch": branch.map(JSONValue.string) ?? .null, "head": head.map { .string($0.value) } ?? .null,
-            "reason": .string(reason), "merged": merged,
+            "reason": .string(reason), "merged": merged, "upstream": upstream, "unmerged": unmerged,
         ])
     }
 }

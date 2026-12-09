@@ -12,6 +12,7 @@ const itemOf = (items, id) => items.find((item) => item.id === id);
 const summaryOf = (items) => items.map(({ title, section, ticked, enabled }) => [title, section, ticked, enabled]);
 const squashedTip = 'c85b346f0516a1ec1b5e3d0b7d6e3792524deb77';
 const staleHead = '90f7e0162aba2c113d4411f319351168df4939b2';
+const zHead = 'c7effeb59648ac211da42051d012c0a2197e9252';
 const tips = {
   b: 'febaf12d9f043d73cdbfc76f80860e1a948aea25',
   c: 'b6d7e2540e796d0e25826cb8dd8aaa73c63ef316',
@@ -20,22 +21,39 @@ const tips = {
 };
 const noBase = {
   base: null,
-  worktrees: candidates.worktrees.filter((worktree) => worktree.reason === 'folderMissing'),
+  worktrees: candidates.worktrees.filter((worktree) => worktree.reason !== 'merged').map((worktree) => ({ ...worktree, unmerged: null })),
   branches: candidates.branches.filter((branch) => branch.reason === 'upstreamGone').map((branch) => ({ ...branch, unmerged: null })),
   unchecked: 0,
 };
 
-test('cleanupItems ticks the safe worktrees and merged branches, and leaves the gone-upstream branch unticked under Check first', () => {
+test('cleanupItems ticks the safe worktrees and merged branches, and leaves the gone-upstream ones unticked under Check first', () => {
   assert.deepEqual(summaryOf(itemsFrom()), [
     ['squashed', 'worktrees', true, true],
     ['stale', 'worktrees', true, true],
+    ['z', 'check', false, true],
     ['b', 'branches', true, true],
     ['c', 'branches', true, true],
     ['d', 'branches', true, true],
     ['feature/a', 'branches', true, true],
     ['squashed', 'branches', true, true],
     ['abandoned', 'check', false, true],
+    ['z', 'check', false, false],
   ]);
+});
+
+test('cleanupItems describes a gone-upstream worktree by its commits missing from the base, and its branch as removed only with it', () => {
+  const items = itemsFrom();
+
+  assert.deepEqual(
+    ['worktree:/fixtures/z', 'branch:refs/heads/z'].map((id) => {
+      const { detail, reason } = itemOf(items, id);
+      return { detail, reason };
+    }),
+    [
+      { detail: 'z · Upstream origin/z is gone · 1 commit not in origin/main', reason: null },
+      { detail: 'c7effeb5 · Upstream origin/z is gone · 1 commit not in origin/main · Checked out in z: removed with it', reason: 'Removed only with z' },
+    ],
+  );
 });
 
 test('cleanupItems describes a worktree by its branch and why it can go', () => {
@@ -65,17 +83,20 @@ test('cleanupItems ties a branch to the listed worktree that has it checked out'
 
   assert.deepEqual(items.filter((item) => item.tiedTo !== null).map((item) => [item.id, item.tiedTo]), [
     ['branch:refs/heads/squashed', 'worktree:/fixtures/squashed'],
+    ['branch:refs/heads/z', 'worktree:/fixtures/z'],
   ]);
 });
 
-test('cleanupItems names the base, and says why without one, listing only the folder-missing worktrees and gone branches', () => {
+test('cleanupItems names the base, and says why without one, listing only the folder-missing and gone-upstream worktrees and gone branches', () => {
   const { header, items } = cleanupItems(noBase, root);
 
   assert.deepEqual({ header, items: items.map((item) => [item.title, item.detail]) }, {
     header: "No base branch: origin/HEAD, main and master don't exist",
     items: [
       ['stale', 'detached · Folder missing'],
+      ['z', 'z · Upstream origin/z is gone'],
       ['abandoned', 'c7effeb5 · Upstream origin/abandoned is gone'],
+      ['z', 'c7effeb5 · Upstream origin/z is gone · Checked out in z: removed with it'],
     ],
   });
 });
@@ -105,12 +126,12 @@ test('cleanupItems moves a worktree with a session and its branch to Check first
 });
 
 test('cleanupItems says a Claude Code session is open in a worktree that has one', () => {
-  const items = itemsFrom({ statuses: new Map([['/fixtures/squashed', session]]) });
+  const items = itemsFrom({ statuses: new Map([['/fixtures/squashed', session], ['/fixtures/z', session]]) });
 
-  assert.equal(
-    itemOf(items, 'worktree:/fixtures/squashed').detail,
+  assert.deepEqual(['worktree:/fixtures/squashed', 'worktree:/fixtures/z'].map((id) => itemOf(items, id).detail), [
     'squashed · Its changes are in origin/main (c3cd145a) · A Claude Code session is open in it',
-  );
+    'z · Upstream origin/z is gone · 1 commit not in origin/main · A Claude Code session is open in it',
+  ]);
 });
 
 test('cleanupItems disables the shown worktree and its branch, unticked, with the reason', () => {
@@ -124,6 +145,21 @@ test('cleanupItems disables the shown worktree and its branch, unticked, with th
     [
       { ticked: false, enabled: false, reason: SHOWN },
       { ticked: false, enabled: false, reason: SHOWN },
+    ],
+  );
+});
+
+test('cleanupItems disables a shown gone-upstream worktree and its branch under Check first, unticked, with the reason', () => {
+  const items = itemsFrom({}, candidates, '/fixtures/z');
+
+  assert.deepEqual(
+    ['worktree:/fixtures/z', 'branch:refs/heads/z'].map((id) => {
+      const { section, ticked, enabled, reason } = itemOf(items, id);
+      return { section, ticked, enabled, reason };
+    }),
+    [
+      { section: 'check', ticked: false, enabled: false, reason: SHOWN },
+      { section: 'check', ticked: false, enabled: false, reason: SHOWN },
     ],
   );
 });
@@ -159,6 +195,17 @@ test('toggleItem ticking a worktree again enables its branch with its section\'s
       { tick: false, enabled: true, reason: null },
     ],
   );
+});
+
+test('toggleItem ticking a gone-upstream worktree enables its branch unticked, so the request removes only the worktree', () => {
+  const none = itemsFrom().map((item) => ({ ...item, ticked: false }));
+  const items = toggleItem(none, 'worktree:/fixtures/z', true);
+  const { ticked, enabled, reason } = itemOf(items, 'branch:refs/heads/z');
+
+  assert.deepEqual({ branch: { ticked, enabled, reason }, request: cleanupRequest(items) }, {
+    branch: { ticked: false, enabled: true, reason: null },
+    request: { worktrees: [{ path: '/fixtures/z', head: zHead }], branches: [] },
+  });
 });
 
 test('toggleItem ticks a branch and leaves the other items as they were', () => {
