@@ -231,17 +231,26 @@ Needed:
 
 ### Order
 
-1. Tools and modes: the tool model, the first-launch choice, a repository's own mode, tools offering themselves, Settings.
-2. Product mode for the reference user: the timeline, plain words, the status in plain words, the one scroll of what changed with the prose, Markdown and image renderers, static website previews, comments with text, element pins and screenshots, the instructions asking agents to commit with plain-language messages, and setup without a terminal. The first test in [Open](#open) comes before it.
-3. Heres' own versions.
-4. Agents outside the CLI: reading comments through MCP with "Tell Claude", Copy as message, `Heres.mcpb`.
-5. The table, settings, PDF, Word document, slide and notebook renderers.
-6. Software that isn't a website: the text the software shows, the agent's screenshots in notes, and screenshots the user drops onto comments.
-7. Previews from running servers, and screenshots per version.
-8. Draft status in plain words, only in a draft or part of your site, and replies from cloud sessions by commit trailer.
-9. The mailbox relay, which carries comments to cloud sessions and later serves Heres Mobile.
-10. Start Preview, from `launch.json`.
-11. Quick Look for the other file types.
+The steps land on the `modes` branch, through pull requests into it, and `modes` merges into `main` once every step has landed. Each plan is written in `feature-plans/<id>/` when its work starts, from this list and the plans before it.
+
+1. `modes`, tools and modes: the tool model, the first-launch choice, a repository's own mode, tools offering themselves, Settings.
+2. Product mode for the reference user, after the first test in [Open](#open):
+   1. `timeline`: the timeline, plain words, the status in plain words, drafts, Get latest.
+   2. `agent-commits`: the instructions asking agents to commit with plain-language messages and to reply to comments without code terms, which the hook and the MCP server follow by the repository's mode.
+   3. `rendered-changes`: the one scroll of what changed, the prose, Markdown and image renderers, and each file type's choice of renderer, offered in place.
+   4. `site-previews`: static website previews.
+   5. `rendered-comments`: comments with text, element pins and screenshots.
+   6. `version-actions`: Save a copy of this version, Get this version back.
+   7. `setup-without-terminal`: the first-run check for git, Connect to Claude, updates in the app.
+3. `heres-versions`: Heres' own versions, history for folders without git, and Start tracking this folder, once [Open](#open) settles how files settle and how long versions are kept.
+4. `agents-outside-cli`: reading comments through MCP with "Tell Claude", Copy as message, `Heres.mcpb`, after the second and third tests in [Open](#open).
+5. `data-renderers`, a zip reader with the table, settings and notebook renderers, then `document-renderers`, the Word document, PDF and slide renderers.
+6. `software-views`: the text the software shows, the agent's screenshots in notes, and screenshots the user drops onto comments.
+7. `server-previews`: previews from running servers, and screenshots per version.
+8. `draft-status`: draft status in plain words, only in a draft or part of your site, and replies from cloud sessions by commit trailer.
+9. `mailbox-relay`: the mailbox relay, which carries comments to cloud sessions and later serves Heres Mobile.
+10. `start-preview`: Start Preview, from `launch.json`.
+11. `quick-look`: Quick Look for the other file types, once [Open](#open) settles how its views fit.
 
 ## Heres Mobile
 
@@ -310,7 +319,7 @@ Open:
 
 ### Order
 
-1. The protocol and the mailbox relay, shared with Product mode's cloud comments.
+1. The protocol and the mailbox relay, `mailbox-relay`, shared with Product mode's cloud comments.
 2. The Mac host: upload at the end of an agent's turn, collect comments.
 3. The headless Linux host for cloud containers.
 4. The Compose Multiplatform app: pairing, review inbox, native diff view, comments.
