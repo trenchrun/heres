@@ -10,6 +10,7 @@ import { blobIds, classify, uncommittedBlobIds } from './diff-model.js';
 import { findPatch, parsePatch } from './diff-parse.js';
 import { selectedLines, targetPositions } from './diff-selection.js';
 import { createDiffView } from './diff-view.js';
+import { chooserState, fileKind, viewTool } from './file-kinds.js';
 import { draftRows, folderPlace } from './drafts.js';
 import { createDraftsView } from './drafts-view.js';
 import { createFilesView } from './files-view.js';
@@ -26,6 +27,7 @@ import { createNotesBar } from './notes-view.js';
 import { createOfferBar } from './offer-view.js';
 import { overviewRows } from './overview.js';
 import { createPanes } from './panes.js';
+import { proseDiff } from './prose-diff.js';
 import {
   parseAheadBehind,
   parseBlobs,
@@ -74,6 +76,9 @@ import { fill, vocabulary } from './words.js';
 import { createWorktreesView } from './worktrees-view.js';
 
 const SHARE_DELAY = 300;
+// the largest whole-file patch, in characters, that a file's view renders
+const MAX_PROSE_SIZE = 1024 * 1024;
+const LINES = { kind: 'lines' };
 const STATUS_INTERVAL = 60_000;
 const NO_SELECTION = { commit: null, parent: null, file: null, lines: [], truncated: false, uncommitted: false, range: false, note: null };
 const SENT_NOTICE = 'Selection sent to your agent.';
@@ -147,6 +152,7 @@ const details = createDetailsView(detailsPane, {
 });
 const diff = createDiffView(document.querySelector('#diff'), {
   onLayoutChange: saveLayout,
+  onChooseView: chooseView,
   onSelectLines: selectLines,
   onSelectNote: pickNote,
   onAddComment: addComment,
@@ -293,8 +299,10 @@ const state = {
   target: null,
   uncommittedTarget: null,
   lineTarget: null,
-  // the change, patch and classification the diff pane shows, null while it loads
+  // the change, patch, classification and view the diff pane shows, null while it loads
   diffShown: null,
+  // the change selectFile loads, what it's compared with and the kind of document its view shows, null for none
+  fileLoad: null,
   // what the panes show: the log's selected commit, the uncommitted changes, or the open range's combined changes
   view: 'commit',
   uncommitted: null,
@@ -365,16 +373,15 @@ const fetchRange = latest(async ({ base, head }) => {
   return { ...parseUncommitted(reply), key: [reply.head, reply.status, reply.diffIndex, reply.treeDiff].join('\0') };
 });
 // the diffs of changes in the working tree compare it with `parent`: HEAD, "empty" or a range's base
-const fetchDiff = latest(async (change, { uncommitted, hash, parent }) => {
+// a file shown by its view, `docKind` markdown or text, loads its whole-file patch
+const fetchDiff = latest(async (change, { uncommitted, hash, parent, docKind }) => {
   if (change === null) return null;
-  if (uncommitted) return uncommittedDiff(change, parent);
+  if (uncommitted) return uncommittedDiff(change, parent, docKind);
   // blobs for every change, not only binary ones: an LFS pointer without a diff driver diffs as text
   const ids = blobIds(change);
-  const [patch, blobs] = await Promise.all([
-    bridge.request('fileDiff', { hash, parent, path: change.path, oldPath: change.oldPath }),
-    ids.length === 0 ? null : bridge.request('blobs', { ids }),
-  ]);
-  return shownDiff(change, patch.diff, blobs);
+  const request = (full) => bridge.request('fileDiff', { hash, parent, path: change.path, oldPath: change.oldPath, ...(full ? { full } : {}) });
+  const [patch, blobs] = await Promise.all([request(docKind !== null), ids.length === 0 ? null : bridge.request('blobs', { ids })]);
+  return viewedDiff(shownDiff(change, patch.diff, blobs), docKind, patch.diff.length, async () => shownDiff(change, (await request(false)).diff, blobs));
 });
 
 // the overview giving the other worktrees' changes marks, or why it failed; the history loads either way
@@ -387,18 +394,38 @@ async function otherChanges(worktrees, full) {
   }
 }
 
-// `key` holds what the diff shows, so a reload redraws it only when that changed
-async function uncommittedDiff(change, parent) {
+// `key` holds what the diff shows, so a reload redraws it only when that changed; an untracked file's patch always holds the whole file
+async function uncommittedDiff(change, parent, docKind) {
   const key = JSON.stringify(change);
-  if (change.repository) return { change, file: null, result: { state: 'repository' }, key };
+  if (change.repository) return { change, file: null, result: { state: 'repository' }, view: LINES, key };
   const ids = change.untracked ? [] : uncommittedBlobIds(change);
-  const [patch, blobs] = await Promise.all([
+  const request = (full) =>
     change.untracked
       ? bridge.request('untrackedDiff', { path: change.path })
-      : bridge.request('uncommittedDiff', { parent, path: change.path, oldPath: change.oldPath }),
-    ids.length === 0 ? null : bridge.request('blobs', { ids }),
-  ]);
-  return { ...shownDiff(change, patch.diff, blobs, parseWorking(patch)), key: [key, patch.diff, patch.working].join('\0') };
+      : bridge.request('uncommittedDiff', { parent, path: change.path, oldPath: change.oldPath, ...(full ? { full } : {}) });
+  const [patch, blobs] = await Promise.all([request(docKind !== null), ids.length === 0 ? null : bridge.request('blobs', { ids })]);
+  const keys = [key, docKind, patch.diff, patch.working];
+  const shown = await viewedDiff(shownDiff(change, patch.diff, blobs, parseWorking(patch)), docKind, patch.diff.length, async () => {
+    const hunks = change.untracked ? patch : await request(false);
+    keys.push(hunks.diff, hunks.working);
+    return shownDiff(change, hunks.diff, blobs, parseWorking(hunks));
+  });
+  return { ...shown, key: keys.join('\0') };
+}
+
+// a file shown by its view renders its whole-file patch when that is at most 1 MiB and holds the whole file, else shows its patch with hunks
+// and the fallback line; other states show as the line diff shows them
+async function viewedDiff(shown, docKind, rawSize, loadHunks) {
+  if (docKind === null || (shown.result.state !== 'text' && shown.result.state !== 'large')) return { ...shown, view: LINES };
+  const prose = rawSize <= MAX_PROSE_SIZE ? proseDiff(shown.file, docKind) : { whole: false };
+  if (prose.whole) return { ...shown, view: { kind: 'prose', prose, docKind } };
+  return { ...(await loadHunks()), view: { kind: 'lines', tooLong: true } };
+}
+
+// the kind of document a change shows as while its view's switch is on, Rendered Markdown or Reading view, else null
+function documentKind(change, tools) {
+  const kind = change === null ? 'other' : fileKind(change);
+  return (kind === 'markdown' || kind === 'text') && isActive(tools, viewTool(kind)) ? kind : null;
 }
 
 function shownDiff(change, diff, blobs, working) {
@@ -465,6 +492,7 @@ function applyTools(tools) {
   showReviewBar();
   if (!historyChanged && active('timeline') && isActive(before, 'unsaved') !== active('unsaved')) showTimeline();
   showToolViews(before);
+  showFileView();
   // the other history view reloads afresh, whatever the last load read
   if (historyChanged) {
     state.raw = null;
@@ -547,6 +575,23 @@ function showToolViews(before) {
   }
   showRangeControl();
   if (state.range !== null && isActive(before, 'ranges') !== active('ranges')) load();
+}
+
+// the file whose diff shows, or loads, loads again when the tools change its view; else its chooser follows the tools and words
+function showFileView() {
+  const { fileLoad, diffShown } = state;
+  if (fileLoad !== null && documentKind(fileLoad.change, state.tools) !== fileLoad.docKind) selectFile(fileLoad.change, fileLoad.parent, true);
+  else if (diffShown !== null) diff.setChooser(chooserState(diffShown.change, diffShown.result, state.tools, state.words));
+}
+
+// the modeChanged that follows a success shows the file in its new view
+async function chooseView(tool, on) {
+  try {
+    await bridge.request('setTool', { tool, on });
+  } catch (error) {
+    showNotice(`${TOOL_NAMES[tool]} couldn't be turned ${on ? 'on' : 'off'}: ${error.message}`, { failure: true });
+    showFileView();
+  }
 }
 
 // a failed read keeps the current tools, and lets an offer waiting for the read be tried again
@@ -2064,12 +2109,14 @@ function selectParent(hash) {
   historyView().focus();
 }
 
-// with changes in the working tree, the file whose diff is shown loads again in place, redrawn only when what it shows changed
-async function selectFile(change, parent) {
+// with changes in the working tree, the file whose diff is shown loads again in place, redrawn only when what it shows changed; `fresh` shows it anew
+async function selectFile(change, parent, fresh = false) {
   const { view, range } = state;
   const live = view === 'uncommitted' || (view === 'range' && range.head === null);
   const load = ++fileLoads;
-  const reload = live && change !== null && state.shown !== null && sameFile(state.shown.change, change);
+  const reload = !fresh && live && change !== null && state.shown !== null && sameFile(state.shown.change, change);
+  const docKind = documentKind(change, state.tools);
+  state.fileLoad = change === null ? null : { change, parent, docKind };
   updateReport({ file: change && { path: change.path, oldPath: change.oldPath } });
   state.file = live ? change : null;
   if (!reload) {
@@ -2081,7 +2128,7 @@ async function selectFile(change, parent) {
   if (view === 'uncommitted') at = { hash: null, base: null };
   if (view === 'range') at = { hash: range.head, base: range.base };
   try {
-    const shown = await fetchDiff(change, { uncommitted: live, hash: at.hash, parent });
+    const shown = await fetchDiff(change, { uncommitted: live, hash: at.hash, parent, docKind });
     // a reply that settled before a later file's request started still resumes here after it
     if (shown === null || state.view !== view || load !== fileLoads) return;
     if (reload && shown.key === state.shown.key) return;
@@ -2089,8 +2136,9 @@ async function selectFile(change, parent) {
     const notes = notePlacement().byFile.get(shown.change.path) ?? [];
     const comments = commentPlacement().byFile.get(shown.change.path) ?? [];
     const cards = { notes, count: noteCount(), comments, editor: state.editor };
-    if (reload) diff.update(shown.change, shown.file, shown.result, cards);
-    else diff.show(shown.change, shown.file, shown.result, takeLineTarget(at, shown), cards);
+    if (reload) diff.update(shown.change, shown.file, shown.result, cards, shown.view);
+    else diff.show(shown.change, shown.file, shown.result, takeLineTarget(at, shown), cards, shown.view);
+    diff.setChooser(chooserState(shown.change, shown.result, state.tools, state.words));
     state.shown = live ? shown : null;
     revealPendingNote();
     revealPendingComment();
@@ -2351,7 +2399,7 @@ function takeLineTarget(at, shown) {
 }
 
 // the diff view's target for lines in a shown diff, with a notice when the diff can't select them all
-function lineSelection({ change, file, result }, lines) {
+function lineSelection({ change, file, result, view }, lines) {
   const { side, start, end } = lines;
   const single = start === end;
   const name = `${side === 'old' ? 'old ' : ''}${single ? `line ${start}` : `lines ${start}–${end}`}`;
@@ -2368,7 +2416,7 @@ function lineSelection({ change, file, result }, lines) {
     return null;
   }
   const notices = shown === 'some' ? [fill(texts.someLinesInDiff, { lines: name })] : [];
-  if (result.state === 'large') notices.push(fill(texts.selectedOnShow, { lines: shown === 'some' ? 'They' : subject, count }));
+  if (result.state === 'large' && view.kind !== 'prose') notices.push(fill(texts.selectedOnShow, { lines: shown === 'some' ? 'They' : subject, count }));
   if (notices.length > 0) showNotice(notices.join(' '));
   return { side, positions };
 }

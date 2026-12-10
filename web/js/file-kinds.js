@@ -1,5 +1,8 @@
 /** Kinds of changed files by extension, the switches that show them by their views, and whether a header offers that view. */
 
+import { MODE_NAMES, isActive } from './tools.js';
+import { fill } from './words.js';
+
 /** @typedef {'markdown'|'text'|'image'|'svg'|'other'} Kind */
 
 const KINDS = new Map([
@@ -25,6 +28,11 @@ const TYPES = {
   svg: 'image/svg+xml',
 };
 const NO_VIEW = new Set(['submodule', 'lfs', 'repository']);
+// each kind's chooser labels and title, by key in the words' views group
+const CHOOSERS = {
+  markdown: { label: 'rendered', title: 'markdownTitle' },
+  text: { label: 'reading', title: 'textTitle' },
+};
 
 /** The kind of a change's file from its path's extension, ignoring case: the new path, or the old one for a deletion. */
 export function fileKind(change) {
@@ -45,6 +53,23 @@ export function imageType(path) {
 export function offersView(kind, result) {
   if (viewTool(kind) === null || NO_VIEW.has(result.state)) return false;
   return !(result.state === 'binary' && (kind === 'markdown' || kind === 'text'));
+}
+
+/** The header's chooser for a change in the window's tools: its switch, two options with labels, the chosen one and a title; null when it doesn't show. */
+export function chooserState(change, result, tools, words) {
+  const kind = fileKind(change);
+  if (!Object.hasOwn(CHOOSERS, kind) || !offersView(kind, result)) return null;
+  const tool = viewTool(kind);
+  const { label, title } = CHOOSERS[kind];
+  return {
+    tool,
+    on: isActive(tools, tool),
+    options: [
+      { on: false, label: words.views.lines },
+      { on: true, label: words.views[label] },
+    ],
+    title: fill(words.views[title], { mode: MODE_NAMES[tools.mode] }),
+  };
 }
 
 function extension(path) {

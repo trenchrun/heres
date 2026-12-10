@@ -2810,6 +2810,297 @@ select {
   height: auto;
 }
 
+/* the header's view chooser, and the line above a diff its file's view couldn't render */
+
+.diff-layout[hidden],
+.diff-chooser[hidden] {
+  display: none;
+}
+
+.diff-chooser {
+  display: flex;
+  flex: none;
+}
+
+.diff-chooser button {
+  padding: 1px 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--fg);
+  font-size: 11px;
+}
+
+.diff-chooser button:first-child {
+  border-radius: 4px 0 0 4px;
+}
+
+.diff-chooser button:last-child {
+  border-left: none;
+  border-radius: 0 4px 4px 0;
+}
+
+.diff-chooser button[aria-pressed='true'] {
+  background: var(--selection);
+}
+
+.diff-chooser button:disabled {
+  color: var(--fg-dim);
+}
+
+.diff-fallback {
+  color: var(--fg-dim);
+  font: 12px/1.4 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+}
+
+/* Rendered Markdown and Reading view: a document at a readable line length, its changes marked like tracked changes */
+
+.prose-scroll {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+}
+
+.prose-document {
+  box-sizing: border-box;
+  max-width: 46rem;
+  margin: 0 auto;
+  padding: 12px 28px 48px;
+  font: 15px/1.6 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  overflow-wrap: break-word;
+}
+
+.prose-document > .diff-notes-top {
+  margin: 0 -8px 12px;
+  border-bottom: none;
+}
+
+.prose-block {
+  position: relative;
+  margin: 0.6em 0;
+}
+
+/* removed and added blocks carry a bar in the margin, left of a list item's marker */
+
+.prose-block.prose-removed::before,
+.prose-block.prose-added::before {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -12px;
+  width: 3px;
+  content: '';
+}
+
+.prose-item > .prose-block::before {
+  left: calc(-1.6em - 12px);
+}
+
+.prose-item > .prose-block,
+.prose-quote > .prose-block {
+  margin-top: 0.25em;
+  margin-bottom: 0.25em;
+}
+
+.prose-block > :first-child {
+  margin-top: 0;
+}
+
+.prose-block > :last-child {
+  margin-bottom: 0;
+}
+
+.prose-text .prose-paragraph {
+  white-space: pre-wrap;
+}
+
+.prose-heading {
+  margin: 0;
+  line-height: 1.3;
+}
+
+h1.prose-heading {
+  font-size: 1.75em;
+}
+
+h2.prose-heading {
+  font-size: 1.4em;
+}
+
+h3.prose-heading {
+  font-size: 1.2em;
+}
+
+h4.prose-heading,
+h5.prose-heading,
+h6.prose-heading {
+  font-size: 1em;
+}
+
+.prose-paragraph {
+  margin: 0;
+}
+
+.prose-quote {
+  margin: 0.6em 0;
+  padding-left: 14px;
+  border-left: 3px solid var(--border);
+  color: var(--fg-dim);
+}
+
+.prose-list {
+  margin: 0.4em 0;
+  padding-left: 1.6em;
+}
+
+.prose-task {
+  list-style: none;
+}
+
+.prose-checkbox {
+  margin: 0 0.5em 0 -1.3em;
+  vertical-align: middle;
+}
+
+.prose-code pre,
+.prose-html {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 5px;
+  background: var(--diff-gutter-bg);
+  font: var(--mono);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  tab-size: 4;
+}
+
+.prose-code-info {
+  color: var(--fg-dim);
+  font-size: 11px;
+}
+
+.prose-code-span {
+  padding: 0 3px;
+  border-radius: 3px;
+  background: var(--diff-gutter-bg);
+  font: var(--mono);
+  font-size: 0.88em;
+}
+
+.prose-link {
+  color: var(--accent);
+  text-decoration: underline;
+  cursor: help;
+}
+
+.prose-image {
+  padding: 0 4px;
+  border: 1px dashed var(--border);
+  border-radius: 3px;
+  color: var(--fg-dim);
+  font-size: 0.9em;
+}
+
+.prose-image::before {
+  content: '▣ ';
+}
+
+.prose-rule {
+  margin: 0.4em 0;
+  border: none;
+  border-top: 1px solid var(--border);
+}
+
+.prose-table {
+  margin: 0.6em 0;
+  border-collapse: collapse;
+}
+
+.prose-table th,
+.prose-table td {
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.prose-table .prose-cards > td {
+  padding: 0;
+  border: none;
+}
+
+.prose-delete {
+  background: var(--diff-del-word);
+  color: inherit;
+  text-decoration: line-through;
+}
+
+.prose-insert {
+  background: var(--diff-add-word);
+  color: inherit;
+  text-decoration: none;
+}
+
+.prose-removed {
+  color: var(--fg-dim);
+  text-decoration: line-through;
+}
+
+.prose-block.prose-removed::before {
+  background: var(--status-deleted);
+}
+
+.prose-block.prose-added::before {
+  background: var(--status-added);
+}
+
+tr.prose-removed {
+  background: var(--diff-del-bg);
+}
+
+tr.prose-added {
+  background: var(--diff-add-bg);
+}
+
+.prose-highlight,
+tr.prose-highlight {
+  background: var(--selection);
+}
+
+.prose-mark {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 0 5px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  color: var(--fg-dim);
+  font: 10px/1.6 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  text-decoration: none;
+  vertical-align: middle;
+}
+
+.prose-fold {
+  display: block;
+  width: 100%;
+  margin: 0.6em 0;
+  padding: 2px 8px;
+  border: 1px dashed var(--border);
+  border-radius: 4px;
+  background: var(--diff-gutter-bg);
+  color: var(--fg-dim);
+  font-size: 12px;
+  text-align: left;
+}
+
+.prose-fold-item {
+  list-style: none;
+}
+
+.prose-document .diff-notes {
+  padding: 4px 0;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
 .diff-state {
   display: flex;
   flex: 1;

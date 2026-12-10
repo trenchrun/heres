@@ -1,8 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fileKind, imageType, offersView, viewTool } from '../js/file-kinds.js';
+import { chooserState, fileKind, imageType, offersView, viewTool } from '../js/file-kinds.js';
+import { WORDS } from '../js/words.js';
 
 const change = (path, fields = {}) => ({ status: 'M', path, oldPath: null, ...fields });
+const tools = (mode, on = []) => ({ mode, own: false, choices: {}, on: new Set(on), error: null });
+const TEXT = { state: 'text' };
 
 test('each extension gives its kind, ignoring case', () => {
   const kinds = {
@@ -73,4 +76,73 @@ test('a binary image or SVG offers its view, and binary Markdown or text doesn\'
 
 test('other files never offer a view', () => {
   for (const state of ['text', 'binary', 'large', 'empty']) assert.equal(offersView('other', { state }), false, state);
+});
+
+test('a Markdown file\'s chooser offers Diff and Rendered in git terms, its switch on or off', () => {
+  const options = [
+    { on: false, label: 'Diff' },
+    { on: true, label: 'Rendered' },
+  ];
+  const title = 'Markdown files show this way in Engineering mode.';
+
+  assert.deepEqual(chooserState(change('a.md'), TEXT, tools('engineering'), WORDS.gitTerms), { tool: 'renderedMarkdown', on: false, options, title });
+  assert.deepEqual(chooserState(change('a.md'), TEXT, tools('engineering', ['renderedMarkdown']), WORDS.gitTerms), {
+    tool: 'renderedMarkdown',
+    on: true,
+    options,
+    title,
+  });
+});
+
+test('a Markdown file\'s chooser offers Lines and Formatted in plain words, naming the window\'s mode', () => {
+  assert.deepEqual(chooserState(change('a.md'), TEXT, tools('product', ['renderedMarkdown']), WORDS.plainWords), {
+    tool: 'renderedMarkdown',
+    on: true,
+    options: [
+      { on: false, label: 'Lines' },
+      { on: true, label: 'Formatted' },
+    ],
+    title: 'Markdown files show this way in Product mode.',
+  });
+});
+
+test('a text file\'s chooser offers Diff or Lines, and Reading', () => {
+  assert.deepEqual(chooserState(change('notes.txt'), TEXT, tools('product'), WORDS.gitTerms), {
+    tool: 'readingView',
+    on: false,
+    options: [
+      { on: false, label: 'Diff' },
+      { on: true, label: 'Reading' },
+    ],
+    title: 'Text files show this way in Product mode.',
+  });
+  assert.deepEqual(chooserState(change('notes.txt'), TEXT, tools('engineering', ['readingView']), WORDS.plainWords), {
+    tool: 'readingView',
+    on: true,
+    options: [
+      { on: false, label: 'Lines' },
+      { on: true, label: 'Reading' },
+    ],
+    title: 'Text files show this way in Engineering mode.',
+  });
+});
+
+test('a deleted Markdown file and a large one have the chooser', () => {
+  assert.equal(chooserState(change('old.md', { status: 'D' }), TEXT, tools('engineering'), WORDS.gitTerms)?.tool, 'renderedMarkdown');
+  assert.equal(chooserState(change('big.txt'), { state: 'large' }, tools('engineering'), WORDS.gitTerms)?.tool, 'readingView');
+});
+
+test('the chooser doesn\'t show for other files, binary prose, submodules, LFS pointers or repositories', () => {
+  const on = tools('product', ['renderedMarkdown', 'readingView', 'imageCompare', 'svgCompare']);
+  assert.equal(chooserState(change('build.js'), TEXT, on, WORDS.gitTerms), null);
+  for (const state of ['binary', 'submodule', 'lfs', 'repository']) {
+    assert.equal(chooserState(change('a.md'), { state }, on, WORDS.gitTerms), null, `markdown ${state}`);
+    assert.equal(chooserState(change('a.txt'), { state }, on, WORDS.gitTerms), null, `text ${state}`);
+  }
+});
+
+test('images and SVGs have no chooser yet', () => {
+  const on = tools('product', ['imageCompare', 'svgCompare']);
+  assert.equal(chooserState(change('cover.png'), { state: 'binary' }, on, WORDS.gitTerms), null);
+  assert.equal(chooserState(change('map.svg'), TEXT, on, WORDS.gitTerms), null);
 });

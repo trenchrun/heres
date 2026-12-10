@@ -23,7 +23,8 @@ private let switches = fileViews + [
 private let defaultChoices: [ToolRegion: String] = [.words: "gitTerms", .history: "laneGraph", .details: "commitPane", .changes: "lineDiff"]
 private let engineeringOff = Set(fileViews).union(["unsaved", "drafts", "plainStatus", "getLatest", "taskCommits", "plainReplies"])
 private let engineeringOn = Set(switches).subtracting(engineeringOff)
-private let productOff = engineeringOff.subtracting(["unsaved", "drafts", "plainStatus", "getLatest", "taskCommits", "plainReplies"])
+private let productOff = engineeringOff
+    .subtracting(["unsaved", "drafts", "plainStatus", "getLatest", "taskCommits", "plainReplies", "renderedMarkdown", "readingView"])
     .union(["uncommitted", "worktrees", "ranges", "status", "selection", "fetch", "pull", "switch", "newBranch", "cleanUp"])
 private let productChoices: [ToolRegion: String] = [.words: "plainWords", .history: "timeline", .details: "timelineCard", .changes: "lineDiff"]
 
@@ -390,7 +391,10 @@ private let productChoices: [ToolRegion: String] = [.words: "plainWords", .histo
                 "choices": .object([
                     "words": .string("plainWords"), "history": .string("timeline"), "details": .string("timelineCard"), "changes": .string("lineDiff"),
                 ]),
-                "on": .array(["drafts", "getLatest", "plainReplies", "plainStatus", "reviews", "taskCommits", "unsaved"].map(JSONValue.string)),
+                "on": .array(
+                    ["drafts", "getLatest", "plainReplies", "plainStatus", "readingView", "renderedMarkdown", "reviews", "taskCommits", "unsaved"]
+                        .map(JSONValue.string)
+                ),
                 "error": .null,
             ])
         }

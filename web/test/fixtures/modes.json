@@ -56,6 +56,8 @@
             "notes",
             "plainReplies",
             "plainStatus",
+            "readingView",
+            "renderedMarkdown",
             "reviews",
             "taskCommits",
             "unsaved"
@@ -310,12 +312,12 @@
                     {
                       "customized" : false,
                       "id" : "renderedMarkdown",
-                      "on" : false
+                      "on" : true
                     },
                     {
                       "customized" : false,
                       "id" : "readingView",
-                      "on" : false
+                      "on" : true
                     },
                     {
                       "customized" : false,

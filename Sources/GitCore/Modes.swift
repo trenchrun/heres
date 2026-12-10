@@ -59,7 +59,7 @@ public enum ToolCatalog {
     private static let productChoices = firstChoices.merging([.words: "plainWords", .history: "timeline", .details: "timelineCard"]) { $1 }
     private static let productSwitches = engineeringSwitches
         .subtracting(["uncommitted", "worktrees", "ranges", "status", "selection", "fetch", "pull", "switch", "newBranch", "cleanUp"])
-        .union(["unsaved", "drafts", "plainStatus", "getLatest", "taskCommits", "plainReplies"])
+        .union(["unsaved", "drafts", "plainStatus", "getLatest", "taskCommits", "plainReplies", "renderedMarkdown", "readingView"])
 
     public static func defaults(_ mode: Mode) -> ResolvedTools {
         switch mode {
