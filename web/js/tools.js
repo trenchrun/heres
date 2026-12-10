@@ -95,6 +95,7 @@ export function shownControls(tools) {
     comments: on('reviews'),
     fetch: on('fetch'),
     pull: on('pull'),
+    getLatest: on('getLatest'),
     switching: on('switch'),
     newBranch: on('newBranch'),
     branchPopover: on('switch') || on('newBranch'),

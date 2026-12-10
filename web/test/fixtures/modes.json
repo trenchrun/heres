@@ -52,10 +52,9 @@
           "mode" : "product",
           "on" : [
             "drafts",
-            "fetch",
+            "getLatest",
             "notes",
             "plainStatus",
-            "pull",
             "reviews",
             "unsaved"
           ],
@@ -328,17 +327,17 @@
                     {
                       "customized" : false,
                       "id" : "fetch",
-                      "on" : true
+                      "on" : false
                     },
                     {
                       "customized" : false,
                       "id" : "pull",
-                      "on" : true
+                      "on" : false
                     },
                     {
                       "customized" : false,
                       "id" : "getLatest",
-                      "on" : false
+                      "on" : true
                     },
                     {
                       "customized" : false,

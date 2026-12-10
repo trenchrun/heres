@@ -64,7 +64,7 @@ import {
   updateDraft,
 } from './review.js';
 import { createReviewBar } from './review-view.js';
-import { actionStates, autoFetchNotice, fetchNotice, pullNotice, trackingState } from './sync.js';
+import { actionStates, autoFetchNotice, fetchNotice, getLatestNotice, pullBlocker, pullNotice, pullsAfterFetch, trackingState } from './sync.js';
 import { createSyncView } from './sync-view.js';
 import { layoutTimeline, mainBranch } from './timeline.js';
 import { createTimelineView } from './timeline-view.js';
@@ -210,6 +210,7 @@ const newBranch = createNewBranchView(document.querySelector('#new-branch'), { o
 const sync = createSyncView(document.querySelector('#sync'), document.querySelector('#sync-error'), {
   onFetch: () => runAction('fetch'),
   onPull: () => runAction('pull'),
+  onGetLatest: () => runAction('getLatest'),
   onDismissError: () => {
     state.actionError = null;
     showSync();
@@ -648,7 +649,7 @@ async function load(full = null) {
   if (!state.autoFetchTaken) fetchOnOpen();
 }
 
-// runs Fetch when the app says the window just opened; without remotes or while another action runs, it skips silently
+// runs Fetch when the app says the window just opened and Fetch or Get latest is on; without remotes or while another action runs, it skips silently
 async function fetchOnOpen() {
   state.autoFetchTaken = true;
   let fetch;
@@ -658,7 +659,7 @@ async function fetchOnOpen() {
     showNotice(fill(state.words.notices.fetchOnOpen, { error: error.message }), { failure: true });
     return;
   }
-  if (fetch && active('fetch') && syncStates().actions?.fetch.enabled) runAction('fetch', { auto: true });
+  if (fetch && (active('fetch') || active('getLatest')) && syncStates().actions?.fetch.enabled) runAction('fetch', { auto: true });
 }
 
 function showHistory(history) {
@@ -737,7 +738,7 @@ function syncStates() {
 function showSync() {
   const states = syncStates();
   const shown = shownControls(state.tools);
-  sync.show({ ...states, error: state.actionError, fetch: shown.fetch, pull: shown.pull });
+  sync.show({ ...states, error: state.actionError, fetch: shown.fetch, pull: shown.pull, getLatest: shown.getLatest });
   cleanupOpen.hidden = states.actions === null || !shown.cleanUp;
   cleanupOpen.disabled = states.actions?.cleanUp.enabled === false;
   cleanupOpen.title = states.actions?.cleanUp.reason ?? '';
@@ -747,6 +748,7 @@ function showSync() {
 }
 
 // load() finishes the action: the reload started here, or a refresh that supersedes it; an automatic one keeps the notice it found
+// Get latest starts with a fetch, and finishGetLatest runs the rest
 async function runAction(name, { auto = false } = {}) {
   const { tracking, actions } = syncStates();
   if (actions === null) {
@@ -763,7 +765,7 @@ async function runAction(name, { auto = false } = {}) {
   showSync();
   let error = null;
   try {
-    await bridge.request(name);
+    await bridge.request(name === 'getLatest' ? 'fetch' : name);
   } catch (failure) {
     error = failure.message;
   }
@@ -771,10 +773,53 @@ async function runAction(name, { auto = false } = {}) {
   load();
 }
 
+// after the fetch's reload, pulls when the branch is behind and not ahead, and load() finishes the pull as it did the fetch; then one notice
+// the counts are read here, since a refresh during the sequence would supersede the reload's own read
+async function finishGetLatest({ before, error, pulling = null, pullError = null }, loaded) {
+  const words = state.words;
+  const finish = (result) => {
+    state.running = null;
+    if (result !== null) showNotice(result.text, { failure: result.failure });
+    showSync();
+  };
+  const fields = { before: before.refs, after: loaded ? state.refs.refs : before.refs, fetchError: error, pull: null, pullError, blocker: null };
+  if (error !== null || pullError !== null) return finish(getLatestNotice(fields, words));
+  if (!loaded) return finish(null);
+  if (pulling !== null) return finish(getLatestNotice({ ...fields, pull: { ...pulling, after: state.refs.head.hash } }, words));
+  let tracking;
+  try {
+    tracking = await currentTracking();
+  } catch (failure) {
+    return finish({ text: `The ahead/behind counts couldn't be read: ${failure.message}`, failure: true });
+  }
+  if (!pullsAfterFetch(tracking)) return finish(getLatestNotice({ ...fields, blocker: pullBlocker(tracking, words) }, words));
+  const { branch, upstream, behind } = tracking;
+  const next = { before, error: null, pulling: { branch, upstream, before: state.refs.head.hash, count: behind }, pullError: null };
+  try {
+    await bridge.request('pull');
+  } catch (failure) {
+    next.pullError = failure.message;
+  }
+  state.finished = { name: 'getLatest', ...next, auto: false };
+  load();
+}
+
+async function currentTracking() {
+  const tracking = trackingState({ ...state.refs, upstreams: state.upstreams, counts: null });
+  if (tracking.kind !== 'tracking') return tracking;
+  const counts = parseAheadBehind(await bridge.request('aheadBehind', { upstream: state.upstreams.get(state.refs.head.ref) }));
+  return trackingState({ ...state.refs, upstreams: state.upstreams, counts });
+}
+
 // a switch's notice shows even when the reload failed, since it may name the stash that keeps the changes
 function finishAction(loaded) {
   const { finished } = state;
   if (finished === null) return;
+  if (finished.name === 'getLatest') {
+    state.finished = null;
+    finishGetLatest(finished, loaded);
+    return;
+  }
   Object.assign(state, { finished: null, running: null });
   const { name, before, reply, error, auto } = finished;
   if (auto) {

@@ -254,7 +254,7 @@ test('mock mode answers the fixture\'s reply for mode=engineering and mode=produ
 test('mock off removes the switches it names from the mode\'s reply', async () => {
   const reply = await mockBridge('?mock&mode=product&off=notes,plainStatus').request('mode');
 
-  assert.deepEqual(reply, { ...recorded(modes, 'mode', { mode: 'product' }), on: ['drafts', 'fetch', 'pull', 'reviews', 'unsaved'] });
+  assert.deepEqual(reply, { ...recorded(modes, 'mode', { mode: 'product' }), on: ['drafts', 'getLatest', 'reviews', 'unsaved'] });
 });
 
 test('mock mode fails with invalidRequest for a mode other than engineering or product', async () => {
@@ -274,7 +274,7 @@ test('mock off fails with invalidRequest naming a switch the mode doesn\'t have 
 test('mock on turns on the switches it names in the mode\'s reply', async () => {
   const reply = await mockBridge('?mock&mode=product&on=worktrees,status').request('mode');
 
-  assert.deepEqual(reply.on.toSorted(), ['drafts', 'fetch', 'notes', 'plainStatus', 'pull', 'reviews', 'status', 'unsaved', 'worktrees']);
+  assert.deepEqual(reply.on.toSorted(), ['drafts', 'getLatest', 'notes', 'plainStatus', 'reviews', 'status', 'unsaved', 'worktrees']);
 });
 
 test('mock on chooses the choice tools it names in their regions', async () => {
@@ -289,7 +289,7 @@ test('mock on chooses the choice tools it names in their regions', async () => {
 test('mock on applies after off', async () => {
   const reply = await mockBridge('?mock&mode=product&off=notes,plainStatus&on=notes').request('mode');
 
-  assert.deepEqual(reply.on.toSorted(), ['drafts', 'fetch', 'notes', 'pull', 'reviews', 'unsaved']);
+  assert.deepEqual(reply.on.toSorted(), ['drafts', 'getLatest', 'notes', 'reviews', 'unsaved']);
 });
 
 for (const id of ['filmstrip', 'history']) {
@@ -308,7 +308,7 @@ test('mock turnOnTool answers {}, then sends modeChanged with the tool on in the
   const reply = await bridge.request('turnOnTool', { tool: 'ranges' });
   await changed;
 
-  assert.deepEqual([reply, (await bridge.request('mode')).on.toSorted()], [{}, ['drafts', 'fetch', 'plainStatus', 'pull', 'ranges', 'reviews', 'unsaved']]);
+  assert.deepEqual([reply, (await bridge.request('mode')).on.toSorted()], [{}, ['drafts', 'getLatest', 'plainStatus', 'ranges', 'reviews', 'unsaved']]);
 });
 
 test('mock modesSaveError fails turnOnTool with modesFailed and sends no modeChanged', async () => {

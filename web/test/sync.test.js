@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseRefs, parseUpstreams } from '../js/parse.js';
-import { actionStates, autoFetchNotice, fetchNotice, pullNotice, trackingLabel, trackingState } from '../js/sync.js';
+import { actionStates, autoFetchNotice, fetchNotice, getLatestNotice, pullBlocker, pullNotice, pullsAfterFetch, trackingLabel, trackingState } from '../js/sync.js';
 import { loadFixtures, recorded } from './helpers.js';
 import { WORDS } from '../js/words.js';
 
@@ -233,6 +233,7 @@ test('actionStates disables every action while a branch switch runs, saying so a
     {
       fetch: { enabled: false, label: 'Fetch', reason: 'A branch switch is running.' },
       pull: { enabled: false, label: 'Pull ↓3', reason: 'A branch switch is running.' },
+      getLatest: { enabled: false, label: 'Get Latest ↓3', reason: 'A branch switch is running.' },
       download: { enabled: false, label: undefined, reason: 'A branch switch is running.' },
       remove: { enabled: false, label: undefined, reason: 'A branch switch is running.' },
       cleanUp: { enabled: false, label: undefined, reason: 'A branch switch is running.' },
@@ -392,6 +393,174 @@ test('fetchNotice, autoFetchNotice and pullNotice word their notices in plain wo
       'Checking for new versions on open failed: fatal: x',
       'Got the new versions from origin/main into main.',
       'The folder already has every version in its online copy.',
+    ],
+  );
+});
+
+test('pullsAfterFetch pulls only a tracking branch behind its upstream and not ahead of it', () => {
+  const states = {
+    behind: tracking(0, 2),
+    ahead: tracking(1, 0),
+    diverged: tracking(1, 2),
+    even: tracking(0, 0),
+    detached: { kind: 'detached' },
+    noUpstream: { kind: 'noUpstream', branch: 'main' },
+    gone: { kind: 'gone', branch: 'main', upstream: 'origin/old' },
+    unknown: tracking(null, null),
+  };
+
+  assert.deepEqual(Object.fromEntries(Object.entries(states).map(([name, state]) => [name, pullsAfterFetch(state)])), {
+    behind: true,
+    ahead: false,
+    diverged: false,
+    even: false,
+    detached: false,
+    noUpstream: false,
+    gone: false,
+    unknown: false,
+  });
+});
+
+test('actionStates enables Get Latest with remotes and nothing running, as Fetch', () => {
+  const states = [
+    actionStates({ tracking: tracking(0, 0), remotes, running: null }, git).getLatest,
+    actionStates({ tracking: { kind: 'detached' }, remotes, running: null }, git).getLatest,
+    actionStates({ tracking: tracking(0, 0), remotes: [], running: null }, git).getLatest,
+    actionStates({ tracking: tracking(0, 0), remotes, running: 'pull' }, git).getLatest,
+  ];
+
+  assert.deepEqual(states, [
+    { enabled: true, label: 'Get Latest', reason: null, emphasised: false },
+    { enabled: true, label: 'Get Latest', reason: null, emphasised: false },
+    { enabled: false, label: 'Get Latest', reason: 'The repository has no remotes to fetch from.', emphasised: false },
+    { enabled: false, label: 'Get Latest', reason: 'A pull is running.', emphasised: false },
+  ]);
+});
+
+test('actionStates counts the new versions on Get Latest and emphasises it only while it would pull', () => {
+  const labels = [tracking(0, 2), tracking(0, 1), tracking(1, 2), tracking(null, null), { kind: 'noUpstream', branch: 'main' }].map((state) => {
+    const { label, emphasised } = actionStates({ tracking: state, remotes, running: null }, git).getLatest;
+    return [label, emphasised];
+  });
+
+  assert.deepEqual(labels, [
+    ['Get Latest ↓2', true],
+    ['Get Latest ↓1', true],
+    ['Get Latest', false],
+    ['Get Latest', false],
+    ['Get Latest', false],
+  ]);
+});
+
+test('actionStates gives Get Latest its busy label while it runs and every action its reason', () => {
+  const states = actionStates({ tracking: tracking(0, 2), remotes, running: 'getLatest' }, git);
+
+  assert.deepEqual(
+    Object.fromEntries(Object.entries(states).map(([name, { enabled, label, reason }]) => [name, { enabled, label, reason }])),
+    {
+      fetch: { enabled: false, label: 'Fetch', reason: 'Get Latest is running.' },
+      pull: { enabled: false, label: 'Pull ↓2', reason: 'Get Latest is running.' },
+      getLatest: { enabled: false, label: 'Getting Latest…', reason: 'Get Latest is running.' },
+      download: { enabled: false, label: undefined, reason: 'Get Latest is running.' },
+      remove: { enabled: false, label: undefined, reason: 'Get Latest is running.' },
+      cleanUp: { enabled: false, label: undefined, reason: 'Get Latest is running.' },
+      checkout: { enabled: false, label: undefined, reason: 'Get Latest is running.' },
+    },
+  );
+  assert.equal(states.getLatest.emphasised, false);
+});
+
+test('actionStates words Get Latest, its count and its busy reason in plain words', () => {
+  const idle = actionStates({ tracking: tracking(0, 2), remotes, running: null }, plain);
+  const busy = actionStates({ tracking: tracking(0, 2), remotes, running: 'getLatest' }, plain);
+
+  assert.deepEqual(
+    [idle.getLatest.label, busy.getLatest.label, busy.fetch.reason, actionStates({ tracking: tracking(0, 0), remotes, running: null }, plain).getLatest.label],
+    ['Get Latest ↓2', 'Getting Latest…', 'Heres is getting the latest versions.', 'Get Latest'],
+  );
+});
+
+const upstreamBefore = ref('refs/remotes/origin/main', 'a1b2c3d4e5f6a7b8');
+const upstreamAfter = ref('refs/remotes/origin/main', '0f1e2d3c4b5a6978');
+const fetched = { before: [upstreamBefore], after: [upstreamAfter, ref('refs/tags/v2', 'f3')] };
+const moved = { branch: 'main', upstream: 'origin/main', before: 'a1b2c3d4e5f6a7b8', after: '0f1e2d3c4b5a6978', count: 2 };
+const level = { ...moved, after: moved.before };
+const noFailure = { fetchError: null, pull: null, pullError: null, blocker: null };
+const pullError = 'error: Your local changes to the following files would be overwritten by merge:';
+
+test('getLatestNotice reports a failed fetch as a failure with git\'s message, whatever else it holds', () => {
+  const notice = getLatestNotice({ ...fetched, ...noFailure, fetchError: 'fatal: unable to access' }, git);
+
+  assert.deepEqual(notice, { text: "Get Latest couldn't fetch: fatal: unable to access", failure: true });
+});
+
+test('getLatestNotice counts the versions a pull brought in after the fetch\'s other changes', () => {
+  const notices = [
+    getLatestNotice({ ...fetched, ...noFailure, pull: moved }, git),
+    getLatestNotice({ before: [upstreamBefore], after: [upstreamAfter], ...noFailure, pull: { ...moved, count: 1 } }, git),
+  ];
+
+  assert.deepEqual(notices, [
+    { text: 'Fetched 1 new tag. Pulled 2 commits from origin/main: main moved from a1b2c3d4 to 0f1e2d3c.', failure: false },
+    { text: 'Pulled 1 commit from origin/main: main moved from a1b2c3d4 to 0f1e2d3c.', failure: false },
+  ]);
+});
+
+test('getLatestNotice joins the fetch\'s notice and the pull\'s when the pull left the branch where it was', () => {
+  const notice = getLatestNotice({ ...fetched, ...noFailure, pull: level }, git);
+
+  assert.deepEqual(notice, { text: 'Fetched 1 updated branch, 1 new tag. main was already up to date with origin/main.', failure: false });
+});
+
+test('getLatestNotice reports a failed pull as a failure with git\'s message', () => {
+  const notice = getLatestNotice({ ...fetched, ...noFailure, pull: moved, pullError }, git);
+
+  assert.deepEqual(notice, { text: `Fetched, but the pull failed: ${pullError}`, failure: true });
+});
+
+test('getLatestNotice adds why the new versions couldn\'t come in when there was no pull', () => {
+  const blocker = pullBlocker(tracking(1, 2), git);
+  const notice = getLatestNotice({ ...fetched, ...noFailure, blocker }, git);
+
+  assert.deepEqual(notice, {
+    text: 'Fetched 1 updated branch, 1 new tag. main has diverged from origin/main (↑1 ↓2), and Pull only fast-forwards.',
+    failure: false,
+  });
+});
+
+test('getLatestNotice is the fetch\'s notice when there was nothing to pull', () => {
+  const notices = [getLatestNotice({ ...fetched, ...noFailure }, git), getLatestNotice({ before: refs, after: refs, ...noFailure }, git)];
+
+  assert.deepEqual(notices, [
+    { text: 'Fetched 1 updated branch, 1 new tag.', failure: false },
+    { text: 'Fetched: everything was up to date.', failure: false },
+  ]);
+});
+
+test('getLatestNotice words each case in plain words', () => {
+  const notices = [
+    getLatestNotice({ ...fetched, ...noFailure, fetchError: 'fatal: x' }, plain),
+    getLatestNotice({ ...fetched, ...noFailure, pull: moved }, plain),
+    getLatestNotice({ before: [upstreamBefore], after: [upstreamAfter], ...noFailure, pull: { ...moved, count: 1 } }, plain),
+    getLatestNotice({ ...fetched, ...noFailure, pull: level }, plain),
+    getLatestNotice({ ...fetched, ...noFailure, pull: moved, pullError: 'error: y' }, plain),
+    getLatestNotice({ ...fetched, ...noFailure, blocker: pullBlocker({ kind: 'detached' }, plain) }, plain),
+    getLatestNotice({ before: refs, after: refs, ...noFailure }, plain),
+  ];
+
+  assert.deepEqual(
+    notices.map(({ text, failure }) => [text, failure]),
+    [
+      ['Checking for new versions failed: fatal: x', true],
+      ['Checked for new versions: 1 new tag. Got 2 new versions into main.', false],
+      ['Got 1 new version into main.', false],
+      ['Checked for new versions: 1 updated draft, 1 new tag. The folder already has every version in its online copy.', false],
+      ["New versions were found online, but they couldn't come in: error: y", true],
+      [
+        "Checked for new versions: 1 updated draft, 1 new tag. The folder isn't on a draft, so there's no online copy to get versions from.",
+        false,
+      ],
+      ['Checked for new versions: there were none.', false],
     ],
   );
 });

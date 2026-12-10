@@ -22,8 +22,8 @@ private let switches = [
 private let defaultChoices: [ToolRegion: String] = [.words: "gitTerms", .history: "laneGraph", .details: "commitPane", .changes: "lineDiff"]
 private let engineeringOff: Set = ["unsaved", "drafts", "plainStatus", "getLatest"]
 private let engineeringOn = Set(switches).subtracting(engineeringOff)
-private let productOff = engineeringOff.subtracting(["unsaved", "drafts", "plainStatus"])
-    .union(["uncommitted", "worktrees", "ranges", "status", "selection", "switch", "newBranch", "cleanUp"])
+private let productOff = engineeringOff.subtracting(["unsaved", "drafts", "plainStatus", "getLatest"])
+    .union(["uncommitted", "worktrees", "ranges", "status", "selection", "fetch", "pull", "switch", "newBranch", "cleanUp"])
 private let productChoices: [ToolRegion: String] = [.words: "plainWords", .history: "timeline", .details: "timelineCard", .changes: "lineDiff"]
 
 @Suite struct ToolCatalogTests {
@@ -142,11 +142,11 @@ private let productChoices: [ToolRegion: String] = [.words: "plainWords", .histo
     }
 
     @Test func aFileWrittenBeforeProductsTimelineDefaultsResolvesToThemKeepingItsValues() throws {
-        try withModesFile(#"{"version":1,"tools":{"product":{"ranges":true,"pull":false}}}"#) { url in
+        try withModesFile(#"{"version":1,"tools":{"product":{"ranges":true,"getLatest":false}}}"#) { url in
             let resolved = try ModeSettings.read(from: url).resolved(.product)
 
             #expect(resolved.choices == productChoices)
-            #expect(resolved.on == Set(switches).subtracting(productOff).union(["ranges"]).subtracting(["pull"]))
+            #expect(resolved.on == Set(switches).subtracting(productOff).union(["ranges"]).subtracting(["getLatest"]))
         }
     }
 
@@ -266,7 +266,7 @@ private let productChoices: [ToolRegion: String] = [.words: "plainWords", .histo
     @Test func setToolsWritesOnlyTheValuesThatDifferFromTheDefaults() throws {
         try withModesFile(#"{"version":1}"#) { url in
             let written = try ModeSettings.setTools(
-                ["notes": .bool(false), "fetch": .bool(true), "switch": .bool(true), "history": .string("timeline")], mode: .product, in: url)
+                ["notes": .bool(false), "getLatest": .bool(true), "switch": .bool(true), "history": .string("timeline")], mode: .product, in: url)
 
             #expect(written.resolved(.product).on == Set(switches).subtracting(productOff).subtracting(["notes"]).union(["switch"]))
             #expect(try stored(url) == ["version": .number(1), "tools": .object(["product": .object(["notes": .bool(false), "switch": .bool(true)])])])
@@ -364,7 +364,7 @@ private let productChoices: [ToolRegion: String] = [.words: "plainWords", .histo
                 "choices": .object([
                     "words": .string("plainWords"), "history": .string("timeline"), "details": .string("timelineCard"), "changes": .string("lineDiff"),
                 ]),
-                "on": .array(["drafts", "fetch", "plainStatus", "pull", "reviews", "unsaved"].map(JSONValue.string)), "error": .null,
+                "on": .array(["drafts", "getLatest", "plainStatus", "reviews", "unsaved"].map(JSONValue.string)), "error": .null,
             ])
         }
     }

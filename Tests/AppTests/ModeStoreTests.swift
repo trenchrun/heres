@@ -211,9 +211,12 @@ private struct Folder {
             #selector(RepoWindowController.switchBranch(_:)), #selector(RepoWindowController.newBranch(_:)), #selector(RepoWindowController.cleanUp(_:)),
         ])
 
-        MainMenu.showItems(of: ToolCatalog.defaults(.product), in: repository)
+        var tools = ToolCatalog.defaults(.product)
+        tools.on.insert("fetch")
 
-        #expect(shown(repository) == ["fetchRemotes:", "pullBranch:"])
+        MainMenu.showItems(of: tools, in: repository)
+
+        #expect(shown(repository) == ["fetchRemotes:"])
     }
 
     @Test func aSeparatorBetweenHiddenItemsIsHiddenToo() {

@@ -3,7 +3,15 @@
 import { shortHash } from './format.js';
 import { fill } from './words.js';
 
-const BUSY_REASONS = { fetch: 'busyFetch', pull: 'busyPull', download: 'busyDownload', remove: 'busyRemove', cleanUp: 'busyCleanUp', checkout: 'busyCheckout' };
+const BUSY_REASONS = {
+  fetch: 'busyFetch',
+  pull: 'busyPull',
+  getLatest: 'busyGetLatest',
+  download: 'busyDownload',
+  remove: 'busyRemove',
+  cleanUp: 'busyCleanUp',
+  checkout: 'busyCheckout',
+};
 
 /** The checked-out branch's relation to its upstream. */
 export function trackingState({ head, refs, upstreams, counts }) {
@@ -26,23 +34,31 @@ export function trackingLabel(tracking, words) {
   return { text: fill(texts[key], { upstream, ahead, behind }), title: relation(tracking, texts), muted: false };
 }
 
-/** Whether Fetch, Pull, Download, Remove, Clean Up and a branch switch can run, with Fetch's and Pull's labels, and the reason when they can't. */
+/** Whether Fetch, Pull, Get latest, Download, Remove, Clean Up and a branch switch can run, with the sync actions' labels, and the reason when they can't. */
 export function actionStates({ tracking, remotes, running }, words) {
   const texts = words.sync;
   const busy = running === null ? null : texts[BUSY_REASONS[running]];
   const behind = tracking.kind === 'tracking' ? (tracking.behind ?? 0) : 0;
   const pullReason = busy ?? pullBlocker(tracking, words);
+  const fetchReason = busy ?? (remotes.length === 0 ? texts.noRemotes : null);
+  const latestCount = running !== 'getLatest' && pullsAfterFetch(tracking);
   return {
     fetch: {
-      enabled: busy === null && remotes.length > 0,
+      enabled: fetchReason === null,
       label: running === 'fetch' ? texts.fetching : texts.fetch,
-      reason: busy ?? (remotes.length === 0 ? texts.noRemotes : null),
+      reason: fetchReason,
     },
     pull: {
       enabled: pullReason === null,
       label: running === 'pull' ? texts.pulling : behind > 0 ? fill(texts.pullBehind, { count: behind }) : texts.pull,
       reason: pullReason,
       emphasised: pullReason === null && behind > 0,
+    },
+    getLatest: {
+      enabled: fetchReason === null,
+      label: running === 'getLatest' ? texts.gettingLatest : latestCount ? fill(texts.getLatestBehind, { count: behind }) : texts.getLatest,
+      reason: fetchReason,
+      emphasised: fetchReason === null && latestCount,
     },
     download: { enabled: busy === null, reason: busy },
     remove: { enabled: busy === null, reason: busy },
@@ -54,8 +70,7 @@ export function actionStates({ tracking, remotes, running }, words) {
 /** Sums up how a fetch changed the remote branches and tags, from the refs before and after it. */
 export function fetchNotice(before, after, words) {
   const texts = words.sync;
-  const branches = (count) => fill(texts.branches, { count });
-  const parts = [...changes('remote', before, after, branches), ...changes('tag', before, after, (count) => (count === 1 ? 'tag' : 'tags'))];
+  const parts = fetchChanges(before, after, texts);
   return parts.length === 0 ? texts.nothingFetched : fill(texts.fetched, { changes: parts.join(', ') });
 }
 
@@ -64,6 +79,29 @@ export function autoFetchNotice({ before, after, error }, words) {
   if (error !== null) return { text: fill(words.sync.autoFetchFailed, { error }), failure: true };
   const text = fetchNotice(before, after, words);
   return text === words.sync.nothingFetched ? null : { text, failure: false };
+}
+
+/** Whether Get latest pulls after its fetch: a tracking branch behind its upstream and not ahead of it. */
+export function pullsAfterFetch(tracking) {
+  return tracking.kind === 'tracking' && tracking.behind > 0 && tracking.ahead === 0;
+}
+
+// pull: pullNotice's input with the count of versions it brings, or null when it didn't run; blocker: pullBlocker's reason after the fetch, or null
+/** Get latest's notice from the refs around its fetch, the fetch's error, and its pull when one ran: { text, failure }. */
+export function getLatestNotice({ before, after, fetchError, pull, pullError, blocker }, words) {
+  const texts = words.sync;
+  if (fetchError !== null) return { text: fill(texts.latestFetchFailed, { error: fetchError }), failure: true };
+  if (pullError !== null) return { text: fill(texts.latestPullFailed, { error: pullError }), failure: true };
+  if (pull === null || pull.before === pull.after) {
+    const pulled = pull === null ? blocker : pullNotice(pull, words);
+    return { text: [fetchNotice(before, after, words), pulled].filter((text) => text !== null).join(' '), failure: false };
+  }
+  // the upstream's own update is the versions the pull brought in
+  const others = (refs) => refs.filter((ref) => !(ref.kind === 'remote' && ref.short === pull.upstream));
+  const parts = fetchChanges(others(before), others(after), texts);
+  const { branch, upstream, count } = pull;
+  const moved = fill(texts.latestPulled, { branch, upstream, count, from: shortHash(pull.before), to: shortHash(pull.after) });
+  return { text: [...(parts.length === 0 ? [] : [fill(texts.fetched, { changes: parts.join(', ') })]), moved].join(' '), failure: false };
 }
 
 /** Says how a pull moved the branch, from its head before and after. */
@@ -79,6 +117,11 @@ export function pullBlocker({ kind, branch, upstream, ahead, behind }, words) {
   if (kind === 'noUpstream') return fill(texts.noUpstreamPull, { branch });
   if (kind === 'gone') return fill(texts.goneTitle, { branch, upstream });
   return ahead > 0 && behind > 0 ? fill(texts.diverged, { branch, upstream, ahead, behind }) : null;
+}
+
+function fetchChanges(before, after, texts) {
+  const branches = (count) => fill(texts.branches, { count });
+  return [...changes('remote', before, after, branches), ...changes('tag', before, after, (count) => (count === 1 ? 'tag' : 'tags'))];
 }
 
 function countsKey(ahead, behind) {
