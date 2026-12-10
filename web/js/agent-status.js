@@ -1,7 +1,8 @@
-/** The agent statuses of a repository's worktrees: the `agentStatus` reply's sessions, each worktree's most urgent one, and the toolbar's status. */
+/** The agent statuses of a repository's worktrees: the `agentStatus` reply's sessions, each worktree's most urgent one, the toolbar's status and sentences. */
 
 import { formatDate } from './format.js';
 import { folderName } from './labels.js';
+import { fill } from './words.js';
 
 /** @typedef {{ worktree: string, state: 'idle'|'working'|'needsYou'|'done', since: number, at: number, task: string|null }} AgentSession */
 /** @typedef {{ state: AgentSession['state'], since: number, at: number, task: string|null, count: number }} WorktreeStatus */
@@ -49,24 +50,51 @@ export function worktreeStatuses(sessions, worktrees) {
 }
 
 /** The toolbar's status for the shown worktree `root`: { hidden, state, text, title }. */
-export function toolbarStatus(statuses, root, nowMs, { locale, timeZone } = {}) {
-  const needing = [...statuses].filter(([path, status]) => path !== root && status.state === 'needsYou').map(([path]) => folderName(path));
+export function toolbarStatus(statuses, root, nowMs, { locale, timeZone } = {}, words) {
+  const needing = othersNeeding(statuses, root).map(folderName);
   const needingLine = needing.length === 0 ? [] : [`Needs you: ${needing.join(', ')}`];
   const own = statuses.get(root);
   if (own === undefined) {
     if (needing.length === 0) return HIDDEN;
-    return { hidden: false, state: 'needsYou', text: `${needing.length} ${worktreesNeed(needing.length)} you`, title: needingLine.join('\n') };
+    return { hidden: false, state: 'needsYou', text: fill(words.status.need, { count: needing.length }), title: needingLine.join('\n') };
   }
-  const clock = (time) => formatDate(time / 1000, nowMs, { locale, timeZone }).replace(/^(Today|Yesterday)/, (word) => word.toLowerCase());
   const text = [STATE_TEXT[own.state], formatDuration(nowMs - own.since)];
-  if (needing.length > 0) text.push(`${needing.length} other ${worktreesNeed(needing.length)} you`);
-  const title = [
-    ...(own.task === null ? [] : [own.task]),
-    `Since ${clock(own.since)}, last activity ${clock(own.at)}`,
-    ...(own.count > 1 ? [`${own.count} sessions`] : []),
-    ...needingLine,
-  ];
+  if (needing.length > 0) text.push(fill(words.status.othersNeed, { count: needing.length }));
+  const title = [...sessionLines(own, nowMs, { locale, timeZone }), ...needingLine];
   return { hidden: false, state: own.state, text: text.join(' · '), title: title.join('\n') };
+}
+
+/** A status as a sentence, with the agent's name "Claude": working on, needs you in, is done in, or is waiting in `place`. */
+export function statusSentence(state, place, words) {
+  return fill(words.plainStatus[state], { place });
+}
+
+/** The toolbar's plain status for the shown folder `root`: { hidden, state, text, title }; `places` maps each folder's path to its place. */
+export function plainStatus(statuses, root, places, nowMs, words, { locale, timeZone } = {}) {
+  const needing = othersNeeding(statuses, root).map((path) => statusSentence('needsYou', placeOf(path, places), words));
+  const own = statuses.get(root);
+  if (own === undefined) {
+    if (needing.length === 0) return HIDDEN;
+    const text = needing.length === 1 ? needing[0] : fill(words.plainStatus.need, { count: needing.length });
+    return { hidden: false, state: 'needsYou', text, title: needing.join('\n') };
+  }
+  const text = [statusSentence(own.state, placeOf(root, places), words)];
+  if (needing.length > 0) text.push(fill(words.plainStatus.othersNeed, { count: needing.length }));
+  const title = [...sessionLines(own, nowMs, { locale, timeZone }), ...needing];
+  return { hidden: false, state: own.state, text: text.join(' · '), title: title.join('\n') };
+}
+
+/** Each track's sentence and state, keyed by track id: the most urgent of the folders `folders` maps to it, the first listed between equals. */
+export function trackStatuses(statuses, folders, places, words) {
+  const shown = new Map();
+  for (const [path, status] of statuses) {
+    const track = folders.get(path);
+    if (track === undefined) continue;
+    const top = shown.get(track);
+    if (top !== undefined && STATES.indexOf(top.state) <= STATES.indexOf(status.state)) continue;
+    shown.set(track, { state: status.state, text: statusSentence(status.state, placeOf(path, places), words) });
+  }
+  return shown;
 }
 
 /** A duration as "now" (under a minute), "<n> min", "<n> h" or "<n> d", rounded down. */
@@ -77,13 +105,22 @@ export function formatDuration(ms) {
   return `${Math.floor(ms / DAY_MS)} d`;
 }
 
+function othersNeeding(statuses, root) {
+  return [...statuses].filter(([path, status]) => path !== root && status.state === 'needsYou').map(([path]) => path);
+}
+
+function sessionLines({ task, since, at, count }, nowMs, { locale, timeZone }) {
+  const clock = (time) => formatDate(time / 1000, nowMs, { locale, timeZone }).replace(/^(Today|Yesterday)/, (word) => word.toLowerCase());
+  return [...(task === null ? [] : [task]), `Since ${clock(since)}, last activity ${clock(at)}`, ...(count > 1 ? [`${count} sessions`] : [])];
+}
+
+function placeOf(path, places) {
+  return places.get(path) ?? folderName(path);
+}
+
 function moreUrgent(session, top) {
   const rank = STATES.indexOf(session.state) - STATES.indexOf(top.state);
   return rank < 0 || (rank === 0 && session.since > top.since);
-}
-
-function worktreesNeed(count) {
-  return count === 1 ? 'worktree needs' : 'worktrees need';
 }
 
 function isObject(value) {

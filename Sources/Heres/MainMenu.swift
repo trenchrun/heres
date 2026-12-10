@@ -8,6 +8,13 @@ enum MainMenu {
     private static let aboutAction = AboutAction()
     private static let toolItems = ToolItems()
     private static let toolSeparatorID = NSUserInterfaceItemIdentifier("toolSeparator")
+    private static let repositoryMenuID = NSUserInterfaceItemIdentifier("repositoryMenu")
+    private static let titles: [Selector: AppText] = [
+        #selector(RepoWindowController.fetchRemotes(_:)): .fetch, #selector(RepoWindowController.pullBranch(_:)): .pull,
+        #selector(RepoWindowController.getLatest(_:)): .getLatest,
+        #selector(RepoWindowController.switchBranch(_:)): .switchBranch, #selector(RepoWindowController.newBranch(_:)): .newBranch,
+        #selector(RepoWindowController.toggleDiffLayout(_:)): .toggleDiffLayout, #selector(RepoWindowController.toggleUncommitted(_:)): .toggleUncommitted,
+    ]
     private static let tools: [Selector: String] = [
         #selector(RepoWindowController.sendSelection(_:)): "selection", #selector(RepoWindowController.addComment(_:)): "reviews",
         #selector(RepoWindowController.sendReview(_:)): "reviews", #selector(RepoWindowController.focusSearch(_:)): "laneGraph",
@@ -15,8 +22,8 @@ enum MainMenu {
         #selector(RepoWindowController.previousNote(_:)): "notes", #selector(RepoWindowController.nextNote(_:)): "notes",
         #selector(RepoWindowController.previousComment(_:)): "reviews", #selector(RepoWindowController.nextComment(_:)): "reviews",
         #selector(RepoWindowController.fetchRemotes(_:)): "fetch", #selector(RepoWindowController.pullBranch(_:)): "pull",
-        #selector(RepoWindowController.switchBranch(_:)): "switch", #selector(RepoWindowController.newBranch(_:)): "newBranch",
-        #selector(RepoWindowController.cleanUp(_:)): "cleanUp",
+        #selector(RepoWindowController.getLatest(_:)): "getLatest", #selector(RepoWindowController.switchBranch(_:)): "switch",
+        #selector(RepoWindowController.newBranch(_:)): "newBranch", #selector(RepoWindowController.cleanUp(_:)): "cleanUp",
     ]
 
     /// The modes' names in the app.
@@ -33,7 +40,9 @@ enum MainMenu {
         mainMenu.addItem(submenu(fileMenu()))
         mainMenu.addItem(submenu(editMenu()))
         mainMenu.addItem(submenu(viewMenu()))
-        mainMenu.addItem(submenu(repositoryMenu()))
+        let repository = submenu(repositoryMenu())
+        repository.identifier = repositoryMenuID
+        mainMenu.addItem(repository)
         let windowMenu = windowMenu()
         mainMenu.addItem(submenu(windowMenu))
         NSApp.windowsMenu = windowMenu
@@ -82,10 +91,19 @@ enum MainMenu {
         }
     }
 
-    /// Shows the main menu's items of the tools active in the main window's repository.
+    /// Shows the main menu's items of the tools active in the main window's repository, titled in its words.
     static func updateToolItems() {
+        let tools = (NSApp.mainWindow?.windowController as? RepoWindowController)?.tools
         for item in NSApp.mainMenu?.items ?? [] {
-            if let menu = item.submenu, menu.delegate === toolItems { toolItems.menuNeedsUpdate(menu) }
+            guard let menu = item.submenu else { continue }
+            if item.identifier == repositoryMenuID {
+                item.title = AppWords.text(.repositoryMenu, tools)
+                menu.title = item.title
+            }
+            for entry in menu.items {
+                if let action = entry.action, let text = titles[action] { entry.title = AppWords.text(text, tools) }
+            }
+            if menu.delegate === toolItems { toolItems.menuNeedsUpdate(menu) }
         }
     }
 
@@ -154,8 +172,8 @@ enum MainMenu {
         menu.addItem(submenu(modes))
         menu.addItem(toolSeparator())
         menu.addItem(withTitle: "Refresh", action: #selector(RepoWindowController.refreshRepo(_:)), keyEquivalent: "r")
-        menu.addItem(withTitle: "Toggle Side-by-Side Diff", action: #selector(RepoWindowController.toggleDiffLayout(_:)), keyEquivalent: "d")
-        menu.addItem(withTitle: "Toggle Uncommitted Changes", action: #selector(RepoWindowController.toggleUncommitted(_:)), keyEquivalent: "u")
+        menu.addItem(withTitle: AppWords.text(.toggleDiffLayout, nil), action: #selector(RepoWindowController.toggleDiffLayout(_:)), keyEquivalent: "d")
+        menu.addItem(withTitle: AppWords.text(.toggleUncommitted, nil), action: #selector(RepoWindowController.toggleUncommitted(_:)), keyEquivalent: "u")
         menu.addItem(toolSeparator())
         menu.addItem(withTitle: "Previous Note", action: #selector(RepoWindowController.previousNote(_:)), keyEquivalent: "[")
         menu.addItem(withTitle: "Next Note", action: #selector(RepoWindowController.nextNote(_:)), keyEquivalent: "]")
@@ -170,12 +188,13 @@ enum MainMenu {
     }
 
     private static func repositoryMenu() -> NSMenu {
-        let menu = NSMenu(title: "Repository")
+        let menu = NSMenu(title: AppWords.text(.repositoryMenu, nil))
         menu.delegate = toolItems
-        menu.addItem(withTitle: "Fetch", action: #selector(RepoWindowController.fetchRemotes(_:)), keyEquivalent: "F")
-        menu.addItem(withTitle: "Pull", action: #selector(RepoWindowController.pullBranch(_:)), keyEquivalent: "P")
-        menu.addItem(withTitle: "Switch Branch…", action: #selector(RepoWindowController.switchBranch(_:)), keyEquivalent: "b")
-        menu.addItem(withTitle: "New Branch…", action: #selector(RepoWindowController.newBranch(_:)), keyEquivalent: "N")
+        menu.addItem(withTitle: AppWords.text(.fetch, nil), action: #selector(RepoWindowController.fetchRemotes(_:)), keyEquivalent: "F")
+        menu.addItem(withTitle: AppWords.text(.pull, nil), action: #selector(RepoWindowController.pullBranch(_:)), keyEquivalent: "P")
+        menu.addItem(withTitle: AppWords.text(.getLatest, nil), action: #selector(RepoWindowController.getLatest(_:)), keyEquivalent: "L")
+        menu.addItem(withTitle: AppWords.text(.switchBranch, nil), action: #selector(RepoWindowController.switchBranch(_:)), keyEquivalent: "b")
+        menu.addItem(withTitle: AppWords.text(.newBranch, nil), action: #selector(RepoWindowController.newBranch(_:)), keyEquivalent: "N")
         menu.addItem(withTitle: "Clean Up…", action: #selector(RepoWindowController.cleanUp(_:)), keyEquivalent: "")
         return menu
     }

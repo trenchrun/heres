@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import { branchNameProblem, branchRows, filterRows, labelRow, localNameOf, newBranchForm, newBranchStart, switchNotice } from '../js/branches.js';
 import { parseRefs, parseRemotes, parseTracks, parseUpstreams, parseWorktrees } from '../js/parse.js';
 import { loadFixtures, recorded } from './helpers.js';
+import { WORDS } from '../js/words.js';
 
+const git = WORDS.gitTerms;
+const plain = WORDS.plainWords;
 const scripted = loadFixtures();
 const refsReply = recorded(scripted, 'refs');
 const { refs, head } = parseRefs(refsReply);
@@ -28,7 +31,7 @@ function branchRef(name, hash = 'a'.repeat(40)) {
 }
 
 test('branchRows lists the checked-out branch first, then the other local branches by name', () => {
-  const { local } = branchRows(facts);
+  const { local } = branchRows(facts, git);
 
   assert.deepEqual(
     local.map(({ name }) => name),
@@ -39,7 +42,7 @@ test('branchRows lists the checked-out branch first, then the other local branch
 test('branchRows orders branches by name ignoring case', () => {
   const names = ['refs/heads/Zeta', 'refs/heads/alpha', 'refs/heads/Beta', 'refs/heads/main'];
   const detached = { hash: 'a'.repeat(40), ref: null };
-  const { local } = branchRows({ ...facts, refs: names.map((name) => branchRef(name)), head: detached, upstreams: new Map(), worktrees: [] });
+  const { local } = branchRows({ ...facts, refs: names.map((name) => branchRef(name)), head: detached, upstreams: new Map(), worktrees: [] }, git);
 
   assert.deepEqual(
     local.map(({ name }) => name),
@@ -48,7 +51,7 @@ test('branchRows orders branches by name ignoring case', () => {
 });
 
 test('branchRows marks the checked-out branch current, with its counts and no action', () => {
-  assert.deepEqual(row(branchRows(facts).local, 'main'), {
+  assert.deepEqual(row(branchRows(facts, git).local, 'main'), {
     kind: 'local',
     ref: 'refs/heads/main',
     name: 'main',
@@ -65,7 +68,7 @@ test('branchRows marks the checked-out branch current, with its counts and no ac
 });
 
 test('branchRows gives a branch behind its upstream a switch and a Switch and Pull with the behind count', () => {
-  assert.deepEqual(row(branchRows(facts).local, 'b'), {
+  assert.deepEqual(row(branchRows(facts, git).local, 'b'), {
     kind: 'local',
     ref: 'refs/heads/b',
     name: 'b',
@@ -87,11 +90,11 @@ test('branchRows gives a branch behind its upstream a switch and a Switch and Pu
 test('branchRows labels Switch and Pull without a count for a branch level with its upstream', () => {
   const tracks = new Map([...facts.tracks, ['refs/heads/b', { ahead: 0, behind: 0, gone: false }]]);
 
-  assert.equal(row(branchRows({ ...facts, tracks }).local, 'b').pull.label, 'Switch and Pull');
+  assert.equal(row(branchRows({ ...facts, tracks }, git).local, 'b').pull.label, 'Switch and Pull');
 });
 
 test('branchRows marks a branch whose upstream is gone, without Switch and Pull', () => {
-  const abandoned = row(branchRows(facts).local, 'abandoned');
+  const abandoned = row(branchRows(facts, git).local, 'abandoned');
 
   assert.deepEqual(
     { upstream: abandoned.upstream, gone: abandoned.gone, action: abandoned.action, pull: abandoned.pull },
@@ -101,19 +104,19 @@ test('branchRows marks a branch whose upstream is gone, without Switch and Pull'
 
 test('branchRows gives no Switch and Pull to a branch that has diverged from its upstream', () => {
   const tracks = new Map([...facts.tracks, ['refs/heads/b', { ahead: 1, behind: 3, gone: false }]]);
-  const b = row(branchRows({ ...facts, tracks }).local, 'b');
+  const b = row(branchRows({ ...facts, tracks }, git).local, 'b');
 
   assert.deepEqual({ ahead: b.ahead, behind: b.behind, pull: b.pull }, { ahead: 1, behind: 3, pull: null });
 });
 
 test('branchRows gives no Switch and Pull to a branch without an upstream', () => {
-  const c = row(branchRows(facts).local, 'c');
+  const c = row(branchRows(facts, git).local, 'c');
 
   assert.deepEqual({ upstream: c.upstream, action: c.action, pull: c.pull }, { upstream: null, action: switchTo('refs/heads/c'), pull: null });
 });
 
 test('branchRows leaves the counts unknown and offers no Switch and Pull until the tracks load', () => {
-  const { local } = branchRows({ ...facts, tracks: null });
+  const { local } = branchRows({ ...facts, tracks: null }, git);
   const b = row(local, 'b');
 
   assert.deepEqual(
@@ -123,7 +126,7 @@ test('branchRows leaves the counts unknown and offers no Switch and Pull until t
 });
 
 test('branchRows shows the worktree of a branch checked out in another worktree in place of switching to it', () => {
-  const { local } = branchRows(facts);
+  const { local } = branchRows(facts, git);
   const checkedOut = local.filter((entry) => entry.worktreePath !== null);
 
   assert.deepEqual(
@@ -138,7 +141,7 @@ test('branchRows shows the worktree of a branch checked out in another worktree 
 });
 
 test('branchRows lists the remote branches no local branch tracks, checking each out as a new local branch', () => {
-  assert.deepEqual(branchRows(facts).remote, [
+  assert.deepEqual(branchRows(facts, git).remote, [
     {
       kind: 'remote',
       ref: 'refs/remotes/origin/remote-only',
@@ -151,7 +154,7 @@ test('branchRows lists the remote branches no local branch tracks, checking each
 });
 
 test('branchRows disables a remote branch whose local name is taken, saying so', () => {
-  const taken = branchRows({ ...facts, refs: [...refs, branchRef('refs/heads/remote-only')] }).remote;
+  const taken = branchRows({ ...facts, refs: [...refs, branchRef('refs/heads/remote-only')] }, git).remote;
 
   assert.deepEqual(
     taken.map(({ name, action, reason }) => ({ name, action, reason })),
@@ -160,7 +163,7 @@ test('branchRows disables a remote branch whose local name is taken, saying so',
 });
 
 test('branchRows disables a remote branch of no configured remote, saying so', () => {
-  const { remote } = branchRows({ ...facts, refs: [...refs, branchRef('refs/remotes/old/topic')] });
+  const { remote } = branchRows({ ...facts, refs: [...refs, branchRef('refs/remotes/old/topic')] }, git);
 
   assert.deepEqual(row(remote, 'old/topic'), {
     kind: 'remote',
@@ -176,14 +179,14 @@ test('branchRows orders the remote branches by name ignoring case', () => {
   const extra = ['refs/remotes/origin/Zeta', 'refs/remotes/origin/alpha'].map((name) => branchRef(name));
 
   assert.deepEqual(
-    branchRows({ ...facts, refs: [...refs, ...extra] }).remote.map(({ name }) => name),
+    branchRows({ ...facts, refs: [...refs, ...extra] }, git).remote.map(({ name }) => name),
     ['origin/alpha', 'origin/remote-only', 'origin/Zeta'],
   );
 });
 
 test('branchRows marks no branch current for a detached HEAD, so every branch not in another worktree switches', () => {
   const detached = { hash: head.hash, ref: null };
-  const { local } = branchRows({ ...facts, head: detached, refs: refs.map((ref) => ({ ...ref, current: false })) });
+  const { local } = branchRows({ ...facts, head: detached, refs: refs.map((ref) => ({ ...ref, current: false })) }, git);
   const main = row(local, 'main');
 
   assert.deepEqual(
@@ -193,7 +196,7 @@ test('branchRows marks no branch current for a detached HEAD, so every branch no
 });
 
 test('branchRows takes every action away while another action runs, giving its reason', () => {
-  const { local, remote } = branchRows({ ...facts, busy: BUSY });
+  const { local, remote } = branchRows({ ...facts, busy: BUSY }, git);
 
   assert.deepEqual(
     [...local, ...remote].map(({ name, action, pull = null, reason }) => ({ name, action, pull, reason })),
@@ -210,13 +213,13 @@ test('branchRows takes every action away while another action runs, giving its r
 });
 
 test('branchRows keeps a disabled row\'s own reason while another action runs', () => {
-  const { remote } = branchRows({ ...facts, refs: [...refs, branchRef('refs/heads/remote-only')], busy: BUSY });
+  const { remote } = branchRows({ ...facts, refs: [...refs, branchRef('refs/heads/remote-only')], busy: BUSY }, git);
 
   assert.equal(remote[0].reason, 'A local branch remote-only already exists.');
 });
 
 test('filterRows keeps the rows whose name contains the query, ignoring case and surrounding spaces', () => {
-  const { local, remote } = branchRows(facts);
+  const { local, remote } = branchRows(facts, git);
 
   assert.deepEqual(
     [filterRows(local, 'FEATURE'), filterRows(local, ' x '), filterRows(remote, 'Only')].map((rows) => rows.map(({ name }) => name)),
@@ -225,25 +228,25 @@ test('filterRows keeps the rows whose name contains the query, ignoring case and
 });
 
 test('filterRows keeps every row for an empty query and none when nothing matches', () => {
-  const { local } = branchRows(facts);
+  const { local } = branchRows(facts, git);
 
   assert.deepEqual([filterRows(local, '').length, filterRows(local, 'nothing like it').length], [local.length, 0]);
 });
 
 test('labelRow gives a local branch\'s label its own row', () => {
-  const rows = branchRows(facts);
+  const rows = branchRows(facts, git);
 
   assert.equal(labelRow('refs/heads/b', rows), row(rows.local, 'b'));
 });
 
 test('labelRow gives an untracked remote branch\'s label its remote row', () => {
-  const rows = branchRows(facts);
+  const rows = branchRows(facts, git);
 
   assert.equal(labelRow('refs/remotes/origin/remote-only', rows), row(rows.remote, 'origin/remote-only'));
 });
 
 test('labelRow gives a tracked remote branch\'s label the row of the local branch that tracks it', () => {
-  const rows = branchRows(facts);
+  const rows = branchRows(facts, git);
 
   assert.deepEqual(
     [labelRow('refs/remotes/origin/b', rows), labelRow('refs/remotes/origin/main', rows)],
@@ -252,7 +255,7 @@ test('labelRow gives a tracked remote branch\'s label the row of the local branc
 });
 
 test('labelRow gives a tag\'s label no row', () => {
-  assert.equal(labelRow('refs/tags/v0.1', branchRows(facts)), null);
+  assert.equal(labelRow('refs/tags/v0.1', branchRows(facts, git)), null);
 });
 
 test('localNameOf strips the longest configured remote that prefixes the ref, including one whose name has a slash', () => {
@@ -279,7 +282,7 @@ const bTip = tipOf('refs/heads/b');
 const pulledTip = tipOf('refs/heads/main');
 const toB = { branch: 'refs/heads/b', tip: bTip };
 const switched = { switched: true, branch: 'refs/heads/b' };
-const notice = (fields) => switchNotice({ target: toB, upstream: null, reply: switched, after: bTip, carried: false, ...fields });
+const notice = (fields) => switchNotice({ target: toB, upstream: null, reply: switched, after: bTip, carried: false, ...fields }, git);
 const KEPT_MESSAGE = 'CONFLICT (content): Merge conflict in src/app/main.txt\nThe stash entry is kept in case you need it again.';
 const PULL_ERROR = "fatal: unable to access 'https://git.example.com/heres.git/': Could not resolve host: git.example.com";
 const HOOK_ERROR = 'post-checkout: git-lfs was not found on your path.\nRemove .git/hooks/post-checkout to stop running it.';
@@ -377,7 +380,7 @@ test('switchNotice combines a pull and brought changes', () => {
   });
 });
 
-const problems = (names) => names.map((name) => branchNameProblem(name, refs));
+const problems = (names) => names.map((name) => branchNameProblem(name, refs, git));
 
 test('branchNameProblem gives an empty name an empty problem, which disables Create without a message', () => {
   assert.deepEqual(problems(['', 'topic']), ['', null]);
@@ -465,7 +468,7 @@ test('newBranchStart names a commit without a subject by its short hash alone', 
   assert.deepEqual(newBranchStart({ hash: bTip, subject: '', head }), { hash: bTip, text: bTip.slice(0, 8) });
 });
 
-const form = (fields) => newBranchForm({ name: 'topic', refs, busy: null, creating: false, error: null, ...fields });
+const form = (fields) => newBranchForm({ name: 'topic', refs, busy: null, creating: false, error: null, ...fields }, git);
 const READY = { enabled: true, label: 'Create', message: null, editable: true };
 const CREATE_ERROR = "fatal: cannot lock ref 'refs/heads/topic': Unable to create '/fixtures/scripted/.git/refs/heads/topic.lock': File exists.";
 
@@ -495,4 +498,80 @@ test('newBranchForm locks the inputs while creating, with Create reading Creatin
 
 test('newBranchForm shows git\'s failure with the inputs editable and Create enabled again', () => {
   assert.deepEqual(form({ error: CREATE_ERROR }), { ...READY, message: { kind: 'failure', text: CREATE_ERROR } });
+});
+
+test('branchRows words Switch and Pull and the remote rows\' reasons in plain words', () => {
+  const level = new Map([...facts.tracks, ['refs/heads/b', { ahead: 0, behind: 0, gone: false }]]);
+  const behindOne = new Map([...facts.tracks, ['refs/heads/b', { ahead: 0, behind: 1, gone: false }]]);
+  const taken = branchRows({ ...facts, refs: [...refs, branchRef('refs/heads/remote-only')] }, plain).remote;
+  const { remote } = branchRows({ ...facts, refs: [...refs, branchRef('refs/remotes/old/topic')] }, plain);
+
+  assert.deepEqual(
+    [
+      row(branchRows(facts, plain).local, 'b').pull.label,
+      row(branchRows({ ...facts, tracks: behindOne }, plain).local, 'b').pull.label,
+      row(branchRows({ ...facts, tracks: level }, plain).local, 'b').pull.label,
+      taken[0].reason,
+      row(remote, 'old/topic').reason,
+    ],
+    [
+      'Switch and Get 3 New Versions',
+      'Switch and Get 1 New Version',
+      'Switch and Get New Versions',
+      'A draft named remote-only already exists.',
+      "old/topic isn't a draft in an online copy Heres knows.",
+    ],
+  );
+});
+
+test('branchNameProblem words its problems in plain words', () => {
+  const names = ['-topic', 'HEAD', 'my topic', 'topic\u0007', 'a:b', 'a..b', '/topic', 'topic.', '.topic', 'topic.lock', 'main', 'feature', 'feature/a/b'];
+  const plainProblems = names.map((name) => branchNameProblem(name, refs, plain));
+
+  assert.deepEqual(plainProblems, [
+    "Draft names can't start with “-”.",
+    "“HEAD” can't be a draft name.",
+    "Draft names can't contain spaces.",
+    "Draft names can't contain control characters.",
+    "Draft names can't contain “:”.",
+    "Draft names can't contain “..”.",
+    "Draft names can't start or end with “/”.",
+    "Draft names can't end with “.”.",
+    'No part of a draft name can start with “.”.',
+    'No part of a draft name can end with “.lock”.',
+    'A draft named main already exists.',
+    'feature is a folder of drafts, such as feature/a.',
+    "The draft feature/a exists, so it can't be a folder of drafts.",
+  ]);
+});
+
+test('newBranchForm shows the name\'s problem in plain words', () => {
+  const { message } = newBranchForm({ name: 'main', refs, busy: null, creating: false, error: null }, plain);
+
+  assert.deepEqual(message, { kind: 'problem', text: 'A draft named main already exists.' });
+});
+
+test('switchNotice words its notices in plain words', () => {
+  const plainNotice = (fields) => switchNotice({ target: toB, upstream: null, reply: switched, after: bTip, carried: false, ...fields }, plain).text;
+  const remote = { remote: 'refs/remotes/origin/remote-only', tip: tipOf('refs/remotes/origin/remote-only') };
+  const kept = { ...switched, stash: { restored: false, name: 'stash@{0}', message: KEPT_MESSAGE } };
+
+  assert.deepEqual(
+    [
+      plainNotice({ carried: true }),
+      plainNotice({ target: remote, reply: { switched: true, branch: 'refs/heads/remote-only' } }),
+      plainNotice({ target: { create: 'topic', start: bTip }, reply: { switched: true, branch: 'refs/heads/topic' } }),
+      plainNotice({ upstream: 'origin/b', after: pulledTip }),
+      plainNotice({ upstream: 'origin/b', reply: { ...switched, pullError: PULL_ERROR, hookError: HOOK_ERROR } }),
+      plainNotice({ carried: true, reply: kept }),
+    ],
+    [
+      'Switched to b. Your unsaved changes came along.',
+      'Switched to remote-only, a new draft from its online copy origin/remote-only.',
+      'Created the draft topic and switched to it.',
+      'Switched to b. Got the new versions from origin/b into b.',
+      'Switched to b. A script the folder runs after switching failed. Getting new versions failed.',
+      "Switched to b. Your changes didn't fit cleanly: they're set aside as “stash@{0}”, and the files that clash show in Unsaved changes.",
+    ],
+  );
 });

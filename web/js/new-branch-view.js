@@ -1,12 +1,12 @@
 /** The New Branch dialog: a name checked as it's typed, where the branch starts, Switch to It, and Create. */
 
 import { newBranchForm } from './branches.js';
+import { WORDS } from './words.js';
 
 /** Creates the dialog in `dialog`; `onCreate({ name, start, switchTo })` resolves to whether it went ahead, or rejects with git's message. */
 export function createNewBranchView(dialog, { onCreate }) {
   const name = element('input', 'new-branch-name');
   Object.assign(name, { type: 'text', placeholder: 'Name', autocomplete: 'off', spellcheck: false });
-  name.setAttribute('aria-label', 'Branch name');
   const message = element('p', 'new-branch-message');
   message.id = 'new-branch-message';
   name.setAttribute('aria-describedby', message.id);
@@ -23,9 +23,11 @@ export function createNewBranchView(dialog, { onCreate }) {
   buttons.append(cancel, create);
   const form = element('form', 'new-branch-form');
   form.append(name, message, from, switchLabel, buttons);
+  const heading = element('h2', 'new-branch-heading');
   dialog.classList.add('new-branch');
-  dialog.setAttribute('aria-label', 'New Branch');
-  dialog.replaceChildren(element('h2', 'new-branch-heading', 'New Branch'), form);
+  dialog.replaceChildren(heading, form);
+  let words = WORDS.gitTerms;
+  showWords();
   let start = null;
   let refs = [];
   let busy = null;
@@ -63,7 +65,13 @@ export function createNewBranchView(dialog, { onCreate }) {
   });
 
   function current() {
-    return newBranchForm({ name: name.value, refs, busy, creating, error });
+    return newBranchForm({ name: name.value, refs, busy, creating, error }, words);
+  }
+
+  function showWords() {
+    name.setAttribute('aria-label', words.newBranch.name);
+    dialog.setAttribute('aria-label', words.newBranch.title);
+    heading.textContent = words.newBranch.title;
   }
 
   function render() {
@@ -103,6 +111,12 @@ export function createNewBranchView(dialog, { onCreate }) {
     update({ refs: shownRefs, busy: reason }) {
       refs = shownRefs;
       busy = reason;
+      if (dialog.open) render();
+    },
+    /** Redraws the dialog's texts and the name's problem in the window's words. */
+    setWords(next) {
+      words = next;
+      showWords();
       if (dialog.open) render();
     },
   };

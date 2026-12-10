@@ -10,8 +10,8 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
 
     /// An event for the page's `window.heres.onEvent`.
     enum Event {
-        case refresh, shown, workingTree, focusSearch, toggleDiffLayout, toggleUncommitted, fetch, pull, navigate, sendSelection, previousNote, nextNote, replies
-        case addComment, sendReview, previousComment, nextComment, agentStatus, cleanUp, switchBranch, newBranch, modeChanged
+        case refresh, shown, workingTree, focusSearch, toggleDiffLayout, toggleUncommitted, fetch, pull, getLatest, navigate, sendSelection, previousNote, nextNote
+        case replies, addComment, sendReview, previousComment, nextComment, agentStatus, cleanUp, switchBranch, newBranch, modeChanged
     }
 
     private enum Navigation {
@@ -79,6 +79,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         case .toggleUncommitted: ["type": "command", "name": "toggleUncommitted"]
         case .fetch: ["type": "command", "name": "fetch"]
         case .pull: ["type": "command", "name": "pull"]
+        case .getLatest: ["type": "command", "name": "getLatest"]
         case .navigate: ["type": "navigate"]
         case .sendSelection: ["type": "command", "name": "sendSelection"]
         case .previousNote: ["type": "command", "name": "previousNote"]
@@ -251,25 +252,26 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         }
     }
 
+    private var repositoryTools: ResolvedTools {
+        modes.tools(forRepository: RepoKey(root: client.repo.commonDir))
+    }
+
     // asks a switch's question in a sheet on the window; no window answers no
     private func confirm(_ question: SwitchQuestion, target: SwitchTarget) async -> Bool {
         guard let window = webView?.window else { return false }
-        let alert = NSAlert(), name = target.shortName
+        let alert = NSAlert(), name = target.shortName, tools = repositoryTools
         switch question {
         case .agentSession:
             alert.messageText = "A Claude Code session is working in “\(client.repo.name)”."
             alert.informativeText = "Switching to \(name) changes the files it's working on."
             alert.addButton(withTitle: "Switch")
         case .leaveCommits(let count):
-            alert.messageText = count == 1 ? "Leave 1 commit behind?" : "Leave \(count) commits behind?"
-            alert.informativeText = count == 1
-                ? "HEAD is detached, and no branch, tag or remote branch contains it. The reflog still reaches it."
-                : "HEAD is detached, and no branch, tag or remote branch contains them. The reflog still reaches them."
+            alert.messageText = AppWords.text(count == 1 ? .leaveCommit : .leaveCommits, tools, ["count": "\(count)"])
+            alert.informativeText = AppWords.text(count == 1 ? .leaveCommitDetail : .leaveCommitsDetail, tools)
             alert.addButton(withTitle: "Switch").hasDestructiveAction = true
         case .bringChanges(let gitMessage):
             alert.messageText = "Switching to \(name) would overwrite your changes."
-            alert.informativeText = gitMessage + "\n\nBring Changes stashes them, switches, and restores them on \(name). "
-                + "If they conflict, the files are marked and the stash keeps a copy."
+            alert.informativeText = AppWords.text(.bringChangesDetail, tools, ["message": gitMessage, "name": name])
             alert.addButton(withTitle: "Bring Changes")
         }
         alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
@@ -278,11 +280,11 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
 
     private func removeWorktree(_ target: WorktreeTarget, agentSession: Bool) async -> BridgeReply {
         guard let window = webView?.window else { return .failure(code: "windowClosed", message: "The window was closed.") }
-        let alert = NSAlert()
-        alert.messageText = "Remove the worktree “\(URL(fileURLWithPath: target.path).lastPathComponent)”?"
+        let alert = NSAlert(), tools = repositoryTools
+        alert.messageText = AppWords.text(.removeWorktree, tools, ["name": URL(fileURLWithPath: target.path).lastPathComponent])
         let folder = (target.path as NSString).abbreviatingWithTildeInPath
         alert.informativeText = (FileManager.default.fileExists(atPath: target.path)
-            ? "Its folder \(folder) is deleted, git-ignored files such as .env and build output included. Its branch is kept."
+            ? AppWords.text(.removeWorktreeDetail, tools, ["folder": folder])
             : "Its folder is already gone. Heres removes its record.") + (agentSession ? " A Claude Code session is open in it." : "")
         alert.addButton(withTitle: "Remove").hasDestructiveAction = true
         alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"

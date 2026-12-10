@@ -3,6 +3,7 @@
 import { filterRows } from './branches.js';
 import { shortHash } from './format.js';
 import { folderName } from './labels.js';
+import { WORDS, fill } from './words.js';
 
 const GAP = 4;
 const MARGIN = 8;
@@ -15,8 +16,7 @@ export function createBranchesView(button, root, { onOpen = () => {}, onPick = (
   const label = element('span', 'branch-label');
   button.replaceChildren(label);
   const filter = element('input', 'branches-filter');
-  Object.assign(filter, { type: 'search', placeholder: 'Filter branches', autocomplete: 'off', spellcheck: false });
-  filter.setAttribute('aria-label', 'Filter branches');
+  Object.assign(filter, { type: 'search', autocomplete: 'off', spellcheck: false });
   const list = element('div', 'branches-list');
   list.id = 'branches-list';
   filter.setAttribute('aria-controls', list.id);
@@ -26,6 +26,9 @@ export function createBranchesView(button, root, { onOpen = () => {}, onPick = (
   let shownKey = null;
   let highlighted = null;
   let controls = { switching: true, newBranch: true, pull: true };
+  let words = WORDS.gitTerms;
+  let facts = null;
+  showFilterWords();
 
   root.addEventListener('beforetoggle', (event) => {
     if (event.newState === 'open') place();
@@ -71,6 +74,11 @@ export function createBranchesView(button, root, { onOpen = () => {}, onPick = (
     const left = Math.max(MARGIN, Math.min(anchor.left, window.innerWidth - width - MARGIN));
     const bottom = window.innerHeight - anchor.top + GAP;
     Object.assign(root.style, { width: `${width}px`, bottom: `${bottom}px`, left: `${left}px`, maxHeight: `${anchor.top - GAP - MARGIN}px` });
+  }
+
+  function showFilterWords() {
+    filter.placeholder = words.branchesView.filter;
+    filter.setAttribute('aria-label', words.branchesView.filter);
   }
 
   function isOpen() {
@@ -133,9 +141,10 @@ export function createBranchesView(button, root, { onOpen = () => {}, onPick = (
       const nodes = [];
       if (controls.switching) {
         if (content?.countsError != null) nodes.push(element('pre', 'branches-message error', content.countsError));
-        if (local.length > 0) nodes.push(element('div', 'branches-header', 'Local branches'), section(local));
-        if (remote.length > 0) nodes.push(element('div', 'branches-header', 'Remote branches'), section(remote));
-        if (local.length === 0 && remote.length === 0) nodes.push(element('div', 'branches-message', 'No branches match'));
+        const texts = words.branchesView;
+        if (local.length > 0) nodes.push(element('div', 'branches-header', texts.local), section(local));
+        if (remote.length > 0) nodes.push(element('div', 'branches-header', texts.remote), section(remote));
+        if (local.length === 0 && remote.length === 0) nodes.push(element('div', 'branches-message', texts.noMatch));
       }
       if (controls.newBranch) nodes.push(newBranchNode());
       list.replaceChildren(...nodes);
@@ -165,8 +174,8 @@ export function createBranchesView(button, root, { onOpen = () => {}, onPick = (
     const item = element('li', 'branches-row');
     item.dataset.ref = NEW_BRANCH;
     const main = element('button', 'branches-main');
-    Object.assign(main, { type: 'button', tabIndex: -1, id: `branch-row-${NEW_BRANCH}`, title: "Create a branch at HEAD's commit" });
-    main.append(element('span', 'branches-mark', ''), element('span', 'branches-name', 'New Branch…'));
+    Object.assign(main, { type: 'button', tabIndex: -1, id: `branch-row-${NEW_BRANCH}`, title: words.branchesView.newBranchTitle });
+    main.append(element('span', 'branches-mark', ''), element('span', 'branches-name', words.branchesView.newBranch));
     main.addEventListener('click', newBranch);
     main.addEventListener('mousemove', () => {
       if (highlighted === NEW_BRANCH) return;
@@ -190,9 +199,9 @@ export function createBranchesView(button, root, { onOpen = () => {}, onPick = (
     const isCurrent = row.kind === 'local' && row.current;
     if (isCurrent) main.setAttribute('aria-current', 'true');
     else if (row.action === null) main.setAttribute('aria-disabled', 'true');
-    main.title = rowTitle(row);
+    main.title = rowTitle(row, words.branchesView);
     main.append(element('span', 'branches-mark', isCurrent ? '✓' : ''), element('span', 'branches-name', row.name));
-    const detail = row.kind === 'local' ? localDetail(row) : null;
+    const detail = row.kind === 'local' ? localDetail(row, words.branchesView) : null;
     if (detail !== null) main.append(element('span', detail.className, detail.text));
     main.addEventListener('click', () => {
       if (isCurrent) close();
@@ -208,7 +217,7 @@ export function createBranchesView(button, root, { onOpen = () => {}, onPick = (
       const pull = element('button', 'branches-pull', row.pull.label);
       pull.type = 'button';
       pull.tabIndex = -1;
-      pull.title = `Switch to ${row.name}, then fast-forward it to ${row.upstream}`;
+      pull.title = fill(words.branchesView.pullTitle, { name: row.name, upstream: row.upstream });
       pull.addEventListener('click', () => pick(row.pull.action));
       item.append(pull);
     }
@@ -226,6 +235,7 @@ export function createBranchesView(button, root, { onOpen = () => {}, onPick = (
     },
     /** Shows the head on the button, hidden while the checkout `action` is null or HEAD is unborn, the rows, the counts' failure and the `shown` tools. */
     show({ head, action, switching, rows, countsError, shown = { switching: true, newBranch: true, pull: true } }) {
+      facts = { head, action, switching, rows, countsError, shown };
       controls = shown;
       const popover = shown.switching || shown.newBranch;
       button.hidden = action === null || head.hash === null;
@@ -233,32 +243,40 @@ export function createBranchesView(button, root, { onOpen = () => {}, onPick = (
       else button.removeAttribute('popovertarget');
       button.classList.toggle('name-only', !popover);
       if (button.hidden || !popover) close();
-      const name = head.ref === null ? `Detached at ${shortHash(head.hash ?? '')}` : head.ref.replace(/^refs\/heads\//, '');
+      const texts = words.branchesView;
+      const name = head.ref === null ? fill(texts.detachedLabel, { version: shortHash(head.hash ?? '') }) : head.ref.replace(/^refs\/heads\//, '');
       label.textContent = switching ? 'Switching…' : name;
-      if (shown.switching) button.title = head.ref === null ? 'HEAD is detached. Switch to a branch' : 'Switch to another branch';
-      else if (shown.newBranch) button.title = "Create a branch at HEAD's commit";
-      else button.title = head.ref === null ? 'HEAD is detached' : `${name} is checked out`;
+      if (shown.switching) button.title = head.ref === null ? texts.detachedSwitchTitle : texts.switchTitle;
+      else if (shown.newBranch) button.title = texts.newBranchTitle;
+      else button.title = head.ref === null ? texts.detachedTitle : fill(texts.checkedOut, { name });
       content = { rows, countsError };
       if (isOpen()) render();
+    },
+    /** Redraws the button and the popover in the window's words; the rows' own texts stay until the next `show`. */
+    setWords(next) {
+      words = next;
+      shownKey = null;
+      showFilterWords();
+      if (facts !== null) this.show(facts);
     },
   };
 }
 
-function localDetail(row) {
+function localDetail(row, texts) {
   if (row.worktreePath !== null) return { className: 'branches-detail', text: `in ${folderName(row.worktreePath)}` };
-  if (row.gone) return { className: 'branches-detail muted', text: 'upstream gone' };
+  if (row.gone) return { className: 'branches-detail muted', text: texts.upstreamGone };
   if (row.ahead === null) return null;
   const counts = [row.ahead > 0 ? `↑${row.ahead}` : null, row.behind > 0 ? `↓${row.behind}` : null].filter(Boolean);
   return counts.length === 0 ? null : { className: 'branches-detail counts', text: counts.join(' ') };
 }
 
-function rowTitle(row) {
-  if (row.kind === 'local' && row.current) return `${row.name} is checked out`;
+function rowTitle(row, texts) {
+  if (row.kind === 'local' && row.current) return fill(texts.checkedOut, { name: row.name });
   if (row.action === null) return row.reason ?? '';
-  if (row.action.kind === 'showWorktree') return `${row.name} is checked out in ${row.action.path}: show that worktree`;
-  if (row.kind === 'remote') return `Check out ${row.localName} as a new branch tracking ${row.name}`;
-  const tracking = row.upstream === null ? '' : ` (tracks ${row.upstream}${row.gone ? ', which no longer exists' : ''})`;
-  return `Switch to ${row.name}${tracking}`;
+  if (row.action.kind === 'showWorktree') return fill(texts.inWorktree, { name: row.name, path: row.action.path });
+  if (row.kind === 'remote') return fill(texts.remoteRow, { local: row.localName, name: row.name });
+  if (row.upstream === null) return `Switch to ${row.name}`;
+  return fill(row.gone ? texts.tracksGone : texts.tracks, { name: row.name, upstream: row.upstream });
 }
 
 function element(tag, className, text) {

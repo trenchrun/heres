@@ -186,7 +186,8 @@ select {
   display: none;
 }
 
-.worktree-label {
+.worktree-label,
+.drafts-label {
   flex: 1;
   min-width: 0;
   overflow: hidden;
@@ -194,9 +195,10 @@ select {
   text-overflow: ellipsis;
 }
 
-/* the worktree overview, placed under its button by the view */
+/* the worktree overview and the drafts switcher, placed under their buttons by their views */
 
-.worktrees {
+.worktrees,
+.drafts {
   box-sizing: border-box;
   width: min(34rem, calc(100vw - 16px));
   margin: 0;
@@ -210,7 +212,8 @@ select {
   box-shadow: 0 6px 24px rgb(0 0 0 / 0.18);
 }
 
-.worktrees:focus {
+.worktrees:focus,
+.drafts:focus {
   outline: none;
 }
 
@@ -368,7 +371,132 @@ select {
   overflow-wrap: anywhere;
 }
 
-/* an agent status, the shown worktree's in the toolbar or a worktree's in the overview: a dot in its state's look, and the accent for needs you */
+.drafts {
+  width: min(28rem, calc(100vw - 16px));
+}
+
+.drafts-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.drafts-row {
+  border-bottom: 1px solid var(--border);
+}
+
+.drafts-row:last-child {
+  border-bottom: none;
+}
+
+.drafts-row.current {
+  background: var(--selection-inactive);
+}
+
+.drafts-open {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 6px 10px;
+  border: none;
+  background: none;
+  color: inherit;
+  text-align: left;
+}
+
+.drafts-row:has(> .drafts-open:not([aria-disabled='true'], [aria-current='true']):hover) {
+  background: var(--selection);
+}
+
+.drafts-open:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.drafts-open[aria-disabled='true'] {
+  color: var(--fg-dim);
+}
+
+.drafts-name {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+  align-self: stretch;
+  min-width: 0;
+}
+
+.drafts-title {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.drafts-mark {
+  flex: none;
+  padding: 0 5px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--fg-dim);
+  font-size: 11px;
+}
+
+.drafts-mark.missing {
+  border-color: var(--error);
+  color: var(--error);
+}
+
+.drafts-row.current .drafts-name::after {
+  flex: none;
+  margin-left: auto;
+  color: var(--accent);
+  font-size: 11px;
+  content: 'shown';
+}
+
+.drafts-facts {
+  color: var(--fg-dim);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.drafts-status {
+  font-size: 12px;
+}
+
+.drafts-message {
+  padding: 12px 10px;
+  color: var(--fg-dim);
+}
+
+.drafts-message.error {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  color: var(--error);
+}
+
+.drafts-failure {
+  margin: 0;
+  font: var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.drafts-retry {
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--fg);
+  font-size: 11px;
+}
+
+/* an agent status in the toolbar, the overview or a track's header: a dot in its state's look, and the accent for needs you */
 .agent-status {
   flex: 0 1 auto;
   min-width: 0;
@@ -458,6 +586,7 @@ select {
   color: var(--error);
 }
 
+.toggle[hidden],
 .uncommitted-toggle[hidden],
 .uncommitted-badge[hidden],
 .uncommitted-warning[hidden],
@@ -1551,6 +1680,14 @@ select {
     'diff diff';
 }
 
+/* the files pane takes the details pane's place above the diff */
+.panes.without-details {
+  grid-template-areas:
+    'log files'
+    'log files'
+    'diff diff';
+}
+
 .panes.resizing {
   user-select: none;
 }
@@ -1610,9 +1747,15 @@ select {
   cursor: row-resize;
 }
 
-#log {
+#log,
+#timeline {
   grid-area: log;
   border-right: 1px solid var(--border);
+}
+
+#log[hidden],
+#timeline[hidden] {
+  display: none;
 }
 
 #details {
@@ -1797,6 +1940,285 @@ select {
   color: var(--error);
 }
 
+/* timeline: the view places the rows, cards, headers and lines; --column-width is the width each column takes */
+
+.timeline {
+  display: flex;
+  flex-direction: column;
+}
+
+.timeline-banner {
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--border);
+  background: var(--banner-bg);
+  color: var(--banner-fg);
+  font-size: 12px;
+}
+
+.timeline-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.timeline-scroll {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  outline: none;
+}
+
+.timeline-spacer {
+  position: relative;
+  min-height: 100%;
+  padding-top: 8px;
+  box-sizing: content-box;
+}
+
+.timeline-lines {
+  position: absolute;
+  inset: 8px 0 0;
+}
+
+/* a track's line and connectors pass behind its cards, showing between them */
+.timeline-line,
+.timeline-connector {
+  position: absolute;
+  background: var(--track-color);
+  opacity: 0.7;
+}
+
+.timeline-line {
+  width: 2px;
+  margin-left: -1px;
+}
+
+.timeline-connector {
+  height: 2px;
+  margin-top: -1px;
+}
+
+.timeline-row {
+  position: absolute;
+  right: 0;
+  left: 0;
+  margin-top: 8px;
+  pointer-events: none;
+}
+
+.timeline-row > * {
+  pointer-events: auto;
+}
+
+.timeline-header {
+  position: absolute;
+  top: 0;
+  max-width: calc(var(--column-width) - 12px);
+  overflow: hidden;
+  padding-right: 4px;
+  background: var(--bg);
+  color: var(--track-color);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* a header that opens its track's folder */
+.timeline-header.opens {
+  cursor: pointer;
+}
+
+.timeline-header.opens:hover {
+  text-decoration: underline;
+}
+
+.timeline-header .agent-status {
+  margin-left: 6px;
+}
+
+.timeline-header .agent-status:not([data-state='needsYou']) {
+  font-weight: normal;
+}
+
+.timeline-header.pinned {
+  max-width: none;
+  color: var(--fg-dim);
+  font-weight: normal;
+  font-style: italic;
+}
+
+.timeline-card,
+.timeline-empty {
+  position: absolute;
+  box-sizing: border-box;
+  width: calc(var(--column-width) - 12px);
+  height: 42px;
+  border-radius: 6px;
+}
+
+.timeline-empty {
+  border: 1px dashed var(--track-color);
+  background: var(--bg);
+}
+
+.timeline-card {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--track-color, var(--fg-dim));
+  background: var(--bg);
+  white-space: nowrap;
+}
+
+/* the card's own lines, which the selection highlights; a hosting card grows below them */
+.timeline-head {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  box-sizing: border-box;
+  height: 40px;
+  padding: 0 8px;
+}
+
+.timeline-card.hosting {
+  height: auto;
+}
+
+.timeline-hosted {
+  white-space: normal;
+  cursor: auto;
+}
+
+.timeline-card > .timeline-hosted {
+  border-top: 1px solid var(--border);
+}
+
+/* under the range track's header, the view sets its left edge */
+.timeline-row > .timeline-hosted {
+  position: absolute;
+  top: 18px;
+  box-sizing: border-box;
+  width: calc(var(--column-width) - 12px);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--lane-0);
+  border-radius: 6px;
+  background: var(--bg);
+}
+
+.timeline-card.current {
+  box-shadow: inset 0 0 0 1px var(--ref-head);
+}
+
+.timeline-card.other {
+  cursor: pointer;
+  border-style: dashed;
+  border-left-style: solid;
+}
+
+.timeline-card.selected > .timeline-head {
+  background: var(--selection-inactive);
+}
+
+.timeline-scroll:focus .timeline-card.selected > .timeline-head {
+  background: var(--selection);
+}
+
+.timeline.inactive .timeline-scroll:focus .timeline-card.selected > .timeline-head {
+  background: var(--selection-inactive);
+}
+
+.timeline-meta,
+.timeline-summary {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.timeline-meta {
+  color: var(--fg-dim);
+  font-size: 11px;
+}
+
+.timeline-meta .agent-icon {
+  width: 11px;
+  height: 11px;
+}
+
+/* who made the version gives up width first */
+.timeline-who {
+  flex: 0 1 auto;
+  min-width: 2em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.timeline-when {
+  flex: none;
+}
+
+.timeline-when::before {
+  content: '· ';
+}
+
+.timeline-meta .ref {
+  flex: none;
+}
+
+.timeline-toggle {
+  margin-left: auto;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--accent);
+  font-size: 11px;
+  line-height: 15px;
+}
+
+.timeline-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.timeline-text.empty {
+  color: var(--fg-dim);
+  font-style: italic;
+}
+
+.timeline-count {
+  flex: none;
+  padding: 0 6px;
+  border-radius: 8px;
+  background: var(--ref-changes-bg);
+  color: var(--ref-changes);
+  font-size: 11px;
+  line-height: 15px;
+}
+
+.timeline-message {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 16px;
+  color: var(--fg-dim);
+  text-align: center;
+}
+
+.timeline-message[hidden] {
+  display: none;
+}
+
+.timeline-message.error {
+  color: var(--error);
+}
+
 /* ref labels: the shape tells the kind apart as well as the colour */
 
 .ref {
@@ -1976,6 +2398,39 @@ select {
 
 .details-copy-status.error {
   color: var(--error);
+}
+
+/* the details in a timeline card, which grows with them */
+#details.card-layout {
+  border: 0;
+  overflow: visible;
+}
+
+.card-layout .details-content {
+  padding: 6px 8px 8px;
+}
+
+.card-layout .details-meta {
+  margin: 0;
+}
+
+.card-layout .details-meta + .details-body,
+.card-layout .details-body + .details-meta,
+.card-layout .details-meta + .details-meta {
+  margin-top: 8px;
+}
+
+.card-layout .details-summary {
+  margin-top: 0;
+}
+
+.card-layout .details-notes {
+  padding: 0 8px 8px;
+}
+
+.details.card-layout > .pane-message {
+  height: auto;
+  padding: 8px;
 }
 
 /* changed files */

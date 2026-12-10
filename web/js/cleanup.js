@@ -2,23 +2,23 @@
 
 import { shortHash } from './format.js';
 import { folderName } from './labels.js';
-import { NO_BASE } from './overview.js';
+import { fill } from './words.js';
 
 /** @typedef {{ id: string, kind: 'worktree'|'branch', section: 'worktrees'|'branches'|'check', title: string, detail: string,
     ticked: boolean, enabled: boolean, reason: string|null, tiedTo: string|null, target: object }} CleanupItem */
 
-const SHOWN = 'Shown in this window: switch to another worktree to remove it';
 const SESSION = 'A Claude Code session is open in it';
 
 /** The overlay's header, note and items from the `cleanupCandidates` reply; `root` is the page's worktree, `statuses` from `worktreeStatuses`. */
-export function cleanupItems(candidates, root, { statuses = new Map() } = {}) {
+export function cleanupItems(candidates, root, { statuses = new Map() }, words) {
   const base = candidates.base?.name ?? null;
-  const worktrees = candidates.worktrees.map((worktree) => worktreeItem(worktree, base, root, statuses.has(worktree.path)));
+  const worktrees = candidates.worktrees.map((worktree) => worktreeItem(worktree, base, root, statuses.has(worktree.path), words));
   const byPath = new Map(worktrees.map((item) => [item.target.path, item]));
-  const branches = candidates.branches.map((branch) => branchItem(branch, base, byPath.get(branch.worktree) ?? null));
+  const branches = candidates.branches.map((branch) => branchItem(branch, base, byPath.get(branch.worktree) ?? null, words));
   // Check first lists its worktrees before its branches; the other sections keep the reply's order
   const items = [...worktrees, ...branches.filter((item) => item.section !== 'check'), ...branches.filter((item) => item.section === 'check')];
-  return { header: base === null ? NO_BASE : `Compared with ${base}`, note: uncheckedNote(candidates.unchecked), items };
+  const note = candidates.unchecked === 0 ? null : fill(words.cleanup.unchecked, { count: candidates.unchecked });
+  return { header: base === null ? words.overview.noBase : `Compared with ${base}`, note, items };
 }
 
 /** The items after the user ticks or unticks one; a disabled item stays as it is. */
@@ -53,7 +53,7 @@ export function cleanupButton(items, busy) {
 }
 
 /** Each item's result line and the footer's summary, from the `cleanUp` reply. */
-export function cleanupResults(items, reply) {
+export function cleanupResults(items, reply, words) {
   const lines = new Map();
   let removed = 0;
   let deleted = 0;
@@ -71,17 +71,17 @@ export function cleanupResults(items, reply) {
     else failed++;
   }
   const parts = [];
-  if (removed > 0) parts.push(`removed ${removed} ${removed === 1 ? 'worktree' : 'worktrees'}`);
-  if (deleted > 0) parts.push(`deleted ${deleted} ${deleted === 1 ? 'branch' : 'branches'}`);
+  if (removed > 0) parts.push(fill(words.cleanup.removed, { count: removed }));
+  if (deleted > 0) parts.push(fill(words.cleanup.deleted, { count: deleted }));
   const done = parts.length === 0 ? '' : `${capitalized(parts.join(' and '))}.`;
   const summary = [done, failed > 0 ? `${failed} failed.` : ''].filter((part) => part !== '').join(' ');
   return { lines, summary, failure: failed > 0 };
 }
 
-function worktreeItem({ path, branch, head, reason, merged, upstream, unmerged }, base, root, session) {
+function worktreeItem({ path, branch, head, reason, merged, upstream, unmerged }, base, root, session, words) {
   const why = reason === 'folderMissing' ? 'Folder missing'
-    : reason === 'upstreamGone' ? goneText(upstream, unmerged, base) : mergedText(merged, base);
-  const detail = [branch === null ? 'detached' : shortName(branch), why, ...(session ? [SESSION] : [])].join(' · ');
+    : reason === 'upstreamGone' ? goneText(upstream, unmerged, base, words) : mergedText(merged, base, words);
+  const detail = [branch === null ? words.overview.detached : shortName(branch), why, ...(session ? [SESSION] : [])].join(' · ');
   const shown = path === root;
   const check = session || reason === 'upstreamGone';
   return {
@@ -92,15 +92,15 @@ function worktreeItem({ path, branch, head, reason, merged, upstream, unmerged }
     detail,
     ticked: !check && !shown,
     enabled: !shown,
-    reason: shown ? SHOWN : null,
+    reason: shown ? words.cleanup.shown : null,
     tiedTo: null,
     target: { path, head },
   };
 }
 
-function branchItem({ name, tip, reason, merged, upstream, unmerged }, base, worktree) {
-  const why = reason === 'upstreamGone' ? goneText(upstream, unmerged, base) : mergedText(merged, base);
-  const tie = worktree === null ? [] : [`Checked out in ${worktree.title}: removed with it`];
+function branchItem({ name, tip, reason, merged, upstream, unmerged }, base, worktree, words) {
+  const why = reason === 'upstreamGone' ? goneText(upstream, unmerged, base, words) : mergedText(merged, base, words);
+  const tie = worktree === null ? [] : [fill(words.cleanup.checkedOutIn, { title: worktree.title })];
   const section = reason === 'upstreamGone' || worktree?.section === 'check' ? 'check' : 'branches';
   const item = {
     id: `branch:${name}`,
@@ -114,27 +114,24 @@ function branchItem({ name, tip, reason, merged, upstream, unmerged }, base, wor
     tiedTo: worktree?.id ?? null,
     target: { name, tip },
   };
-  if (worktree?.reason === SHOWN) return { ...item, ticked: false, enabled: false, reason: SHOWN };
+  // only the shown worktree is disabled, and its branch takes its reason
+  if (worktree?.enabled === false) return { ...item, ticked: false, enabled: false, reason: worktree.reason };
   return worktree !== null && !worktree.ticked ? withoutWorktree(item, worktree) : item;
-}
-
-function uncheckedNote(count) {
-  if (count === 0) return null;
-  return count === 1 ? "1 older branch wasn't checked for squash merges." : `${count} older branches weren't checked for squash merges.`;
 }
 
 function withoutWorktree(item, worktree) {
   return { ...item, ticked: false, enabled: false, reason: `Removed only with ${worktree.title}` };
 }
 
-function mergedText(merged, base) {
-  return merged.by === 'content' ? `Its changes are in ${base} (${shortHash(merged.commit)})` : `All its commits are in ${base}`;
+function mergedText(merged, base, words) {
+  if (merged.by !== 'content') return fill(words.overview.ancestryMerged, { base });
+  return fill(words.overview.contentMerged, { base, version: shortHash(merged.commit) });
 }
 
-function goneText(upstream, unmerged, base) {
-  const gone = `Upstream ${shortName(upstream)} is gone`;
+function goneText(upstream, unmerged, base, words) {
+  const gone = fill(words.cleanup.upstreamGone, { upstream: shortName(upstream) });
   if (unmerged === null || base === null) return gone;
-  return `${gone} · ${unmerged} ${unmerged === 1 ? 'commit' : 'commits'} not in ${base}`;
+  return `${gone} · ${fill(words.cleanup.notInBase, { count: unmerged, base })}`;
 }
 
 function shortName(name) {

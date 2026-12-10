@@ -11,7 +11,10 @@
   <header class="toolbar">
     <button id="worktree" class="worktree-button" type="button" popovertarget="worktrees" hidden><span class="worktree-label"></span></button>
     <div id="worktrees" popover></div>
+    <button id="drafts-button" class="worktree-button" type="button" popovertarget="drafts" hidden></button>
+    <div id="drafts" popover></div>
     <span id="agent-status" class="agent-status" hidden></span>
+    <span id="plain-status" class="agent-status" hidden></span>
     <select id="scope" aria-label="Branches"></select>
     <div id="range" class="range" hidden>
       <button id="range-toggle" class="range-toggle" type="button" aria-pressed="false">
@@ -19,9 +22,9 @@
       </button>
       <button id="range-close" class="range-close" type="button" title="Close the range" aria-label="Close the range">×</button>
     </div>
-    <label class="toggle"><input id="follow-head" type="checkbox">Follow HEAD</label>
+    <label class="toggle"><input id="follow-head" type="checkbox"><span class="follow-head-label">Follow HEAD</span></label>
     <button id="uncommitted" class="uncommitted-toggle" type="button" aria-pressed="false">
-      Uncommitted<span class="uncommitted-badge" hidden></span><span class="uncommitted-warning" hidden>⚠</span>
+      <span class="uncommitted-label">Uncommitted</span><span class="uncommitted-badge" hidden></span><span class="uncommitted-warning" hidden>⚠</span>
     </button>
     <button id="agents" class="agents-toggle" type="button" aria-pressed="false" hidden
             title="Show only the commits an AI coding agent authored or co-authored">
@@ -35,6 +38,7 @@
   <div id="offer" hidden></div>
   <main class="panes">
     <section id="log" class="pane" aria-label="Commits">The ES modules did not load.</section>
+    <section id="timeline" class="pane" aria-label="Commits" hidden></section>
     <section id="details" class="pane" aria-label="Commit details"></section>
     <section id="files" class="pane" aria-label="Changed files"></section>
     <section id="diff" class="pane" aria-label="Diff"></section>

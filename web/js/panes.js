@@ -66,6 +66,10 @@ export function createPanes(root, { onChange = () => {} } = {}) {
       };
       layout();
     },
+    /** Shows the details pane in the grid, or lays out the files pane in its place. */
+    setDetails(shown) {
+      root.classList.toggle('without-details', !shown);
+    },
   };
 }
 

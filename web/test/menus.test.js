@@ -4,7 +4,9 @@ import { commitMenu, detailsMenu, diffMenu, fileMenu, joinMenus, narrowReport, r
 import { branchRows, labelRow } from '../js/branches.js';
 import { parseLog, parseRefs, parseRemotes, parseTracks, parseUpstreams, parseWorktrees } from '../js/parse.js';
 import { loadFixtures, recorded } from './helpers.js';
+import { WORDS } from '../js/words.js';
 
+const git = WORDS.gitTerms;
 const scripted = loadFixtures();
 const { overview } = recorded(scripted, 'worktrees', { full: true });
 const { commits } = parseLog(recorded(scripted, 'log', { scope: 'all' }));
@@ -27,10 +29,10 @@ const branchFacts = {
   busy: null,
 };
 const tipOf = (name) => refs.find((ref) => ref.name === name).hash;
-const labelMenu = (ref, text, { facts = branchFacts, busy = null } = {}) => refMenu({ ref, text }, { row: labelRow(ref, branchRows(facts)), busy });
+const labelMenu = (ref, text, { facts = branchFacts, busy = null } = {}) => refMenu({ ref, text }, { row: labelRow(ref, branchRows(facts, git)), busy }, git);
 
 test('worktreeMenu for the shown worktree disables Switch to Worktree and lists the rest enabled', () => {
-  assert.deepEqual(worktreeMenu(entryOf(root), { ...known, count: 16 }).items, [
+  assert.deepEqual(worktreeMenu(entryOf(root), { ...known, count: 16 }, git).items, [
     { id: 'switch', title: 'Switch to Worktree', enabled: false },
     { id: 'work', title: 'Review Work Since origin/main', enabled: true },
     { id: 'uncommitted', title: 'Show Uncommitted Changes', enabled: true },
@@ -42,7 +44,7 @@ test('worktreeMenu for the shown worktree disables Switch to Worktree and lists 
 });
 
 test('worktreeMenu for another worktree switches to it, opens its work or changes, copies its path and branch, and reveals it', () => {
-  const menu = worktreeMenu(entryOf('/fixtures/y'), known);
+  const menu = worktreeMenu(entryOf('/fixtures/y'), known, git);
 
   assert.deepEqual(
     { switchEnabled: enabled(menu, 'switch'), actions: actions(menu) },
@@ -61,25 +63,25 @@ test('worktreeMenu for another worktree switches to it, opens its work or change
 });
 
 test('worktreeMenu without a base reads Review Work, disabled', () => {
-  const menu = worktreeMenu(entryOf('/fixtures/y'), { ...known, baseName: null });
+  const menu = worktreeMenu(entryOf('/fixtures/y'), { ...known, baseName: null }, git);
 
   assert.deepEqual(menu.items[1], { id: 'work', title: 'Review Work', enabled: false });
 });
 
 test('worktreeMenu while the base is unknown reads Review Work, enabled, for the window to find the base', () => {
-  const menu = worktreeMenu(entryOf('/fixtures/y'), { ...known, baseName: undefined });
+  const menu = worktreeMenu(entryOf('/fixtures/y'), { ...known, baseName: undefined }, git);
 
   assert.deepEqual(menu.items[1], { id: 'work', title: 'Review Work', enabled: true });
 });
 
 test('worktreeMenu disables Show Uncommitted Changes for a clean worktree, and enables it while the count is unknown', () => {
-  const at = (count) => enabled(worktreeMenu(entryOf('/fixtures/z'), { ...known, count }), 'uncommitted');
+  const at = (count) => enabled(worktreeMenu(entryOf('/fixtures/z'), { ...known, count }, git), 'uncommitted');
 
   assert.deepEqual([at(0), at(null)], [false, true]);
 });
 
 test('worktreeMenu for a detached worktree has no Copy Branch Name', () => {
-  assert.deepEqual(titles(worktreeMenu(entryOf('/fixtures/agent-detached'), known)), [
+  assert.deepEqual(titles(worktreeMenu(entryOf('/fixtures/agent-detached'), known, git)), [
     'Switch to Worktree',
     'Review Work Since origin/main',
     'Show Uncommitted Changes',
@@ -91,7 +93,7 @@ test('worktreeMenu for a detached worktree has no Copy Branch Name', () => {
 
 test('worktreeMenu for a prunable worktree holds only Copy Path and Remove Worktree…, which removes its record', () => {
   const stale = entryOf('/fixtures/stale');
-  const menu = worktreeMenu(stale, { ...known, count: null, hints: stale.hints });
+  const menu = worktreeMenu(stale, { ...known, count: null, hints: stale.hints }, git);
 
   assert.deepEqual(
     { titles: titles(menu), actions: actions(menu) },
@@ -107,7 +109,7 @@ test('worktreeMenu for a prunable worktree holds only Copy Path and Remove Workt
 
 test('worktreeMenu replaces a remove hint\'s copy item with Remove Worktree… after a separator, telling whether a session is open', () => {
   const squashed = entryOf('/fixtures/squashed');
-  const menu = worktreeMenu(squashed, { ...known, count: 0, hints: squashed.hints, agentSession: true });
+  const menu = worktreeMenu(squashed, { ...known, count: 0, hints: squashed.hints, agentSession: true }, git);
 
   assert.deepEqual(
     { titles: titles(menu).slice(-2), enabled: enabled(menu, 'remove'), remove: menu.actions.get('remove') },
@@ -121,14 +123,14 @@ test('worktreeMenu replaces a remove hint\'s copy item with Remove Worktree… a
 
 test('worktreeMenu disables Remove Worktree… on the page\'s own worktree and while an action runs', () => {
   const squashed = entryOf('/fixtures/squashed');
-  const at = (context) => enabled(worktreeMenu(squashed, { ...known, hints: squashed.hints, ...context }), 'remove');
+  const at = (context) => enabled(worktreeMenu(squashed, { ...known, hints: squashed.hints, ...context }, git), 'remove');
 
   assert.deepEqual([at({ root: '/fixtures/squashed' }), at({ busy: 'A fetch is running.' })], [false, false]);
 });
 
 test('worktreeMenu copies an unlock hint\'s command after a separator', () => {
   const unlock = { kind: 'unlock', command: "git -C '/fixtures/scripted/.git' worktree unlock '/fixtures/x'" };
-  const menu = worktreeMenu(entryOf('/fixtures/x'), { ...known, hints: [unlock] });
+  const menu = worktreeMenu(entryOf('/fixtures/x'), { ...known, hints: [unlock] }, git);
 
   assert.deepEqual(
     { titles: titles(menu).slice(-2), unlock: menu.actions.get('copy-unlock') },
@@ -138,7 +140,7 @@ test('worktreeMenu copies an unlock hint\'s command after a separator', () => {
 
 test('commitMenu sends the commit, starts a new branch at it, then copies the full hash, the subject and the commit\'s link', () => {
   const commit = commits.find((candidate) => candidate.subject === 'Rename util');
-  const menu = commitMenu(commit);
+  const menu = commitMenu(commit, git);
 
   assert.deepEqual(
     { items: menu.items, actions: actions(menu) },
@@ -166,11 +168,24 @@ test('commitMenu sends the commit, starts a new branch at it, then copies the fu
 test('commitMenu disables Copy Subject for a commit without a message', () => {
   const commit = commits.find((candidate) => candidate.subject === '');
 
-  assert.equal(enabled(commitMenu(commit), 'copy-subject'), false);
+  assert.equal(enabled(commitMenu(commit, git), 'copy-subject'), false);
+});
+
+test('commitMenu and worktreeMenu take their titles from plain words', () => {
+  const plain = WORDS.plainWords;
+  const commit = commits.find((candidate) => candidate.subject === 'Rename util');
+
+  assert.deepEqual(
+    [titles(commitMenu(commit, plain)), titles(worktreeMenu(entryOf('/fixtures/y'), known, plain)).slice(0, 3)],
+    [
+      ['Send Version to Agent', '—', 'New Draft from Here…', '—', 'Copy Version ID', 'Copy Summary', 'Copy Link'],
+      ["Open This Draft's Folder", 'Review Work Since origin/main', 'Show Changes Not Saved as a Version Yet'],
+    ],
+  );
 });
 
 test('refMenu copies the label\'s name', () => {
-  const menu = refMenu({ ref: 'refs/remotes/origin/main', text: 'origin/main' });
+  const menu = refMenu({ ref: 'refs/remotes/origin/main', text: 'origin/main' }, {}, git);
 
   assert.deepEqual(
     { items: menu.items, actions: actions(menu) },
@@ -302,7 +317,7 @@ test('refMenu keeps a tag\'s label to Copy Name', () => {
 
 test('joinMenus puts a separator between the menus and keeps each item\'s action', () => {
   const commit = commits[0];
-  const menu = joinMenus(refMenu({ ref: 'refs/heads/main', text: 'main' }), commitMenu(commit));
+  const menu = joinMenus(refMenu({ ref: 'refs/heads/main', text: 'main' }, {}, git), commitMenu(commit, git));
 
   assert.deepEqual(
     { titles: titles(menu), actions: actions(menu) },
@@ -321,7 +336,7 @@ test('joinMenus puts a separator between the menus and keeps each item\'s action
 });
 
 test('joinMenus keeps a worktree menu\'s separators and its disabled items', () => {
-  const menu = joinMenus(worktreeMenu(entryOf(root), known), commitMenu(commits[0]));
+  const menu = joinMenus(worktreeMenu(entryOf(root), known, git), commitMenu(commits[0], git));
 
   assert.deepEqual(
     { titles: titles(menu), switchEnabled: enabled(menu, 'switch') },
@@ -350,7 +365,7 @@ test('joinMenus keeps a worktree menu\'s separators and its disabled items', () 
 
 test('joinMenus gives an id another menu already uses a distinct one, standing for its own action', () => {
   const [first, second] = commits;
-  const menu = joinMenus(commitMenu(first), commitMenu(second));
+  const menu = joinMenus(commitMenu(first, git), commitMenu(second, git));
   const ids = menu.items.filter((item) => !item.separator).map((item) => item.id);
 
   assert.deepEqual(
@@ -370,7 +385,7 @@ test('joinMenus gives an id another menu already uses a distinct one, standing f
 
 test('joinMenus keeps a Copy item and an item\'s shortcut', () => {
   const diff = diffMenu({ place: { kind: 'uncommitted' }, file: { path: 'a.txt' }, lines: [], column: null, hasText: true, drafts: 0 });
-  const menu = joinMenus(diff, refMenu({ ref: 'refs/heads/main', text: 'main' }));
+  const menu = joinMenus(diff, refMenu({ ref: 'refs/heads/main', text: 'main' }, {}, git));
 
   assert.deepEqual(menu.items.slice(0, 4), [
     { id: 'send', title: 'Send File to Agent', enabled: true, shortcut: 'sendSelection' },
@@ -559,13 +574,13 @@ test('detailsMenu for a commit is its commit menu, behind Copy and a separator w
   const commitTitles = ['Send Commit to Agent', '—', 'New Branch from Here…', '—', 'Copy Hash', 'Copy Subject', 'Copy Link'];
 
   assert.deepEqual(
-    [titles(detailsMenu({ place: commitPlace, commit, hasText: false })), titles(detailsMenu({ place: commitPlace, commit, hasText: true }))],
+    [titles(detailsMenu({ place: commitPlace, commit, hasText: false }, git)), titles(detailsMenu({ place: commitPlace, commit, hasText: true }, git))],
     [commitTitles, ['[Copy]', '—', ...commitTitles]],
   );
 });
 
 test('detailsMenu for the uncommitted changes sends them', () => {
-  const menu = detailsMenu({ place: { kind: 'uncommitted' }, commit: null, hasText: false });
+  const menu = detailsMenu({ place: { kind: 'uncommitted' }, commit: null, hasText: false }, git);
 
   assert.deepEqual(
     { items: menu.items, actions: actions(menu) },
@@ -577,7 +592,7 @@ test('detailsMenu for the uncommitted changes sends them', () => {
 });
 
 test('detailsMenu for a range between two commits sends it and links to its head against its base', () => {
-  const menu = detailsMenu({ place: { kind: 'range', base: hashB, head: hashA }, commit: null, hasText: false });
+  const menu = detailsMenu({ place: { kind: 'range', base: hashB, head: hashA }, commit: null, hasText: false }, git);
 
   assert.deepEqual(
     { titles: titles(menu), actions: actions(menu) },
@@ -589,5 +604,5 @@ test('detailsMenu for a range between two commits sends it and links to its head
 });
 
 test('detailsMenu for a range to the working tree sends it without a link', () => {
-  assert.deepEqual(titles(detailsMenu({ place: { kind: 'range', base: hashB, head: null }, commit: null, hasText: false })), ['Send Range to Agent']);
+  assert.deepEqual(titles(detailsMenu({ place: { kind: 'range', base: hashB, head: null }, commit: null, hasText: false }, git)), ['Send Range to Agent']);
 });
