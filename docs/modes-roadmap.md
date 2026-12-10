@@ -236,7 +236,7 @@ A step is **To do** until its plan is written, **Planned** from then until every
 |---|---|---|---|
 | 1 | [`modes`](../feature-plans/modes/summary.md) | Tools and modes: the tool model, the first-launch choice, a repository's own mode, tools offering themselves, Settings | Done ([#27](https://github.com/trenchrun/heres/pull/27)) |
 | 2.1 | [`timeline`](../feature-plans/timeline/summary.md) | The timeline, plain words, the status in plain words, drafts, Get latest | Done ([#28](https://github.com/trenchrun/heres/pull/28)) |
-| 2.2 | [`agent-commits`](../feature-plans/agent-commits/summary.md) | The instructions asking agents to commit with plain-language messages and to reply to comments without code terms, which the hook and the MCP server follow by the repository's mode | Planned |
+| 2.2 | [`agent-commits`](../feature-plans/agent-commits/summary.md) | The instructions asking agents to commit with plain-language messages and to reply to comments without code terms, which the hook and the MCP server follow by the repository's mode | Done ([#29](https://github.com/trenchrun/heres/pull/29)) |
 | 2.3 | [`rendered-changes`](../feature-plans/rendered-changes/summary.md) | The one scroll of what changed, the prose, Markdown and image renderers, and each file type's choice of renderer, offered in place | Planned |
 | 2.4 | `site-previews` | Static website previews | To do |
 | 2.5 | `rendered-comments` | Comments with text, element pins and screenshots | To do |

@@ -162,7 +162,6 @@ None added. Swift 6.4.2 (tools 6.0, Swift 6 language mode), Node 24, macOS 14 an
     - The page makes no network requests.
   - **Performance.** These are bounded by the size limits, folding, lazy sections and the section cap. Step 3 times the prose model on a 1 MiB document.
   - **Stored data.** `modes.json` gains keys for the new tools, which older versions keep and ignore, as `modes` specified. `prefs.global.imageLayout` is new, and an unknown value reads as side by side.
-  - **The parallel `agent-commits` plan** also adds tools to the catalog. Whichever lands second resolves the catalog, `tools.js`, `modes-model.js` and their tests, then reruns `swift run make-fixtures`.
 - **Rollback:**
   - Revert the steps' commits on `modes`, or don't merge `modes`.
   - Stored choices of the new tools are kept and ignored by a version without them, and Reset to Defaults clears them.

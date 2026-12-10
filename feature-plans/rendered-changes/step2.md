@@ -102,7 +102,7 @@ await bridge.request('setTool', { tool: 'renderedMarkdown', on: false });
 | Test | Change | Reason |
 |---|---|---|
 | `ModesTests.swift` `theToolsAreTheCatalogsInDisplayOrder` | Expects the order above | The catalog is extended |
-| `ModesTests.swift` `engineeringHasEverySwitchOnButUnsavedDraftsPlainStatusAndGetLatest` | Also expects the four new switches off | They start off |
+| `ModesTests.swift` `engineeringHasEverySwitchOnButUnsavedDraftsPlainStatusGetLatestTaskCommitsAndPlainReplies` | Also expects the four new switches off | They start off |
 | `ModesTests.swift` `productHasItsDefaultSwitches` | Also expects the four new switches off | Same; steps 4 and 5 turn them on |
 | `BridgeRequestTests.swift` `turnOnToolDecodesASwitch`, `turnOnToolRefusesNamingItsField` | Become `setTool`'s, with `on` | `turnOnTool` is replaced |
 | `ModeStoreTests.swift` `turnOnWritesToTheRepositorysCurrentMode`, `aTurnedOnToolIsActiveInTheRepositorysTools`, `eachWriteRunsOnChange` | Call `setTool(_:on: true, …)` | Same |
