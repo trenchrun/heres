@@ -19,6 +19,8 @@ struct HookEvent: Equatable {
 struct HookResult: Equatable {
     let output: String?
     let recordingFailure: CLIError?
+    /// The modes file's failure, when a review was delivered without its instructions.
+    var modesFailure: CLIError? = nil
 }
 
 extension CLI {
@@ -37,7 +39,7 @@ extension CLI {
     private static let reviewIntroduction = "The user sent this review from Heres, their Git client, with their prompt. "
         + "Fix what each comment asks, as the heres skill describes. In `heres review`'s JSON format:"
 
-    /// Records the event, then for `UserPromptSubmit` delivers the Sends `takesSend` routes to the session.
+    /// Records the event, then for `UserPromptSubmit` delivers the Sends `takesSend` routes to the session, and at a session's start its instructions.
     static func hookOutput(
         input: Data, fileURL: URL, isAppRunning: Bool, now: Date, settings: AgentSettings = .defaults, environment: [String: String] = [:],
         process: SessionProcess? = nil, isRunning: (SessionProcess) -> Bool = ProcessLookup.isRunning,
@@ -51,11 +53,19 @@ extension CLI {
         } catch {
             recordingFailure = error
         }
-        guard case .userPromptSubmit = event.kind else { return HookResult(output: nil, recordingFailure: recordingFailure) }
-        let output = try await sendsContext(
-            folder: event.cwd, record: record, fileURL: fileURL, isAppRunning: isAppRunning, now: now, settings: settings, isRunning: isRunning,
-            repo: repo)
-        return HookResult(output: output, recordingFailure: recordingFailure)
+        let delivery: (output: String?, modesFailure: CLIError?)
+        switch event.kind {
+        case .userPromptSubmit:
+            delivery = try await sendsContext(
+                folder: event.cwd, record: record, fileURL: fileURL, isAppRunning: isAppRunning, now: now, settings: settings, isRunning: isRunning,
+                repo: repo)
+        // a resumed or forked session's transcript already holds the instruction
+        case .sessionStart(let source) where ["startup", "clear", "compact"].contains(source):
+            delivery = try await sessionStartContext(folder: event.cwd, record: record, fileURL: fileURL, repo: repo)
+        default:
+            delivery = (nil, nil)
+        }
+        return HookResult(output: delivery.output, recordingFailure: recordingFailure, modesFailure: delivery.modesFailure)
     }
 
     /// Whether a session working in `own` (nil without a record) takes a Send from a page of `page`, given the worktrees live sessions work in.
@@ -65,12 +75,28 @@ extension CLI {
         return worktree == RepoKey(root: own) || !liveWorktrees.contains(worktree)
     }
 
-    // the context the prompt gets for the pending Sends routed to the session, its common dir from the record or else from `repo`
+    private static func sessionStartContext(
+        folder: URL, record: AgentSession?, fileURL: URL, repo: (URL) async throws(GitError) -> (root: String, commonDir: String)?
+    ) async throws(CLIError) -> (output: String?, modesFailure: CLIError?) {
+        let commonDir: String?
+        if let record {
+            commonDir = record.commonDir
+        } else {
+            do throws(GitError) { commonDir = try await repo(folder)?.commonDir } catch { throw CLIError(error) }
+        }
+        var modesFailure: CLIError?
+        let instruction = sessionInstruction(commonDir: commonDir, besides: fileURL) { modesFailure = $0 }
+        return (try instruction.map { context throws(CLIError) in try hookJSON(event: "SessionStart", context: context) }, modesFailure)
+    }
+
+    // the context the prompt gets for the pending Sends routed to the session, its common dir from the record or else from `repo`,
+    // and the modes file's failure when a review goes without its instructions
     private static func sendsContext(
         folder: URL, record: AgentSession?, fileURL: URL, isAppRunning: Bool, now: Date, settings: AgentSettings, isRunning: (SessionProcess) -> Bool,
         repo: (URL) async throws(GitError) -> (root: String, commonDir: String)?
-    ) async throws(CLIError) -> String? {
-        guard settings.promptHook, isAppRunning else { return nil }
+    ) async throws(CLIError) -> (output: String?, modesFailure: CLIError?) {
+        let none: (output: String?, modesFailure: CLIError?) = (nil, nil)
+        guard settings.promptHook, isAppRunning else { return none }
         let delivered = SelectionSnapshot.deliveredFolder(besides: fileURL)
         func isPending(_ id: UUID, at: Date) -> Bool {
             now.timeIntervalSince(at) <= sendLifetime && !FileManager.default.fileExists(atPath: deliveredMarker(id, folder: delivered).path)
@@ -78,7 +104,7 @@ extension CLI {
         let pending = try readSnapshot(fileURL: fileURL).windows.filter { window in
             window.sent.map { isPending($0.id, at: $0.at) } == true || window.review?.sent.map { isPending($0.id, at: $0.at) } == true
         }
-        guard !pending.isEmpty else { return nil }
+        guard !pending.isEmpty else { return none }
 
         let sessionDir: String?
         if let record {
@@ -86,10 +112,10 @@ extension CLI {
         } else {
             do throws(GitError) { sessionDir = try await repo(folder)?.commonDir } catch { throw CLIError(error) }
         }
-        guard let sessionDir else { return nil }
+        guard let sessionDir else { return none }
         let session = RepoKey(root: sessionDir)
         let ofSession = pending.filter { window in window.commonDir.map(RepoKey.init(root:)) == session }
-        guard !ofSession.isEmpty else { return nil }
+        guard !ofSession.isEmpty else { return none }
         // without a record, as with Agent status off, the session takes Sends from every worktree
         let live = record == nil ? [] : liveWorktrees(of: session, folder: AgentSession.folder(besides: fileURL), now: now, isRunning: isRunning)
         var sends: [WindowSelection] = [], reviews: [ReviewEntry] = []
@@ -101,17 +127,21 @@ extension CLI {
                 reviews.append(ReviewEntry(repo: window.repo, review: review.id, sentID: sent.id, comments: review.sentComments))
             }
         }
-        guard !sends.isEmpty || !reviews.isEmpty else { return nil }
+        guard !sends.isEmpty || !reviews.isEmpty else { return none }
 
-        let output = HookOutput(
-            hookSpecificOutput: .init(
-                hookEventName: "UserPromptSubmit",
-                additionalContext: try hookContext(
-                    reviews: reviews, sends: sends, limit: min(AgentCosts.hookLimit, settings.sizeLimit), quotingLines: settings.quotedLines)))
+        var modesFailure: CLIError?
+        let instructions = reviews.isEmpty ? nil : reviewInstructions(commonDir: sessionDir, besides: fileURL) { modesFailure = $0 }
+        let context = try hookContext(
+            reviews: reviews, instructions: instructions, sends: sends, limit: min(AgentCosts.hookLimit, settings.sizeLimit),
+            quotingLines: settings.quotedLines)
+        return (try hookJSON(event: "UserPromptSubmit", context: context), modesFailure)
+    }
+
+    private static func hookJSON(event: String, context: String) throws(CLIError) -> String {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         do {
-            return String(decoding: try encoder.encode(output), as: UTF8.self)
+            return String(decoding: try encoder.encode(HookOutput(hookSpecificOutput: .init(hookEventName: event, additionalContext: context))), as: UTF8.self)
         } catch {
             throw CLIError("The hook's output couldn't be written as JSON: \(error.localizedDescription)")
         }
@@ -229,7 +259,9 @@ extension CLI {
     }
 
     // the reviews' part in the first form that fits beside the Sends' part without lines, then the Sends' part in what is left
-    private static func hookContext(reviews: [ReviewEntry], sends: [WindowSelection], limit: Int, quotingLines: Bool) throws(CLIError) -> String {
+    private static func hookContext(
+        reviews: [ReviewEntry], instructions: String?, sends: [WindowSelection], limit: Int, quotingLines: Bool
+    ) throws(CLIError) -> String {
         func selectionPart(within limit: Int) throws(CLIError) -> String? {
             guard !sends.isEmpty else { return nil }
             do {
@@ -243,7 +275,7 @@ extension CLI {
         let separator = "\n\n"
         let smallestSelection = try selectionPart(within: 0).map { $0.utf16.count + separator.utf16.count } ?? 0
         let reviewLimit = limit - smallestSelection - reviewIntroduction.utf16.count - 1
-        var reviewPart = reviewIntroduction + "\n" + (try reviewsJSON(reviews, within: reviewLimit, quotingLines: quotingLines))
+        var reviewPart = reviewIntroduction + "\n" + (try reviewsJSON(reviews, instructions: instructions, within: reviewLimit, quotingLines: quotingLines))
         if reviewPart.utf16.count + smallestSelection > limit { reviewPart = reviewPointer(reviews) }
         guard let selection = try selectionPart(within: limit - reviewPart.utf16.count - separator.utf16.count) else { return reviewPart }
         return reviewPart + separator + selection

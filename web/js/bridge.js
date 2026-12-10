@@ -426,7 +426,7 @@ function mockModes(location, fetch, query) {
       const customized = shown.some((region) => region.customized || region.tools?.some((tool) => tool.customized));
       return { id: mode, customized, regions: shown };
     });
-    return { defaultMode: defaultMode === undefined ? data.defaultMode : defaultMode, modes };
+    return { defaultMode: defaultMode === undefined ? data.defaultMode : defaultMode, modes, costs: data.costs };
   }
   // a change's key and value as ToolCatalog.validate checks them, against the reply's regions
   function invalidChange(data, mode, key, value) {

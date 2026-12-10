@@ -37,6 +37,16 @@ const malformed = [
     /expected the reply to be an object/,
   ],
   [
+    'a reply without costs',
+    (data) => (delete data.costs, data),
+    /expected costs to be an object/,
+  ],
+  [
+    'a review sentence cost of 0',
+    (data) => (data.costs.reviewSentence = 0, data),
+    /expected costs\.reviewSentence to be a positive whole number, got 0/,
+  ],
+  [
     'an unknown default mode',
     (data) => ({ ...data, defaultMode: 'design' }),
     /expected defaultMode to be engineering, product or null, got "design"/,
@@ -130,6 +140,8 @@ test('modeRows gives Engineering a heading per region, a choice row per choice r
     ['agent', 'switch', 'notes', true],
     ['agent', 'switch', 'selection', true],
     ['agent', 'switch', 'reviews', true],
+    ['agent', 'switch', 'taskCommits', false],
+    ['agent', 'switch', 'plainReplies', false],
     ['actions', 'switch', 'fetch', true],
     ['actions', 'switch', 'pull', true],
     ['actions', 'switch', 'getLatest', false],
@@ -178,7 +190,9 @@ test('modeRows gives each choice region with two tools its second option, descri
 
 test('modeRows describes the new switches', () => {
   const rows = modeRows(parseModesReply(reply()), 'engineering');
-  const described = ['unsaved', 'drafts', 'plainStatus', 'getLatest'].map((id) => rows.find((row) => row.id === id)).map((row) => [row.label, row.description]);
+  const described = ['unsaved', 'drafts', 'plainStatus', 'getLatest', 'taskCommits', 'plainReplies']
+    .map((id) => rows.find((row) => row.id === id))
+    .map((row) => [row.label, row.description]);
 
   assert.deepEqual(described, [
     [
@@ -188,7 +202,37 @@ test('modeRows describes the new switches', () => {
     ['Drafts', "The drafts switcher in the toolbar, for the folder and each draft's folder, where agents work."],
     ['Plain status', 'Your agent\'s status as a sentence in the toolbar, such as “Claude is working on Website”.'],
     ['Get latest', 'The Get latest button and Repository ▸ Get Latest: Fetch, then Pull.'],
+    [
+      'Task commits',
+      "Asks agents to commit after each task, with a summary in plain words of what changed for your project's users, to push only when you ask, "
+        + 'and to name new branches and worktrees plainly.',
+    ],
+    ['Plain replies', 'Asks agents to reply to review comments in plain words, without code, file names or git terms.'],
   ]);
+});
+
+test('modeRows gives Task commits and Plain replies their cost lines from the reply\'s costs', () => {
+  const rows = modeRows(parseModesReply(reply()), 'product');
+
+  assert.deepEqual(['taskCommits', 'plainReplies'].map((id) => rows.find((row) => row.id === id).cost), [
+    'Costs up to about 150 tokens at the start of each agent session in a repository in this mode, and 25 with each review. Applies to new sessions.',
+    'Costs up to about 25 tokens with each review an agent reads.',
+  ]);
+});
+
+test('a cost line rounds its tokens up', () => {
+  const data = reply();
+  data.costs.sessionInstruction = 602;
+
+  const row = modeRows(parseModesReply(data), 'engineering').find((candidate) => candidate.id === 'taskCommits');
+
+  assert.match(row.cost, /^Costs up to about 151 tokens at the start/);
+});
+
+test('modeRows gives no other row a cost line', () => {
+  const rows = ['engineering', 'product'].flatMap((modeId) => modeRows(parseModesReply(reply()), modeId));
+
+  assert.deepEqual(rows.filter((row) => row.cost !== null).map((row) => row.id), ['taskCommits', 'plainReplies', 'taskCommits', 'plainReplies']);
 });
 
 test('modeRows marks only the customized rows of the mode asked for', () => {

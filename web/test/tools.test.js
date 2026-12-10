@@ -13,7 +13,7 @@ const engineeringReply = recorded(modes, 'mode', { mode: 'engineering' });
 const productReply = recorded(modes, 'mode', { mode: 'product' });
 const engineering = parseModeReply(engineeringReply);
 const product = parseModeReply(productReply);
-const everySwitch = { ...engineering, on: new Set([...engineering.on, 'plainStatus', 'drafts', 'getLatest']) };
+const everySwitch = { ...engineering, on: new Set([...engineering.on, 'plainStatus', 'drafts', 'getLatest', 'taskCommits', 'plainReplies']) };
 const without = (...off) => ({ ...everySwitch, on: new Set([...everySwitch.on].filter((tool) => !off.includes(tool))) });
 const hidden = (tools) => Object.entries(shownControls(tools)).filter(([, shown]) => !shown).map(([control]) => control);
 const titles = (menu) => menu.items.map((item) => (item.separator ? '—' : item.copy ? '[Copy]' : item.title));
@@ -57,7 +57,7 @@ test('parseModeReply reads the fixture\'s Product reply', () => {
     mode: 'product',
     own: true,
     choices: { changes: 'lineDiff', details: 'timelineCard', history: 'timeline', words: 'plainWords' },
-    on: new Set(['drafts', 'getLatest', 'notes', 'plainStatus', 'reviews', 'unsaved']),
+    on: new Set(['drafts', 'getLatest', 'notes', 'plainReplies', 'plainStatus', 'reviews', 'taskCommits', 'unsaved']),
     error: null,
   });
 });
@@ -121,6 +121,8 @@ for (const [tool, controls] of [
   ['notes', ['notes']],
   ['selection', []],
   ['reviews', ['comments']],
+  ['taskCommits', []],
+  ['plainReplies', []],
   ['fetch', ['fetch']],
   ['pull', ['pull']],
   ['getLatest', ['getLatest']],

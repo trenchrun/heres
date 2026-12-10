@@ -115,6 +115,8 @@ export function createModesSection({ onDefaultMode, onShowMode, onChange, onRese
     parts.label.textContent = row.label;
     parts.changed.hidden = !row.customized;
     parts.description.textContent = row.description;
+    parts.cost.hidden = row.cost === null;
+    parts.cost.textContent = row.cost ?? '';
     if (!busy && row.kind === 'switch') parts.control.checked = row.value;
     if (!busy && row.kind === 'choice') {
       parts.control.replaceChildren(...row.options.map((option) => Object.assign(element('option', null, option.label), { value: option.value })));
@@ -187,7 +189,7 @@ export function createModesSection({ onDefaultMode, onShowMode, onChange, onRese
   };
 }
 
-// a row as the agent settings lay theirs out: the label, a changed mark and the control, then the description and an error
+// a row as the agent settings lay theirs out: the label, a changed mark and the control, then the description, a cost line and an error
 function setting(id, label, control) {
   const parts = { node: element('section', 'setting'), label: element('label', 'setting-label', label), control };
   parts.label.htmlFor = control.id = `modes-${id}`;
@@ -196,8 +198,10 @@ function setting(id, label, control) {
   const head = element('div', 'setting-head');
   head.append(parts.label, parts.changed, control);
   parts.description = element('p', 'setting-description');
+  parts.cost = element('p', 'setting-cost');
+  parts.cost.hidden = true;
   parts.error = alert('p', 'setting-error');
-  parts.node.append(head, parts.description, parts.error);
+  parts.node.append(head, parts.description, parts.cost, parts.error);
   return parts;
 }
 

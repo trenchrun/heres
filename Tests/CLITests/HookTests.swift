@@ -204,6 +204,131 @@ import Testing
         }
     }
 
+    @Test(arguments: [("product", productInstructions), ("engineering", nil)] as [(String, String?)])
+    func aSendReviewCarriesTheInstructionsOfItsRepositorysMode(mode: String, instructions: String?) async throws {
+        let review = try sentReview([reviewComment(1)], carrying: [1], at: sentA.at)
+        try await withStateFolder { state in
+            try state.write([WindowSelection(repo: "/tmp/one", commonDir: "/tmp/one/.git", report: current, review: review)])
+            try state.writeModes(#"{"version":1,"defaultMode":"\#(mode)"}"#)
+
+            let output = try await hook(state, cwd: "/tmp/one")
+
+            #expect(try additionalContext(#require(output)) == reviewIntroduction + "\n" + CLI.reviewsJSON([entry(review)], instructions: instructions))
+        }
+    }
+
+    @Test func anUnreadableModesFileStillDeliversTheReviewWithoutInstructionsAndReportsTheFailure() async throws {
+        let review = try sentReview([reviewComment(1)], carrying: [1], at: sentA.at)
+        try await withStateFolder { state in
+            try state.write([WindowSelection(repo: "/tmp/one", commonDir: "/tmp/one/.git", report: current, review: review)])
+            try state.writeModes(#"{"version":2,"defaultMode":"product"}"#)
+
+            let result = try await CLI.hookOutput(input: input(cwd: "/tmp/one"), fileURL: state.file, isAppRunning: true, now: sentA.at) { _ in
+                (root: "/tmp/one", commonDir: "/tmp/one/.git")
+            }
+
+            #expect(try additionalContext(#require(result.output)) == reviewIntroduction + "\n" + CLI.reviewsJSON([entry(review)]))
+            #expect(try #require(result.modesFailure).message.hasPrefix("Invalid version in \(ModeSettings.fileURL(besides: state.file).path): "))
+        }
+    }
+
+    @Test(arguments: [input(cwd: "/tmp/one"), eventInput("Stop")])
+    func aSelectionSendOrAnotherEventIgnoresAnUnreadableModesFile(input: Data) async throws {
+        try await withStateFolder { state in
+            try state.write([WindowSelection(repo: "/tmp/one", commonDir: "/tmp/one/.git", report: current, sent: sentA)])
+            try state.writeModes(#"{"version":2,"defaultMode":"product"}"#)
+
+            let result = try await CLI.hookOutput(input: input, fileURL: state.file, isAppRunning: true, now: sentA.at) { _ in
+                (root: "/tmp/one", commonDir: "/tmp/one/.git")
+            }
+
+            #expect(result.modesFailure == nil)
+        }
+    }
+
+    @Test(arguments: ["startup", "clear", "compact"])
+    func aNewClearedOrCompactedSessionInAProductRepositoryGetsTheSessionInstruction(source: String) async throws {
+        try await withStateFolder { state in
+            try state.writeModes(#"{"version":1,"defaultMode":"product"}"#)
+
+            let result = try await sessionStart(state, source: source)
+
+            #expect(result == HookResult(output: sessionStartOutput, recordingFailure: nil))
+        }
+    }
+
+    @Test(arguments: ["resume", "fork"])
+    func aResumedOrForkedSessionGetsNothingAndReadsNoModesFile(source: String) async throws {
+        try await withStateFolder { state in
+            try state.writeModes(#"{"version":2,"defaultMode":"product"}"#)
+
+            #expect(try await sessionStart(state, source: source) == HookResult(output: nil, recordingFailure: nil))
+        }
+    }
+
+    @Test func aSessionInARepositoryInEngineeringModeGetsNothing() async throws {
+        try await withStateFolder { state in
+            try state.writeModes(#"{"version":1,"defaultMode":"engineering"}"#)
+
+            #expect(try await sessionStart(state, source: "startup") == HookResult(output: nil, recordingFailure: nil))
+        }
+    }
+
+    @Test func withAgentStatusOffTheSessionGetsTheInstructionFromOneLookup() async throws {
+        var off = AgentSettings.defaults
+        off.agentStatus = false
+        try await withStateFolder { state in
+            try state.writeModes(#"{"version":1,"defaultMode":"product"}"#)
+            var lookups = 0
+
+            let result = try await CLI.hookOutput(
+                input: eventInput("SessionStart", #","source":"startup""#), fileURL: state.file, isAppRunning: true, now: sentA.at, settings: off
+            ) { _ in
+                lookups += 1
+                return (root: "/tmp/one", commonDir: "/tmp/one/.git")
+            }
+
+            #expect(result.output == sessionStartOutput)
+            #expect(lookups == 1)
+        }
+    }
+
+    @Test func withHeresStoppedAndThePromptHookOffTheSessionStillGetsTheInstruction() async throws {
+        var off = AgentSettings.defaults
+        off.promptHook = false
+        try await withStateFolder { state in
+            try state.writeModes(#"{"version":1,"defaultMode":"product"}"#)
+
+            let result = try await sessionStart(state, source: "startup", isAppRunning: false, settings: off)
+
+            #expect(result.output == sessionStartOutput)
+        }
+    }
+
+    @Test func aSessionOutsideAWorkTreeGetsNothing() async throws {
+        try await withStateFolder { state in
+            try state.writeModes(#"{"version":1,"defaultMode":"product"}"#)
+
+            let result = try await CLI.hookOutput(
+                input: eventInput("SessionStart", #","source":"startup""#), fileURL: state.file, isAppRunning: true, now: sentA.at
+            ) { _ in nil }
+
+            #expect(result == HookResult(output: nil, recordingFailure: nil))
+        }
+    }
+
+    @Test func anUnreadableModesFileAtSessionStartPrintsNothingReportsTheFailureAndStillRecordsTheSession() async throws {
+        try await withStateFolder { state in
+            try state.writeModes(#"{"version":2,"defaultMode":"product"}"#)
+
+            let result = try await sessionStart(state, source: "startup")
+
+            #expect(result.output == nil)
+            #expect(try #require(result.modesFailure).message.hasPrefix("Invalid version in \(ModeSettings.fileURL(besides: state.file).path): "))
+            #expect(try AgentSession.read("s", in: AgentSession.folder(besides: state.file))?.state == .idle)
+        }
+    }
+
     @Test func aSendReviewOver30MinutesOldOrOfAnotherRepoIsLeftOut() async throws {
         let old = try sentReview([reviewComment(1)], carrying: [1], at: sentA.at.addingTimeInterval(-1801))
         let other = try sentReview([reviewComment(1)], carrying: [1], at: sentA.at)
@@ -666,6 +791,8 @@ private let hashA = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 private let hashB = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 private let reviewIntroduction = "The user sent this review from Heres, their Git client, with their prompt. "
     + "Fix what each comment asks, as the heres skill describes. In `heres review`'s JSON format:"
+private let productInstructions = "The user asks for replies in plain words, without code, file names or git terms. "
+    + "The user asks you to commit once every comment has its reply."
 private let introduction = "The user sent this selection from Heres, their Git client, with their prompt, in `heres selection`'s JSON format:"
 private let current = report(line: "current")
 private let sentA = SentSelection(id: UUID(), at: Date(timeIntervalSince1970: 1_796_133_802), report: report(line: "sent from one"))
@@ -754,6 +881,20 @@ private let repos: [String: (root: String, commonDir: String)] = [
 
 private func eventInput(_ name: String, _ fields: String = "") -> Data {
     Data(#"{"session_id":"s","transcript_path":"/tmp/t.jsonl","cwd":"/tmp/one","hook_event_name":"\#(name)"\#(fields)}"#.utf8)
+}
+
+private let sessionStartOutput = #"{"hookSpecificOutput":{"additionalContext":"The user reviews this repository in Heres, their Git client, "#
+    + #"one version per task, so they want a commit after each task without being asked. Its subject, under 60 characters, says in plain words "#
+    + #"what changed, as the project's users would see it; its body says in one to three sentences what changed for those users, without code "#
+    + #"terms, then your usual trailers follow. They want nothing pushed unless they ask. New branches and worktrees get names of a few plain "#
+    + #"words, such as new-pricing-page.","hookEventName":"SessionStart"}}"#
+
+private func sessionStart(
+    _ state: StateFolder, source: String, isAppRunning: Bool = true, settings: AgentSettings = .defaults
+) async throws -> HookResult {
+    try await CLI.hookOutput(
+        input: eventInput("SessionStart", #","source":"\#(source)""#), fileURL: state.file, isAppRunning: isAppRunning, now: sentA.at, settings: settings
+    ) { repos[$0.path] }
 }
 
 private func storedRecord(cwd: String) -> AgentSession {

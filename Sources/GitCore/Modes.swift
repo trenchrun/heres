@@ -41,7 +41,8 @@ public enum ToolCatalog {
         Tool(id: "uncommitted", region: .workingState), Tool(id: "unsaved", region: .workingState), Tool(id: "worktrees", region: .workingState),
         Tool(id: "drafts", region: .workingState), Tool(id: "ranges", region: .workingState),
         Tool(id: "status", region: .agent), Tool(id: "plainStatus", region: .agent), Tool(id: "notes", region: .agent),
-        Tool(id: "selection", region: .agent), Tool(id: "reviews", region: .agent),
+        Tool(id: "selection", region: .agent), Tool(id: "reviews", region: .agent), Tool(id: "taskCommits", region: .agent),
+        Tool(id: "plainReplies", region: .agent),
         Tool(id: "fetch", region: .actions), Tool(id: "pull", region: .actions), Tool(id: "getLatest", region: .actions),
         Tool(id: "switch", region: .actions), Tool(id: "newBranch", region: .actions), Tool(id: "cleanUp", region: .actions),
     ]
@@ -51,11 +52,11 @@ public enum ToolCatalog {
         ids(in: region).first.map { (region, $0) }
     })
 
-    private static let engineeringSwitches = switches.subtracting(["unsaved", "drafts", "plainStatus", "getLatest"])
+    private static let engineeringSwitches = switches.subtracting(["unsaved", "drafts", "plainStatus", "getLatest", "taskCommits", "plainReplies"])
     private static let productChoices = firstChoices.merging([.words: "plainWords", .history: "timeline", .details: "timelineCard"]) { $1 }
     private static let productSwitches = engineeringSwitches
         .subtracting(["uncommitted", "worktrees", "ranges", "status", "selection", "fetch", "pull", "switch", "newBranch", "cleanUp"])
-        .union(["unsaved", "drafts", "plainStatus", "getLatest"])
+        .union(["unsaved", "drafts", "plainStatus", "getLatest", "taskCommits", "plainReplies"])
 
     public static func defaults(_ mode: Mode) -> ResolvedTools {
         switch mode {
@@ -136,6 +137,11 @@ public struct ModeSettings: Sendable, Equatable {
 
     public func resolved(_ mode: Mode) -> ResolvedTools {
         tools[mode] ?? ToolCatalog.defaults(mode)
+    }
+
+    /// The tools of the repository's mode, as `mode(ofRepository:)` picks it.
+    public func tools(ofRepository commonDir: String) -> ResolvedTools {
+        resolved(mode(ofRepository: commonDir).mode)
     }
 
     /// Whether any of the mode's tools differs from its defaults.
@@ -278,7 +284,11 @@ extension ModeSettings {
             }
             return .object(["id": .string(mode.rawValue), "customized": .bool(tools != defaults), "regions": .array(regions)])
         }
-        return ["defaultMode": defaultMode.map { .string($0.rawValue) } ?? .null, "modes": .array(modes)]
+        let costs: [String: JSONValue] = [
+            "charactersPerToken": .number(Double(AgentCosts.charactersPerToken)),
+            "sessionInstruction": .number(Double(AgentCosts.sessionInstruction)), "reviewSentence": .number(Double(AgentCosts.reviewSentence)),
+        ]
+        return ["defaultMode": defaultMode.map { .string($0.rawValue) } ?? .null, "modes": .array(modes), "costs": .object(costs)]
     }
 
     private static func windowReply(mode: Mode, own: Bool, tools: ResolvedTools, error: String?) -> [String: JSONValue] {

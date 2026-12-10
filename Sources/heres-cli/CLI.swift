@@ -133,7 +133,8 @@ enum CLI {
         heres review prints the reviews sent from Heres with Edit ▸ Send Review to Agent (⇧⌘↩) for the current folder's
         repository, in any of its worktrees, as JSON: each worktree's sent comments still without a reply, the most
         recently shown first, leaving out a review without any. --all prints every sent comment with its reply.
-        It takes the latest Send of each review it prints, so the prompt hook doesn't add it again.
+        It takes the latest Send of each review it prints, so the prompt hook doesn't add it again. When the repository's
+        mode turns on Task commits or Plain replies, instructions says what the user asks of the replies and commits.
         A folder named review opens as ./review.
 
         heres review --wait waits for the next review sent for the current folder's repository and prints it with the
@@ -156,8 +157,9 @@ enum CLI {
         heres hook is a Claude Code hook for the events docs/claude-code.md lists, reading the hook's input on stdin. It
         records the session's status for Heres. On UserPromptSubmit, it also adds a selection or review sent from Heres
         to the prompt: a Send reaches the next prompt in the session working in the worktree it was sent from, and, when
-        no session works there, in any session of the repository. docs/claude-code.md shows how to set it up. A folder
-        named hook opens as ./hook.
+        no session works there, in any session of the repository. On SessionStart, it adds Task commits' instruction
+        when the session's repository's mode turns it on. docs/claude-code.md shows how to set it up. A folder named
+        hook opens as ./hook.
 
         heres mcp serves the agent commands as Model Context Protocol tools on stdin and stdout, for an MCP client such
         as Claude Code to start. docs/mcp.md shows how to add it. A folder named mcp opens as ./mcp.
@@ -232,8 +234,9 @@ enum CLI {
                 let commonDir = try await reviewCommonDir(folder: cwd, isAppRunning: isAppRunning())
                 let snapshot = try readSnapshot(fileURL: SelectionSnapshot.fileURL)
                 let entries = reviews(in: snapshot, commonDir: commonDir, comments: all ? \.comments : \.unrepliedComments)
+                let instructions = reviewInstructions(commonDir: commonDir, besides: SelectionSnapshot.fileURL) { printError("heres: \($0.message)") }
                 var output = ""
-                try printReviews(entries, within: settings.sizeLimit, quotingLines: settings.quotedLines, to: &output)
+                try printReviews(entries, instructions: instructions, within: settings.sizeLimit, quotingLines: settings.quotedLines, to: &output)
                 print(output, terminator: "")
                 try takeReviewSends(entries, folder: SelectionSnapshot.deliveredFolder(besides: SelectionSnapshot.fileURL))
                 return 0
@@ -252,8 +255,9 @@ enum CLI {
                     printError("heres: No review was sent within \(timeout) seconds.")
                     return 3
                 }
+                let instructions = reviewInstructions(commonDir: commonDir, besides: SelectionSnapshot.fileURL) { printError("heres: \($0.message)") }
                 var output = ""
-                try printReviews([entry], within: settings.sizeLimit, quotingLines: settings.quotedLines, to: &output)
+                try printReviews([entry], instructions: instructions, within: settings.sizeLimit, quotingLines: settings.quotedLines, to: &output)
                 print(output, terminator: "")
                 return 0
             } catch {
@@ -295,8 +299,8 @@ enum CLI {
                     environment: ProcessInfo.processInfo.environment, process: ProcessLookup.sessionProcess(), repo: repo(of:)
                 )
                 if let output = result.output { print(output) }
-                if let failure = result.recordingFailure { printError("heres: \(failure.message)") }
-                return result.output == nil && result.recordingFailure != nil ? 1 : 0
+                for case let failure? in [result.recordingFailure, result.modesFailure] { printError("heres: \(failure.message)") }
+                return result.output == nil && (result.recordingFailure != nil || result.modesFailure != nil) ? 1 : 0
             } catch {
                 printError("heres: \(error.message)")
                 return 1
