@@ -1,0 +1,396 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { findPatch, parsePatch } from '../js/diff-parse.js';
+import { foldItems, itemOfRow, proseDiff } from '../js/prose-diff.js';
+import { loadFixtures, recordedDiff } from './helpers.js';
+
+const book = loadFixtures('book');
+
+function patch(...lines) {
+  const oldCount = lines.filter((line) => line[0] !== '+').length;
+  const newCount = lines.filter((line) => line[0] !== '-').length;
+  const header = `@@ -${oldCount === 0 ? 0 : 1},${oldCount} +${newCount === 0 ? 0 : 1},${newCount} @@`;
+  return parsePatch(['diff --git a/f.md b/f.md', '--- a/f.md', '+++ b/f.md', header, ...lines, ''].join('\n'))[0];
+}
+
+const items = (...lines) => proseDiff(patch(...lines), 'markdown').items;
+const shape = (list) => list.map((item) => [item.kind, item.rows]);
+const text = (runs) => runs.map((run) => run.text).join('');
+const marked = (segments) => segments.map((segment) => [segment.op, text(segment.runs)]);
+
+function recordedProse(subject, path, kind) {
+  const { diff } = recordedDiff(book, subject, path, { full: true });
+  return proseDiff(findPatch(parsePatch(diff), path), kind);
+}
+
+test('a patch whose hunk doesn\'t start at line 1, or with two hunks, doesn\'t hold the whole file', () => {
+  const later = parsePatch('diff --git a/f.md b/f.md\n--- a/f.md\n+++ b/f.md\n@@ -5,2 +5,2 @@\n a\n-b\n+c\n')[0];
+  const two = parsePatch('diff --git a/f.md b/f.md\n--- a/f.md\n+++ b/f.md\n@@ -1,1 +1,1 @@\n-a\n+b\n@@ -9,1 +9,1 @@\n-c\n+d\n')[0];
+
+  assert.deepEqual(proseDiff(later, 'markdown'), { whole: false });
+  assert.deepEqual(proseDiff(two, 'markdown'), { whole: false });
+  assert.deepEqual(proseDiff({ ...patch(' a'), binary: true, hunks: [] }, 'markdown'), { whole: false });
+});
+
+test('a patch without hunks holds the whole, empty file', () => {
+  assert.deepEqual(proseDiff({ ...patch(' a'), hunks: [] }, 'markdown'), { whole: true, status: 'changed', items: [] });
+});
+
+test('blocks joined by a context line are unchanged when their lines are equal, else changed with word segments', () => {
+  const result = items(' # Title', ' ', '-The town was small and', '+The town was tiny and', ' quiet.');
+
+  assert.deepEqual(shape(result), [
+    ['unchanged', [0]],
+    ['changed', [2, 3, 4]],
+  ]);
+  assert.equal(result[0].block.type, 'heading');
+  assert.deepEqual(marked(result[1].segments), [
+    ['equal', 'The town was '],
+    ['delete', 'small'],
+    ['insert', 'tiny'],
+    ['equal', ' and quiet.'],
+  ]);
+  assert.deepEqual([result[1].old.lines, result[1].new.lines, result[1].formatting, result[1].cells], [[3, 4], [3, 4], false, null]);
+});
+
+test('blocks in no group are removed or added, and blank lines belong to no item', () => {
+  const result = items(' First.', ' ', '-A dog ran the quay.', '-', ' Last.', '+', '+At the top, the house.');
+
+  assert.deepEqual(shape(result), [
+    ['unchanged', [0]],
+    ['removed', [2]],
+    ['unchanged', [4]],
+    ['added', [6]],
+  ]);
+});
+
+test('a split paragraph pairs its first part and adds the second', () => {
+  const result = items(' One two three.', '-Four five six.', '+', '+Four five six.');
+
+  assert.deepEqual(shape(result), [
+    ['changed', [0, 1]],
+    ['added', [3]],
+  ]);
+  assert.deepEqual(marked(result[0].segments), [
+    ['equal', 'One two three.'],
+    ['delete', ' Four five six.'],
+  ]);
+});
+
+test('between groups, the k-th removed and added blocks pair when their words are at least 40% alike', () => {
+  const result = items(' Intro.', ' ', '-The harbour woke before the town.', '+The harbour woke long before the town.', ' ', ' End.');
+
+  assert.deepEqual(shape(result), [
+    ['unchanged', [0]],
+    ['changed', [2, 3]],
+    ['unchanged', [5]],
+  ]);
+});
+
+test('a rewritten paragraph under the similarity threshold is removed and added', () => {
+  const result = items(' Intro.', ' ', '-By evening the wind had dropped.', '+Gulls circled; nobody spoke.');
+
+  assert.deepEqual(shape(result), [
+    ['unchanged', [0]],
+    ['removed', [2]],
+    ['added', [3]],
+  ]);
+});
+
+test('a block whose type changes is removed and added', () => {
+  const result = items(' Intro.', ' ', '-Things to ask about:', '+## Things to ask about');
+
+  assert.deepEqual(
+    result.map((item) => [item.kind, item.block.type]),
+    [
+      ['unchanged', 'paragraph'],
+      ['removed', 'paragraph'],
+      ['added', 'heading'],
+    ],
+  );
+});
+
+test('pairs come before removed blocks, and removed before added ones', () => {
+  const result = items(' Intro.', '-', '-Old one.', '-', '-Old two.', '+', '+Old one, changed.', '+', '+Brand new.', '+', '+Another.');
+
+  assert.deepEqual(
+    result.map((item) => item.kind),
+    ['unchanged', 'changed', 'removed', 'added', 'added'],
+  );
+});
+
+test('table rows with the same cell count compare cell by cell', () => {
+  const result = items(' | a | b |', ' | - | - |', '-| 1 | 2 |', '+| 1 | 3 |', ' | x | y |');
+
+  assert.deepEqual(shape(result), [
+    ['unchanged', [0, 1]],
+    ['changed', [2, 3]],
+    ['unchanged', [4]],
+  ]);
+  assert.equal(result[1].segments, null);
+  assert.deepEqual(result[1].cells.map(marked), [
+    [['equal', '1']],
+    [
+      ['delete', '2'],
+      ['insert', '3'],
+    ],
+  ]);
+});
+
+test('table rows with different cell counts are removed and added', () => {
+  const result = items('-| a | b |', '-| - | - |', '+| a | b | c |', '+| - | - | - |', ' ', ' After.');
+
+  assert.deepEqual(shape(result), [
+    ['removed', [0, 1]],
+    ['added', [2, 3]],
+    ['unchanged', [5]],
+  ]);
+});
+
+test('a code block\'s segments come from its code text', () => {
+  const [code] = items(' ```text', ' Tides', '-High: 05:12', '+High: 05:30', ' ```');
+
+  assert.equal(code.kind, 'changed');
+  assert.deepEqual(marked(code.segments), [
+    ['equal', 'Tides\nHigh: 05:'],
+    ['delete', '12'],
+    ['insert', '30'],
+  ]);
+});
+
+test('a pair whose words are equal but whose formatting changed is marked as formatting, with one equal segment', () => {
+  const [, pair] = items(' Intro.', ' ', '-She was *still* unsure about the last one.', '+She was *still* unsure about the **last** one.');
+
+  assert.equal(pair.formatting, true);
+  assert.deepEqual(pair.segments, [
+    {
+      op: 'equal',
+      runs: [{ text: 'She was ' }, { text: 'still', em: true }, { text: ' unsure about the ' }, { text: 'last', strong: true }, { text: ' one.' }],
+    },
+  ]);
+});
+
+test('a rewrapped paragraph without word changes has no marked segment and no formatting mark', () => {
+  const [, pair] = items(' Intro.', ' ', '-one two three', '-four five', '+one two', '+three four five');
+
+  assert.deepEqual([pair.kind, pair.formatting, marked(pair.segments)], ['changed', false, [['equal', 'one two three four five']]]);
+});
+
+test('a rewrapped plain-text paragraph keeps the new line breaks in one equal segment', () => {
+  const result = proseDiff(patch('-one two three', '-four five', '+one two', '+three four five'), 'text').items;
+
+  assert.deepEqual(marked(result[0].segments), [['equal', 'one two\nthree four five']]);
+});
+
+test('a whitespace-only change between words is equal', () => {
+  const [, pair] = items(' Intro.', ' ', '-one  two three', '+one two three!');
+
+  assert.deepEqual(marked(pair.segments), [
+    ['equal', 'one two three'],
+    ['insert', '!'],
+  ]);
+});
+
+test('an image without alt text stays in the segment its place falls in', () => {
+  const [, pair] = items(' Intro.', ' ', '-![](a.png) old words', '+![](a.png) new words');
+
+  assert.deepEqual(pair.segments, [
+    { op: 'equal', runs: [{ text: '', image: { src: 'a.png', title: null } }, { text: ' ' }] },
+    { op: 'delete', runs: [{ text: 'old' }] },
+    { op: 'insert', runs: [{ text: 'new' }] },
+    { op: 'equal', runs: [{ text: ' words' }] },
+  ]);
+});
+
+test('a block over 20,000 characters is removed and added rather than paired', () => {
+  const long = 'word '.repeat(4001);
+  const result = items(' Intro.', ' ', `-${long}old`, `+${long}new`);
+
+  assert.deepEqual(
+    result.map((item) => item.kind),
+    ['unchanged', 'removed', 'added'],
+  );
+});
+
+test('CRLF lines give the same items as LF lines', () => {
+  const lines = [' # Title', ' ', '-Old words here', '+New words here', ' ', ' - item'];
+
+  assert.deepEqual(items(...lines.map((line) => `${line}\r`)), items(...lines));
+});
+
+test('an added file\'s items are all added, and a deleted file\'s all removed', () => {
+  assert.equal(proseDiff(patch('+# Title', '+', '+Text.'), 'markdown').status, 'added');
+  assert.equal(proseDiff(patch('-# Title', '-', '-Text.'), 'markdown').status, 'removed');
+  assert.equal(proseDiff(patch(' # Title', '+', '+Text.'), 'markdown').status, 'changed');
+});
+
+test('plain text paragraphs are runs of non-blank lines, kept as one run with their line breaks', () => {
+  const result = proseDiff(patch(' Ada left in 1998.', ' She wrote monthly.', ' ', '-The pier was built in 1974.', '+The pier was rebuilt in 1981.'), 'text').items;
+
+  assert.deepEqual(result[0], {
+    kind: 'unchanged',
+    block: { type: 'paragraph', runs: [{ text: 'Ada left in 1998.\nShe wrote monthly.' }], containers: [], lines: [1, 2] },
+    rows: [0, 1],
+  });
+  assert.deepEqual(shape(result), [
+    ['unchanged', [0, 1]],
+    ['changed', [3, 4]],
+  ]);
+});
+
+test('itemOfRow finds the item showing a row, else the nearest item before it, else the first', () => {
+  const result = items(' First.', ' ', '-A dog ran the quay.', '-', ' Last.', '+', '+At the top, the house.');
+
+  assert.equal(itemOfRow(result, 0), 0);
+  assert.equal(itemOfRow(result, 2), 1);
+  assert.equal(itemOfRow(result, 6), 3);
+  assert.equal(itemOfRow(result, 3), 1, 'a blank line goes to the item before it');
+  assert.equal(itemOfRow(result, 5), 2, 'a blank line goes to the item before it, by row');
+  assert.equal(itemOfRow(items(' ', ' Text.'), 0), 0);
+});
+
+test('itemOfRow finds a folded row\'s fold', () => {
+  const folded = foldItems(run('uuuuuuuuc'));
+
+  assert.equal(itemOfRow(folded, 4), 2);
+  assert.equal(itemOfRow(folded, 8), 5);
+});
+
+function run(kinds) {
+  return [...kinds].map((kind, row) => (kind === 'u' ? { kind: 'unchanged', block: null, rows: [row] } : { kind: 'changed', rows: [row] }));
+}
+
+function folds(list) {
+  return list.map((item) => (item.kind === 'fold' ? item.items.map((inner) => inner.rows[0]) : item.rows[0]));
+}
+
+test('a stretch at the document\'s start folds after its first two blocks, up to two blocks before a change', () => {
+  assert.deepEqual(folds(foldItems(run('uuuuuuuuuuc'))), [0, 1, [2, 3, 4, 5, 6, 7], 8, 9, 10]);
+});
+
+test('a stretch at the document\'s end folds two blocks after a change, up to its last two blocks', () => {
+  assert.deepEqual(folds(foldItems(run('cuuuuuuuuuu'))), [0, 1, 2, [3, 4, 5, 6, 7, 8], 9, 10]);
+});
+
+test('a stretch between changes folds what is more than two blocks from each, when that hides exactly four', () => {
+  assert.deepEqual(folds(foldItems(run('cuuuuuuuuc'))), [0, 1, 2, [3, 4, 5, 6], 7, 8, 9]);
+});
+
+test('a stretch that would hide fewer than four blocks doesn\'t fold', () => {
+  assert.deepEqual(folds(foldItems(run('cuuuuuuuc'))), [0, 1, 2, 3, 4, 5, 6, 7, 8]);
+});
+
+test('a kept row opens its block and splits the fold, each part folding only if it hides four', () => {
+  const kinds = 'cuuuuuuuuuuuuuuc';
+
+  assert.deepEqual(folds(foldItems(run(kinds), [7])), [0, 1, 2, [3, 4, 5, 6], 7, [8, 9, 10, 11, 12], 13, 14, 15]);
+  assert.deepEqual(folds(foldItems(run(kinds), new Set([5]))), [0, 1, 2, 3, 4, 5, [6, 7, 8, 9, 10, 11, 12], 13, 14, 15]);
+});
+
+test('a document with no change folds nothing', () => {
+  assert.deepEqual(folds(foldItems(run('uuuuuuuuuuuu'))), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+});
+
+test('Tighten the opening chapter: changed words, a rewrap, a formatting change, a removed and an added paragraph', () => {
+  const prose = recordedProse('Tighten the opening chapter', 'chapters/01-arrival.md', 'markdown');
+  const [, , town, rewrap, bold, , , key, dog, , , top] = prose.items;
+
+  assert.equal(prose.status, 'changed');
+  assert.deepEqual(
+    prose.items.map((item) => item.kind),
+    ['unchanged', 'unchanged', 'changed', 'changed', 'changed', 'unchanged', 'unchanged', 'changed', 'removed', 'unchanged', 'unchanged', 'added'],
+  );
+  assert.deepEqual(marked(town.segments), [
+    ['equal', 'The town was smaller than her mother had '],
+    ['delete', 'described it'],
+    ['insert', 'promised'],
+    ['equal', ', a row of '],
+    ['insert', 'slate-'],
+    ['equal', 'grey houses leaning toward the water as if they were listening for something.'],
+  ]);
+  assert.deepEqual([rewrap.old.lines, rewrap.new.lines, rewrap.formatting, rewrap.segments.length], [[8, 9], [8, 10], false, 1]);
+  assert.equal(rewrap.segments[0].op, 'equal');
+  assert.equal(bold.formatting, true);
+  assert.deepEqual(bold.segments[0].runs.find((run) => run.strong), { text: 'last', strong: true });
+  assert.deepEqual(marked(key.segments), [
+    ['equal', 'a '],
+    ['insert', 'brass '],
+    ['equal', 'key she had never'],
+    ['insert', ' once'],
+    ['equal', ' used'],
+  ]);
+  assert.match(text(dog.block.runs), /^A dog ran the length of the quay/);
+  assert.match(text(top.block.runs), /^At the top, the house was waiting/);
+});
+
+test('Revise chapter two: a table cell, an added row, a checked task and a paragraph turned into a heading', () => {
+  const prose = recordedProse('Revise chapter two', 'chapters/02-the-harbour.md', 'markdown');
+  const rows = prose.items.filter((item) => (item.block ?? item.new).type === 'row');
+  const task = prose.items.find((item) => item.kind === 'changed' && item.new.containers.at(-1)?.task === 'done');
+  const removed = prose.items.filter((item) => item.kind === 'removed').map((item) => [item.block.type, text(item.block.runs)]);
+  const added = prose.items.filter((item) => item.kind === 'added').map((item) => [item.block.type, text(item.block.runs ?? item.block.cells.flat())]);
+
+  assert.deepEqual(
+    rows.map((item) => item.kind),
+    ['unchanged', 'unchanged', 'changed', 'unchanged', 'added'],
+  );
+  assert.deepEqual(rows[2].cells.map(marked), [
+    [['equal', "Gull's Rest"]],
+    [
+      ['equal', '11:'],
+      ['delete', '15'],
+      ['insert', '45'],
+    ],
+    [['equal', 'Stone pier']],
+  ]);
+  assert.deepEqual(rows[4].block.cells.map(text), ['Night Mail', '22:05', 'North']);
+  assert.deepEqual([task.old.containers.at(-1).task, task.formatting, marked(task.segments)], ['open', true, [['equal', 'post the letter to Ruth']]]);
+  assert.deepEqual(removed, [['paragraph', 'Things to ask about:']]);
+  assert.deepEqual(added.slice(1), [
+    ['heading', 'Things to ask about'],
+    ['paragraph', 'whether the roof still leaks'],
+  ]);
+});
+
+test('Fix a date in the appendix: one changed entry between two folds', () => {
+  const prose = recordedProse('Fix a date in the appendix', 'appendix.md', 'markdown');
+  const folded = foldItems(prose.items);
+  const changed = folded.filter((item) => item.kind === 'changed');
+
+  assert.deepEqual(
+    folded.map((item) => (item.kind === 'fold' ? item.items.length : item.kind)),
+    ['unchanged', 'unchanged', 76, 'unchanged', 'unchanged', 'changed', 'unchanged', 'unchanged', 36, 'unchanged', 'unchanged'],
+  );
+  assert.deepEqual(marked(changed[0].segments), [
+    ['equal', 'Entry 80: Logged on '],
+    ['delete', '1'],
+    ['insert', '11'],
+    ['equal', ' May, wind from the north, two boats out.'],
+  ]);
+});
+
+test('notes.txt in Tighten the opening chapter: a changed paragraph keeping its line break, and an added one', () => {
+  const prose = recordedProse('Tighten the opening chapter', 'notes.txt', 'text');
+
+  assert.deepEqual(shape(prose.items), [
+    ['unchanged', [0, 1]],
+    ['changed', [3, 4, 5]],
+    ['unchanged', [7, 8]],
+    ['added', [10, 11]],
+  ]);
+  assert.deepEqual(marked(prose.items[1].segments), [
+    ['equal', 'The harbour has two piers: the old stone one\nand the ferry pier '],
+    ['delete', 'built'],
+    ['insert', 'rebuilt'],
+    ['equal', ' in '],
+    ['delete', '1974'],
+    ['insert', '1981'],
+    ['equal', '.'],
+  ]);
+});
+
+test('the first version of notes.txt is an added file', () => {
+  const prose = recordedProse('Start the book', 'notes.txt', 'text');
+
+  assert.deepEqual([prose.status, prose.items.length], ['added', 3]);
+});

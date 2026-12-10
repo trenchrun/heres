@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { diffTokens, pairLines, tokenize } from '../js/word-diff.js';
+import { diffTokens, editSegments, MIN_SIMILARITY, pairLines, tokenize } from '../js/word-diff.js';
 
 const hunk = (...lines) => ({ lines: lines.map((line) => ({ kind: line[0], text: line.slice(1) })) });
 
@@ -99,4 +99,52 @@ test('pairLines gives ranges in a change block of 200 lines', () => {
   const added = Array.from({ length: 100 }, (_, index) => `+value ${index}!`);
 
   assert.deepEqual(pairLines(hunk(...removed, ...added)).get(100).ranges, [[7, 8]]);
+});
+
+const joined = (text, segments, side) => segments.map((segment) => (segment[side] ? text.slice(...segment[side]) : '')).join('');
+
+test('editSegments gives equal, deleted and inserted segments in order, a deletion before its insertion', () => {
+  assert.deepEqual(editSegments('the grey houses', 'the slate houses'), [
+    { op: 'equal', old: [0, 4], new: [0, 4] },
+    { op: 'delete', old: [4, 8] },
+    { op: 'insert', new: [4, 9] },
+    { op: 'equal', old: [8, 15], new: [9, 16] },
+  ]);
+});
+
+test('editSegments merges adjacent changed tokens and gives a lone insertion or deletion', () => {
+  assert.deepEqual(editSegments('a b', 'a new b'), [
+    { op: 'equal', old: [0, 2], new: [0, 2] },
+    { op: 'insert', new: [2, 6] },
+    { op: 'equal', old: [2, 3], new: [6, 7] },
+  ]);
+  assert.deepEqual(editSegments('one two three', 'one'), [
+    { op: 'equal', old: [0, 3], new: [0, 3] },
+    { op: 'delete', old: [3, 13] },
+  ]);
+});
+
+test('editSegments of equal texts is one equal segment, and of empty texts none', () => {
+  assert.deepEqual(editSegments('same', 'same'), [{ op: 'equal', old: [0, 4], new: [0, 4] }]);
+  assert.deepEqual(editSegments('', ''), []);
+});
+
+test('editSegments\' segments join back to each side\'s text', () => {
+  const pairs = [
+    ['The town was smaller than her mother had described it, a row of grey houses', 'The town was smaller than her mother had promised, a row of slate-grey houses'],
+    ['call(a, b)', 'call(xy)'],
+    ['', 'added'],
+    ['removed', ''],
+    ['naïve ☕ text', 'naïve 😀 texts'],
+  ];
+  for (const [oldText, newText] of pairs) {
+    const segments = editSegments(oldText, newText);
+    assert.equal(joined(oldText, segments, 'old'), oldText);
+    assert.equal(joined(newText, segments, 'new'), newText);
+    assert.ok(segments.every((segment, index) => index === 0 || segment.op !== segments[index - 1].op), 'no two adjacent segments share an op');
+  }
+});
+
+test('MIN_SIMILARITY is the share pairLines needs to highlight a pair', () => {
+  assert.equal(MIN_SIMILARITY, 0.4);
 });

@@ -1,0 +1,54 @@
+/** Kinds of changed files by extension, the switches that show them by their views, and whether a header offers that view. */
+
+/** @typedef {'markdown'|'text'|'image'|'svg'|'other'} Kind */
+
+const KINDS = new Map([
+  ...['md', 'markdown', 'mdown', 'mkd', 'mkdn'].map((extension) => [extension, 'markdown']),
+  ...['txt', 'text'].map((extension) => [extension, 'text']),
+  ...['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'ico', 'tif', 'tiff', 'avif', 'heic', 'heif'].map((extension) => [extension, 'image']),
+  ['svg', 'svg'],
+]);
+const TOOLS = { markdown: 'renderedMarkdown', text: 'readingView', image: 'imageCompare', svg: 'svgCompare' };
+const TYPES = {
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  gif: 'image/gif',
+  webp: 'image/webp',
+  bmp: 'image/bmp',
+  ico: 'image/x-icon',
+  tif: 'image/tiff',
+  tiff: 'image/tiff',
+  avif: 'image/avif',
+  heic: 'image/heic',
+  heif: 'image/heic',
+  svg: 'image/svg+xml',
+};
+const NO_VIEW = new Set(['submodule', 'lfs', 'repository']);
+
+/** The kind of a change's file from its path's extension, ignoring case: the new path, or the old one for a deletion. */
+export function fileKind(change) {
+  return KINDS.get(extension(change.path)) ?? 'other';
+}
+
+/** The switch that shows a kind with its view: renderedMarkdown, readingView, imageCompare, svgCompare, or null for other. */
+export function viewTool(kind) {
+  return TOOLS[kind] ?? null;
+}
+
+/** The MIME type of an image or SVG path, by extension, or null. */
+export function imageType(path) {
+  return Object.hasOwn(TYPES, extension(path)) ? TYPES[extension(path)] : null;
+}
+
+/** Whether a change's header offers its kind's view, by `classify`'s result: not for other files, submodules, LFS pointers, repositories or binary prose. */
+export function offersView(kind, result) {
+  if (viewTool(kind) === null || NO_VIEW.has(result.state)) return false;
+  return !(result.state === 'binary' && (kind === 'markdown' || kind === 'text'));
+}
+
+function extension(path) {
+  const name = path.slice(path.lastIndexOf('/') + 1);
+  const dot = name.lastIndexOf('.');
+  return dot <= 0 ? '' : name.slice(dot + 1).toLowerCase();
+}

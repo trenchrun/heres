@@ -337,6 +337,8 @@ test('mock setTool keeps the last value set for a tool', async () => {
   await bridge.request('setTool', { tool: 'imageCompare', on: false });
   await bridge.request('setTool', { tool: 'imageCompare', on: true });
   const { on } = await bridge.request('mode');
+  // the modeChanged events fire on a timer, after which the next test's bridge would receive them
+  await new Promise((done) => setTimeout(done));
 
   assert.deepEqual([on.includes('svgCompare'), on.includes('imageCompare')], [false, true]);
 });
