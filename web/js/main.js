@@ -596,7 +596,7 @@ async function turnOnOffered() {
   state.offer = busy;
   showOffer();
   try {
-    await bridge.request('turnOnTool', { tool: busy.tool });
+    await bridge.request('setTool', { tool: busy.tool, on: true });
   } catch (error) {
     if (state.offer !== busy) {
       showNotice(`${TOOL_NAMES[busy.tool]} couldn't be turned on: ${error.message}`, { failure: true });

@@ -102,7 +102,7 @@ final class Recorder {
         case .git(let request):
             reply = await BridgeReply.run(request, on: client)
         case .prefs, .setPrefs, .copyText, .takeNavigation, .showWorktree, .setSelection, .sendSelection, .setReview, .sendReview, .takeReplies, .contextMenu,
-             .revealInFinder, .link, .agentStatus, .takeAutoFetch, .mode, .turnOnTool:
+             .revealInFinder, .link, .agentStatus, .takeAutoFetch, .mode, .setTool:
             throw ToolError(description: "\(kind) is answered by the bridge itself and isn't recorded.")
         case .action, .removeWorktree, .cleanUp, .switchBranch, .createBranch:
             throw ToolError(description: "\(kind) is an action that writes to the repo and isn't recorded.")

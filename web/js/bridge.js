@@ -216,7 +216,7 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay, now }) {
     }
     if (SETTINGS_KINDS.has(kind)) return settings(kind, params);
     if (MODES_KINDS.has(kind)) return modes(kind, params);
-    if (kind === 'mode' || kind === 'turnOnTool') return mode(kind, params);
+    if (kind === 'mode' || kind === 'setTool') return mode(kind, params);
     if (kind === 'agentStatus') return agentStatus();
     if (kind === 'changes' && downloaded?.has(`${params.hash} ${params.parent}`) === false) {
       return failure('contentsNotDownloaded', NOT_DOWNLOADED);
@@ -371,17 +371,19 @@ function mockSettings(location, fetch, query) {
 }
 
 // the modes fixture's reply for ?mode=engineering or product, Engineering's without it, less the switches ?off=<tool>[,<tool>…] names,
-// then with the switches and choice tools ?on=<tool>[,<tool>…] names, and with the ones turnOnTool turned on, which then sends modeChanged
+// then with the switches and choice tools ?on=<tool>[,<tool>…] names, then with the switches setTool set, which then sends modeChanged
 function mockMode(location, fetch, query) {
   const name = query.get('mode') ?? 'engineering';
   const off = query.get('off')?.split(',') ?? [];
   const on = query.get('on')?.split(',') ?? [];
   const turnedOn = new Set();
+  const turnedOff = new Set();
   let recorded;
   return async (kind, params) => {
-    if (kind === 'turnOnTool') {
+    if (kind === 'setTool') {
       if (query.has('modesSaveError')) return failure('modesFailed', MODES_SAVE_ERROR);
-      turnedOn.add(params.tool);
+      (params.on ? turnedOff : turnedOn).delete(params.tool);
+      (params.on ? turnedOn : turnedOff).add(params.tool);
       setTimeout(() => globalThis.heres.onEvent({ type: 'modeChanged' }));
       return { ok: true, data: {} };
     }
@@ -405,6 +407,7 @@ function mockMode(location, fetch, query) {
       else switches.add(tool);
     }
     for (const tool of turnedOn) switches.add(tool);
+    for (const tool of turnedOff) switches.delete(tool);
     return { ok: true, data: { ...reply.data, choices, on: [...switches] } };
   };
 }

@@ -9,7 +9,7 @@ public enum BridgeRequest: Sendable, Equatable {
     case setSelection(SelectionReport), sendSelection(SelectionReport), action(RepoAction)
     case setReview(Review?, unsent: Int), sendReview(Review, sent: [Int], unsent: Int), takeReplies, agentStatus, takeAutoFetch
     case removeWorktree(WorktreeTarget, agentSession: Bool), cleanUp(CleanupRequest)
-    case switchBranch(SwitchRequest), createBranch(name: RefName, start: CommitHash), mode, turnOnTool(String)
+    case switchBranch(SwitchRequest), createBranch(name: RefName, start: CommitHash), mode, setTool(String, on: Bool)
 
     /// The largest `setPrefs` params, in bytes once encoded as JSON.
     public static let prefsLimit = 64 << 10
@@ -121,11 +121,11 @@ public enum BridgeRequest: Sendable, Equatable {
         case "mode":
             try params.rejectingUnknownKeys([])
             return .mode
-        case "turnOnTool":
-            try params.rejectingUnknownKeys(["tool"])
+        case "setTool":
+            try params.rejectingUnknownKeys(["tool", "on"])
             let tool = try params.string("tool")
             guard ToolCatalog.isSwitch(tool) else { throw .invalidRequest(field: "tool", reason: "expected a switch's id") }
-            return .turnOnTool(tool)
+            return .setTool(tool, on: try params.bool("on"))
         default: throw .invalidRequest(field: "kind", reason: "unknown kind \"\(kind)\"")
         }
     }

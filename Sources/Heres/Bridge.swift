@@ -240,9 +240,9 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             }
         case .mode:
             return .success(modes.windowReply(forRepository: RepoKey(root: client.repo.commonDir)))
-        case .turnOnTool(let tool):
+        case .setTool(let tool, let on):
             do throws(GitError) {
-                try modes.turnOn(tool, forRepository: RepoKey(root: client.repo.commonDir))
+                try modes.setTool(tool, on: on, forRepository: RepoKey(root: client.repo.commonDir))
                 return .success([:])
             } catch {
                 var message = "\(error)"

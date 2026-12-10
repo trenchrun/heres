@@ -9,7 +9,7 @@ public enum Mode: String, CaseIterable, Sendable {
 
 /// A region of the window, in display order.
 public enum ToolRegion: String, CaseIterable, Sendable {
-    case words, history, details, changes, workingState, agent, actions
+    case words, history, details, changes, fileViews, workingState, agent, actions
 }
 
 /// How a region takes its tools: one tool among several, or each tool on or off.
@@ -28,7 +28,7 @@ public enum ToolCatalog {
     public static func kind(of region: ToolRegion) -> RegionKind {
         switch region {
         case .words, .history, .details, .changes: .choice
-        case .workingState, .agent, .actions: .switches
+        case .fileViews, .workingState, .agent, .actions: .switches
         }
     }
 
@@ -37,7 +37,9 @@ public enum ToolCatalog {
         Tool(id: "gitTerms", region: .words), Tool(id: "plainWords", region: .words),
         Tool(id: "laneGraph", region: .history), Tool(id: "timeline", region: .history),
         Tool(id: "commitPane", region: .details), Tool(id: "timelineCard", region: .details),
-        Tool(id: "lineDiff", region: .changes),
+        Tool(id: "lineDiff", region: .changes), Tool(id: "whatChanged", region: .changes),
+        Tool(id: "renderedMarkdown", region: .fileViews), Tool(id: "readingView", region: .fileViews), Tool(id: "imageCompare", region: .fileViews),
+        Tool(id: "svgCompare", region: .fileViews),
         Tool(id: "uncommitted", region: .workingState), Tool(id: "unsaved", region: .workingState), Tool(id: "worktrees", region: .workingState),
         Tool(id: "drafts", region: .workingState), Tool(id: "ranges", region: .workingState),
         Tool(id: "status", region: .agent), Tool(id: "plainStatus", region: .agent), Tool(id: "notes", region: .agent),
@@ -52,7 +54,8 @@ public enum ToolCatalog {
         ids(in: region).first.map { (region, $0) }
     })
 
-    private static let engineeringSwitches = switches.subtracting(["unsaved", "drafts", "plainStatus", "getLatest", "taskCommits", "plainReplies"])
+    private static let engineeringSwitches = switches.subtracting(ids(in: .fileViews))
+        .subtracting(["unsaved", "drafts", "plainStatus", "getLatest", "taskCommits", "plainReplies"])
     private static let productChoices = firstChoices.merging([.words: "plainWords", .history: "timeline", .details: "timelineCard"]) { $1 }
     private static let productSwitches = engineeringSwitches
         .subtracting(["uncommitted", "worktrees", "ranges", "status", "selection", "fetch", "pull", "switch", "newBranch", "cleanUp"])

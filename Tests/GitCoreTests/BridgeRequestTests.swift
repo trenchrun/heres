@@ -582,20 +582,25 @@ private func switchParams(
         #expect { try BridgeRequest.decode(kind: "mode", params: ["mode": .string("product")]) } throws: { invalidField($0) == "mode" }
     }
 
-    @Test(arguments: ["uncommitted", "notes", "selection", "reviews", "cleanUp"])
-    func turnOnToolDecodesASwitch(tool: String) throws {
-        #expect(try BridgeRequest.decode(kind: "turnOnTool", params: ["tool": .string(tool)]) == .turnOnTool(tool))
+    @Test(arguments: [("uncommitted", true), ("notes", false), ("selection", true), ("cleanUp", false), ("renderedMarkdown", true), ("svgCompare", false)])
+    func setToolDecodesASwitchTurnedOnOrOff(tool: String, on: Bool) throws {
+        #expect(try BridgeRequest.decode(kind: "setTool", params: ["tool": .string(tool), "on": .bool(on)]) == .setTool(tool, on: on))
     }
 
     @Test(arguments: [
-        ([:], "tool"),
-        (["tool": JSONValue.bool(true)], "tool"),
-        (["tool": .string("laneGraph")], "tool"),
-        (["tool": .string("timeline")], "tool"),
-        (["tool": .string("notes"), "mode": .string("product")], "mode"),
+        (["on": JSONValue.bool(true)], "tool"),
+        (["tool": .bool(true), "on": .bool(true)], "tool"),
+        (["tool": .string("laneGraph"), "on": .bool(true)], "tool"),
+        (["tool": .string("whatChanged"), "on": .bool(true)], "tool"),
+        (["tool": .string("fileViews"), "on": .bool(true)], "tool"),
+        (["tool": .string("filmstrip"), "on": .bool(true)], "tool"),
+        (["tool": .string("notes")], "on"),
+        (["tool": .string("notes"), "on": .string("true")], "on"),
+        (["tool": .string("notes"), "on": .number(1)], "on"),
+        (["tool": .string("notes"), "on": .bool(true), "mode": .string("product")], "mode"),
     ] as [([String: JSONValue], String)])
-    func turnOnToolRefusesNamingItsField(params: [String: JSONValue], field: String) {
-        #expect { try BridgeRequest.decode(kind: "turnOnTool", params: params) } throws: { invalidField($0) == field }
+    func setToolRefusesNamingItsField(params: [String: JSONValue], field: String) {
+        #expect { try BridgeRequest.decode(kind: "setTool", params: params) } throws: { invalidField($0) == field }
     }
 
     @Test func removeWorktreeDecodesItsTargetAndWhetherASessionIsOpen() throws {

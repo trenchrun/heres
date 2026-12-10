@@ -71,10 +71,10 @@ extension ModeStore {
         try write { url throws(GitError) in try ModeSettings.setRepositoryMode(mode, commonDir: key.path, in: url) }
     }
 
-    /// Turns a switch on in the repository's current mode.
-    func turnOn(_ tool: String, forRepository key: RepoKey) throws(GitError) {
+    /// Sets a switch in the repository's mode and tells the windows.
+    func setTool(_ tool: String, on: Bool, forRepository key: RepoKey) throws(GitError) {
         let mode = mode(ofRepository: key).mode
-        try write { url throws(GitError) in try ModeSettings.setTools([tool: .bool(true)], mode: mode, in: url) }
+        try write { url throws(GitError) in try ModeSettings.setTools([tool: .bool(on)], mode: mode, in: url) }
     }
 
     /// Answers a Settings page modes request.

@@ -303,11 +303,11 @@ for (const id of ['filmstrip', 'history']) {
   });
 }
 
-test('mock turnOnTool answers {}, then sends modeChanged with the tool on in the mode\'s reply', async () => {
+test('mock setTool on answers {}, then sends modeChanged with the tool on in the mode\'s reply', async () => {
   const bridge = mockBridge('?mock&mode=product&off=notes');
   const changed = nextEvent(bridge, 'modeChanged');
 
-  const reply = await bridge.request('turnOnTool', { tool: 'ranges' });
+  const reply = await bridge.request('setTool', { tool: 'ranges', on: true });
   await changed;
 
   assert.deepEqual([reply, (await bridge.request('mode')).on.toSorted()], [
@@ -316,12 +316,37 @@ test('mock turnOnTool answers {}, then sends modeChanged with the tool on in the
   ]);
 });
 
-test('mock modesSaveError fails turnOnTool with modesFailed and sends no modeChanged', async () => {
+test('mock setTool off answers {}, then sends modeChanged with the tool off in the mode\'s reply, after on', async () => {
+  const bridge = mockBridge('?mock&mode=product&on=renderedMarkdown,ranges');
+  const changed = nextEvent(bridge, 'modeChanged');
+
+  const reply = await bridge.request('setTool', { tool: 'renderedMarkdown', on: false });
+  await changed;
+
+  assert.deepEqual([reply, (await bridge.request('mode')).on.toSorted()], [
+    {},
+    ['drafts', 'getLatest', 'notes', 'plainReplies', 'plainStatus', 'ranges', 'reviews', 'taskCommits', 'unsaved'],
+  ]);
+});
+
+test('mock setTool keeps the last value set for a tool', async () => {
+  const bridge = mockBridge('?mock');
+
+  await bridge.request('setTool', { tool: 'svgCompare', on: true });
+  await bridge.request('setTool', { tool: 'svgCompare', on: false });
+  await bridge.request('setTool', { tool: 'imageCompare', on: false });
+  await bridge.request('setTool', { tool: 'imageCompare', on: true });
+  const { on } = await bridge.request('mode');
+
+  assert.deepEqual([on.includes('svgCompare'), on.includes('imageCompare')], [false, true]);
+});
+
+test('mock modesSaveError fails setTool with modesFailed and sends no modeChanged', async () => {
   const bridge = mockBridge('?mock&off=notes&modesSaveError');
   const events = [];
   bridge.onEvent((event) => events.push(event.type));
 
-  await assert.rejects(bridge.request('turnOnTool', { tool: 'notes' }), {
+  await assert.rejects(bridge.request('setTool', { tool: 'notes', on: true }), {
     code: 'modesFailed',
     message:
       'Invalid /Users/you/Library/Application Support/io.github.trenchrun.heres/modes.json: couldn\'t be written: ' +

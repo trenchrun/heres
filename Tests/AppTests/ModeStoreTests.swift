@@ -72,13 +72,14 @@ private struct Folder {
         let store = folder.store(calls)
 
         try store.setRepositoryMode(.product, forRepository: repository)
-        try store.turnOn("switch", forRepository: repository)
+        try store.setTool("switch", on: true, forRepository: repository)
+        try store.setTool("switch", on: false, forRepository: repository)
         _ = store.reply(to: .setDefaultMode(.product))
         _ = store.reply(to: .setTools(mode: .engineering, changes: ["fetch": .bool(false)]))
         _ = store.reply(to: .resetTools(.engineering))
         _ = store.reply(to: .resetModes)
 
-        #expect(calls.count == 6)
+        #expect(calls.count == 7)
     }
 
     @Test func aFailedWriteDoesntRunOnChange() throws {
@@ -163,17 +164,42 @@ private struct Folder {
         #expect(store.mode(ofRepository: repository) == (.product, false))
     }
 
-    @Test func turnOnWritesToTheRepositorysCurrentMode() throws {
+    @Test func setToolOnWritesToTheRepositorysCurrentMode() throws {
         let folder = try Folder()
         defer { folder.remove() }
         let store = folder.store()
         try store.setRepositoryMode(.product, forRepository: repository)
 
-        try store.turnOn("switch", forRepository: repository)
+        try store.setTool("switch", on: true, forRepository: repository)
 
         let stored = try ModeSettings.read(from: folder.file)
         #expect(stored.resolved(.product).on.contains("switch"))
         #expect(!stored.isCustomized(.engineering))
+    }
+
+    @Test func setToolOffWritesToTheRepositorysCurrentMode() throws {
+        let folder = try Folder()
+        defer { folder.remove() }
+        let store = folder.store()
+        try store.setRepositoryMode(.product, forRepository: repository)
+
+        try store.setTool("notes", on: false, forRepository: repository)
+
+        let stored = try ModeSettings.read(from: folder.file)
+        #expect(!stored.resolved(.product).on.contains("notes"))
+        #expect(!stored.isCustomized(.engineering))
+    }
+
+    @Test func aSwitchSetBackToItsDefaultLeavesNoKey() throws {
+        let folder = try Folder(#"{"version": 1, "defaultMode": "engineering"}"#)
+        defer { folder.remove() }
+        let store = folder.store()
+
+        try store.setTool("renderedMarkdown", on: true, forRepository: repository)
+        try store.setTool("renderedMarkdown", on: false, forRepository: repository)
+
+        let stored = try JSONDecoder().decode([String: JSONValue].self, from: Data(contentsOf: folder.file))
+        #expect(stored == ["version": .number(1), "defaultMode": .string("engineering")])
     }
 
     @Test func aTurnedOnToolIsActiveInTheRepositorysTools() throws {
@@ -181,7 +207,7 @@ private struct Folder {
         defer { folder.remove() }
         let store = folder.store()
 
-        try store.turnOn("ranges", forRepository: repository)
+        try store.setTool("ranges", on: true, forRepository: repository)
 
         #expect(store.tools(forRepository: repository).isActive("ranges"))
     }
