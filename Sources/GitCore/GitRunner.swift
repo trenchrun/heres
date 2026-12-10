@@ -25,6 +25,11 @@ public struct GitRunner: Sendable {
 
     /// Runs a command in a directory and returns its stdout as UTF-8, with invalid bytes replaced.
     public func run(_ command: GitCommand, in directory: URL) async throws(GitError) -> String {
+        String(decoding: try await runBytes(command, in: directory), as: UTF8.self)
+    }
+
+    /// Runs a command like `run`, returning stdout's bytes undecoded.
+    public func runBytes(_ command: GitCommand, in directory: URL) async throws(GitError) -> Data {
         let process = Process()
         process.executableURL = git
         process.arguments = command.arguments
@@ -78,7 +83,7 @@ public struct GitRunner: Sendable {
             guard command.allowedExitCodes.contains(status) else {
                 throw .failed(exitCode: status, stderr: String(decoding: stderr, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines))
             }
-            return String(decoding: stdout, as: UTF8.self)
+            return stdout
         case .failed(let error):
             if process.isRunning { process.terminate() }
             throw error

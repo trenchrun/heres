@@ -30,6 +30,8 @@ private func readCommands() throws -> [GitCommand] {
         .baseRefs, .branchDescriptions, .upstreamTracks([try RefName("refs/heads/a")]), .headTimes([hash]),
         .branchTips, .mergedBranches(into: hash), .unmergedCount(tip: hash, base: other),
         .tracks(nil), .tracks(try RefName("refs/heads/a")), .headBranch, .leftBehindCount, .stashEntries,
+        .fileDiff(commit: hash, parent: .emptyTree, path: try RepoPath("a.txt"), oldPath: nil, context: .wholeFile, emptyTree: sha1EmptyTree),
+        .treeEntry(hash, path: try RepoPath("a.txt")), .blob(other),
     ] + (try uncommittedDiffCommands())
 }
 
@@ -37,6 +39,7 @@ private func uncommittedDiffCommands() throws -> [GitCommand] {
     [
         .uncommittedChanges(base: .emptyTree, emptyTree: sha1EmptyTree),
         .uncommittedFileDiff(base: .emptyTree, path: try RepoPath("a.txt"), oldPath: nil, emptyTree: sha1EmptyTree),
+        .uncommittedFileDiff(base: .emptyTree, path: try RepoPath("a.txt"), oldPath: nil, context: .wholeFile, emptyTree: sha1EmptyTree),
         .untrackedFileDiff(path: try RepoPath("a.txt")),
     ]
 }
@@ -427,6 +430,27 @@ private func stashEntry() throws -> StashEntry {
         #expect(command.arguments.suffix(3) == ["--", "--output=x", "-p"])
     }
 
+    @Test func fileDiffWithWholeFileContextTakesAMillionLinesOfContextInPlaceOfThree() throws {
+        let command = GitCommand.fileDiff(
+            commit: try CommitHash(commitB), parent: .commit(try CommitHash(commitA)), path: try RepoPath("a.md"), oldPath: nil, context: .wholeFile,
+            emptyTree: sha1EmptyTree
+        )
+        #expect(command.arguments == global + [
+            "diff", "--no-color", "--no-ext-diff", "--no-textconv", "-M", "-C", "--histogram", "-U1000000", "--src-prefix=a/", "--dst-prefix=b/",
+            "--end-of-options", commitA, commitB, "--", "a.md",
+        ])
+    }
+
+    @Test func treeEntryListsThePathsModeTypeIdAndSizeAtTheCommitAfterEndOfOptions() throws {
+        #expect(GitCommand.treeEntry(try CommitHash(commitA), path: try RepoPath("-p")).arguments == global + [
+            "ls-tree", "-z", "--format=%(objectmode) %(objecttype) %(objectname) %(objectsize)", "--end-of-options", commitA, "--", "-p",
+        ])
+    }
+
+    @Test func blobPrintsTheBlobsBytes() throws {
+        #expect(GitCommand.blob(try CommitHash(commitA)).arguments == global + ["cat-file", "blob", commitA])
+    }
+
     @Test func blobCheckSendsTheIdsOnStdin() throws {
         let command = GitCommand.blobCheck([try CommitHash(commitA), try CommitHash(commitB)])
         #expect(command.arguments == global + ["cat-file", "--batch-check=%(objectname) %(objecttype) %(objectsize)"])
@@ -466,6 +490,16 @@ private func stashEntry() throws -> StashEntry {
         #expect(command.arguments == global + lfsOff + [
             "diff-index", "-p", "--no-color", "--no-ext-diff", "--no-textconv", "-M", "-C", "--histogram", "-U3", "--src-prefix=a/", "--dst-prefix=b/",
             "--ignore-submodules=dirty", "--end-of-options", commitA, "--", "src/util.txt", "src/helpers.txt",
+        ])
+    }
+
+    @Test func uncommittedFileDiffWithWholeFileContextTakesAMillionLinesOfContextInPlaceOfThree() throws {
+        let command = GitCommand.uncommittedFileDiff(
+            base: .commit(try CommitHash(commitA)), path: try RepoPath("a.md"), oldPath: nil, context: .wholeFile, emptyTree: sha1EmptyTree
+        )
+        #expect(command.arguments == global + lfsOff + [
+            "diff-index", "-p", "--no-color", "--no-ext-diff", "--no-textconv", "-M", "-C", "--histogram", "-U1000000", "--src-prefix=a/", "--dst-prefix=b/",
+            "--ignore-submodules=dirty", "--end-of-options", commitA, "--", "a.md",
         ])
     }
 

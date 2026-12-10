@@ -166,8 +166,8 @@ import RepoBuilder
             let readme = try CommitHash(clone.revParse("HEAD:README.md")), upstream = try RefName("refs/remotes/origin/main")
             let requests: [GitRequest] = [
                 .refs, .log(.all(heads: [])), .log(.head), .log(.ref(upstream)), .commit(head), .changes(head, .commit(parent)),
-                .fileDiff(commit: head, parent: .commit(parent), path: try RepoPath("src/b.txt"), oldPath: nil), .blobs([readme]),
-                .aheadBehind(upstream), .tracks(nil), .tracks(try RefName("refs/heads/main")),
+                .fileDiff(commit: head, parent: .commit(parent), path: try RepoPath("src/b.txt"), oldPath: nil, context: .hunks), .blobs([readme]),
+                .aheadBehind(upstream), .tracks(nil), .tracks(try RefName("refs/heads/main")), .content(at: head, path: try RepoPath("README.md")),
             ]
             let gitDir = clone.root.appendingPathComponent(".git")
             let before = try snapshot(gitDir)
@@ -190,6 +190,14 @@ import RepoBuilder
                 await #expect(throws: GitError.contentsNotDownloaded) { try await client.run(request) }
             }
             #expect(try snapshot(gitDir) == before)
+        }
+    }
+
+    @Test func contentOfABlobAPartialCloneLacksThrowsContentsNotDownloaded() async throws {
+        try await withPartialClone(filter: "blob:none") { source, _, client in
+            let commit = try CommitHash(source.revParse("HEAD~1"))
+
+            await #expect(throws: GitError.contentsNotDownloaded) { try await client.run(.content(at: commit, path: RepoPath("src/b.txt"))) }
         }
     }
 
@@ -285,7 +293,7 @@ private func renameComparison(in source: RepoBuilder) throws -> Comparison {
     let commit = try CommitHash(source.revParse("HEAD~1")), parent = Parent.commit(try CommitHash(source.revParse("HEAD~2")))
     return Comparison(
         download: .download(commit, parent), changes: .changes(commit, parent),
-        fileDiff: .fileDiff(commit: commit, parent: parent, path: try RepoPath("src/c.txt"), oldPath: try RepoPath("src/a.txt")),
+        fileDiff: .fileDiff(commit: commit, parent: parent, path: try RepoPath("src/c.txt"), oldPath: try RepoPath("src/a.txt"), context: .hunks),
         blobs: .blobs([try CommitHash(source.revParse("HEAD~2:src/a.txt")), try CommitHash(source.revParse("HEAD~1:src/b.txt"))])
     )
 }
@@ -294,7 +302,7 @@ private func rootComparison(in source: RepoBuilder) throws -> Comparison {
     let commit = try CommitHash(source.revParse("HEAD~2"))
     return Comparison(
         download: .download(commit, .emptyTree), changes: .changes(commit, .emptyTree),
-        fileDiff: .fileDiff(commit: commit, parent: .emptyTree, path: try RepoPath("src/a.txt"), oldPath: nil),
+        fileDiff: .fileDiff(commit: commit, parent: .emptyTree, path: try RepoPath("src/a.txt"), oldPath: nil, context: .hunks),
         blobs: .blobs([try CommitHash(source.revParse("HEAD~2:src/a.txt"))])
     )
 }

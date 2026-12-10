@@ -340,7 +340,7 @@ import RepoBuilder
         let shared = try SharedRepo.require()
 
         let diff = try await shared.client.run(
-            .fileDiff(commit: shared.rename, parent: .commit(shared.merge), path: RepoPath("src/helpers.txt"), oldPath: RepoPath("src/util.txt"))
+            .fileDiff(commit: shared.rename, parent: .commit(shared.merge), path: RepoPath("src/helpers.txt"), oldPath: RepoPath("src/util.txt"), context: .hunks)
         ).outputs["diff"] ?? ""
 
         #expect(diff.contains("+++ b/src/helpers.txt\n"))
@@ -508,7 +508,7 @@ import RepoBuilder
         _ = try await client.run(.uncommitted(base: nil))
         _ = try await client.run(.uncommitted(base: head))
         for path in ["edited.txt", "touched.txt"] {
-            _ = try await client.run(.uncommittedDiff(parent: .commit(head), path: RepoPath(path), oldPath: nil))
+            _ = try await client.run(.uncommittedDiff(parent: .commit(head), path: RepoPath(path), oldPath: nil, context: .hunks))
         }
         _ = try await client.run(.untrackedDiff(RepoPath("notes/todo.txt")))
 
@@ -540,7 +540,7 @@ import RepoBuilder
         let client = try await GitClient.open(builder.root, runner: makeRunner(home: builder.directory))
 
         let status = try await client.run(.uncommitted(base: nil)).outputs["status"] ?? ""
-        let diff = try await client.run(.uncommittedDiff(parent: .commit(head), path: RepoPath("story.txt"), oldPath: nil)).outputs["diff"] ?? ""
+        let diff = try await client.run(.uncommittedDiff(parent: .commit(head), path: RepoPath("story.txt"), oldPath: nil, context: .hunks)).outputs["diff"] ?? ""
 
         #expect(status.hasPrefix("u UU ") && status.hasSuffix(" story.txt\u{0}"))
         #expect(diff.contains("-base\n+<<<<<<< ours\n+ours\n+=======\n+theirs\n+>>>>>>> theirs\n"))
@@ -556,7 +556,7 @@ import RepoBuilder
         let client = try await GitClient.open(builder.root, runner: makeRunner(home: builder.directory))
 
         let diff = try await client.run(
-            .uncommittedDiff(parent: .commit(head), path: RepoPath("src/helpers.txt"), oldPath: RepoPath("src/util.txt"))
+            .uncommittedDiff(parent: .commit(head), path: RepoPath("src/helpers.txt"), oldPath: RepoPath("src/util.txt"), context: .hunks)
         ).outputs["diff"] ?? ""
 
         #expect(diff.hasPrefix("diff --git a/src/util.txt b/src/helpers.txt\n") && diff.components(separatedBy: "diff --git ").count == 2)
@@ -585,7 +585,7 @@ import RepoBuilder
         try builder.delete("gone.txt")
         let client = try await GitClient.open(builder.root, runner: makeRunner(home: builder.directory))
 
-        let outputs = try await client.run(.uncommittedDiff(parent: .commit(head), path: RepoPath("gone.txt"), oldPath: nil)).outputs
+        let outputs = try await client.run(.uncommittedDiff(parent: .commit(head), path: RepoPath("gone.txt"), oldPath: nil, context: .hunks)).outputs
 
         #expect(outputs["diff"]?.contains("deleted file mode 100644\n") == true)
         #expect(outputs["working"] == "")
@@ -602,6 +602,107 @@ import RepoBuilder
         let working = try await ["link.txt", "linked/file.txt"].asyncMap { try await client.run(.untrackedDiff(RepoPath($0))).outputs["working"] }
 
         #expect(working == ["", ""])
+    }
+
+    @Test func contentAtACommitIsTheEntryAndTheFilesExactBytesInBase64() async throws {
+        let (builder, commit) = try contentRepo()
+        defer { try? builder.remove() }
+        let client = try await GitClient.open(builder.root, runner: makeRunner(home: builder.directory))
+
+        let outputs = try await client.run(.content(at: commit, path: RepoPath("images/cover.png"))).outputs
+
+        #expect(outputs["entry"] == "100644 blob \(try builder.revParse("HEAD:images/cover.png")) 6\u{0}")
+        #expect(outputs["content"] == Data(coverBytes).base64EncodedString())
+    }
+
+    @Test func contentAtACommitOfAPathItLacksIsEmpty() async throws {
+        let (builder, commit) = try contentRepo()
+        defer { try? builder.remove() }
+        let client = try await GitClient.open(builder.root, runner: makeRunner(home: builder.directory))
+
+        let outputs = try await client.run(.content(at: commit, path: RepoPath("images/missing.png"))).outputs
+
+        #expect(outputs == ["entry": "", "content": ""])
+    }
+
+    @Test func contentAtACommitOfAFolderASymlinkOrASubmoduleIsItsEntryWithoutContent() async throws {
+        let (builder, commit) = try contentRepo()
+        defer { try? builder.remove() }
+        let client = try await GitClient.open(builder.root, runner: makeRunner(home: builder.directory))
+
+        let outputs = try await ["images", "link.png", "vendor"].asyncMap { try await client.run(.content(at: commit, path: RepoPath($0))).outputs }
+
+        #expect(outputs.map { $0["entry"]?.split(separator: " ").prefix(2).joined(separator: " ") } == ["040000 tree", "120000 blob", "160000 commit"])
+        #expect(outputs.map { $0["content"] } == ["", "", ""])
+    }
+
+    @Test func contentOverTheLimitIsTheEntryOrTheSizeWithoutContent() async throws {
+        let builder = try RepoBuilder()
+        defer { try? builder.remove() }
+        try builder.write("large.bin", bytes: Data(count: GitClient.contentLimit + 1))
+        let commit = try CommitHash(builder.commit("Add a large file"))
+        let client = try await GitClient.open(builder.root, runner: makeRunner(home: builder.directory))
+
+        let committed = try await client.run(.content(at: commit, path: RepoPath("large.bin"))).outputs
+        let working = try await client.run(.content(at: nil, path: RepoPath("large.bin"))).outputs
+
+        #expect(committed == ["entry": "100644 blob \(try builder.revParse("HEAD:large.bin")) 10485761\u{0}", "content": ""])
+        #expect(working == ["working": "10485761\n", "content": ""])
+    }
+
+    @Test func contentInTheWorkingTreeIsTheFilesSizeAndExactBytesInBase64() async throws {
+        let (builder, _) = try contentRepo()
+        defer { try? builder.remove() }
+        try builder.write("images/cover.png", bytes: Data(coverBytes + [0x01]))
+        let client = try await GitClient.open(builder.root, runner: makeRunner(home: builder.directory))
+
+        let outputs = try await client.run(.content(at: nil, path: RepoPath("images/cover.png"))).outputs
+
+        #expect(outputs == ["working": "7\n", "content": Data(coverBytes + [0x01]).base64EncodedString()])
+    }
+
+    @Test func contentInTheWorkingTreeOfASymlinkAPathThroughASymlinkedFolderOrAMissingFileIsEmpty() async throws {
+        let (builder, _) = try contentRepo()
+        defer { try? builder.remove() }
+        try builder.symlink("linked", to: "images")
+        let client = try await GitClient.open(builder.root, runner: makeRunner(home: builder.directory))
+
+        let outputs = try await ["link.png", "linked/cover.png", "images/missing.png"].asyncMap {
+            try await client.run(.content(at: nil, path: RepoPath($0))).outputs
+        }
+
+        #expect(outputs == Array(repeating: ["working": "", "content": ""], count: 3))
+    }
+
+    @Test func fileDiffWithWholeFileContextIsOneHunkHoldingEveryLine() async throws {
+        let builder = try RepoBuilder()
+        defer { try? builder.remove() }
+        try builder.write("chapter.md", fiftyLines(changing: nil))
+        let parent = try CommitHash(builder.commit("Add the chapter"))
+        try builder.write("chapter.md", fiftyLines(changing: 25))
+        let commit = try CommitHash(builder.commit("Edit line 25"))
+        let client = try await GitClient.open(builder.root, runner: makeRunner(home: builder.directory))
+
+        let diff = try await client.run(
+            .fileDiff(commit: commit, parent: .commit(parent), path: RepoPath("chapter.md"), oldPath: nil, context: .wholeFile)
+        ).outputs["diff"] ?? ""
+
+        #expect(hunkBodies(diff) == ["@@ -1,50 +1,50 @@\n" + wholeFilePatch(changing: 25)])
+    }
+
+    @Test func uncommittedDiffWithWholeFileContextIsOneHunkHoldingEveryLine() async throws {
+        let builder = try RepoBuilder()
+        defer { try? builder.remove() }
+        try builder.write("chapter.md", fiftyLines(changing: nil))
+        let head = try CommitHash(builder.commit("Add the chapter"))
+        try builder.write("chapter.md", fiftyLines(changing: 10))
+        let client = try await GitClient.open(builder.root, runner: makeRunner(home: builder.directory))
+
+        let diff = try await client.run(
+            .uncommittedDiff(parent: .commit(head), path: RepoPath("chapter.md"), oldPath: nil, context: .wholeFile)
+        ).outputs["diff"] ?? ""
+
+        #expect(hunkBodies(diff) == ["@@ -1,50 +1,50 @@\n" + wholeFilePatch(changing: 10)])
     }
 
     @Test func untrackedDiffOfATextFileIsAnAddedPatch() async throws {
@@ -737,6 +838,37 @@ private struct SharedRepo: Sendable {
 }
 
 private let sha1EmptyTree = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+
+// a PNG signature's first bytes and bytes that aren't UTF-8
+private let coverBytes: [UInt8] = [0x89, 0x50, 0x4e, 0x47, 0xff, 0xfe]
+
+private func contentRepo() throws -> (RepoBuilder, commit: CommitHash) {
+    let builder = try RepoBuilder()
+    do {
+        try builder.write("images/cover.png", bytes: Data(coverBytes))
+        try builder.symlink("link.png", to: "images/cover.png")
+        let vendor = builder.builder(forWorktree: builder.root.appendingPathComponent("vendor"))
+        try builder.initRepository(in: "vendor")
+        try vendor.write("lib.txt", "lib\n")
+        try vendor.commit("Start the library")
+        return (builder, try CommitHash(builder.commit("Add the cover")))
+    } catch {
+        try? builder.remove()
+        throw error
+    }
+}
+
+private func fiftyLines(changing changed: Int?) -> String {
+    (1...50).map { (line: Int) in line == changed ? "Line \(line), edited\n" : "Line \(line)\n" }.joined()
+}
+
+private func wholeFilePatch(changing changed: Int) -> String {
+    (1...50).map { $0 == changed ? "-Line \($0)\n+Line \($0), edited\n" : " Line \($0)\n" }.joined()
+}
+
+private func hunkBodies(_ diff: String) -> [String] {
+    diff.components(separatedBy: "\n@@ ").dropFirst().map { "@@ " + $0 }
+}
 
 private func lfsRepo() throws -> (RepoBuilder, marker: URL) {
     let builder = try RepoBuilder()

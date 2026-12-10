@@ -138,9 +138,41 @@ private func switchParams(
 
     @Test func fileDiffDecodesWithAndWithoutAnOldPath() throws {
         #expect(try BridgeRequest.decode(kind: "fileDiff", params: ["hash": hashA, "parent": hashB, "path": "src/b.txt", "oldPath": "src/a.txt"])
-            == .git(.fileDiff(commit: CommitHash(hashA), parent: .commit(CommitHash(hashB)), path: RepoPath("src/b.txt"), oldPath: RepoPath("src/a.txt"))))
+            == .git(.fileDiff(
+                commit: CommitHash(hashA), parent: .commit(CommitHash(hashB)), path: RepoPath("src/b.txt"), oldPath: RepoPath("src/a.txt"), context: .hunks
+            )))
         #expect(try BridgeRequest.decode(kind: "fileDiff", params: ["hash": hashA, "parent": "empty", "path": "README.md"])
-            == .git(.fileDiff(commit: CommitHash(hashA), parent: .emptyTree, path: RepoPath("README.md"), oldPath: nil)))
+            == .git(.fileDiff(commit: CommitHash(hashA), parent: .emptyTree, path: RepoPath("README.md"), oldPath: nil, context: .hunks)))
+    }
+
+    @Test(arguments: [(true, DiffContext.wholeFile), (false, .hunks)])
+    func fileDiffDecodesFullAsTheContext(full: Bool, context: DiffContext) throws {
+        #expect(try BridgeRequest.decode(kind: "fileDiff", params: ["hash": hashA, "parent": hashB, "path": "a.md", "full": full])
+            == .git(.fileDiff(commit: CommitHash(hashA), parent: .commit(CommitHash(hashB)), path: RepoPath("a.md"), oldPath: nil, context: context)))
+    }
+
+    @Test(arguments: ["fileDiff", "uncommittedDiff"])
+    func aFullThatIsntABooleanIsRefused(kind: String) {
+        #expect(throws: GitError.invalidRequest(field: "full", reason: "expected a boolean")) {
+            try BridgeRequest.decode(kind: kind, params: ["hash": hashA, "parent": hashB, "path": "a.md", "full": "yes"])
+        }
+    }
+
+    @Test func contentDecodesAtACommitOrInTheWorkingTree() throws {
+        #expect(try BridgeRequest.decode(kind: "content", params: ["hash": hashA, "path": "images/cover.png"])
+            == .git(.content(at: CommitHash(hashA), path: RepoPath("images/cover.png"))))
+        #expect(try BridgeRequest.decode(kind: "content", params: ["path": "images/cover.png"]) == .git(.content(at: nil, path: RepoPath("images/cover.png"))))
+    }
+
+    @Test(arguments: [
+        (["hash": JSONValue.string("HEAD"), "path": .string("a.png")], "hash"),
+        (["hash": .number(1), "path": .string("a.png")], "hash"),
+        (["hash": .string(hashA)], "path"),
+        (["path": .string("/etc/passwd")], "path"),
+        (["path": .string("../a.png")], "path"),
+    ])
+    func anInvalidContentRequestNamesTheField(params: [String: JSONValue], field: String) {
+        #expect { try BridgeRequest.decode(kind: "content", params: params) } throws: { invalidField($0) == field }
     }
 
     @Test func uncommittedDecodes() throws {
@@ -157,14 +189,20 @@ private func switchParams(
 
     @Test func uncommittedDiffDecodesAParentHashOrTheEmptyTreeWithAndWithoutAnOldPath() throws {
         #expect(try BridgeRequest.decode(kind: "uncommittedDiff", params: ["parent": hashA, "path": "src/b.txt", "oldPath": "src/a.txt"])
-            == .git(.uncommittedDiff(parent: .commit(CommitHash(hashA)), path: RepoPath("src/b.txt"), oldPath: RepoPath("src/a.txt"))))
+            == .git(.uncommittedDiff(parent: .commit(CommitHash(hashA)), path: RepoPath("src/b.txt"), oldPath: RepoPath("src/a.txt"), context: .hunks)))
         #expect(try BridgeRequest.decode(kind: "uncommittedDiff", params: ["parent": "empty", "path": "README.md"])
-            == .git(.uncommittedDiff(parent: .emptyTree, path: RepoPath("README.md"), oldPath: nil)))
+            == .git(.uncommittedDiff(parent: .emptyTree, path: RepoPath("README.md"), oldPath: nil, context: .hunks)))
+    }
+
+    @Test(arguments: [(true, DiffContext.wholeFile), (false, .hunks)])
+    func uncommittedDiffDecodesFullAsTheContext(full: Bool, context: DiffContext) throws {
+        #expect(try BridgeRequest.decode(kind: "uncommittedDiff", params: ["parent": hashA, "path": "a.md", "full": full])
+            == .git(.uncommittedDiff(parent: .commit(CommitHash(hashA)), path: RepoPath("a.md"), oldPath: nil, context: context)))
     }
 
     @Test func uncommittedDiffReadsANullOldPathAsAbsent() throws {
         #expect(try BridgeRequest.decode(kind: "uncommittedDiff", params: ["parent": hashA, "path": "a.txt", "oldPath": NSNull()])
-            == .git(.uncommittedDiff(parent: .commit(CommitHash(hashA)), path: RepoPath("a.txt"), oldPath: nil)))
+            == .git(.uncommittedDiff(parent: .commit(CommitHash(hashA)), path: RepoPath("a.txt"), oldPath: nil, context: .hunks)))
     }
 
     @Test func untrackedDiffDecodes() throws {

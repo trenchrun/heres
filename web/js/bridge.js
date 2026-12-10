@@ -62,7 +62,7 @@ const WORKTREE_ERROR = "Invalid path: isn't a worktree of this repository.";
 // a repository-level read's failure, which ?worktreesError replies to worktrees with
 const WORKTREES_ERROR = 'fatal: bad config line 12 in file /fixtures/scripted/.git/config';
 // the requests on the working tree, which ?agent's edit replays from the set's edited recording
-const WORKING_TREE_KINDS = new Set(['uncommitted', 'uncommittedDiff', 'untrackedDiff', 'blobs']);
+const WORKING_TREE_KINDS = new Set(['uncommitted', 'uncommittedDiff', 'untrackedDiff', 'blobs', 'content']);
 // Heres' Application Support folder, which the mock settings failures name
 const SUPPORT = '/Users/you/Library/Application Support/io.github.trenchrun.heres';
 // the Settings page's failures: ?settingsError's unreadable file, ?saveError's failed write and ?skillsFailure's failed skills install

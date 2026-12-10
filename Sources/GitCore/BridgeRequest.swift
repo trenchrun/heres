@@ -49,8 +49,9 @@ public enum BridgeRequest: Sendable, Equatable {
         case "fileDiff":
             return .git(.fileDiff(
                 commit: try params.hash("hash"), parent: try params.parent("parent"), path: try params.path("path"),
-                oldPath: try params.isPresent("oldPath") ? params.path("oldPath") : nil
+                oldPath: try params.isPresent("oldPath") ? params.path("oldPath") : nil, context: try params.context("full")
             ))
+        case "content": return .git(.content(at: try params.isPresent("hash") ? params.hash("hash") : nil, path: try params.path("path")))
         case "blobs": return .git(.blobs(try params.hashes("ids")))
         case "aheadBehind": return .git(.aheadBehind(try params.ref("upstream")))
         case "tracks": return .git(.tracks(params.isPresent("branch") ? try params.localBranch("branch") : nil))
@@ -58,7 +59,7 @@ public enum BridgeRequest: Sendable, Equatable {
         case "uncommittedDiff":
             return .git(.uncommittedDiff(
                 parent: try params.parent("parent"), path: try params.path("path"),
-                oldPath: try params.isPresent("oldPath") ? params.path("oldPath") : nil
+                oldPath: try params.isPresent("oldPath") ? params.path("oldPath") : nil, context: try params.context("full")
             ))
         case "untrackedDiff": return .git(.untrackedDiff(try params.path("path")))
         case "fetch": return .action(.fetch)
@@ -294,6 +295,12 @@ struct Params {
 
     func parent(_ name: String) throws(GitError) -> Parent {
         try string(name) == "empty" ? .emptyTree : .commit(hash(name))
+    }
+
+    /// A diff's context from a boolean asking for the whole file; absent means hunks.
+    func context(_ name: String) throws(GitError) -> DiffContext {
+        guard isPresent(name) else { return .hunks }
+        return try bool(name) ? .wholeFile : .hunks
     }
 
     func scope(_ name: String) throws(GitError) -> LogScope {
