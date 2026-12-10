@@ -50,6 +50,7 @@
   --comment-border: #ead6a8;
   --comment-current-bg: #fcefd2;
   --comment-accent: #b8790a;
+  --checker: #e4e4e8;
   --lane-0: #2f7de1;
   --lane-1: #e8710a;
   --lane-2: #1e9e5a;
@@ -113,6 +114,7 @@
     --comment-border: #5a4a2c;
     --comment-current-bg: #3a3020;
     --comment-accent: #e0a22e;
+    --checker: #38383d;
     --lane-0: #5a9cf8;
     --lane-1: #f59b4c;
     --lane-2: #4cc38a;
@@ -3099,6 +3101,153 @@ tr.prose-highlight {
   padding: 4px 0;
   font-size: 12px;
   line-height: 1.4;
+}
+
+/* Markdown images: loaded at the document's version, scaled down to the text's width, or a placeholder with their alt text and reason */
+
+.prose-image.prose-image-loaded {
+  padding: 0;
+  border: none;
+}
+
+.prose-image.prose-image-loaded::before {
+  content: none;
+}
+
+.prose-picture {
+  max-width: 100%;
+  height: auto;
+  vertical-align: bottom;
+  background: repeating-conic-gradient(var(--checker) 0% 25%, transparent 0% 50%) 0 0 / 16px 16px;
+}
+
+.prose-image-reason {
+  margin-left: 6px;
+  font-style: italic;
+}
+
+/* Image compare and SVG compare: images over a checkerboard, side by side or blended, never above their pixel size */
+
+.image-scroll {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+}
+
+.image-compare {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+  font: 12px/1.4 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+}
+
+.image-compare > .diff-state {
+  flex: none;
+}
+
+.image-layout {
+  display: flex;
+  flex: none;
+}
+
+.image-layout button {
+  padding: 1px 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--fg);
+  font-size: 11px;
+}
+
+.image-layout button:first-child {
+  border-radius: 4px 0 0 4px;
+}
+
+.image-layout button:last-child {
+  border-left: none;
+  border-radius: 0 4px 4px 0;
+}
+
+.image-layout button[aria-pressed='true'] {
+  background: var(--selection);
+}
+
+.image-sides {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 16px;
+  width: 100%;
+}
+
+.image-sides > .image-figure {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.image-figure {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  margin: 0;
+}
+
+.image-frame {
+  display: flex;
+  max-width: 100%;
+  border: 1px solid var(--border);
+}
+
+.image-picture {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  user-select: none;
+}
+
+.checkerboard {
+  background: repeating-conic-gradient(var(--checker) 0% 25%, var(--bg) 0% 50%) 0 0 / 16px 16px;
+}
+
+.image-caption,
+.image-blend-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--fg-dim);
+}
+
+.image-label {
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.image-details {
+  font: var(--mono);
+}
+
+.image-blend {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+}
+
+.image-blend-box {
+  position: relative;
+  border: 1px solid var(--border);
+}
+
+.image-blend-box > .image-picture {
+  position: absolute;
+}
+
+.image-slider {
+  width: 160px;
 }
 
 .diff-state {

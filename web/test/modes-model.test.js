@@ -155,12 +155,10 @@ test('modeRows gives Engineering a heading per region, a choice row per choice r
   ]);
 });
 
-test('modeRows gives Product its switches, with Image compare, SVG compare and the tools Engineering needs off', () => {
+test('modeRows gives Product its switches, with the tools Engineering needs off', () => {
   const off = modeRows(parseModesReply(reply()), 'product').filter((row) => row.kind === 'switch' && !row.value);
 
   assert.deepEqual(off.map((row) => row.label), [
-    'Image compare',
-    'SVG compare',
     'Uncommitted',
     'Worktrees',
     'Ranges',

@@ -28,10 +28,12 @@ const TYPES = {
   svg: 'image/svg+xml',
 };
 const NO_VIEW = new Set(['submodule', 'lfs', 'repository']);
-// each kind's chooser labels and title, by key in the words' views group
+// each kind's chooser labels, without and with its view, and title, by key in the words' views group
 const CHOOSERS = {
-  markdown: { label: 'rendered', title: 'markdownTitle' },
-  text: { label: 'reading', title: 'textTitle' },
+  markdown: { off: 'lines', on: 'rendered', title: 'markdownTitle' },
+  text: { off: 'lines', on: 'reading', title: 'textTitle' },
+  image: { off: 'info', on: 'compare', title: 'imageTitle' },
+  svg: { off: 'code', on: 'compare', title: 'svgTitle' },
 };
 
 /** The kind of a change's file from its path's extension, ignoring case: the new path, or the old one for a deletion. */
@@ -58,15 +60,15 @@ export function offersView(kind, result) {
 /** The header's chooser for a change in the window's tools: its switch, two options with labels, the chosen one and a title; null when it doesn't show. */
 export function chooserState(change, result, tools, words) {
   const kind = fileKind(change);
-  if (!Object.hasOwn(CHOOSERS, kind) || !offersView(kind, result)) return null;
+  if (!offersView(kind, result)) return null;
   const tool = viewTool(kind);
-  const { label, title } = CHOOSERS[kind];
+  const { off, on, title } = CHOOSERS[kind];
   return {
     tool,
     on: isActive(tools, tool),
     options: [
-      { on: false, label: words.views.lines },
-      { on: true, label: words.views[label] },
+      { on: false, label: words.views[off] },
+      { on: true, label: words.views[on] },
     ],
     title: fill(words.views[title], { mode: MODE_NAMES[tools.mode] }),
   };

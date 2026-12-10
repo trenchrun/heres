@@ -57,7 +57,10 @@ test('parseModeReply reads the fixture\'s Product reply', () => {
     mode: 'product',
     own: true,
     choices: { changes: 'lineDiff', details: 'timelineCard', history: 'timeline', words: 'plainWords' },
-    on: new Set(['drafts', 'getLatest', 'notes', 'plainReplies', 'plainStatus', 'readingView', 'renderedMarkdown', 'reviews', 'taskCommits', 'unsaved']),
+    on: new Set([
+      'drafts', 'getLatest', 'imageCompare', 'notes', 'plainReplies', 'plainStatus', 'readingView', 'renderedMarkdown', 'reviews', 'svgCompare',
+      'taskCommits', 'unsaved',
+    ]),
     error: null,
   });
 });

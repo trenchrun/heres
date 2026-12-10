@@ -53,12 +53,14 @@
           "on" : [
             "drafts",
             "getLatest",
+            "imageCompare",
             "notes",
             "plainReplies",
             "plainStatus",
             "readingView",
             "renderedMarkdown",
             "reviews",
+            "svgCompare",
             "taskCommits",
             "unsaved"
           ],
@@ -322,12 +324,12 @@
                     {
                       "customized" : false,
                       "id" : "imageCompare",
-                      "on" : false
+                      "on" : true
                     },
                     {
                       "customized" : false,
                       "id" : "svgCompare",
-                      "on" : false
+                      "on" : true
                     }
                   ]
                 },

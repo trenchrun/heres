@@ -141,8 +141,53 @@ test('the chooser doesn\'t show for other files, binary prose, submodules, LFS p
   }
 });
 
-test('images and SVGs have no chooser yet', () => {
+test('an image\'s chooser offers Info and Compare in git terms, and Details and Compare in plain words', () => {
+  const binary = { state: 'binary' };
+  assert.deepEqual(chooserState(change('images/cover.png'), binary, tools('engineering'), WORDS.gitTerms), {
+    tool: 'imageCompare',
+    on: false,
+    options: [
+      { on: false, label: 'Info' },
+      { on: true, label: 'Compare' },
+    ],
+    title: 'Images show this way in Engineering mode.',
+  });
+  assert.deepEqual(chooserState(change('images/sketch.jpg', { status: 'D' }), binary, tools('product', ['imageCompare']), WORDS.plainWords), {
+    tool: 'imageCompare',
+    on: true,
+    options: [
+      { on: false, label: 'Details' },
+      { on: true, label: 'Compare' },
+    ],
+    title: 'Images show this way in Product mode.',
+  });
+});
+
+test('an SVG\'s chooser offers Diff and Compare in git terms, and Code and Compare in plain words', () => {
+  assert.deepEqual(chooserState(change('images/map.svg'), TEXT, tools('engineering', ['svgCompare']), WORDS.gitTerms), {
+    tool: 'svgCompare',
+    on: true,
+    options: [
+      { on: false, label: 'Diff' },
+      { on: true, label: 'Compare' },
+    ],
+    title: 'SVG files show this way in Engineering mode.',
+  });
+  assert.deepEqual(chooserState(change('images/map.svg'), { state: 'large' }, tools('product'), WORDS.plainWords), {
+    tool: 'svgCompare',
+    on: false,
+    options: [
+      { on: false, label: 'Code' },
+      { on: true, label: 'Compare' },
+    ],
+    title: 'SVG files show this way in Product mode.',
+  });
+});
+
+test('the chooser doesn\'t show for an image or SVG that is a Git LFS pointer, a submodule or a repository', () => {
   const on = tools('product', ['imageCompare', 'svgCompare']);
-  assert.equal(chooserState(change('cover.png'), { state: 'binary' }, on, WORDS.gitTerms), null);
-  assert.equal(chooserState(change('map.svg'), TEXT, on, WORDS.gitTerms), null);
+  for (const state of ['submodule', 'lfs', 'repository']) {
+    assert.equal(chooserState(change('cover.png'), { state }, on, WORDS.gitTerms), null, `image ${state}`);
+    assert.equal(chooserState(change('map.svg'), { state }, on, WORDS.gitTerms), null, `svg ${state}`);
+  }
 });

@@ -17,6 +17,7 @@ import { createFilesView } from './files-view.js';
 import { filterCommits, scopeOptions } from './filter.js';
 import { shortHash } from './format.js';
 import { layoutGraph } from './graph.js';
+import { compareState, imageLayout, imageSides, parseContent, resolveImage } from './image-compare.js';
 import { changesOf, detachedHeads, folderName, refLabels, worktreeMarks, worktreeOptions } from './labels.js';
 import { createLogView } from './log-view.js';
 import { commitMenu, detailsMenu, diffMenu, fileMenu, joinMenus, narrowReport, refMenu, worktreeMenu } from './menus.js';
@@ -79,6 +80,9 @@ const SHARE_DELAY = 300;
 // the largest whole-file patch, in characters, that a file's view renders
 const MAX_PROSE_SIZE = 1024 * 1024;
 const LINES = { kind: 'lines' };
+// the kinds shown as documents, by their whole-file patches, and as images, by their sides' content
+const DOCUMENTS = new Set(['markdown', 'text']);
+const IMAGES = new Set(['image', 'svg']);
 const STATUS_INTERVAL = 60_000;
 const NO_SELECTION = { commit: null, parent: null, file: null, lines: [], truncated: false, uncommitted: false, range: false, note: null };
 const SENT_NOTICE = 'Selection sent to your agent.';
@@ -152,6 +156,7 @@ const details = createDetailsView(detailsPane, {
 });
 const diff = createDiffView(document.querySelector('#diff'), {
   onLayoutChange: saveLayout,
+  onImageLayoutChange: saveImageLayout,
   onChooseView: chooseView,
   onSelectLines: selectLines,
   onSelectNote: pickNote,
@@ -301,8 +306,10 @@ const state = {
   lineTarget: null,
   // the change, patch, classification and view the diff pane shows, null while it loads
   diffShown: null,
-  // the change selectFile loads, what it's compared with and the kind of document its view shows, null for none
+  // the change selectFile loads, what it's compared with and its kind while its view's switch is on, null for none
   fileLoad: null,
+  // the shown Markdown file's images by version and path, and the file they belong to
+  markdownImages: null,
   // what the panes show: the log's selected commit, the uncommitted changes, or the open range's combined changes
   view: 'commit',
   uncommitted: null,
@@ -373,15 +380,17 @@ const fetchRange = latest(async ({ base, head }) => {
   return { ...parseUncommitted(reply), key: [reply.head, reply.status, reply.diffIndex, reply.treeDiff].join('\0') };
 });
 // the diffs of changes in the working tree compare it with `parent`: HEAD, "empty" or a range's base
-// a file shown by its view, `docKind` markdown or text, loads its whole-file patch
-const fetchDiff = latest(async (change, { uncommitted, hash, parent, docKind }) => {
+// a file shown by its view, `kind` the kind whose view is on, loads its whole-file patch for a document, or its sides' content for an image
+const fetchDiff = latest(async (change, { uncommitted, hash, parent, kind }) => {
   if (change === null) return null;
-  if (uncommitted) return uncommittedDiff(change, parent, docKind);
+  const at = { hash, parent, uncommitted };
+  if (uncommitted) return uncommittedDiff(change, at, kind);
   // blobs for every change, not only binary ones: an LFS pointer without a diff driver diffs as text
   const ids = blobIds(change);
   const request = (full) => bridge.request('fileDiff', { hash, parent, path: change.path, oldPath: change.oldPath, ...(full ? { full } : {}) });
-  const [patch, blobs] = await Promise.all([request(docKind !== null), ids.length === 0 ? null : bridge.request('blobs', { ids })]);
-  return viewedDiff(shownDiff(change, patch.diff, blobs), docKind, patch.diff.length, async () => shownDiff(change, (await request(false)).diff, blobs));
+  const [patch, blobs] = await Promise.all([request(DOCUMENTS.has(kind)), ids.length === 0 ? null : bridge.request('blobs', { ids })]);
+  const loadHunks = async () => shownDiff(change, (await request(false)).diff, blobs);
+  return viewedDiff(shownDiff(change, patch.diff, blobs), kind, at, patch.diff.length, loadHunks);
 });
 
 // the overview giving the other worktrees' changes marks, or why it failed; the history loads either way
@@ -395,37 +404,79 @@ async function otherChanges(worktrees, full) {
 }
 
 // `key` holds what the diff shows, so a reload redraws it only when that changed; an untracked file's patch always holds the whole file
-async function uncommittedDiff(change, parent, docKind) {
+async function uncommittedDiff(change, at, kind) {
   const key = JSON.stringify(change);
   if (change.repository) return { change, file: null, result: { state: 'repository' }, view: LINES, key };
   const ids = change.untracked ? [] : uncommittedBlobIds(change);
   const request = (full) =>
     change.untracked
       ? bridge.request('untrackedDiff', { path: change.path })
-      : bridge.request('uncommittedDiff', { parent, path: change.path, oldPath: change.oldPath, ...(full ? { full } : {}) });
-  const [patch, blobs] = await Promise.all([request(docKind !== null), ids.length === 0 ? null : bridge.request('blobs', { ids })]);
-  const keys = [key, docKind, patch.diff, patch.working];
-  const shown = await viewedDiff(shownDiff(change, patch.diff, blobs, parseWorking(patch)), docKind, patch.diff.length, async () => {
+      : bridge.request('uncommittedDiff', { parent: at.parent, path: change.path, oldPath: change.oldPath, ...(full ? { full } : {}) });
+  const [patch, blobs] = await Promise.all([request(DOCUMENTS.has(kind)), ids.length === 0 ? null : bridge.request('blobs', { ids })]);
+  const keys = [key, kind, patch.diff, patch.working];
+  const shown = await viewedDiff(shownDiff(change, patch.diff, blobs, parseWorking(patch)), kind, at, patch.diff.length, async () => {
     const hunks = change.untracked ? patch : await request(false);
     keys.push(hunks.diff, hunks.working);
     return shownDiff(change, hunks.diff, blobs, parseWorking(hunks));
   });
+  if (shown.working !== undefined) keys.push(shown.working);
   return { ...shown, key: keys.join('\0') };
 }
 
-// a file shown by its view renders its whole-file patch when that is at most 1 MiB and holds the whole file, else shows its patch with hunks
-// and the fallback line; other states show as the line diff shows them
-async function viewedDiff(shown, docKind, rawSize, loadHunks) {
-  if (docKind === null || (shown.result.state !== 'text' && shown.result.state !== 'large')) return { ...shown, view: LINES };
-  const prose = rawSize <= MAX_PROSE_SIZE ? proseDiff(shown.file, docKind) : { whole: false };
-  if (prose.whole) return { ...shown, view: { kind: 'prose', prose, docKind } };
+// a document shown by its view renders its whole-file patch when that is at most 1 MiB and holds the whole file, else shows its patch with
+// hunks and the fallback line; an image shown by its view compares its sides; other states show as the line diff shows them
+async function viewedDiff(shown, kind, at, rawSize, loadHunks) {
+  if (IMAGES.has(kind)) return comparedDiff(shown, kind, at);
+  if (!DOCUMENTS.has(kind) || (shown.result.state !== 'text' && shown.result.state !== 'large')) return { ...shown, view: LINES };
+  const prose = rawSize <= MAX_PROSE_SIZE ? proseDiff(shown.file, kind) : { whole: false };
+  const loadImage = kind === 'markdown' ? markdownImages(shown.change, at) : null;
+  if (prose.whole) return { ...shown, view: { kind: 'prose', prose, docKind: kind, loadImage } };
   return { ...(await loadHunks()), view: { kind: 'lines', tooLong: true } };
 }
 
-// the kind of document a change shows as while its view's switch is on, Rendered Markdown or Reading view, else null
-function documentKind(change, tools) {
+// an image while git reads it as binary, or an SVG while it reads as text, shows its sides' content; `working` is the working side's size
+async function comparedDiff(shown, kind, at) {
+  const { state } = shown.result;
+  if (kind === 'image' ? state !== 'binary' : state !== 'text' && state !== 'large') return { ...shown, view: LINES };
+  const sides = imageSides(shown.change, at);
+  const replies = await Promise.all([sides.old, sides.new].map((side) => side && bridge.request('content', side)));
+  const [old, updated] = replies.map((reply, index) => reply && parseContent(reply, [sides.old, sides.new][index].path));
+  const compare = compareState(shown.change, old, updated);
+  const view = compare.state === 'info' ? { kind: 'lines', reason: compare.reason } : { kind: 'image', compare };
+  return { ...shown, view, working: replies[1]?.working ?? '' };
+}
+
+// a Markdown document's image loader: each source at the version of the block showing it, kept by version and path while the same file shows
+function markdownImages(change, { hash, parent, uncommitted }) {
+  const file = JSON.stringify([change.path, change.oldPath, hash, parent, uncommitted]);
+  if (state.markdownImages?.file !== file) state.markdownImages = { file, loaded: new Map() };
+  const { loaded } = state.markdownImages;
+  return ({ src, side }) => {
+    const resolved = resolveImage(src, side === 'old' ? (change.oldPath ?? change.path) : change.path);
+    if (resolved.path === undefined) return Promise.resolve(resolved);
+    const version = side === 'old' ? parent : uncommitted ? null : hash;
+    if (version === 'empty') return Promise.resolve({ reason: 'notFound', path: resolved.path });
+    const key = `${version ?? ''}\0${resolved.path}`;
+    if (!loaded.has(key)) loaded.set(key, loadImage(version, resolved.path));
+    return loaded.get(key);
+  };
+}
+
+async function loadImage(hash, path) {
+  try {
+    const side = parseContent(await bridge.request('content', { hash, path }), path);
+    if (side.state === 'shown') return { url: side.url };
+    return side.state === 'absent' ? { reason: 'notFound', path } : { reason: side.state };
+  } catch (error) {
+    return { reason: 'failed', error: error.message };
+  }
+}
+
+// the kind of a change's file while its view's switch is on, else null
+function viewKind(change, tools) {
   const kind = change === null ? 'other' : fileKind(change);
-  return (kind === 'markdown' || kind === 'text') && isActive(tools, viewTool(kind)) ? kind : null;
+  const tool = viewTool(kind);
+  return tool !== null && isActive(tools, tool) ? kind : null;
 }
 
 function shownDiff(change, diff, blobs, working) {
@@ -444,6 +495,7 @@ async function start() {
     if (typeof prefs.repo.scope === 'string') state.scope = prefs.repo.scope;
     followHead.checked = prefs.repo.followHead === true;
     diff.setLayout(prefs.global.diffLayout === 'split' ? 'split' : 'unified');
+    diff.setImageLayout(imageLayout(prefs.global.imageLayout));
     panes.set(storedSplits(prefs));
     log.setColumns(prefs.global.logColumns);
   } catch (error) {
@@ -580,7 +632,7 @@ function showToolViews(before) {
 // the file whose diff shows, or loads, loads again when the tools change its view; else its chooser follows the tools and words
 function showFileView() {
   const { fileLoad, diffShown } = state;
-  if (fileLoad !== null && documentKind(fileLoad.change, state.tools) !== fileLoad.docKind) selectFile(fileLoad.change, fileLoad.parent, true);
+  if (fileLoad !== null && viewKind(fileLoad.change, state.tools) !== fileLoad.kind) selectFile(fileLoad.change, fileLoad.parent, true);
   else if (diffShown !== null) diff.setChooser(chooserState(diffShown.change, diffShown.result, state.tools, state.words));
 }
 
@@ -2115,8 +2167,8 @@ async function selectFile(change, parent, fresh = false) {
   const live = view === 'uncommitted' || (view === 'range' && range.head === null);
   const load = ++fileLoads;
   const reload = !fresh && live && change !== null && state.shown !== null && sameFile(state.shown.change, change);
-  const docKind = documentKind(change, state.tools);
-  state.fileLoad = change === null ? null : { change, parent, docKind };
+  const kind = viewKind(change, state.tools);
+  state.fileLoad = change === null ? null : { change, parent, kind };
   updateReport({ file: change && { path: change.path, oldPath: change.oldPath } });
   state.file = live ? change : null;
   if (!reload) {
@@ -2128,7 +2180,7 @@ async function selectFile(change, parent, fresh = false) {
   if (view === 'uncommitted') at = { hash: null, base: null };
   if (view === 'range') at = { hash: range.head, base: range.base };
   try {
-    const shown = await fetchDiff(change, { uncommitted: live, hash: at.hash, parent, docKind });
+    const shown = await fetchDiff(change, { uncommitted: live, hash: at.hash, parent, kind });
     // a reply that settled before a later file's request started still resumes here after it
     if (shown === null || state.view !== view || load !== fileLoads) return;
     if (reload && shown.key === state.shown.key) return;
@@ -2405,7 +2457,7 @@ function lineSelection({ change, file, result, view }, lines) {
   const name = `${side === 'old' ? 'old ' : ''}${single ? `line ${start}` : `lines ${start}–${end}`}`;
   const subject = name[0].toUpperCase() + name.slice(1);
   const { notices: texts } = state.words;
-  if ((result.state !== 'text' && result.state !== 'large') || file.hunks.length === 0) {
+  if ((result.state !== 'text' && result.state !== 'large') || file.hunks.length === 0 || view.kind === 'image') {
     showNotice(fill(texts.noTextDiff, { file: change.path, lines: name }));
     return null;
   }
@@ -2492,6 +2544,15 @@ async function saveLayout(diffLayout) {
     showNotice('');
   } catch (error) {
     showNotice(fill(state.words.notices.layoutNotSaved, { error: error.message }), { failure: true });
+  }
+}
+
+async function saveImageLayout(value) {
+  try {
+    await bridge.request('setPrefs', { global: { imageLayout: value } });
+    showNotice('');
+  } catch (error) {
+    showNotice(fill(state.words.notices.imageLayoutNotSaved, { error: error.message }), { failure: true });
   }
 }
 

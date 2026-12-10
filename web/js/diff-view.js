@@ -1,8 +1,9 @@
-/** The diff pane: the selected file's header with its view chooser and the layout toggle, and its diff rows, its prose view or the state in their place. */
+/** The diff pane: the selected file's header with its view chooser and the layout toggle, and its diff rows, its file view or the state in their place. */
 
 import { splitRows, unifiedRows } from './diff-model.js';
 import { fileKind, viewTool } from './file-kinds.js';
 import { formatSize, shortHash } from './format.js';
+import { createImageView } from './image-view.js';
 import { noteLabel, placeNotes } from './notes.js';
 import { noteCard } from './notes-view.js';
 import { itemOfRow } from './prose-diff.js';
@@ -22,11 +23,12 @@ const MODE_NAMES = { 100644: 'regular file', 100755: 'executable', 120000: 'symb
 const MIN_DIGITS = 2;
 const SELECTION_DELAY = 200;
 
-/** Creates the diff pane; its callbacks get the toggled layout, a chosen view, selected lines' positions, a note's number, comments and right-clicks. */
+/** Creates the diff pane; its callbacks get the toggled diff or image layout, a chosen view, selected lines, a note's number, comments and right-clicks. */
 export function createDiffView(
   root,
   {
     onLayoutChange = () => {},
+    onImageLayoutChange = () => {},
     onChooseView = () => {},
     onSelectLines = () => {},
     onSelectNote = () => {},
@@ -69,6 +71,8 @@ export function createDiffView(
       redraw();
     },
   });
+  const imageRoot = element('div', 'image-scroll');
+  const images = createImageView(imageRoot, { onLayoutChange: onImageLayoutChange });
 
   let words = WORDS.gitTerms;
   let layout = 'unified';
@@ -100,8 +104,9 @@ export function createDiffView(
     if (entries.map(({ target }) => fitWidth(target)).includes(true)) alignNotes();
   });
   const showsProse = () => current?.view.kind === 'prose';
+  const showsImage = () => current?.view.kind === 'image';
   const showsRows = () =>
-    current !== null && !showsProse() && (current.result.state === 'text' || (current.result.state === 'large' && revealed));
+    current?.view.kind === 'lines' && (current.result.state === 'text' || (current.result.state === 'large' && revealed));
   const card = ({ note, inDiff = true }, placement) =>
     noteCard(note, {
       label: noteLabel(note, { placement, inDiff }, words),
@@ -194,7 +199,8 @@ export function createDiffView(
     const { prose: model, docKind } = current.view;
     const highlight = new Set((proseTarget ?? []).map(({ index }) => itemOfRow(model.items, index)));
     const cards = proseCards(model.items, placed, placedComments);
-    prose.show({ prose: model, docKind, words, top, cards, highlight, openRows: [...openRows, ...(proseTarget ?? []).map(({ index }) => index)] });
+    const opened = [...openRows, ...(proseTarget ?? []).map(({ index }) => index)];
+    prose.show({ prose: model, docKind, words, top, cards, highlight, openRows: opened, loadImage: current.view.loadImage });
     body.replaceChildren(proseRoot);
   }
 
@@ -204,9 +210,14 @@ export function createDiffView(
     const placed = placeNotes(file, notes, rows);
     const placedComments = placeComments(file, comments, rows);
     const top = [...placed.top.map((entry) => card(entry, 'top')), ...placedComments.top.map((entry) => commentItem(entry, 'top'))];
-    if (view.tooLong) top.unshift(element('div', 'diff-fallback', fill(words.views.tooLong, { view: TOOL_NAMES[viewTool(fileKind(change))] })));
+    const viewName = TOOL_NAMES[viewTool(fileKind(change))];
+    if (view.tooLong) top.unshift(element('div', 'diff-fallback', fill(words.views.tooLong, { view: viewName })));
+    if (view.reason) top.unshift(element('div', 'diff-fallback', fill(words.images[view.reason], { view: viewName })));
     if (showsProse()) {
       renderProse(top, placed, placedComments);
+    } else if (showsImage()) {
+      images.show({ compare: view.compare, words, top });
+      body.replaceChildren(imageRoot);
     } else if (rows) {
       // notes come before comments under the same row
       const under = (position, side) => {
@@ -263,7 +274,7 @@ export function createDiffView(
 
   function redraw() {
     clearSelection();
-    const scrolled = () => [...body.querySelectorAll('.diff-scroll, .diff-side, .diff-stack, .prose-scroll')];
+    const scrolled = () => [...body.querySelectorAll('.diff-scroll, .diff-side, .diff-stack, .prose-scroll, .image-scroll')];
     const positions = scrolled().map((node) => [node.scrollTop, node.scrollLeft]);
     render();
     scrolled().forEach((node, at) => {
@@ -345,12 +356,12 @@ export function createDiffView(
       openRows.clear();
       // a large diff keeps the target until the user reveals it; a prose view highlights its blocks until another target
       const targeted = result.state === 'text' || result.state === 'large' ? lineTarget : null;
-      target = view.kind === 'prose' ? null : targeted;
+      target = view.kind === 'lines' ? targeted : null;
       proseTarget = view.kind === 'prose' ? (targeted?.positions ?? null) : null;
       revealTarget = proseTarget !== null;
       setCards(cards);
       showHeader(change);
-      toggle.hidden = view.kind === 'prose';
+      toggle.hidden = view.kind !== 'lines';
       commentButton.hidden = !commenting;
       proseRoot.scrollTop = 0;
       render();
@@ -363,7 +374,7 @@ export function createDiffView(
       proseTarget = null;
       setCards(cards);
       showHeader(change);
-      toggle.hidden = view.kind === 'prose';
+      toggle.hidden = view.kind !== 'lines';
       commentButton.hidden = !commenting;
       redraw();
     },
@@ -403,9 +414,9 @@ export function createDiffView(
       node?.scrollIntoView({ block: 'nearest' });
       return node !== undefined;
     },
-    /** Returns the selected diff lines' positions, and the split layout's column holding them all, `old` or `new`, else null; none in a prose view. */
+    /** Returns the selected diff lines' positions, and the split layout's column holding them all, `old` or `new`, else null; none in a prose or image view. */
     selectedRows() {
-      if (showsProse()) return { positions: [], column: null };
+      if (showsProse() || showsImage()) return { positions: [], column: null };
       const rows = selectedRowNodes(body);
       const columns = [...body.querySelectorAll('.diff-split .diff-lines')];
       const sides = new Set(rows.map((row) => ['old', 'new'][columns.indexOf(row.parentElement)] ?? null));
@@ -439,6 +450,10 @@ export function createDiffView(
     },
     /** Shows diffs in a layout, `unified` or `split`, without reporting it to `onLayoutChange`. */
     setLayout,
+    /** Shows changed images in a layout, `sideBySide` or `blend`, without reporting it to `onImageLayoutChange`. */
+    setImageLayout(value) {
+      images.setLayout(value);
+    },
     /** Switches to the other layout and reports it to `onLayoutChange`. */
     toggleLayout,
     /** Redraws the pane's texts in the window's words, as `update` redraws the shown file. */
