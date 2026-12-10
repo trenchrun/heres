@@ -204,6 +204,48 @@ import Testing
         }
     }
 
+    @Test(arguments: [("product", productInstructions), ("engineering", nil)] as [(String, String?)])
+    func aSendReviewCarriesTheInstructionsOfItsRepositorysMode(mode: String, instructions: String?) async throws {
+        let review = try sentReview([reviewComment(1)], carrying: [1], at: sentA.at)
+        try await withStateFolder { state in
+            try state.write([WindowSelection(repo: "/tmp/one", commonDir: "/tmp/one/.git", report: current, review: review)])
+            try state.writeModes(#"{"version":1,"defaultMode":"\#(mode)"}"#)
+
+            let output = try await hook(state, cwd: "/tmp/one")
+
+            #expect(try additionalContext(#require(output)) == reviewIntroduction + "\n" + CLI.reviewsJSON([entry(review)], instructions: instructions))
+        }
+    }
+
+    @Test func anUnreadableModesFileStillDeliversTheReviewWithoutInstructionsAndReportsTheFailure() async throws {
+        let review = try sentReview([reviewComment(1)], carrying: [1], at: sentA.at)
+        try await withStateFolder { state in
+            try state.write([WindowSelection(repo: "/tmp/one", commonDir: "/tmp/one/.git", report: current, review: review)])
+            try state.writeModes(#"{"version":2,"defaultMode":"product"}"#)
+
+            let result = try await CLI.hookOutput(input: input(cwd: "/tmp/one"), fileURL: state.file, isAppRunning: true, now: sentA.at) { _ in
+                (root: "/tmp/one", commonDir: "/tmp/one/.git")
+            }
+
+            #expect(try additionalContext(#require(result.output)) == reviewIntroduction + "\n" + CLI.reviewsJSON([entry(review)]))
+            #expect(try #require(result.modesFailure).message.hasPrefix("Invalid version in \(ModeSettings.fileURL(besides: state.file).path): "))
+        }
+    }
+
+    @Test(arguments: [input(cwd: "/tmp/one"), eventInput("Stop")])
+    func aSelectionSendOrAnotherEventIgnoresAnUnreadableModesFile(input: Data) async throws {
+        try await withStateFolder { state in
+            try state.write([WindowSelection(repo: "/tmp/one", commonDir: "/tmp/one/.git", report: current, sent: sentA)])
+            try state.writeModes(#"{"version":2,"defaultMode":"product"}"#)
+
+            let result = try await CLI.hookOutput(input: input, fileURL: state.file, isAppRunning: true, now: sentA.at) { _ in
+                (root: "/tmp/one", commonDir: "/tmp/one/.git")
+            }
+
+            #expect(result.modesFailure == nil)
+        }
+    }
+
     @Test func aSendReviewOver30MinutesOldOrOfAnotherRepoIsLeftOut() async throws {
         let old = try sentReview([reviewComment(1)], carrying: [1], at: sentA.at.addingTimeInterval(-1801))
         let other = try sentReview([reviewComment(1)], carrying: [1], at: sentA.at)
@@ -666,6 +708,8 @@ private let hashA = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 private let hashB = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 private let reviewIntroduction = "The user sent this review from Heres, their Git client, with their prompt. "
     + "Fix what each comment asks, as the heres skill describes. In `heres review`'s JSON format:"
+private let productInstructions = "The user asks for replies in plain words, without code, file names or git terms. "
+    + "The user asks you to commit once every comment has its reply."
 private let introduction = "The user sent this selection from Heres, their Git client, with their prompt, in `heres selection`'s JSON format:"
 private let current = report(line: "current")
 private let sentA = SentSelection(id: UUID(), at: Date(timeIntervalSince1970: 1_796_133_802), report: report(line: "sent from one"))

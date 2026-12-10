@@ -309,7 +309,8 @@ extension MCPTool {
                 let commonDir = try await CLI.reviewCommonDir(folder: folderURL(folder, environment), isAppRunning: environment.isAppRunning())
                 let snapshot = try CLI.readSnapshot(fileURL: environment.stateFile)
                 let entries = CLI.reviews(in: snapshot, commonDir: commonDir, comments: all ? \.comments : \.unrepliedComments)
-                let text = try CLI.reviewsJSON(entries, within: settings.sizeLimit, quotingLines: settings.quotedLines)
+                let instructions = CLI.reviewInstructions(commonDir: commonDir, besides: environment.stateFile) { environment.log($0.message) }
+                let text = try CLI.reviewsJSON(entries, instructions: instructions, within: settings.sizeLimit, quotingLines: settings.quotedLines)
                 try CLI.takeReviewSends(entries, folder: SelectionSnapshot.deliveredFolder(besides: environment.stateFile))
                 return text
             }
@@ -344,7 +345,8 @@ extension MCPTool {
                     if Task.isCancelled { return nil }
                     throw CLIError("No review was sent within \(timeout) seconds.")
                 }
-                return try CLI.reviewsJSON([entry], within: settings.sizeLimit, quotingLines: settings.quotedLines)
+                let instructions = CLI.reviewInstructions(commonDir: commonDir, besides: environment.stateFile) { environment.log($0.message) }
+                return try CLI.reviewsJSON([entry], instructions: instructions, within: settings.sizeLimit, quotingLines: settings.quotedLines)
             }
         })
 
@@ -430,7 +432,7 @@ extension MCPTool {
                 let environment = context.environment
                 guard environment.isAppRunning() else { throw CLIError("Heres isn't running.") }
                 let settings = try CLI.readSettings(besides: environment.stateFile)
-                guard let text = try sentText(id, in: CLI.readSnapshot(fileURL: environment.stateFile), settings: settings) else {
+                guard let text = try sentText(id, in: CLI.readSnapshot(fileURL: environment.stateFile), settings: settings, environment) else {
                     throw CLIError("The Send \(id.uuidString) isn't in Heres any more: its window sent again or closed, or Heres quit.")
                 }
                 guard try CLI.takeSend(id, folder: SelectionSnapshot.deliveredFolder(besides: environment.stateFile)) else {
@@ -452,7 +454,9 @@ extension MCPTool {
         return String(output.dropLast())
     }
 
-    private static func sentText(_ id: UUID, in snapshot: SelectionSnapshot, settings: AgentSettings) throws(CLIError) -> String? {
+    private static func sentText(
+        _ id: UUID, in snapshot: SelectionSnapshot, settings: AgentSettings, _ environment: MCPEnvironment
+    ) throws(CLIError) -> String? {
         for window in snapshot.windows {
             if let sent = window.sent, sent.id == id {
                 var output = ""
@@ -462,7 +466,8 @@ extension MCPTool {
             }
             if let review = window.review, let sent = review.sent, sent.id == id {
                 let entry = ReviewEntry(repo: window.repo, review: review.id, sentID: sent.id, comments: review.sentComments)
-                return try CLI.reviewsJSON([entry], within: settings.sizeLimit, quotingLines: settings.quotedLines)
+                let instructions = CLI.reviewInstructions(commonDir: window.commonDir, besides: environment.stateFile) { environment.log($0.message) }
+                return try CLI.reviewsJSON([entry], instructions: instructions, within: settings.sizeLimit, quotingLines: settings.quotedLines)
             }
         }
         return nil

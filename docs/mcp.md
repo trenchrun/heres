@@ -17,7 +17,7 @@ A tool works in the repository containing its `repo` argument, a folder. Without
 | `read_worktrees` | Returns the repository's worktree overview, compact or with every field, as `heres worktrees [--all]` does. |
 | `take_send` | Takes the selection or review a channel notice names and returns it, as a wait does; see [Push](#push). |
 
-The tools take a place as a note does, and check it as `heres notes` does. Their output is the CLI's, within the same [settings](settings.md).
+The tools take a place as a note does, and check it as `heres notes` does. Their output is the CLI's, within the same [settings](settings.md) and the repository's [mode](settings.md#modes).
 
 A wait takes only a Send made after it starts, and gives up after its `timeout`, 600 seconds by default. Claude Code moves a call still running after 2 minutes to the background, so a wait doesn't hold up the session; a wait reports progress every minute, so the client doesn't end it as idle. A wait the client cancels takes nothing.
 

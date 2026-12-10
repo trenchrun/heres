@@ -1,5 +1,6 @@
 import Foundation
 import GitCore
+import os
 import RepoBuilder
 import Testing
 @testable import heres_cli
@@ -367,6 +368,55 @@ import Testing
         }
     }
 
+    @Test(arguments: [("product", modeInstructions), ("engineering", nil)] as [(String, String?)])
+    func readReviewsCarriesTheInstructionsOfTheRepositorysMode(mode: String, instructions: String?) async throws {
+        let repo = try ToolsRepo.require(), review = try sentReview([reviewComment(1)], carrying: [1])
+        try await withStateFolder { state in
+            try state.write([repo.window(review: review)])
+            try state.writeModes(#"{"version":1,"defaultMode":"\#(mode)"}"#)
+
+            let outcome = await call(MCPTool.readReviews, [:], repo.environment(Handoffs(), state: state))
+
+            let entry = ReviewEntry(repo: repo.root.path, review: review.id, sentID: review.sent?.id, comments: review.comments)
+            #expect(outcome == .result(text: try CLI.reviewsJSON([entry], instructions: instructions), isError: false))
+        }
+    }
+
+    @Test(arguments: [("product", modeInstructions), ("engineering", nil)] as [(String, String?)])
+    func waitForReviewCarriesTheInstructionsOfTheRepositorysMode(mode: String, instructions: String?) async throws {
+        let repo = try ToolsRepo.require(), review = try sentReview([reviewComment(1)], carrying: [1])
+        try await withStateFolder { state in
+            try state.write([repo.window()])
+            try state.writeModes(#"{"version":1,"defaultMode":"\#(mode)"}"#)
+            let isAppRunning = appRunning { call in
+                if call == 3 { try? state.write([repo.window(review: review)]) }
+                return true
+            }
+
+            let outcome = await call(MCPTool.waitForReview, ["timeout": 5], repo.environment(Handoffs(), state: state, isAppRunning: isAppRunning))
+
+            let entry = ReviewEntry(repo: repo.root.path, review: review.id, sentID: review.sent?.id, comments: review.comments)
+            #expect(outcome == .result(text: try CLI.reviewsJSON([entry], instructions: instructions), isError: false))
+        }
+    }
+
+    @Test func anUnreadableModesFileReturnsTheReviewsWithoutInstructionsAndLogsTheFailure() async throws {
+        let repo = try ToolsRepo.require(), review = try sentReview([reviewComment(1)], carrying: [1]), log = LogLines()
+        try await withStateFolder { state in
+            try state.write([repo.window(review: review)])
+            try state.writeModes(#"{"version":2,"defaultMode":"product"}"#)
+            var environment = repo.environment(Handoffs(), state: state)
+            environment.log = log.append
+
+            let outcome = await call(MCPTool.readReviews, [:], environment)
+
+            let entry = ReviewEntry(repo: repo.root.path, review: review.id, sentID: review.sent?.id, comments: review.comments)
+            #expect(outcome == .result(text: try CLI.reviewsJSON([entry]), isError: false))
+            #expect(log.lines.count == 1)
+            #expect(log.lines.first?.hasPrefix("Invalid version in \(ModeSettings.fileURL(besides: state.file).path): ") == true)
+        }
+    }
+
     @Test func replyToReviewWritesTheRepliesAndHandsOverTheirURLWithoutActivating() async throws {
         let repo = try ToolsRepo.require(), handoffs = Handoffs(), review = try sentReview([reviewComment(1), reviewComment(2)], carrying: [1, 2])
         try await withStateFolder { state in
@@ -495,6 +545,39 @@ import Testing
             let entry = ReviewEntry(repo: "/tmp/two", review: review.id, sentID: id, comments: [review.comments[1]])
             #expect(outcome == .result(text: try CLI.reviewsJSON([entry]), isError: false))
             #expect(try CLI.takeSend(id, folder: state.delivered) == false)
+        }
+    }
+
+    @Test(arguments: [("/tmp/two/.git", modeInstructions), (nil, nil)] as [(String?, String?)])
+    func aSendReviewCarriesTheInstructionsOfItsWindowsRepositoryWhenItHasACommonDir(commonDir: String?, instructions: String?) async throws {
+        let review = try sentReview([reviewComment(1)], carrying: [1])
+        try await withStateFolder { state in
+            try state.write([WindowSelection(repo: "/tmp/two", commonDir: commonDir, report: .empty, review: review)])
+            try state.writeModes(#"{"version":1,"defaultMode":"product"}"#)
+            let id = try #require(review.sent?.id)
+
+            let outcome = await call(MCPTool.takeSend, ["id": .string(id.uuidString)], takeEnvironment(state))
+
+            let entry = ReviewEntry(repo: "/tmp/two", review: review.id, sentID: id, comments: review.comments)
+            #expect(outcome == .result(text: try CLI.reviewsJSON([entry], instructions: instructions), isError: false))
+        }
+    }
+
+    @Test func anUnreadableModesFileReturnsTheSendReviewWithoutInstructionsAndLogsTheFailure() async throws {
+        let review = try sentReview([reviewComment(1)], carrying: [1]), log = LogLines()
+        try await withStateFolder { state in
+            try state.write([WindowSelection(repo: "/tmp/two", commonDir: "/tmp/two/.git", report: .empty, review: review)])
+            try state.writeModes(#"{"version":2,"defaultMode":"product"}"#)
+            let id = try #require(review.sent?.id)
+            var environment = takeEnvironment(state)
+            environment.log = log.append
+
+            let outcome = await call(MCPTool.takeSend, ["id": .string(id.uuidString)], environment)
+
+            let entry = ReviewEntry(repo: "/tmp/two", review: review.id, sentID: id, comments: review.comments)
+            #expect(outcome == .result(text: try CLI.reviewsJSON([entry]), isError: false))
+            #expect(log.lines.count == 1)
+            #expect(log.lines.first?.hasPrefix("Invalid version in \(ModeSettings.fileURL(besides: state.file).path): ") == true)
         }
     }
 
@@ -633,6 +716,19 @@ private func takeEnvironment(_ state: StateFolder, isAppRunning: @escaping @Send
     MCPEnvironment(
         defaultFolder: state.folder, stateFile: state.file, isAppRunning: isAppRunning, openInApp: { _, _ in }, progressInterval: .milliseconds(50),
         version: "test")
+}
+
+private let modeInstructions = "The user asks for replies in plain words, without code, file names or git terms. "
+    + "The user asks you to commit once every comment has its reply."
+
+private final class LogLines: Sendable {
+    private let stored = OSAllocatedUnfairLock<[String]>(initialState: [])
+
+    var lines: [String] { stored.withLock { $0 } }
+
+    func append(_ line: String) {
+        stored.withLock { $0.append(line) }
+    }
 }
 
 private let selectionTools = [MCPTool.readSelection, MCPTool.waitForSelection].reduce(into: [:]) { $0[$1.name] = $1 }
