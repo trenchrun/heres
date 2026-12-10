@@ -2,7 +2,7 @@ import GitCore
 
 /// A text of the app's that differs by the Words tool: a menu title or an alert's text.
 enum AppText: String, CaseIterable, Sendable {
-    case repositoryMenu, fetch, pull, switchBranch, newBranch, toggleDiffLayout, toggleUncommitted
+    case repositoryMenu, fetch, pull, getLatest, switchBranch, newBranch, toggleDiffLayout, toggleUncommitted
     case leaveCommit, leaveCommits, leaveCommitDetail, leaveCommitsDetail, bringChangesDetail
     case removeWorktree, removeWorktreeDetail, modeFailed, refreshOffWorktree, refreshOffRepository
 }
@@ -13,6 +13,7 @@ enum AppWords {
         .repositoryMenu: "Repository",
         .fetch: "Fetch",
         .pull: "Pull",
+        .getLatest: "Get Latest",
         .switchBranch: "Switch Branch…",
         .newBranch: "New Branch…",
         .toggleDiffLayout: "Toggle Side-by-Side Diff",
@@ -34,6 +35,7 @@ enum AppWords {
         .repositoryMenu: "Folder",
         .fetch: "Check for New Versions",
         .pull: "Get New Versions",
+        .getLatest: "Get Latest",
         .switchBranch: "Switch Draft…",
         .newBranch: "New Draft…",
         .toggleDiffLayout: "Toggle Side-by-Side Changes",

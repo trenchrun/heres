@@ -194,8 +194,8 @@ private struct Folder {
             (#selector(RepoWindowController.previousNote(_:)), "notes"), (#selector(RepoWindowController.nextNote(_:)), "notes"),
             (#selector(RepoWindowController.previousComment(_:)), "reviews"), (#selector(RepoWindowController.nextComment(_:)), "reviews"),
             (#selector(RepoWindowController.fetchRemotes(_:)), "fetch"), (#selector(RepoWindowController.pullBranch(_:)), "pull"),
-            (#selector(RepoWindowController.switchBranch(_:)), "switch"), (#selector(RepoWindowController.newBranch(_:)), "newBranch"),
-            (#selector(RepoWindowController.cleanUp(_:)), "cleanUp"),
+            (#selector(RepoWindowController.getLatest(_:)), "getLatest"), (#selector(RepoWindowController.switchBranch(_:)), "switch"),
+            (#selector(RepoWindowController.newBranch(_:)), "newBranch"), (#selector(RepoWindowController.cleanUp(_:)), "cleanUp"),
         ]
 
         #expect(items.map { MainMenu.tool(for: $0.0) } == items.map(\.1))

@@ -50,6 +50,11 @@ private func tools(words: String?) -> ResolvedTools {
         #expect(AppWords.gitTerms[.toggleUncommitted] == "Toggle Uncommitted Changes")
     }
 
+    @Test func getLatestReadsTheSameInBothTables() {
+        #expect(AppWords.gitTerms[.getLatest] == "Get Latest")
+        #expect(AppWords.plainWords[.getLatest] == "Get Latest")
+    }
+
     @Test func fillPutsEachValueInItsPlaceholderAsItIs() {
         let filled = AppWords.fill("Remove the worktree “{name}” in {folder}?", ["name": "{folder}", "folder": "~/a"])
         #expect(filled == "Remove the worktree “{folder}” in ~/a?")

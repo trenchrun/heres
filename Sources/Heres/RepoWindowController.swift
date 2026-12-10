@@ -181,6 +181,10 @@ final class RepoWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
         shown.send(.pull)
     }
 
+    @objc func getLatest(_ sender: Any?) {
+        shown.send(.getLatest)
+    }
+
     @objc func switchBranch(_ sender: Any?) {
         shown.send(.switchBranch)
     }

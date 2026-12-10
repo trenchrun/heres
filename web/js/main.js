@@ -89,6 +89,7 @@ const COMMAND_TOOLS = {
   toggleDiffLayout: 'lineDiff',
   fetch: 'fetch',
   pull: 'pull',
+  getLatest: 'getLatest',
   cleanUp: 'cleanUp',
   switchBranch: 'switch',
   newBranch: 'newBranch',
@@ -2584,7 +2585,7 @@ bridge.onEvent((event) => {
   if (event.type === 'navigate' && state.ready) navigateToPending();
   if (event.type === 'command' && event.name === 'focusSearch') focusSearch();
   if (event.type === 'command' && event.name === 'toggleDiffLayout') diff.toggleLayout();
-  if (event.type === 'command' && (event.name === 'fetch' || event.name === 'pull')) runAction(event.name);
+  if (event.type === 'command' && ['fetch', 'pull', 'getLatest'].includes(event.name)) runAction(event.name);
   if (event.type === 'command' && event.name === 'cleanUp') openCleanup();
   if (event.type === 'command' && event.name === 'switchBranch') openSwitcher();
   if (event.type === 'command' && event.name === 'newBranch') newBranchAtHead();

@@ -23,6 +23,7 @@ From Latin *hērēs*, heir: every commit inherits from the ones before it.
 
   <picture><source media="(prefers-color-scheme: dark)" srcset="branding/screenshots/worktrees-dark.png"><img src="branding/screenshots/worktrees-light.png" alt="The worktree overview comparing three worktrees with the base branch" width="545"></picture>
 
+- **Product mode:** for anyone who lets an AI agent work on their files: a timeline of versions with the drafts not yet combined beside it, plain words instead of git terms, a switcher for the drafts' folders, the agent's status as a sentence, and Get latest. [Settings](docs/settings.md#modes) picks a mode and its tools.
 - **Agent commits:** the commits an AI coding agent authored or co-authored carry an agent icon, and the log filters to them.
 - **Notes and reviews:** an agent walks you through its changes with notes in Heres, and takes your review comments on its diffs, replying to each.
 
@@ -30,7 +31,7 @@ From Latin *hērēs*, heir: every commit inherits from the ones before it.
 
   <picture><source media="(prefers-color-scheme: dark)" srcset="branding/screenshots/review-dark.png"><img src="branding/screenshots/review-light.png" alt="Review comments on a diff, one with the agent's reply"></picture>
 
-- **Your work stays yours:** Heres writes to a repo only when you click Fetch, Pull, Download, Remove or Clean Up, switch branches or create one, and fetches once when a repository's window opens.
+- **Your work stays yours:** Heres writes to a repo only when you click Fetch, Pull, Get Latest, Download, Remove or Clean Up, switch branches or create one, and fetches once when a repository's window opens.
 
 ## Install
 
@@ -91,7 +92,7 @@ The `heres` plugin lets an agent cite history as links that open in Heres, walk 
 
 ## Privacy
 
-Heres has no telemetry and no accounts. It contacts a remote only through git: when you Fetch, Pull or Download, and once when a repository's window opens.
+Heres has no telemetry and no accounts. It contacts a remote only through git: when you Fetch, Pull, Get Latest or Download, and once when a repository's window opens.
 
 ## Documentation
 
