@@ -149,6 +149,10 @@ public enum AgentCosts {
     public static let mcpToolGroup = 7_000
     /// The most characters of a channel notice's content, for a repo path of 100 characters.
     public static let mcpNotice = 400
+    /// The most characters of Task commits' session instruction.
+    public static let sessionInstruction = 600
+    /// The most characters of each review sentence of Task commits and Plain replies.
+    public static let reviewSentence = 100
 
     static var sizeLimitsExpected: String {
         let listed = sizeLimits.map(String.init)

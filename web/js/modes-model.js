@@ -4,6 +4,7 @@ import { MODE_NAMES, TOOL_NAMES } from './tools.js';
 
 const REGION_KINDS = ['choice', 'switches'];
 const CHOICE_LABEL = 'Tool';
+const COSTS = ['charactersPerToken', 'sessionInstruction', 'reviewSentence'];
 
 // one line per region and tool; a switch's says what it shows
 const DESCRIPTIONS = {
@@ -30,6 +31,10 @@ const DESCRIPTIONS = {
   notes: "An agent's notes: the notes bar, the notes in the panes, and Previous Note and Next Note.",
   selection: 'Send Selection to Agent (⌘↩), and the Send … to Agent items of the context menus.',
   reviews: 'Comments in the panes, the review bar, Add Comment, Send Review (⇧⌘↩), and Previous Comment and Next Comment.',
+  taskCommits:
+    "Asks agents to commit after each task, with a summary in plain words of what changed for your project's users, to push only when you ask, "
+    + 'and to name new branches and worktrees plainly.',
+  plainReplies: 'Asks agents to reply to review comments in plain words, without code, file names or git terms.',
   actions: 'What the window does with git.',
   fetch: 'The Fetch button and Repository ▸ Fetch, and the fetch when a window opens.',
   pull: 'The Pull button and Repository ▸ Pull, and Switch and Pull.',
@@ -61,14 +66,18 @@ export const QUESTION = {
 /** Checks the `modes` reply; throws naming the first field that isn't as expected. */
 export function parseModesReply(data) {
   if (!isObject(data)) throw malformed('the reply', 'an object', data);
-  const { defaultMode, modes } = data;
+  const { defaultMode, modes, costs } = data;
   if (defaultMode !== null && !Object.hasOwn(MODE_NAMES, defaultMode)) throw malformed('defaultMode', oneOf([...Object.keys(MODE_NAMES), 'null']), defaultMode);
   if (!Array.isArray(modes)) throw malformed('modes', 'an array', modes);
   modes.forEach((mode, index) => checkMode(mode, `modes[${index}]`));
+  if (!isObject(costs)) throw malformed('costs', 'an object', costs);
+  for (const key of COSTS) {
+    if (!Number.isInteger(costs[key]) || costs[key] <= 0) throw malformed(`costs.${key}`, 'a positive whole number', costs[key]);
+  }
   return data;
 }
 
-/** A mode's rows: a heading per region, then a choice row or a switch row per tool, each with its name and description. */
+/** A mode's rows: a heading per region, then a choice row or a switch row per tool, each with its name, description and cost line or null. */
 export function modeRows(reply, modeId) {
   const mode = reply.modes.find((candidate) => candidate.id === modeId);
   if (mode === undefined) throw new Error(`modeRows: no mode ${JSON.stringify(modeId)} in the reply`);
@@ -78,9 +87,19 @@ export function modeRows(reply, modeId) {
       const options = region.options.map((id) => ({ value: id, ...named(id) }));
       const chosen = options.find((option) => option.value === region.value);
       const { value, customized } = region;
-      return [{ id: region.id, region: heading, kind: 'choice', label: CHOICE_LABEL, description: chosen.description, value, options, customized }];
+      const { description } = chosen;
+      return [{ id: region.id, region: heading, kind: 'choice', label: CHOICE_LABEL, description, cost: null, value, options, customized }];
     }
-    return region.tools.map(({ id, on, customized }) => ({ id, region: heading, kind: 'switch', ...named(id), value: on, options: null, customized }));
+    return region.tools.map(({ id, on, customized }) => ({
+      id,
+      region: heading,
+      kind: 'switch',
+      ...named(id),
+      cost: costLine(id, reply.costs),
+      value: on,
+      options: null,
+      customized,
+    }));
   });
 }
 
@@ -119,6 +138,16 @@ function checkRegion(region, field) {
     if (typeof tool.on !== 'boolean') throw malformed(`${at}.on`, 'true or false', tool.on);
     if (typeof tool.customized !== 'boolean') throw malformed(`${at}.customized`, 'true or false', tool.customized);
   });
+}
+
+function costLine(id, costs) {
+  const tokens = (characters) => Math.ceil(characters / costs.charactersPerToken);
+  if (id === 'taskCommits') {
+    return `Costs up to about ${tokens(costs.sessionInstruction)} tokens at the start of each agent session in a repository in this mode, `
+      + `and ${tokens(costs.reviewSentence)} with each review. Applies to new sessions.`;
+  }
+  if (id === 'plainReplies') return `Costs up to about ${tokens(costs.reviewSentence)} tokens with each review an agent reads.`;
+  return null;
 }
 
 function named(id) {
