@@ -129,6 +129,14 @@ export const WORDS = {
       need: { one: '{count} worktree needs you', other: '{count} worktrees need you' },
       othersNeed: { one: '{count} other worktree needs you', other: '{count} other worktrees need you' },
     },
+    plainStatus: {
+      working: 'Claude is working on {place}',
+      needsYou: 'Claude needs you in {place}',
+      done: 'Claude is done in {place}',
+      idle: 'Claude is waiting in {place}',
+      othersNeed: { one: '{count} other folder needs you', other: '{count} other folders need you' },
+      need: 'Claude needs you in {count} folders',
+    },
     sync: {
       fetch: 'Fetch',
       fetching: 'Fetching…',
@@ -388,6 +396,14 @@ export const WORDS = {
     status: {
       need: { one: '{count} draft needs you', other: '{count} drafts need you' },
       othersNeed: { one: '{count} other draft needs you', other: '{count} other drafts need you' },
+    },
+    plainStatus: {
+      working: 'Claude is working on {place}',
+      needsYou: 'Claude needs you in {place}',
+      done: 'Claude is done in {place}',
+      idle: 'Claude is waiting in {place}',
+      othersNeed: { one: '{count} other folder needs you', other: '{count} other folders need you' },
+      need: 'Claude needs you in {count} folders',
     },
     sync: {
       fetch: 'Check for New Versions',

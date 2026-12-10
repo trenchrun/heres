@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { formatDuration, parseAgentStatus, toolbarStatus, worktreeStatuses } from '../js/agent-status.js';
+import { formatDuration, parseAgentStatus, plainStatus, statusSentence, toolbarStatus, trackStatuses, worktreeStatuses } from '../js/agent-status.js';
+import { folderPlace } from '../js/drafts.js';
 import { WORDS } from '../js/words.js';
 
 const MINUTE = 60_000;
@@ -220,4 +221,155 @@ test('toolbarStatus counts the other drafts that need you in plain words', () =>
     [plain([['/repo/main', status('needsYou', 4 * MINUTE)], ...needing]), plain(needing.slice(0, 1)), plain(needing)],
     ['Needs you · 4 min · 2 other drafts need you', '1 draft needs you', '2 drafts need you'],
   );
+});
+
+const plainWords = WORDS.plainWords;
+const folders = [
+  { path: '/repo/main', branch: 'refs/heads/main', main: true },
+  { path: '/repo/x', branch: 'refs/heads/worktree-new-pricing-page', main: false },
+  { path: '/repo/y', branch: null, main: false },
+];
+const placesIn = (words) => new Map(folders.map((folder) => [folder.path, folderPlace(folder, words)]));
+const places = placesIn(plainWords);
+const plainOf = (entries, root = '/repo/main', words = plainWords) => plainStatus(statuses(entries), root, placesIn(words), NOW, words, UTC);
+
+test('statusSentence words each state with Claude as the agent', () => {
+  assert.deepEqual(
+    ['working', 'needsYou', 'done', 'idle'].map((state) => statusSentence(state, 'website', plainWords)),
+    ['Claude is working on website', 'Claude needs you in website', 'Claude is done in website', 'Claude is waiting in website'],
+  );
+});
+
+test('plainStatus shows the shown folder\'s sentence in its state, with the task and times in the tooltip', () => {
+  const shown = [['/repo/main', status('working', 25 * MINUTE, { atAgo: MINUTE, task: 'Build the pricing page' })]];
+
+  assert.deepEqual(plainOf(shown), {
+    hidden: false,
+    state: 'working',
+    text: 'Claude is working on main',
+    title: 'Build the pricing page\nSince today 14:05, last activity today 14:29',
+  });
+});
+
+test('plainStatus words each state of the shown folder', () => {
+  const shown = ['needsYou', 'done', 'idle'].map((state) => plainOf([['/repo/main', status(state, 0)]]));
+
+  assert.deepEqual(shown.map(({ state, text }) => [state, text]), [
+    ['needsYou', 'Claude needs you in main'],
+    ['done', 'Claude is done in main'],
+    ['idle', 'Claude is waiting in main'],
+  ]);
+});
+
+test('plainStatus names a draft\'s folder by the draft', () => {
+  assert.equal(plainOf([['/repo/x', status('working', 0)]], '/repo/x').text, 'Claude is working on Draft: new pricing page');
+});
+
+test('plainStatus adds the one other folder that needs you, as a sentence in the tooltip', () => {
+  const shown = [
+    ['/repo/main', status('working', 4 * MINUTE)],
+    ['/repo/x', status('needsYou', 2 * MINUTE)],
+    ['/repo/y', status('done', 2 * MINUTE)],
+  ];
+
+  assert.deepEqual(plainOf(shown), {
+    hidden: false,
+    state: 'working',
+    text: 'Claude is working on main · 1 other folder needs you',
+    title: 'Since today 14:26, last activity today 14:26\nClaude needs you in Draft: new pricing page',
+  });
+});
+
+test('plainStatus counts the other folders that need you, and the shown folder\'s sessions in the tooltip', () => {
+  const shown = [
+    ['/repo/main', status('needsYou', 4 * MINUTE, { count: 2, task: 'Fix the footer' })],
+    ['/repo/x', status('needsYou', 2 * MINUTE)],
+    ['/repo/y', status('needsYou', 2 * MINUTE)],
+  ];
+
+  assert.deepEqual(plainOf(shown), {
+    hidden: false,
+    state: 'needsYou',
+    text: 'Claude needs you in main · 2 other folders need you',
+    title: [
+      'Fix the footer',
+      'Since today 14:26, last activity today 14:26',
+      '2 sessions',
+      'Claude needs you in Draft: new pricing page',
+      'Claude needs you in Draft: y',
+    ].join('\n'),
+  });
+});
+
+test('plainStatus without a session in the shown folder names the one other folder that needs you', () => {
+  const shown = [['/repo/x', status('needsYou', 2 * MINUTE)], ['/repo/y', status('working', 2 * MINUTE)]];
+
+  assert.deepEqual(plainOf(shown), {
+    hidden: false,
+    state: 'needsYou',
+    text: 'Claude needs you in Draft: new pricing page',
+    title: 'Claude needs you in Draft: new pricing page',
+  });
+});
+
+test('plainStatus without a session in the shown folder counts the other folders that need you, each in the tooltip', () => {
+  const shown = [['/repo/x', status('needsYou', 2 * MINUTE)], ['/repo/y', status('needsYou', 4 * MINUTE)]];
+
+  assert.deepEqual(plainOf(shown), {
+    hidden: false,
+    state: 'needsYou',
+    text: 'Claude needs you in 2 folders',
+    title: 'Claude needs you in Draft: new pricing page\nClaude needs you in Draft: y',
+  });
+});
+
+test('plainStatus is hidden without a session in the shown folder and none needing you elsewhere', () => {
+  const others = [['/repo/x', status('working', MINUTE)], ['/repo/y', status('done', MINUTE)]];
+
+  assert.deepEqual([plainOf(others), plainOf([])], [
+    { hidden: true, state: null, text: '', title: '' },
+    { hidden: true, state: null, text: '', title: '' },
+  ]);
+});
+
+test('plainStatus in git terms names drafts by their branches and folders, and keeps the rest of its words', () => {
+  const shown = [
+    ['/repo/main', status('done', 0)],
+    ['/repo/x', status('needsYou', 0)],
+    ['/repo/y', status('needsYou', 0)],
+  ];
+
+  assert.deepEqual(plainOf(shown, '/repo/main', git), {
+    hidden: false,
+    state: 'done',
+    text: 'Claude is done in main · 2 other folders need you',
+    title: 'Since today 14:30, last activity today 14:30\nClaude needs you in worktree-new-pricing-page\nClaude needs you in y (detached)',
+  });
+});
+
+test('trackStatuses gives each folder\'s track its sentence and state', () => {
+  const tracks = new Map([['/repo/main', 'main'], ['/repo/x', 'draft:refs/heads/worktree-new-pricing-page'], ['/repo/y', 'worktree:/repo/y']]);
+  const shown = statuses([['/repo/main', status('done', 0)], ['/repo/x', status('working', 0)]]);
+
+  assert.deepEqual(trackStatuses(shown, tracks, places, plainWords), new Map([
+    ['main', { state: 'done', text: 'Claude is done in main' }],
+    ['draft:refs/heads/worktree-new-pricing-page', { state: 'working', text: 'Claude is working on Draft: new pricing page' }],
+  ]));
+});
+
+test('trackStatuses shows the most urgent of the folders on one track, the first listed between equals', () => {
+  const tracks = new Map([['/repo/main', 'main'], ['/repo/x', 'main'], ['/repo/y', 'main']]);
+  const urgent = statuses([['/repo/main', status('working', 0)], ['/repo/x', status('needsYou', 0)], ['/repo/y', status('needsYou', 0)]]);
+  const equal = statuses([['/repo/main', status('done', 0)], ['/repo/x', status('done', 0)]]);
+
+  assert.deepEqual(
+    [trackStatuses(urgent, tracks, places, plainWords).get('main'), trackStatuses(equal, tracks, places, plainWords).get('main')],
+    [{ state: 'needsYou', text: 'Claude needs you in Draft: new pricing page' }, { state: 'done', text: 'Claude is done in main' }],
+  );
+});
+
+test('trackStatuses leaves out a folder without a track', () => {
+  const shown = statuses([['/repo/x', status('working', 0)]]);
+
+  assert.deepEqual(trackStatuses(shown, new Map([['/repo/main', 'main']]), places, plainWords), new Map());
 });

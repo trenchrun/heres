@@ -252,7 +252,7 @@ test('mock mode answers the fixture\'s reply for mode=engineering and mode=produ
 });
 
 test('mock off removes the switches it names from the mode\'s reply', async () => {
-  const reply = await mockBridge('?mock&mode=product&off=notes,status').request('mode');
+  const reply = await mockBridge('?mock&mode=product&off=notes,plainStatus').request('mode');
 
   assert.deepEqual(reply, { ...recorded(modes, 'mode', { mode: 'product' }), on: ['fetch', 'pull', 'reviews', 'unsaved', 'worktrees'] });
 });
@@ -272,7 +272,7 @@ test('mock off fails with invalidRequest naming a switch the mode doesn\'t have 
 });
 
 test('mock on turns on the switches it names in the mode\'s reply', async () => {
-  const reply = await mockBridge('?mock&mode=product&on=drafts,plainStatus').request('mode');
+  const reply = await mockBridge('?mock&mode=product&on=drafts,status').request('mode');
 
   assert.deepEqual(reply.on.toSorted(), ['drafts', 'fetch', 'notes', 'plainStatus', 'pull', 'reviews', 'status', 'unsaved', 'worktrees']);
 });
@@ -287,7 +287,7 @@ test('mock on chooses the choice tools it names in their regions', async () => {
 });
 
 test('mock on applies after off', async () => {
-  const reply = await mockBridge('?mock&mode=product&off=notes,status&on=notes').request('mode');
+  const reply = await mockBridge('?mock&mode=product&off=notes,plainStatus&on=notes').request('mode');
 
   assert.deepEqual(reply.on.toSorted(), ['fetch', 'notes', 'pull', 'reviews', 'unsaved', 'worktrees']);
 });
@@ -308,7 +308,7 @@ test('mock turnOnTool answers {}, then sends modeChanged with the tool on in the
   const reply = await bridge.request('turnOnTool', { tool: 'ranges' });
   await changed;
 
-  assert.deepEqual([reply, (await bridge.request('mode')).on.toSorted()], [{}, ['fetch', 'pull', 'ranges', 'reviews', 'status', 'unsaved', 'worktrees']]);
+  assert.deepEqual([reply, (await bridge.request('mode')).on.toSorted()], [{}, ['fetch', 'plainStatus', 'pull', 'ranges', 'reviews', 'unsaved', 'worktrees']]);
 });
 
 test('mock modesSaveError fails turnOnTool with modesFailed and sends no modeChanged', async () => {

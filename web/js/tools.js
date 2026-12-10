@@ -86,6 +86,7 @@ export function shownControls(tools) {
     laneGraphControls: on('laneGraph'),
     worktreeSwitcher: on('worktrees'),
     agentStatus: on('status'),
+    plainStatus: on('plainStatus'),
     rangeControl: on('ranges'),
     uncommittedToggle: on('uncommitted'),
     notes: on('notes'),

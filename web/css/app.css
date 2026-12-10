@@ -368,7 +368,7 @@ select {
   overflow-wrap: anywhere;
 }
 
-/* an agent status, the shown worktree's in the toolbar or a worktree's in the overview: a dot in its state's look, and the accent for needs you */
+/* an agent status in the toolbar, the overview or a track's header: a dot in its state's look, and the accent for needs you */
 .agent-status {
   flex: 0 1 auto;
   min-width: 0;
@@ -1895,6 +1895,14 @@ select {
   line-height: 16px;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.timeline-header .agent-status {
+  margin-left: 6px;
+}
+
+.timeline-header .agent-status:not([data-state='needsYou']) {
+  font-weight: normal;
 }
 
 .timeline-header.pinned {

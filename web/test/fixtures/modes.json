@@ -53,9 +53,9 @@
           "on" : [
             "fetch",
             "notes",
+            "plainStatus",
             "pull",
             "reviews",
-            "status",
             "unsaved",
             "worktrees"
           ],
@@ -297,12 +297,12 @@
                     {
                       "customized" : false,
                       "id" : "status",
-                      "on" : true
+                      "on" : false
                     },
                     {
                       "customized" : false,
                       "id" : "plainStatus",
-                      "on" : false
+                      "on" : true
                     },
                     {
                       "customized" : false,

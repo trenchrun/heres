@@ -41,6 +41,7 @@ export function createTimelineView(root, { onSelect = () => {}, onChoose = () =>
   let frame = 0;
   let now = Date.now();
   let hosted = null;
+  let statuses = new Map();
   // the hosting row, kept in the page through a redraw so an editor in it keeps its text and focus
   let kept = null;
 
@@ -334,8 +335,8 @@ export function createTimelineView(root, { onSelect = () => {}, onChoose = () =>
       return [note];
     }
     const track = data.layout.tracks[header.track];
-    const label = element('div', 'timeline-header', track.name);
-    label.title = track.name;
+    const label = element('div', 'timeline-header');
+    fillHeader(label, track);
     label.dataset.track = header.track;
     label.style.left = columnLeft(header.column, CARD_INSET);
     label.style.setProperty('--track-color', trackColor(header.track));
@@ -345,6 +346,16 @@ export function createTimelineView(root, { onSelect = () => {}, onChoose = () =>
     Object.assign(empty.style, { left: columnLeft(header.column, CARD_INSET), top: `${HEADER_HEIGHT}px` });
     empty.style.setProperty('--track-color', trackColor(header.track));
     return [label, empty];
+  }
+
+  function fillHeader(label, track) {
+    const status = statuses.get(track.id);
+    label.replaceChildren(track.name);
+    label.title = status === undefined ? track.name : `${track.name}\n${status.text}`;
+    if (status === undefined) return;
+    const sentence = element('span', 'agent-status', status.text);
+    sentence.dataset.state = status.state;
+    label.append(sentence);
   }
 
   function fillCard(node, card, row) {
@@ -500,6 +511,12 @@ export function createTimelineView(root, { onSelect = () => {}, onChoose = () =>
       showBanner();
       clearRows();
       render();
+    },
+    /** Shows a sentence and its state on each track's header, keyed by track id; tracks without one show their name alone. */
+    setStatuses(next) {
+      statuses = next;
+      if (data === null) return;
+      for (const label of spacer.querySelectorAll('.timeline-header[data-track]')) fillHeader(label, data.layout.tracks[Number(label.dataset.track)]);
     },
     /** Selects a card by its key and scrolls it into view, or clears the selection for null; returns false when no selectable card has the key. */
     select(key) {

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { draftName, draftWords } from '../js/drafts.js';
+import { draftName, draftWords, folderPlace } from '../js/drafts.js';
 import { WORDS } from '../js/words.js';
 
 const git = WORDS.gitTerms;
@@ -43,4 +43,22 @@ test('draftName names a detached folder\'s draft by the folder, marked detached 
 
 test('draftName prefers the branch to the folder', () => {
   assert.equal(draftName({ branch: 'refs/heads/spring-sale', folder: 'sale' }, plain), 'Draft: spring sale');
+});
+
+test('folderPlace names the main worktree by its folder in both vocabularies', () => {
+  const folder = { path: '/sites/website', branch: 'refs/heads/main', main: true };
+
+  assert.deepEqual([folderPlace(folder, plain), folderPlace(folder, git)], ['website', 'website']);
+});
+
+test('folderPlace names a branch\'s folder by its draft', () => {
+  const folder = { path: '/sites/pricing', branch: 'refs/heads/worktree-new-pricing-page', main: false };
+
+  assert.deepEqual([folderPlace(folder, plain), folderPlace(folder, git)], ['Draft: new pricing page', 'worktree-new-pricing-page']);
+});
+
+test('folderPlace names a detached folder by its folder\'s draft', () => {
+  const folder = { path: '/sites/quiet-river', branch: null, main: false };
+
+  assert.deepEqual([folderPlace(folder, plain), folderPlace(folder, git)], ['Draft: quiet river', 'quiet-river (detached)']);
 });

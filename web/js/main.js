@@ -1,4 +1,4 @@
-import { parseAgentStatus, toolbarStatus, worktreeStatuses } from './agent-status.js';
+import { parseAgentStatus, plainStatus, toolbarStatus, trackStatuses, worktreeStatuses } from './agent-status.js';
 import { ignoredPatternsNotice, logAgents, parseAgentPatterns } from './agents.js';
 import { branchRows, labelRow, newBranchStart, switchNotice } from './branches.js';
 import { createBranchesView } from './branches-view.js';
@@ -10,6 +10,7 @@ import { blobIds, classify, uncommittedBlobIds } from './diff-model.js';
 import { findPatch, parsePatch } from './diff-parse.js';
 import { selectedLines, targetPositions } from './diff-selection.js';
 import { createDiffView } from './diff-view.js';
+import { folderPlace } from './drafts.js';
 import { createFilesView } from './files-view.js';
 import { filterCommits, scopeOptions } from './filter.js';
 import { shortHash } from './format.js';
@@ -109,6 +110,7 @@ const bridge = createBridge(window.location);
 const worktreeButton = document.querySelector('#worktree');
 const worktreeLabel = worktreeButton.querySelector('.worktree-label');
 const agentStatus = document.querySelector('#agent-status');
+const agentSentence = document.querySelector('#plain-status');
 const scopeSelect = document.querySelector('#scope');
 const followHead = document.querySelector('#follow-head');
 const followHeadLabel = document.querySelector('.follow-head-label');
@@ -240,9 +242,11 @@ const state = {
   // each loaded commit's index in the log's order, and the history load's worktree marks
   positions: new Map(),
   marks: null,
-  // the timeline's expanded combined drafts, by their merges' hashes, and the commit it pins at the top or expands a combined draft for
+  // the timeline's expanded combined drafts, by their merges' hashes, the commit it pins at the top or expands a combined draft for,
+  // and each folder's track in its last layout
   expanded: new Set(),
   timelineTarget: null,
+  timelineFolders: new Map(),
   head: null,
   refs: null,
   upstreams: null,
@@ -1254,22 +1258,36 @@ async function loadAgentStatus() {
   showAgentStatus();
 }
 
-// the overview's rows show the worktrees' states; the toolbar's status re-renders each minute while it shows, for its duration
+// the overview's rows show the worktrees' states; the toolbar's status and sentence re-render each minute while either shows, for their times
 function showAgentStatus() {
   const statuses = worktreeStatuses(state.sessions ?? [], state.worktrees);
   if (state.overview !== null) overview.redraw(overviewContent(statuses));
-  const status = toolbarStatus(statuses, state.root, Date.now(), {}, state.words);
-  const hidden = status.hidden || !active('status');
-  agentStatus.hidden = hidden;
-  agentStatus.textContent = status.text;
-  agentStatus.title = status.title;
-  agentStatus.dataset.state = status.state ?? '';
-  if (hidden) {
+  const badge = showStatus(agentStatus, toolbarStatus(statuses, state.root, Date.now(), {}, state.words), active('status'));
+  const sentence = showStatus(agentSentence, plainStatus(statuses, state.root, folderPlaces(), Date.now(), state.words), active('plainStatus'));
+  showTrackStatuses(statuses);
+  if (!badge && !sentence) {
     clearInterval(statusTimer);
     statusTimer = null;
   } else {
     statusTimer ??= setInterval(showAgentStatus, STATUS_INTERVAL);
   }
+}
+
+function showStatus(node, status, on) {
+  node.hidden = !on || status.hidden;
+  node.textContent = status.text;
+  node.title = status.title;
+  node.dataset.state = status.state ?? '';
+  return !node.hidden;
+}
+
+function showTrackStatuses(statuses = worktreeStatuses(state.sessions ?? [], state.worktrees)) {
+  const shown = active('plainStatus') && active('timeline');
+  timeline.setStatuses(shown ? trackStatuses(statuses, state.timelineFolders, folderPlaces(), state.words) : new Map());
+}
+
+function folderPlaces() {
+  return new Map(state.worktrees.map(({ path, branch }, at) => [path, folderPlace({ path, branch, main: at === 0 }, state.words)]));
 }
 
 function showWorktrees({ hidden, options }) {
@@ -1803,6 +1821,8 @@ function showTimeline() {
     state.timelineTarget = null;
   }
   const emptyText = state.loggedRange === null ? state.words.log.empty : state.words.log.emptyRange;
+  state.timelineFolders = layout.folders;
+  showTrackStatuses();
   timeline.setData(layout, { truncated: state.truncated, limit: state.limit, emptyText, root: state.root });
   showHistorySelection();
 }

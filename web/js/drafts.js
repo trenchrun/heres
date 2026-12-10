@@ -1,5 +1,6 @@
 /** Names drafts, a branch or a detached folder, in the window's words. */
 
+import { folderName } from './labels.js';
 import { WORDS, fill } from './words.js';
 
 /** A draft's words: a branch's last `/` part or a folder's name, a leading `worktree-` dropped, `-` and `_` as spaces; the name itself if nothing is left. */
@@ -16,4 +17,9 @@ export function draftName({ branch, folder }, words) {
     return fill(words.drafts.branch, { name: plain ? draftWords(short) : short });
   }
   return fill(words.drafts.detached, { name: plain ? draftWords(folder) : folder });
+}
+
+/** Where a folder is, for a sentence: the main worktree's folder name, else `draftName` of its draft. */
+export function folderPlace({ path, branch, main }, words) {
+  return main ? folderName(path) : draftName({ branch, folder: folderName(path) }, words);
 }

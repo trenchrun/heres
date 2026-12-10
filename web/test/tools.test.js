@@ -13,7 +13,8 @@ const engineeringReply = recorded(modes, 'mode', { mode: 'engineering' });
 const productReply = recorded(modes, 'mode', { mode: 'product' });
 const engineering = parseModeReply(engineeringReply);
 const product = parseModeReply(productReply);
-const without = (...off) => ({ ...engineering, on: new Set([...engineering.on].filter((tool) => !off.includes(tool))) });
+const everySwitch = { ...engineering, on: new Set([...engineering.on, 'plainStatus']) };
+const without = (...off) => ({ ...everySwitch, on: new Set([...everySwitch.on].filter((tool) => !off.includes(tool))) });
 const hidden = (tools) => Object.entries(shownControls(tools)).filter(([, shown]) => !shown).map(([control]) => control);
 const titles = (menu) => menu.items.map((item) => (item.separator ? '—' : item.copy ? '[Copy]' : item.title));
 
@@ -56,7 +57,7 @@ test('parseModeReply reads the fixture\'s Product reply', () => {
     mode: 'product',
     own: true,
     choices: { changes: 'lineDiff', details: 'timelineCard', history: 'timeline', words: 'plainWords' },
-    on: new Set(['fetch', 'notes', 'pull', 'reviews', 'status', 'unsaved', 'worktrees']),
+    on: new Set(['fetch', 'notes', 'plainStatus', 'pull', 'reviews', 'unsaved', 'worktrees']),
     error: null,
   });
 });
@@ -102,8 +103,12 @@ for (const [id, history, active] of [
   });
 }
 
-test('Engineering\'s defaults show every control', () => {
-  assert.deepEqual(hidden(engineering), []);
+test('Engineering\'s defaults show every control but the plain status, whose tool it has off', () => {
+  assert.deepEqual(hidden(engineering), ['plainStatus']);
+});
+
+test('Status and Plain status both on show the status badge and the plain status', () => {
+  assert.deepEqual(hidden(everySwitch), []);
 });
 
 for (const [tool, controls] of [
@@ -111,6 +116,7 @@ for (const [tool, controls] of [
   ['worktrees', ['worktreeSwitcher']],
   ['ranges', ['rangeControl', 'reviewWork']],
   ['status', ['agentStatus']],
+  ['plainStatus', ['plainStatus']],
   ['notes', ['notes']],
   ['selection', []],
   ['reviews', ['comments']],
@@ -132,6 +138,7 @@ test('Switch and New Branch both off leave the branch name without its popover',
 test('Product\'s defaults hide the controls of the tools it has off', () => {
   assert.deepEqual(hidden(product), [
     'laneGraphControls',
+    'agentStatus',
     'rangeControl',
     'uncommittedToggle',
     'switching',
