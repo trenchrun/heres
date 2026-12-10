@@ -54,8 +54,10 @@
             "drafts",
             "getLatest",
             "notes",
+            "plainReplies",
             "plainStatus",
             "reviews",
+            "taskCommits",
             "unsaved"
           ],
           "own" : true
@@ -70,6 +72,11 @@
       },
       "reply" : {
         "data" : {
+          "costs" : {
+            "charactersPerToken" : 4,
+            "reviewSentence" : 100,
+            "sessionInstruction" : 600
+          },
           "defaultMode" : null,
           "modes" : [
             {
@@ -174,6 +181,16 @@
                       "customized" : false,
                       "id" : "reviews",
                       "on" : true
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "taskCommits",
+                      "on" : false
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "plainReplies",
+                      "on" : false
                     }
                   ]
                 },
@@ -316,6 +333,16 @@
                     {
                       "customized" : false,
                       "id" : "reviews",
+                      "on" : true
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "taskCommits",
+                      "on" : true
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "plainReplies",
                       "on" : true
                     }
                   ]

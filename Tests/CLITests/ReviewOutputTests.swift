@@ -32,7 +32,8 @@ import Testing
 
     @Test func reviewsPrintCompactOnOneLineWithSortedKeysAndPlainSlashes() throws {
         var output = ""
-        try CLI.printReviews([ReviewEntry(repo: "/tmp/one", review: reviewID, sentID: UUID(), comments: try printedReview().comments)], to: &output)
+        let entry = ReviewEntry(repo: "/tmp/one", review: reviewID, sentID: UUID(), comments: try printedReview().comments)
+        try CLI.printReviews([entry], instructions: nil, to: &output)
 
         #expect(output == #"{"reviews":[{"comments":[{"diffLines":[{"kind":"+","new":4,"old":null,"text":"let total = 0"}],"file":"src/a.txt","#
             + #""lines":{"end":4,"side":"new","start":4},"number":1,"reply":{"addressed":true,"text":"Renamed it."},"text":"Rename this.","#
@@ -42,7 +43,7 @@ import Testing
 
     @Test func noReviewsPrintAnEmptyList() throws {
         var output = ""
-        try CLI.printReviews([], to: &output)
+        try CLI.printReviews([], instructions: nil, to: &output)
 
         #expect(output == #"{"reviews":[],"version":1}"# + "\n")
     }
@@ -99,25 +100,59 @@ import Testing
         let entries = [ReviewEntry(repo: "/tmp/one", review: reviewID, sentID: nil, comments: try printedReview().comments)]
         let quoted = try CLI.reviewsJSON(entries)
 
-        #expect(try CLI.reviewsJSON(entries, within: quoted.utf16.count, quotingLines: true) == quoted)
+        #expect(try CLI.reviewsJSON(entries, instructions: nil, within: quoted.utf16.count, quotingLines: true) == quoted)
     }
 
     @Test func quotedLinesAreDroppedPastTheLimitOrWhenTurnedOff() throws {
         let entries = [ReviewEntry(repo: "/tmp/one", review: reviewID, sentID: nil, comments: try printedReview().comments)]
         let quoted = try CLI.reviewsJSON(entries), unquoted = try CLI.reviewsJSON(entries, quotingLines: false)
 
-        #expect(try CLI.reviewsJSON(entries, within: quoted.utf16.count - 1, quotingLines: true) == unquoted)
-        #expect(try CLI.reviewsJSON(entries, within: 25_000, quotingLines: false) == unquoted)
+        #expect(try CLI.reviewsJSON(entries, instructions: nil, within: quoted.utf16.count - 1, quotingLines: true) == unquoted)
+        #expect(try CLI.reviewsJSON(entries, instructions: nil, within: 25_000, quotingLines: false) == unquoted)
     }
 
     @Test func reviewsOverTheLimitEvenWithoutQuotedLinesPrintWhole() throws {
         let comments = try (1...10).map { try reviewComment($0, quoting: 1, text: String(repeating: "x", count: 2_000)) }
         let entries = [ReviewEntry(repo: "/tmp/one", review: reviewID, sentID: nil, comments: comments)]
 
-        let printed = try CLI.reviewsJSON(entries, within: 6_000, quotingLines: true)
+        let printed = try CLI.reviewsJSON(entries, instructions: nil, within: 6_000, quotingLines: true)
 
         #expect(printed == (try CLI.reviewsJSON(entries, quotingLines: false)))
         #expect(printed.utf16.count > 6_000)
+    }
+
+    @Test func theInstructionsComeFirstUnderSortedKeys() throws {
+        let entry = ReviewEntry(repo: "/tmp/one", review: reviewID, sentID: nil, comments: [try reviewComment(1)])
+
+        let printed = try CLI.reviewsJSON([entry], instructions: "Reply in plain words.")
+
+        #expect(printed.hasPrefix(#"{"instructions":"Reply in plain words.","reviews":[{"comments":"#))
+        #expect(printed.hasSuffix(#""version":1}"#))
+    }
+
+    @Test func withoutInstructionsOrWithoutReviewsTheFieldIsLeftOut() throws {
+        let entry = ReviewEntry(repo: "/tmp/one", review: reviewID, sentID: nil, comments: [try reviewComment(1)])
+
+        #expect(try CLI.reviewsJSON([entry], instructions: nil) == (try CLI.reviewsJSON([entry])))
+        #expect(try CLI.reviewsJSON([], instructions: "Reply in plain words.") == #"{"reviews":[],"version":1}"#)
+    }
+
+    @Test func theInstructionsCountTowardTheLimitSoQuotedLinesThatFitWithoutThemAreDropped() throws {
+        let entries = [ReviewEntry(repo: "/tmp/one", review: reviewID, sentID: nil, comments: try printedReview().comments)]
+        let limit = try CLI.reviewsJSON(entries).utf16.count
+
+        let printed = try CLI.reviewsJSON(entries, instructions: "Reply in plain words.", within: limit, quotingLines: true)
+
+        #expect(printed == (try CLI.reviewsJSON(entries, instructions: "Reply in plain words.", quotingLines: false)))
+    }
+
+    @Test func reviewsOverTheLimitWithoutQuotedLinesKeepTheirInstructions() throws {
+        let comments = try (1...10).map { try reviewComment($0, quoting: 1, text: String(repeating: "x", count: 2_000)) }
+        let entries = [ReviewEntry(repo: "/tmp/one", review: reviewID, sentID: nil, comments: comments)]
+
+        let printed = try CLI.reviewsJSON(entries, instructions: "Reply in plain words.", within: 6_000, quotingLines: true)
+
+        #expect(printed == (try CLI.reviewsJSON(entries, instructions: "Reply in plain words.", quotingLines: false)))
     }
 
     @Test func takingMarksEachPrintedWindowsSendReviewDelivered() async throws {
@@ -141,7 +176,7 @@ import Testing
             for _ in 0..<2 {
                 let entries = CLI.reviews(in: try CLI.readSnapshot(fileURL: state.file), commonDir: "/tmp/one/.git", comments: \.comments)
                 var output = ""
-                try CLI.printReviews(entries, to: &output)
+                try CLI.printReviews(entries, instructions: nil, to: &output)
                 try CLI.takeReviewSends(entries, folder: state.delivered)
                 outputs.append(output)
             }

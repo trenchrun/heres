@@ -24,11 +24,12 @@ extension CLI {
         }
     }
 
-    /// Prints `{"version": 1, "reviews": [...]}`, compact, with sorted keys and plain slashes, budgeted as `reviewsJSON(_:within:quotingLines:)`.
+    /// Prints `{"version": 1, "reviews": [...]}`, compact, with sorted keys and plain slashes, budgeted as `reviewsJSON(_:instructions:within:quotingLines:)`.
     static func printReviews(
-        _ entries: [ReviewEntry], within limit: Int = AgentSettings.defaults.sizeLimit, quotingLines: Bool = true, to output: inout some TextOutputStream
+        _ entries: [ReviewEntry], instructions: String?, within limit: Int = AgentSettings.defaults.sizeLimit, quotingLines: Bool = true,
+        to output: inout some TextOutputStream
     ) throws(CLIError) {
-        print(try reviewsJSON(entries, within: limit, quotingLines: quotingLines), to: &output)
+        print(try reviewsJSON(entries, instructions: instructions, within: limit, quotingLines: quotingLines), to: &output)
     }
 
     /// Takes the pending Send Review of each window printed; returns nothing, since printing never waits for it.
@@ -38,26 +39,28 @@ extension CLI {
         }
     }
 
-    /// The reviews in `heres review`'s JSON format, leaving out the comments' `diffLines` unless `quotingLines`.
-    static func reviewsJSON(_ entries: [ReviewEntry], quotingLines: Bool = true) throws(CLIError) -> String {
+    /// The reviews in `heres review`'s JSON format, with `instructions` when there are reviews, leaving out the comments' `diffLines` unless `quotingLines`.
+    static func reviewsJSON(_ entries: [ReviewEntry], instructions: String? = nil, quotingLines: Bool = true) throws(CLIError) -> String {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        let instructions = entries.isEmpty ? nil : instructions
         do {
             let data = quotingLines
-                ? try encoder.encode(PrintedReviews(reviews: entries)) : try encoder.encode(PrintedReviews(reviews: try entries.map(UnquotedEntry.init)))
+                ? try encoder.encode(PrintedReviews(instructions: instructions, reviews: entries))
+                : try encoder.encode(PrintedReviews(instructions: instructions, reviews: try entries.map(UnquotedEntry.init)))
             return String(decoding: data, as: UTF8.self)
         } catch {
             throw CLIError("The review couldn't be written as JSON: \(error.localizedDescription)")
         }
     }
 
-    /// The reviews in `heres review`'s format: with quoted lines when `quotingLines` and they fit `limit`, else without; never dropping comments.
-    static func reviewsJSON(_ entries: [ReviewEntry], within limit: Int, quotingLines: Bool) throws(CLIError) -> String {
+    /// The reviews in `heres review`'s format: with quoted lines when `quotingLines` and they fit `limit`, else without; never drops comments or instructions
+    static func reviewsJSON(_ entries: [ReviewEntry], instructions: String?, within limit: Int, quotingLines: Bool) throws(CLIError) -> String {
         if quotingLines {
-            let quoted = try reviewsJSON(entries)
+            let quoted = try reviewsJSON(entries, instructions: instructions)
             if quoted.utf16.count <= limit { return quoted }
         }
-        return try reviewsJSON(entries, quotingLines: false)
+        return try reviewsJSON(entries, instructions: instructions, quotingLines: false)
     }
 }
 
@@ -76,6 +79,7 @@ extension Review {
 
 private struct PrintedReviews<Entry: Encodable>: Encodable {
     let version = 1
+    let instructions: String?
     let reviews: [Entry]
 }
 

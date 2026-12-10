@@ -17,13 +17,15 @@ A tool works in the repository containing its `repo` argument, a folder. Without
 | `read_worktrees` | Returns the repository's worktree overview, compact or with every field, as `heres worktrees [--all]` does. |
 | `take_send` | Takes the selection or review a channel notice names and returns it, as a wait does; see [Push](#push). |
 
-The tools take a place as a note does, and check it as `heres notes` does. Their output is the CLI's, within the same [settings](settings.md).
+The tools take a place as a note does, and check it as `heres notes` does. Their output is the CLI's, within the same [settings](settings.md) and the repository's [mode](settings.md#modes).
 
 A wait takes only a Send made after it starts, and gives up after its `timeout`, 600 seconds by default. Claude Code moves a call still running after 2 minutes to the background, so a wait doesn't hold up the session; a wait reports progress every minute, so the client doesn't end it as idle. A wait the client cancels takes nothing.
 
 The server also offers the selection as the resource `heres://selection`, as `read_selection` returns it. In Claude Code, `@heres:heres://selection` in a prompt attaches it from a hand-added server, and `@plugin:heres:heres:heres://selection` from the plugin's.
 
 [Settings](settings.md) turn off push and each group of tools: the place tools, `open`, `link` and `show_notes`; the selection tools, `read_selection`, `wait_for_selection` and the resource; the review tools, `read_reviews`, `wait_for_review` and `reply_to_review`; and the worktree tools, `read_worktrees`. The server lists only the groups left on, and its instructions, which tell the agent when to use each tool, leave out the rest. Its instructions have the agent cite links unprompted only while Links unprompted is on. The server reads these settings when a session starts it, so a change applies to new sessions.
+
+For clients other than Claude Code, which takes it from the [hook](claude-code.md#claude-code-hooks), the server's instructions also carry Task commits' instruction when the repository of the folder it starts in has it on in its [mode](settings.md#modes).
 
 ## Push
 

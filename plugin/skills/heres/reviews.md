@@ -10,7 +10,9 @@ When the user will review in Heres, as in "I'll review it in Heres", tell them t
 
 ## What a review holds
 
-`heres review` prints `{"version": 1, "reviews": [...]}`: the reviews of the repo's worktrees, the most recently shown first, each with its comments still without a reply, from any Send; a review without any is left out. `heres review --all` lists every comment sent so far, with its reply. Both take the latest Send of each review they print, so it doesn't also arrive with the next prompt. The prompt and `--wait` give the same format with the comments the Send carried. A prompt's review too long to include names `heres review` instead; run it.
+`heres review` prints `{"version": 1, "reviews": [...]}`: the reviews of the repo's worktrees, most recently shown first, each with its comments still without a reply, from any Send; a review without any is left out. `--all` lists every comment sent, with its reply. Both take the latest Send of each review they print, so it doesn't arrive with the next prompt. The prompt and `--wait` give this format with the comments the Send carried. A review too long for the prompt names `heres review` instead; run it.
+
+`instructions`, if present, is what the user asks of the replies and commits: follow it.
 
 Each review has `repo`, its worktree's top level, `review`, its id, and `comments`, each with:
 

@@ -16,13 +16,13 @@ private func stored(_ url: URL) throws -> [String: JSONValue] {
 }
 
 private let switches = [
-    "uncommitted", "unsaved", "worktrees", "drafts", "ranges", "status", "plainStatus", "notes", "selection", "reviews",
+    "uncommitted", "unsaved", "worktrees", "drafts", "ranges", "status", "plainStatus", "notes", "selection", "reviews", "taskCommits", "plainReplies",
     "fetch", "pull", "getLatest", "switch", "newBranch", "cleanUp",
 ]
 private let defaultChoices: [ToolRegion: String] = [.words: "gitTerms", .history: "laneGraph", .details: "commitPane", .changes: "lineDiff"]
-private let engineeringOff: Set = ["unsaved", "drafts", "plainStatus", "getLatest"]
+private let engineeringOff: Set = ["unsaved", "drafts", "plainStatus", "getLatest", "taskCommits", "plainReplies"]
 private let engineeringOn = Set(switches).subtracting(engineeringOff)
-private let productOff = engineeringOff.subtracting(["unsaved", "drafts", "plainStatus", "getLatest"])
+private let productOff = engineeringOff.subtracting(["unsaved", "drafts", "plainStatus", "getLatest", "taskCommits", "plainReplies"])
     .union(["uncommitted", "worktrees", "ranges", "status", "selection", "fetch", "pull", "switch", "newBranch", "cleanUp"])
 private let productChoices: [ToolRegion: String] = [.words: "plainWords", .history: "timeline", .details: "timelineCard", .changes: "lineDiff"]
 
@@ -31,7 +31,7 @@ private let productChoices: [ToolRegion: String] = [.words: "plainWords", .histo
         #expect(ToolCatalog.tools.map(\.id) == ["gitTerms", "plainWords", "laneGraph", "timeline", "commitPane", "timelineCard", "lineDiff"] + switches)
         #expect(ToolCatalog.tools.map(\.region) == [
             .words, .words, .history, .history, .details, .details, .changes,
-            .workingState, .workingState, .workingState, .workingState, .workingState, .agent, .agent, .agent, .agent, .agent,
+            .workingState, .workingState, .workingState, .workingState, .workingState, .agent, .agent, .agent, .agent, .agent, .agent, .agent,
             .actions, .actions, .actions, .actions, .actions, .actions,
         ])
     }
@@ -50,7 +50,7 @@ private let productChoices: [ToolRegion: String] = [.words: "plainWords", .histo
         #expect(ToolRegion.allCases.map { ToolCatalog.kind(of: $0) } == [.choice, .choice, .choice, .choice, .switches, .switches, .switches])
     }
 
-    @Test func engineeringHasEverySwitchOnButUnsavedDraftsPlainStatusAndGetLatest() {
+    @Test func engineeringHasEverySwitchOnButUnsavedDraftsPlainStatusGetLatestTaskCommitsAndPlainReplies() {
         #expect(ToolCatalog.defaults(.engineering).on == engineeringOn)
     }
 
@@ -81,7 +81,10 @@ private let productChoices: [ToolRegion: String] = [.words: "plainWords", .histo
     }
 
     @Test func validateAcceptsTheNewSwitches() throws {
-        try ToolCatalog.validate(["unsaved": .bool(true), "drafts": .bool(true), "plainStatus": .bool(true), "getLatest": .bool(false)])
+        try ToolCatalog.validate([
+            "unsaved": .bool(true), "drafts": .bool(true), "plainStatus": .bool(true), "getLatest": .bool(false), "taskCommits": .bool(true),
+            "plainReplies": .bool(false),
+        ])
     }
 
     @Test(arguments: [
@@ -355,6 +358,18 @@ private let productChoices: [ToolRegion: String] = [.words: "plainWords", .histo
         }
     }
 
+    @Test func aRepositorysToolsAreItsModesWithTheModesCustomizations() throws {
+        let text = #"{"version":1,"defaultMode":"product","repositories":{"/a/.git":"engineering"},"tools":{"product":{"plainReplies":false}}}"#
+        try withModesFile(text) { url in
+            let settings = try ModeSettings.read(from: url)
+            let b = settings.tools(ofRepository: "/b/.git")
+
+            #expect(settings.tools(ofRepository: "/a/.git") == ToolCatalog.defaults(.engineering))
+            #expect(b.choices == productChoices)
+            #expect(b.on == Set(switches).subtracting(productOff).subtracting(["plainReplies"]))
+        }
+    }
+
     @Test func theWindowReplyOfARepositoryWithItsOwnMode() throws {
         try withModesFile(#"{"version":1,"repositories":{"/a/.git":"product"},"tools":{"product":{"notes":false}}}"#) { url in
             let reply = try ModeSettings.read(from: url).windowReply(commonDir: "/a/.git")
@@ -364,7 +379,8 @@ private let productChoices: [ToolRegion: String] = [.words: "plainWords", .histo
                 "choices": .object([
                     "words": .string("plainWords"), "history": .string("timeline"), "details": .string("timelineCard"), "changes": .string("lineDiff"),
                 ]),
-                "on": .array(["drafts", "getLatest", "plainStatus", "reviews", "unsaved"].map(JSONValue.string)), "error": .null,
+                "on": .array(["drafts", "getLatest", "plainReplies", "plainStatus", "reviews", "taskCommits", "unsaved"].map(JSONValue.string)),
+                "error": .null,
             ])
         }
     }
@@ -413,7 +429,7 @@ private let productChoices: [ToolRegion: String] = [.words: "plainWords", .histo
                     choice("words", ["gitTerms", "plainWords"], choices[.words]!), choice("history", ["laneGraph", "timeline"], choices[.history]!),
                     choice("details", ["commitPane", "timelineCard"], choices[.details]!), choice("changes", ["lineDiff"], choices[.changes]!),
                     region("workingState", tools(["uncommitted", "unsaved", "worktrees", "drafts", "ranges"])),
-                    region("agent", tools(["status", "plainStatus", "notes", "selection", "reviews"])),
+                    region("agent", tools(["status", "plainStatus", "notes", "selection", "reviews", "taskCommits", "plainReplies"])),
                     region("actions", tools(["fetch", "pull", "getLatest", "switch", "newBranch", "cleanUp"])),
                 ])])
             }
@@ -423,6 +439,7 @@ private let productChoices: [ToolRegion: String] = [.words: "plainWords", .histo
                     mode("engineering", customized: false, choices: defaultChoices, off: engineeringOff, changed: []),
                     mode("product", customized: true, choices: productChoices, off: productOff.union(["notes"]), changed: ["notes"]),
                 ]),
+                "costs": .object(["charactersPerToken": .number(4), "sessionInstruction": .number(600), "reviewSentence": .number(100)]),
             ])
         }
     }
