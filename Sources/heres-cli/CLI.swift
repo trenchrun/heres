@@ -157,8 +157,9 @@ enum CLI {
         heres hook is a Claude Code hook for the events docs/claude-code.md lists, reading the hook's input on stdin. It
         records the session's status for Heres. On UserPromptSubmit, it also adds a selection or review sent from Heres
         to the prompt: a Send reaches the next prompt in the session working in the worktree it was sent from, and, when
-        no session works there, in any session of the repository. docs/claude-code.md shows how to set it up. A folder
-        named hook opens as ./hook.
+        no session works there, in any session of the repository. On SessionStart, it adds Task commits' instruction
+        when the session's repository's mode turns it on. docs/claude-code.md shows how to set it up. A folder named
+        hook opens as ./hook.
 
         heres mcp serves the agent commands as Model Context Protocol tools on stdin and stdout, for an MCP client such
         as Claude Code to start. docs/mcp.md shows how to add it. A folder named mcp opens as ./mcp.

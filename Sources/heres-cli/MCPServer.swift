@@ -44,6 +44,8 @@ enum FramedLine: Equatable {
 actor MCPServer {
     /// The revisions `initialize` answers with the client's own; any other gets the first.
     static let protocolVersions = ["2025-11-25", "2025-06-18"]
+    /// Claude Code's `clientInfo.name`; it takes Task commits' instruction from the hook instead.
+    static let claudeCodeClient = "claude-code"
 
     private var tools: [MCPTool]
     private var resources: [MCPResource]
@@ -179,12 +181,26 @@ actor MCPServer {
         var capabilities: [String: JSONValue] = ["tools": .object([:])]
         if !resources.isEmpty { capabilities["resources"] = .object([:]) }
         if isPushing { capabilities["experimental"] = .object(["claude/channel": .object([:])]) }
+        var isClaudeCode = false
+        if case .object(let client) = params["clientInfo"] { isClaudeCode = client["name"] == .string(Self.claudeCodeClient) }
+        let taskCommits = isClaudeCode ? false : await hasTaskCommits()
         await respond(id, [
             "protocolVersion": .string(Self.protocolVersions.contains(requested) ? requested : Self.protocolVersions[0]),
             "capabilities": .object(capabilities),
             "serverInfo": .object(["name": .string("heres"), "title": .string("Heres"), "version": .string(environment.version)]),
-            "instructions": .string(CLI.mcpInstructions(groups: groups, links: settings.links)),
+            "instructions": .string(CLI.mcpInstructions(groups: groups, links: settings.links, taskCommits: taskCommits)),
         ])
+    }
+
+    private func hasTaskCommits() async -> Bool {
+        let commonDir: String?
+        do throws(GitError) {
+            commonDir = try await CLI.commonDir(of: environment.defaultFolder)
+        } catch {
+            environment.log("\(Self.clause(CLIError(error))), so Task commits' instruction is left out")
+            return false
+        }
+        return CLI.sessionInstruction(commonDir: commonDir, besides: environment.stateFile) { environment.log($0.message) } != nil
     }
 
     private func call(_ id: JSONValue, _ params: JSONValue?) async {

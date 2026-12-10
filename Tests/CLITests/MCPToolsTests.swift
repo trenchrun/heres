@@ -648,6 +648,17 @@ import Testing
             == "Heres is a Git client for macOS: a commit graph, each commit's changed files and their diffs.")
     }
 
+    @Test func taskCommitsInstructionIsTheLineAfterTheOpeningSentenceAndTheRestIsUnchanged() {
+        var lines = CLI.mcpInstructions(groups: Set(MCPToolGroup.allCases), links: true, taskCommits: true).components(separatedBy: "\n")
+
+        #expect(lines.remove(at: 1) == CLI.taskCommitsSessionInstruction)
+        #expect(lines.joined(separator: "\n") == CLI.mcpInstructions(groups: Set(MCPToolGroup.allCases), links: true))
+    }
+
+    @Test func withoutTaskCommitsTheInstructionsLeaveItsInstructionOut() {
+        #expect(!CLI.mcpInstructions(groups: Set(MCPToolGroup.allCases), links: true).contains("a commit after each task"))
+    }
+
     @Test func withLinksOnLinksAreCitedWheneverPointingAtHistoryAndOffOnlyWhenTheUserAsksForHeres() {
         let on = CLI.mcpInstructions(groups: [.places], links: true), off = CLI.mcpInstructions(groups: [.places], links: false)
 
@@ -679,6 +690,13 @@ import Testing
     @Test(arguments: [true, false])
     func theInstructionsWithEveryGroupOnStayWithinTheirCap(links: Bool) {
         #expect(CLI.mcpInstructions(groups: Set(MCPToolGroup.allCases), links: links).utf16.count <= AgentCosts.mcpInstructions)
+    }
+
+    @Test(arguments: [true, false])
+    func theInstructionsWithEveryGroupOnAndTaskCommitsStayWithin2600Characters(links: Bool) {
+        let instructions = CLI.mcpInstructions(groups: Set(MCPToolGroup.allCases), links: links, taskCommits: true)
+
+        #expect(instructions.utf16.count <= AgentCosts.mcpInstructions + AgentCosts.sessionInstruction)
     }
 
     @Test(arguments: MCPToolGroup.allCases)

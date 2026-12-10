@@ -25,6 +25,8 @@ The server also offers the selection as the resource `heres://selection`, as `re
 
 [Settings](settings.md) turn off push and each group of tools: the place tools, `open`, `link` and `show_notes`; the selection tools, `read_selection`, `wait_for_selection` and the resource; the review tools, `read_reviews`, `wait_for_review` and `reply_to_review`; and the worktree tools, `read_worktrees`. The server lists only the groups left on, and its instructions, which tell the agent when to use each tool, leave out the rest. Its instructions have the agent cite links unprompted only while Links unprompted is on. The server reads these settings when a session starts it, so a change applies to new sessions.
 
+For clients other than Claude Code, which takes it from the [hook](claude-code.md#claude-code-hooks), the server's instructions also carry Task commits' instruction when the repository of the folder it starts in has it on in its [mode](settings.md#modes).
+
 ## Push
 
 The server can also tell a Claude Code session of each selection or review you send, the moment you press ⌘↩ or ⇧⌘↩, without a waiting call or a prompt. It uses Claude Code's channels, a research preview in Claude Code 2.1.80 or later, for interactive sessions only. The plugin's server is a channel only in a session started with the first flag below, and a server you added yourself only with the second:

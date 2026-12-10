@@ -86,6 +86,8 @@ Heres' Claude Code hooks record each session's status: idle, working, needs you 
 
 On `UserPromptSubmit`, the hook also delivers what you send: a selection or a review you send reaches the next prompt you submit in the Claude Code session working in the worktree you sent it from. When no session works there, it reaches the next prompt in any session of the repository. Either way, an agent waiting with `heres selection --wait` or `heres review --wait`, or `heres review`, may take it first. Each Send arrives once, and expires after 30 minutes. A review arrives with the instructions its repository's [mode](settings.md#modes) turns on. A review too long for the prompt arrives without its quoted lines, or as a pointer to `heres review`. Turning off Prompt hook in [Settings](settings.md) stops its delivery: `heres hook` adds nothing, and a Send reaches only an agent waiting for it, or `heres review`.
 
+On `SessionStart`, when a session starts, after `/clear` and after compaction, but not when it resumes, the hook adds Task commits' instruction when the session's repository's [mode](settings.md#modes) turns it on, even with Heres not running. A Claude Code session with only the [MCP server](mcp.md) added doesn't get it.
+
 The [plugin](#claude-code-plugin) adds the hooks, and [Without the plugin](#without-the-plugin) shows them for `settings.json`.
 
 `HERES_TASK` in the environment `claude` starts with names the session's task, such as `HERES_TASK="Fix the lane colours" claude`.

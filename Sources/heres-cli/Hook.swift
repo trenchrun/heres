@@ -39,7 +39,7 @@ extension CLI {
     private static let reviewIntroduction = "The user sent this review from Heres, their Git client, with their prompt. "
         + "Fix what each comment asks, as the heres skill describes. In `heres review`'s JSON format:"
 
-    /// Records the event, then for `UserPromptSubmit` delivers the Sends `takesSend` routes to the session.
+    /// Records the event, then for `UserPromptSubmit` delivers the Sends `takesSend` routes to the session, and at a session's start its instructions.
     static func hookOutput(
         input: Data, fileURL: URL, isAppRunning: Bool, now: Date, settings: AgentSettings = .defaults, environment: [String: String] = [:],
         process: SessionProcess? = nil, isRunning: (SessionProcess) -> Bool = ProcessLookup.isRunning,
@@ -53,10 +53,18 @@ extension CLI {
         } catch {
             recordingFailure = error
         }
-        guard case .userPromptSubmit = event.kind else { return HookResult(output: nil, recordingFailure: recordingFailure) }
-        let delivery = try await sendsContext(
-            folder: event.cwd, record: record, fileURL: fileURL, isAppRunning: isAppRunning, now: now, settings: settings, isRunning: isRunning,
-            repo: repo)
+        let delivery: (output: String?, modesFailure: CLIError?)
+        switch event.kind {
+        case .userPromptSubmit:
+            delivery = try await sendsContext(
+                folder: event.cwd, record: record, fileURL: fileURL, isAppRunning: isAppRunning, now: now, settings: settings, isRunning: isRunning,
+                repo: repo)
+        // a resumed or forked session's transcript already holds the instruction
+        case .sessionStart(let source) where ["startup", "clear", "compact"].contains(source):
+            delivery = try await sessionStartContext(folder: event.cwd, record: record, fileURL: fileURL, repo: repo)
+        default:
+            delivery = (nil, nil)
+        }
         return HookResult(output: delivery.output, recordingFailure: recordingFailure, modesFailure: delivery.modesFailure)
     }
 
@@ -65,6 +73,20 @@ extension CLI {
         guard let own else { return true }
         let worktree = RepoKey(root: page)
         return worktree == RepoKey(root: own) || !liveWorktrees.contains(worktree)
+    }
+
+    private static func sessionStartContext(
+        folder: URL, record: AgentSession?, fileURL: URL, repo: (URL) async throws(GitError) -> (root: String, commonDir: String)?
+    ) async throws(CLIError) -> (output: String?, modesFailure: CLIError?) {
+        let commonDir: String?
+        if let record {
+            commonDir = record.commonDir
+        } else {
+            do throws(GitError) { commonDir = try await repo(folder)?.commonDir } catch { throw CLIError(error) }
+        }
+        var modesFailure: CLIError?
+        let instruction = sessionInstruction(commonDir: commonDir, besides: fileURL) { modesFailure = $0 }
+        return (try instruction.map { context throws(CLIError) in try hookJSON(event: "SessionStart", context: context) }, modesFailure)
     }
 
     // the context the prompt gets for the pending Sends routed to the session, its common dir from the record or else from `repo`,
@@ -109,16 +131,17 @@ extension CLI {
 
         var modesFailure: CLIError?
         let instructions = reviews.isEmpty ? nil : reviewInstructions(commonDir: sessionDir, besides: fileURL) { modesFailure = $0 }
-        let output = HookOutput(
-            hookSpecificOutput: .init(
-                hookEventName: "UserPromptSubmit",
-                additionalContext: try hookContext(
-                    reviews: reviews, instructions: instructions, sends: sends, limit: min(AgentCosts.hookLimit, settings.sizeLimit),
-                    quotingLines: settings.quotedLines)))
+        let context = try hookContext(
+            reviews: reviews, instructions: instructions, sends: sends, limit: min(AgentCosts.hookLimit, settings.sizeLimit),
+            quotingLines: settings.quotedLines)
+        return (try hookJSON(event: "UserPromptSubmit", context: context), modesFailure)
+    }
+
+    private static func hookJSON(event: String, context: String) throws(CLIError) -> String {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         do {
-            return (String(decoding: try encoder.encode(output), as: UTF8.self), modesFailure)
+            return String(decoding: try encoder.encode(HookOutput(hookSpecificOutput: .init(hookEventName: event, additionalContext: context))), as: UTF8.self)
         } catch {
             throw CLIError("The hook's output couldn't be written as JSON: \(error.localizedDescription)")
         }

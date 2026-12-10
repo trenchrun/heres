@@ -609,8 +609,8 @@ extension MCPTool {
 }
 
 extension CLI {
-    /// The instructions for the groups listed, with links unprompted or only on request.
-    static func mcpInstructions(groups: Set<MCPToolGroup>, links: Bool) -> String {
+    /// The instructions for the groups listed, with links unprompted or only on request, and Task commits' instruction after the opening sentence.
+    static func mcpInstructions(groups: Set<MCPToolGroup>, links: Bool, taskCommits: Bool = false) -> String {
         func part(_ group: MCPToolGroup) -> String {
             switch group {
             case .places:
@@ -647,7 +647,8 @@ extension CLI {
             }
         }
         let opening = "Heres is a Git client for macOS: a commit graph, each commit's changed files and their diffs."
-        return ([opening] + MCPToolGroup.allCases.filter(groups.contains).map(part)).joined(separator: "\n")
+        let instruction = taskCommits ? [taskCommitsSessionInstruction] : []
+        return ([opening] + instruction + MCPToolGroup.allCases.filter(groups.contains).map(part)).joined(separator: "\n")
     }
 }
 
