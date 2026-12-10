@@ -41,7 +41,7 @@ export const TOOL_NAMES = {
 
 // menus.js's action kinds and the switches any of which shows each; null for the ones every mode keeps
 const ACTION_TOOLS = {
-  switch: ['worktrees'],
+  switch: ['worktrees', 'drafts'],
   work: ['ranges'],
   uncommitted: ['uncommitted', 'unsaved'],
   remove: ['cleanUp'],
@@ -79,12 +79,14 @@ export function isActive(tools, id) {
   return tools.on.has(id) || Object.values(tools.choices).includes(id);
 }
 
-/** The window's controls each shown or not; `branchPopover` is false when the branch button shows its name alone; `laneGraphControls` are the lane graph's. */
+/** The window's controls each shown or not: `branchPopover` false leaves the branch's name alone, `openFolders` makes track headers open their folders. */
 export function shownControls(tools) {
   const on = (id) => isActive(tools, id);
   return {
     laneGraphControls: on('laneGraph'),
     worktreeSwitcher: on('worktrees'),
+    draftSwitcher: on('drafts'),
+    openFolders: on('worktrees') || on('drafts'),
     agentStatus: on('status'),
     plainStatus: on('plainStatus'),
     rangeControl: on('ranges'),

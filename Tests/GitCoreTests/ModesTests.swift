@@ -22,8 +22,8 @@ private let switches = [
 private let defaultChoices: [ToolRegion: String] = [.words: "gitTerms", .history: "laneGraph", .details: "commitPane", .changes: "lineDiff"]
 private let engineeringOff: Set = ["unsaved", "drafts", "plainStatus", "getLatest"]
 private let engineeringOn = Set(switches).subtracting(engineeringOff)
-private let productOff = engineeringOff.subtracting(["unsaved", "plainStatus"])
-    .union(["uncommitted", "ranges", "status", "selection", "switch", "newBranch", "cleanUp"])
+private let productOff = engineeringOff.subtracting(["unsaved", "drafts", "plainStatus"])
+    .union(["uncommitted", "worktrees", "ranges", "status", "selection", "switch", "newBranch", "cleanUp"])
 private let productChoices: [ToolRegion: String] = [.words: "plainWords", .history: "timeline", .details: "timelineCard", .changes: "lineDiff"]
 
 @Suite struct ToolCatalogTests {
@@ -364,7 +364,7 @@ private let productChoices: [ToolRegion: String] = [.words: "plainWords", .histo
                 "choices": .object([
                     "words": .string("plainWords"), "history": .string("timeline"), "details": .string("timelineCard"), "changes": .string("lineDiff"),
                 ]),
-                "on": .array(["fetch", "plainStatus", "pull", "reviews", "unsaved", "worktrees"].map(JSONValue.string)), "error": .null,
+                "on": .array(["drafts", "fetch", "plainStatus", "pull", "reviews", "unsaved"].map(JSONValue.string)), "error": .null,
             ])
         }
     }

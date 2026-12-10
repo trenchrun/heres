@@ -231,7 +231,15 @@ export const WORDS = {
       deleted: { one: 'deleted {count} branch', other: 'deleted {count} branches' },
     },
     cleanupView: { worktrees: 'Worktrees', branches: 'Branches' },
-    drafts: { branch: '{name}', detached: '{name} (detached)' },
+    drafts: {
+      branch: '{name}',
+      detached: '{name} (detached)',
+      unknown: 'Uncommitted changes unknown',
+      versions: { one: '{count} commit not merged', other: '{count} commits not merged' },
+      combined: 'Merged',
+      missing: 'Folder missing',
+      label: 'Worktrees',
+    },
     timeline: {
       you: 'You',
       combined: 'Merged {name}',
@@ -241,6 +249,7 @@ export const WORDS = {
       show: { one: 'Show its {count} commit', other: 'Show its {count} commits' },
       hide: 'Hide its commits',
       pinned: 'Not on the timeline: only a tag or a remote branch reaches this commit.',
+      openFolder: 'Click to switch to its worktree',
     },
     card: { who: 'By', when: 'Date', names: { one: 'Branch', other: 'Branches' }, tags: { one: 'Tag', other: 'Tags' } },
     notices: {
@@ -505,7 +514,15 @@ export const WORDS = {
       deleted: { one: 'deleted {count} draft', other: 'deleted {count} drafts' },
     },
     cleanupView: { worktrees: "Drafts' folders", branches: 'Drafts' },
-    drafts: { branch: 'Draft: {name}', detached: 'Draft: {name}' },
+    drafts: {
+      branch: 'Draft: {name}',
+      detached: 'Draft: {name}',
+      unknown: 'Unsaved changes unknown',
+      versions: { one: '{count} version not combined yet', other: '{count} versions not combined yet' },
+      combined: 'Combined',
+      missing: 'Folder missing',
+      label: "The folder and the drafts' folders",
+    },
     timeline: {
       you: 'You',
       combined: 'Combined {name}',
@@ -515,6 +532,7 @@ export const WORDS = {
       show: { one: 'Show its {count} version', other: 'Show its {count} versions' },
       hide: 'Hide its versions',
       pinned: 'Not on the timeline: only a tag or a draft in the online copy reaches this version.',
+      openFolder: "Click to open this draft's folder",
     },
     card: { who: 'Made by', when: 'When', names: { one: 'Draft', other: 'Drafts' }, tags: { one: 'Tag', other: 'Tags' } },
     notices: {

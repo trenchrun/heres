@@ -10,7 +10,8 @@ import { blobIds, classify, uncommittedBlobIds } from './diff-model.js';
 import { findPatch, parsePatch } from './diff-parse.js';
 import { selectedLines, targetPositions } from './diff-selection.js';
 import { createDiffView } from './diff-view.js';
-import { folderPlace } from './drafts.js';
+import { draftRows, folderPlace } from './drafts.js';
+import { createDraftsView } from './drafts-view.js';
 import { createFilesView } from './files-view.js';
 import { filterCommits, scopeOptions } from './filter.js';
 import { shortHash } from './format.js';
@@ -109,6 +110,7 @@ const COMBINED = 'combined:';
 const bridge = createBridge(window.location);
 const worktreeButton = document.querySelector('#worktree');
 const worktreeLabel = worktreeButton.querySelector('.worktree-label');
+const draftsButton = document.querySelector('#drafts-button');
 const agentStatus = document.querySelector('#agent-status');
 const agentSentence = document.querySelector('#plain-status');
 const scopeSelect = document.querySelector('#scope');
@@ -183,6 +185,7 @@ const timeline = createTimelineView(timelinePane, {
   onChoose: chooseCard,
   onExpand: expandCombined,
   onContextMenu: showTimelineMenu,
+  onOpenFolder: (path) => showWorktree({ path }, 'showWorktree'),
 });
 const overview = createWorktreesView(document.querySelector('#worktrees'), worktreeButton, {
   onOpen: loadOverview,
@@ -192,6 +195,11 @@ const overview = createWorktreesView(document.querySelector('#worktrees'), workt
   onCopy: (text) => bridge.request('copyText', { text }),
   onRetry: () => loadOverview(),
   onContextMenu: showOverviewMenu,
+});
+const drafts = createDraftsView(document.querySelector('#drafts'), draftsButton, {
+  onOpen: loadOverview,
+  onPick: (path) => showWorktree({ path }, 'showWorktree'),
+  onRetry: () => loadOverview(),
 });
 const branches = createBranchesView(document.querySelector('#branch'), document.querySelector('#branches'), {
   onOpen: openBranches,
@@ -243,10 +251,10 @@ const state = {
   positions: new Map(),
   marks: null,
   // the timeline's expanded combined drafts, by their merges' hashes, the commit it pins at the top or expands a combined draft for,
-  // and each folder's track in its last layout
+  // and its last layout
   expanded: new Set(),
   timelineTarget: null,
-  timelineFolders: new Map(),
+  timeline: null,
   head: null,
   refs: null,
   upstreams: null,
@@ -435,6 +443,7 @@ function applyTools(tools) {
   showModeNotice(tools.error);
   const shown = shownControls(tools);
   uncommittedToggle.hidden = !shown.uncommittedToggle;
+  timeline.setOpenFolders(shown.openFolders);
   followHeadToggle.hidden = !shown.laneGraphControls;
   search.hidden = !shown.laneGraphControls;
   showAgentsToggle();
@@ -498,6 +507,8 @@ function showWords() {
   // who made each version and the drafts' names come from the layout
   if (active('timeline')) showTimeline();
   overview.setWords(words);
+  drafts.setWords(words);
+  if (state.overview !== null) drafts.redraw(draftsContent());
   details.setWords(words);
   files.setWords(words);
   diff.setWords(words);
@@ -1261,7 +1272,10 @@ async function loadAgentStatus() {
 // the overview's rows show the worktrees' states; the toolbar's status and sentence re-render each minute while either shows, for their times
 function showAgentStatus() {
   const statuses = worktreeStatuses(state.sessions ?? [], state.worktrees);
-  if (state.overview !== null) overview.redraw(overviewContent(statuses));
+  if (state.overview !== null) {
+    overview.redraw(overviewContent(statuses));
+    drafts.redraw(draftsContent(statuses));
+  }
   const badge = showStatus(agentStatus, toolbarStatus(statuses, state.root, Date.now(), {}, state.words), active('status'));
   const sentence = showStatus(agentSentence, plainStatus(statuses, state.root, folderPlaces(), Date.now(), state.words), active('plainStatus'));
   showTrackStatuses(statuses);
@@ -1283,28 +1297,43 @@ function showStatus(node, status, on) {
 
 function showTrackStatuses(statuses = worktreeStatuses(state.sessions ?? [], state.worktrees)) {
   const shown = active('plainStatus') && active('timeline');
-  timeline.setStatuses(shown ? trackStatuses(statuses, state.timelineFolders, folderPlaces(), state.words) : new Map());
+  const folders = state.timeline?.folders ?? new Map();
+  timeline.setStatuses(shown ? trackStatuses(statuses, folders, folderPlaces(), state.words) : new Map());
 }
 
 function folderPlaces() {
   return new Map(state.worktrees.map(({ path, branch }, at) => [path, folderPlace({ path, branch, main: at === 0 }, state.words)]));
 }
 
+// the worktree switcher and the drafts switcher, each while its tool is on and the repository has more than one folder
 function showWorktrees({ hidden, options }) {
   worktreeButton.hidden = hidden || !active('worktrees');
   if (worktreeButton.hidden) overview.close();
   worktreeLabel.textContent = options.find((option) => option.current)?.label ?? state.root;
   worktreeButton.title = state.root;
+  draftsButton.hidden = hidden || !active('drafts');
+  if (draftsButton.hidden) drafts.close();
+  drafts.setLabel(folderPlaces().get(state.root) ?? folderName(state.root), state.root);
 }
 
+// one load serves both switchers: each shows its rows from the overview whichever popover asked for it
 async function loadOverview(reply = bridge.request('worktrees', { full: true })) {
   overview.showLoading();
+  drafts.showLoading();
   try {
     state.overview = await fetchOverview(reply);
-    overview.show(overviewContent(worktreeStatuses(state.sessions ?? [], state.worktrees)));
+    const statuses = worktreeStatuses(state.sessions ?? [], state.worktrees);
+    overview.show(overviewContent(statuses));
+    drafts.show(draftsContent(statuses));
   } catch (error) {
     overview.showError(error.message);
+    drafts.showError(error.message);
   }
+}
+
+function draftsContent(statuses = worktreeStatuses(state.sessions ?? [], state.worktrees)) {
+  const shown = active('plainStatus') ? statuses : new Map();
+  return draftRows(state.overview, state.root, Date.now(), state.words, { statuses: shown, layout: active('timeline') ? state.timeline : null });
 }
 
 function overviewContent(statuses) {
@@ -1821,8 +1850,10 @@ function showTimeline() {
     state.timelineTarget = null;
   }
   const emptyText = state.loggedRange === null ? state.words.log.empty : state.words.log.emptyRange;
-  state.timelineFolders = layout.folders;
+  state.timeline = layout;
   showTrackStatuses();
+  // a draft combined by a merge shows so in the switcher's rows
+  if (state.overview !== null) drafts.redraw(draftsContent());
   timeline.setData(layout, { truncated: state.truncated, limit: state.limit, emptyText, root: state.root });
   showHistorySelection();
 }
@@ -2421,7 +2452,7 @@ async function showAgain() {
 }
 
 function reload() {
-  const full = overview.isOpen() ? bridge.request('worktrees', { full: true }) : null;
+  const full = overview.isOpen() || drafts.isOpen() ? bridge.request('worktrees', { full: true }) : null;
   load(full);
   loadUncommitted();
   refreshRange();

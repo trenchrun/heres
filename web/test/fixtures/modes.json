@@ -51,13 +51,13 @@
           "error" : null,
           "mode" : "product",
           "on" : [
+            "drafts",
             "fetch",
             "notes",
             "plainStatus",
             "pull",
             "reviews",
-            "unsaved",
-            "worktrees"
+            "unsaved"
           ],
           "own" : true
         },
@@ -276,12 +276,12 @@
                     {
                       "customized" : false,
                       "id" : "worktrees",
-                      "on" : true
+                      "on" : false
                     },
                     {
                       "customized" : false,
                       "id" : "drafts",
-                      "on" : false
+                      "on" : true
                     },
                     {
                       "customized" : false,

@@ -16,7 +16,8 @@ const UNSAVED = 'unsaved:';
 const NAVIGATION_KEYS = new Set(['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End']);
 
 /** Creates the timeline: `onSelect` gets the selected card's key or null, `onChoose` each card picked, `onExpand` a merge's hash and whether it expands. */
-export function createTimelineView(root, { onSelect = () => {}, onChoose = () => {}, onExpand = () => {}, onContextMenu = () => {} } = {}) {
+export function createTimelineView(root, handlers = {}) {
+  const { onSelect = () => {}, onChoose = () => {}, onExpand = () => {}, onContextMenu = () => {}, onOpenFolder = () => {} } = handlers;
   root.replaceChildren();
   root.classList.add('timeline');
   const banner = element('div', 'timeline-banner');
@@ -42,6 +43,7 @@ export function createTimelineView(root, { onSelect = () => {}, onChoose = () =>
   let now = Date.now();
   let hosted = null;
   let statuses = new Map();
+  let openFolders = false;
   // the hosting row, kept in the page through a redraw so an editor in it keeps its text and focus
   let kept = null;
 
@@ -350,12 +352,24 @@ export function createTimelineView(root, { onSelect = () => {}, onChoose = () =>
 
   function fillHeader(label, track) {
     const status = statuses.get(track.id);
+    const opens = opensFolder(track);
+    label.classList.toggle('opens', opens);
     label.replaceChildren(track.name);
-    label.title = status === undefined ? track.name : `${track.name}\n${status.text}`;
+    label.title = [track.name, ...(status === undefined ? [] : [status.text]), ...(opens ? [words.timeline.openFolder] : [])].join('\n');
     if (status === undefined) return;
     const sentence = element('span', 'agent-status', status.text);
     sentence.dataset.state = status.state;
     label.append(sentence);
+  }
+
+  function refillHeaders() {
+    if (data === null) return;
+    for (const label of spacer.querySelectorAll('.timeline-header[data-track]')) fillHeader(label, data.layout.tracks[Number(label.dataset.track)]);
+  }
+
+  // another folder's track opens it from its header while that's on
+  function opensFolder(track) {
+    return openFolders && track.worktree !== null && track.worktree !== data.root;
   }
 
   function fillCard(node, card, row) {
@@ -422,6 +436,8 @@ export function createTimelineView(root, { onSelect = () => {}, onChoose = () =>
   // the hosted element's own clicks, menus and keys are its own
   scroller.addEventListener('click', (event) => {
     if (event.ctrlKey || data === null || event.target.closest('.timeline-hosted')) return;
+    const header = event.target.closest('.timeline-header.opens');
+    if (header) onOpenFolder(data.layout.tracks[Number(header.dataset.track)].worktree);
     const node = event.target.closest('.timeline-card');
     if (!node) return;
     const card = data.cards[Number(node.dataset.row)];
@@ -515,8 +531,12 @@ export function createTimelineView(root, { onSelect = () => {}, onChoose = () =>
     /** Shows a sentence and its state on each track's header, keyed by track id; tracks without one show their name alone. */
     setStatuses(next) {
       statuses = next;
-      if (data === null) return;
-      for (const label of spacer.querySelectorAll('.timeline-header[data-track]')) fillHeader(label, data.layout.tracks[Number(label.dataset.track)]);
+      refillHeaders();
+    },
+    /** Makes the headers of tracks with a folder open it on click, calling `onOpenFolder` with its path; false makes them plain. */
+    setOpenFolders(enabled) {
+      openFolders = enabled;
+      refillHeaders();
     },
     /** Selects a card by its key and scrolls it into view, or clears the selection for null; returns false when no selectable card has the key. */
     select(key) {

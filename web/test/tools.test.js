@@ -13,7 +13,7 @@ const engineeringReply = recorded(modes, 'mode', { mode: 'engineering' });
 const productReply = recorded(modes, 'mode', { mode: 'product' });
 const engineering = parseModeReply(engineeringReply);
 const product = parseModeReply(productReply);
-const everySwitch = { ...engineering, on: new Set([...engineering.on, 'plainStatus']) };
+const everySwitch = { ...engineering, on: new Set([...engineering.on, 'plainStatus', 'drafts']) };
 const without = (...off) => ({ ...everySwitch, on: new Set([...everySwitch.on].filter((tool) => !off.includes(tool))) });
 const hidden = (tools) => Object.entries(shownControls(tools)).filter(([, shown]) => !shown).map(([control]) => control);
 const titles = (menu) => menu.items.map((item) => (item.separator ? '—' : item.copy ? '[Copy]' : item.title));
@@ -57,7 +57,7 @@ test('parseModeReply reads the fixture\'s Product reply', () => {
     mode: 'product',
     own: true,
     choices: { changes: 'lineDiff', details: 'timelineCard', history: 'timeline', words: 'plainWords' },
-    on: new Set(['fetch', 'notes', 'plainStatus', 'pull', 'reviews', 'unsaved', 'worktrees']),
+    on: new Set(['drafts', 'fetch', 'notes', 'plainStatus', 'pull', 'reviews', 'unsaved']),
     error: null,
   });
 });
@@ -103,8 +103,8 @@ for (const [id, history, active] of [
   });
 }
 
-test('Engineering\'s defaults show every control but the plain status, whose tool it has off', () => {
-  assert.deepEqual(hidden(engineering), ['plainStatus']);
+test('Engineering\'s defaults show every control but the drafts switcher and the plain status, whose tools it has off', () => {
+  assert.deepEqual(hidden(engineering), ['draftSwitcher', 'plainStatus']);
 });
 
 test('Status and Plain status both on show the status badge and the plain status', () => {
@@ -114,6 +114,7 @@ test('Status and Plain status both on show the status badge and the plain status
 for (const [tool, controls] of [
   ['uncommitted', ['uncommittedToggle']],
   ['worktrees', ['worktreeSwitcher']],
+  ['drafts', ['draftSwitcher']],
   ['ranges', ['rangeControl', 'reviewWork']],
   ['status', ['agentStatus']],
   ['plainStatus', ['plainStatus']],
@@ -131,6 +132,10 @@ for (const [tool, controls] of [
   });
 }
 
+test('Worktrees and Drafts both off leave the timeline\'s track headers plain', () => {
+  assert.deepEqual(hidden(without('worktrees', 'drafts')), ['worktreeSwitcher', 'draftSwitcher', 'openFolders']);
+});
+
 test('Switch and New Branch both off leave the branch name without its popover', () => {
   assert.deepEqual(hidden(without('switch', 'newBranch')), ['switching', 'newBranch', 'branchPopover']);
 });
@@ -138,6 +143,7 @@ test('Switch and New Branch both off leave the branch name without its popover',
 test('Product\'s defaults hide the controls of the tools it has off', () => {
   assert.deepEqual(hidden(product), [
     'laneGraphControls',
+    'worktreeSwitcher',
     'agentStatus',
     'rangeControl',
     'uncommittedToggle',
@@ -160,7 +166,7 @@ test('actionTool gives each menu action kind its tools, the uncommitted kind bot
   const kinds = ['switch', 'work', 'uncommitted', 'remove', 'send', 'sendSelection', 'addComment', 'commentFile', 'sendReview', 'switchBranch', 'newBranch'];
 
   assert.deepEqual(Object.fromEntries([...kinds, 'copy', 'link', 'reveal'].map((kind) => [kind, actionTool({ kind })])), {
-    switch: ['worktrees'],
+    switch: ['worktrees', 'drafts'],
     work: ['ranges'],
     uncommitted: ['uncommitted', 'unsaved'],
     remove: ['cleanUp'],
@@ -245,6 +251,10 @@ test('activeItems on Product\'s defaults drops the diff\'s Send, keeping Comment
   const menu = diffMenu({ place: commitPlace, file: diffFile, lines: [], column: null, hasText: true, drafts: 1 });
 
   assert.deepEqual(titles(activeItems(menu, product)), ['Comment on File', 'Send Review to Agent', '—', '[Copy]', 'Copy Link to File', 'Copy Path']);
+});
+
+test('activeItems keeps another worktree\'s Switch to Worktree with Drafts alone', () => {
+  assert.equal(titles(activeItems(otherWorktreeMenu(), without('worktrees')))[0], 'Switch to Worktree');
 });
 
 test('activeItems with Pull off drops Switch and Pull, keeping Switch', () => {
