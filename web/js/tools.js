@@ -39,23 +39,25 @@ export const TOOL_NAMES = {
   cleanUp: 'Remove and Clean Up',
 };
 
-// menus.js's action kinds and the switch each belongs to; null for the ones every mode keeps
+// menus.js's action kinds and the switches any of which shows each; null for the ones every mode keeps
 const ACTION_TOOLS = {
-  switch: 'worktrees',
-  work: 'ranges',
-  uncommitted: 'uncommitted',
-  remove: 'cleanUp',
-  send: 'selection',
-  sendSelection: 'selection',
-  addComment: 'reviews',
-  commentFile: 'reviews',
-  sendReview: 'reviews',
-  switchBranch: 'switch',
-  newBranch: 'newBranch',
+  switch: ['worktrees'],
+  work: ['ranges'],
+  uncommitted: ['uncommitted', 'unsaved'],
+  remove: ['cleanUp'],
+  send: ['selection'],
+  sendSelection: ['selection'],
+  addComment: ['reviews'],
+  commentFile: ['reviews'],
+  sendReview: ['reviews'],
+  switchBranch: ['switch'],
+  newBranch: ['newBranch'],
   copy: null,
   link: null,
   reveal: null,
 };
+// the tools that take effect only while the timeline is chosen
+const TIMELINE_ONLY = new Set(['unsaved', 'timelineCard']);
 
 /** Checks the `mode` reply; throws naming the first field that isn't as expected. */
 export function parseModeReply(data) {
@@ -71,15 +73,17 @@ export function parseModeReply(data) {
   return { mode, own, choices: { ...choices }, on: new Set(on), error };
 }
 
-/** Whether a switch is on or a choice tool is chosen. */
+/** Whether a switch is on or a choice tool is chosen; Unsaved changes and Timeline card count only while the timeline is chosen. */
 export function isActive(tools, id) {
+  if (TIMELINE_ONLY.has(id) && tools.choices.history !== 'timeline') return false;
   return tools.on.has(id) || Object.values(tools.choices).includes(id);
 }
 
-/** The window's controls each shown or not; `branchPopover` is false when the branch button shows its name alone. */
+/** The window's controls each shown or not; `branchPopover` is false when the branch button shows its name alone; `laneGraphControls` are the lane graph's. */
 export function shownControls(tools) {
   const on = (id) => isActive(tools, id);
   return {
+    laneGraphControls: on('laneGraph'),
     worktreeSwitcher: on('worktrees'),
     agentStatus: on('status'),
     rangeControl: on('ranges'),
@@ -97,7 +101,7 @@ export function shownControls(tools) {
   };
 }
 
-/** The tool a context-menu action belongs to, null for the actions every mode keeps; throws for a kind it doesn't know. */
+/** The tools a context-menu action belongs to, any of which shows it; null for the actions every mode keeps; throws for a kind it doesn't know. */
 export function actionTool(action) {
   if (!Object.hasOwn(ACTION_TOOLS, action.kind)) throw new Error(`actionTool: no tool for the menu action kind ${JSON.stringify(action.kind)}`);
   return ACTION_TOOLS[action.kind];
@@ -108,8 +112,8 @@ export function activeItems({ items, actions }, tools) {
   const kept = items.filter((item) => {
     const action = item.id === undefined ? null : actions.get(item.id);
     if (action == null) return true;
-    const tool = actionTool(action);
-    if (tool !== null && !isActive(tools, tool)) return false;
+    const owners = actionTool(action);
+    if (owners !== null && !owners.some((tool) => isActive(tools, tool))) return false;
     return !(action.kind === 'switchBranch' && action.pull && !isActive(tools, 'pull'));
   });
   const tidy = kept.filter((item, index) => !item.separator || (index > 0 && index < kept.length - 1 && !kept[index + 1].separator));
@@ -118,11 +122,12 @@ export function activeItems({ items, actions }, tools) {
   return { items: shown, actions: new Map([...actions].filter(([id]) => ids.has(id))) };
 }
 
-/** The switch a navigation target needs: notes, ranges for a target with a base, uncommitted for one without; null when every mode has it. */
-export function targetTool(target) {
+/** The switch a target needs: notes, ranges with a base; uncommitted for an uncommitted one, or unsaved while that's off and the timeline chosen; else null. */
+export function targetTool(target, tools) {
   if (target.notes !== undefined) return 'notes';
   if (target.base !== undefined) return 'ranges';
-  return target.uncommitted === true ? 'uncommitted' : null;
+  if (target.uncommitted !== true) return null;
+  return !isActive(tools, 'uncommitted') && tools.choices.history === 'timeline' ? 'unsaved' : 'uncommitted';
 }
 
 /** The switch ⌘↩ or ⇧⌘↩ needs. */

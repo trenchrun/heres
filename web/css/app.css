@@ -458,6 +458,7 @@ select {
   color: var(--error);
 }
 
+.toggle[hidden],
 .uncommitted-toggle[hidden],
 .uncommitted-badge[hidden],
 .uncommitted-warning[hidden],
@@ -1610,9 +1611,15 @@ select {
   cursor: row-resize;
 }
 
-#log {
+#log,
+#timeline {
   grid-area: log;
   border-right: 1px solid var(--border);
+}
+
+#log[hidden],
+#timeline[hidden] {
+  display: none;
 }
 
 #details {
@@ -1794,6 +1801,236 @@ select {
 }
 
 .log-message.error {
+  color: var(--error);
+}
+
+/* timeline: the view places the rows, cards, headers and lines; --column-width is the width each column takes */
+
+.timeline {
+  display: flex;
+  flex-direction: column;
+}
+
+.timeline-banner {
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--border);
+  background: var(--banner-bg);
+  color: var(--banner-fg);
+  font-size: 12px;
+}
+
+.timeline-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.timeline-scroll {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  outline: none;
+}
+
+.timeline-spacer {
+  position: relative;
+  min-height: 100%;
+  padding-top: 8px;
+  box-sizing: content-box;
+}
+
+.timeline-lines {
+  position: absolute;
+  inset: 8px 0 0;
+}
+
+/* a track's line and connectors pass behind its cards, showing between them */
+.timeline-line,
+.timeline-connector {
+  position: absolute;
+  background: var(--track-color);
+  opacity: 0.7;
+}
+
+.timeline-line {
+  width: 2px;
+  margin-left: -1px;
+}
+
+.timeline-connector {
+  height: 2px;
+  margin-top: -1px;
+}
+
+.timeline-row {
+  position: absolute;
+  right: 0;
+  left: 0;
+  margin-top: 8px;
+  pointer-events: none;
+}
+
+.timeline-row > * {
+  pointer-events: auto;
+}
+
+.timeline-header {
+  position: absolute;
+  top: 0;
+  max-width: calc(var(--column-width) - 12px);
+  overflow: hidden;
+  padding-right: 4px;
+  background: var(--bg);
+  color: var(--track-color);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.timeline-header.pinned {
+  max-width: none;
+  color: var(--fg-dim);
+  font-weight: normal;
+  font-style: italic;
+}
+
+.timeline-card,
+.timeline-empty {
+  position: absolute;
+  box-sizing: border-box;
+  width: calc(var(--column-width) - 12px);
+  height: 42px;
+  border-radius: 6px;
+}
+
+.timeline-empty {
+  border: 1px dashed var(--track-color);
+  background: var(--bg);
+}
+
+.timeline-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--track-color, var(--fg-dim));
+  background: var(--bg);
+  white-space: nowrap;
+}
+
+.timeline-card.current {
+  box-shadow: inset 0 0 0 1px var(--ref-head);
+}
+
+.timeline-card.other {
+  cursor: pointer;
+  border-style: dashed;
+  border-left-style: solid;
+}
+
+.timeline-card.selected {
+  background: var(--selection-inactive);
+}
+
+.timeline-scroll:focus .timeline-card.selected {
+  background: var(--selection);
+}
+
+.timeline.inactive .timeline-scroll:focus .timeline-card.selected {
+  background: var(--selection-inactive);
+}
+
+.timeline-meta,
+.timeline-summary {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.timeline-meta {
+  color: var(--fg-dim);
+  font-size: 11px;
+}
+
+.timeline-meta .agent-icon {
+  width: 11px;
+  height: 11px;
+}
+
+/* who made the version gives up width first */
+.timeline-who {
+  flex: 0 1 auto;
+  min-width: 2em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.timeline-when {
+  flex: none;
+}
+
+.timeline-when::before {
+  content: '· ';
+}
+
+.timeline-meta .ref {
+  flex: none;
+}
+
+.timeline-toggle {
+  margin-left: auto;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--accent);
+  font-size: 11px;
+  line-height: 15px;
+}
+
+.timeline-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.timeline-text.empty {
+  color: var(--fg-dim);
+  font-style: italic;
+}
+
+.timeline-count {
+  flex: none;
+  padding: 0 6px;
+  border-radius: 8px;
+  background: var(--ref-changes-bg);
+  color: var(--ref-changes);
+  font-size: 11px;
+  line-height: 15px;
+}
+
+.timeline-message {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 16px;
+  color: var(--fg-dim);
+  text-align: center;
+}
+
+.timeline-message[hidden] {
+  display: none;
+}
+
+.timeline-message.error {
   color: var(--error);
 }
 

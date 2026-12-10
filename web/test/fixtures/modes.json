@@ -45,8 +45,8 @@
           "choices" : {
             "changes" : "lineDiff",
             "details" : "commitPane",
-            "history" : "laneGraph",
-            "words" : "gitTerms"
+            "history" : "timeline",
+            "words" : "plainWords"
           },
           "error" : null,
           "mode" : "product",
@@ -56,7 +56,7 @@
             "pull",
             "reviews",
             "status",
-            "uncommitted",
+            "unsaved",
             "worktrees"
           ],
           "own" : true
@@ -228,7 +228,7 @@
                     "gitTerms",
                     "plainWords"
                   ],
-                  "value" : "gitTerms"
+                  "value" : "plainWords"
                 },
                 {
                   "customized" : false,
@@ -238,7 +238,7 @@
                     "laneGraph",
                     "timeline"
                   ],
-                  "value" : "laneGraph"
+                  "value" : "timeline"
                 },
                 {
                   "customized" : false,
@@ -266,12 +266,12 @@
                     {
                       "customized" : false,
                       "id" : "uncommitted",
-                      "on" : true
+                      "on" : false
                     },
                     {
                       "customized" : false,
                       "id" : "unsaved",
-                      "on" : false
+                      "on" : true
                     },
                     {
                       "customized" : false,

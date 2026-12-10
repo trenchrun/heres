@@ -51,12 +51,12 @@ test('parseModeReply reads the fixture\'s Engineering reply: every switch on and
   });
 });
 
-test('parseModeReply reads the fixture\'s Product reply: the repository\'s own mode without Ranges, Send Selection, Switch, New Branch or Clean Up', () => {
+test('parseModeReply reads the fixture\'s Product reply', () => {
   assert.deepEqual(product, {
     mode: 'product',
     own: true,
-    choices: { changes: 'lineDiff', details: 'commitPane', history: 'laneGraph', words: 'gitTerms' },
-    on: new Set(['fetch', 'notes', 'pull', 'reviews', 'status', 'uncommitted', 'worktrees']),
+    choices: { changes: 'lineDiff', details: 'commitPane', history: 'timeline', words: 'plainWords' },
+    on: new Set(['fetch', 'notes', 'pull', 'reviews', 'status', 'unsaved', 'worktrees']),
     error: null,
   });
 });
@@ -89,6 +89,19 @@ test('isActive is true for a switch that is on and a chosen choice tool, and fal
   assert.deepEqual([isActive(product, 'notes'), isActive(product, 'lineDiff'), isActive(product, 'ranges')], [true, true, false]);
 });
 
+for (const [id, history, active] of [
+  ['unsaved', 'timeline', true],
+  ['unsaved', 'laneGraph', false],
+  ['timelineCard', 'timeline', true],
+  ['timelineCard', 'laneGraph', false],
+]) {
+  test(`isActive counts ${id} ${active ? 'with' : 'only with the timeline, not with'} the ${history === 'timeline' ? 'timeline' : 'lane graph'}`, () => {
+    const tools = { ...engineering, choices: { ...engineering.choices, history, details: 'timelineCard' }, on: new Set(['unsaved']) };
+
+    assert.equal(isActive(tools, id), active);
+  });
+}
+
 test('Engineering\'s defaults show every control', () => {
   assert.deepEqual(hidden(engineering), []);
 });
@@ -116,25 +129,41 @@ test('Switch and New Branch both off leave the branch name without its popover',
   assert.deepEqual(hidden(without('switch', 'newBranch')), ['switching', 'newBranch', 'branchPopover']);
 });
 
-test('Product\'s defaults hide the range control, switching, New Branch, Clean Up and the switcher\'s Review Work and Remove', () => {
-  assert.deepEqual(hidden(product), ['rangeControl', 'switching', 'newBranch', 'branchPopover', 'cleanUp', 'reviewWork', 'removeWorktree']);
+test('Product\'s defaults hide the controls of the tools it has off', () => {
+  assert.deepEqual(hidden(product), [
+    'laneGraphControls',
+    'rangeControl',
+    'uncommittedToggle',
+    'switching',
+    'newBranch',
+    'branchPopover',
+    'cleanUp',
+    'reviewWork',
+    'removeWorktree',
+  ]);
 });
 
-test('actionTool gives each menu action kind its tool, and none for copying, links and Finder', () => {
+test('the lane graph\'s controls show with the lane graph and hide with the timeline', () => {
+  const timeline = { ...engineering, choices: { ...engineering.choices, history: 'timeline' } };
+
+  assert.deepEqual([shownControls(engineering).laneGraphControls, shownControls(timeline).laneGraphControls], [true, false]);
+});
+
+test('actionTool gives each menu action kind its tools, the uncommitted kind both Uncommitted and Unsaved changes, none for copying, links, Finder', () => {
   const kinds = ['switch', 'work', 'uncommitted', 'remove', 'send', 'sendSelection', 'addComment', 'commentFile', 'sendReview', 'switchBranch', 'newBranch'];
 
   assert.deepEqual(Object.fromEntries([...kinds, 'copy', 'link', 'reveal'].map((kind) => [kind, actionTool({ kind })])), {
-    switch: 'worktrees',
-    work: 'ranges',
-    uncommitted: 'uncommitted',
-    remove: 'cleanUp',
-    send: 'selection',
-    sendSelection: 'selection',
-    addComment: 'reviews',
-    commentFile: 'reviews',
-    sendReview: 'reviews',
-    switchBranch: 'switch',
-    newBranch: 'newBranch',
+    switch: ['worktrees'],
+    work: ['ranges'],
+    uncommitted: ['uncommitted', 'unsaved'],
+    remove: ['cleanUp'],
+    send: ['selection'],
+    sendSelection: ['selection'],
+    addComment: ['reviews'],
+    commentFile: ['reviews'],
+    sendReview: ['reviews'],
+    switchBranch: ['switch'],
+    newBranch: ['newBranch'],
     copy: null,
     link: null,
     reveal: null,
@@ -180,6 +209,14 @@ test('activeItems on Product\'s defaults drops a commit\'s Send and New Branch w
     { titles: titles(menu), ids: [...menu.actions.keys()] },
     { titles: ['Copy Hash', 'Copy Subject', 'Copy Link'], ids: ['copy-hash', 'copy-subject', 'copy-link'] },
   );
+});
+
+test('activeItems keeps Show Uncommitted Changes with Unsaved changes and the timeline, and drops it with Unsaved changes and the lane graph', () => {
+  const unsaved = { ...without('uncommitted'), on: new Set([...without('uncommitted').on, 'unsaved']) };
+  const timeline = { ...unsaved, choices: { ...unsaved.choices, history: 'timeline' } };
+  const shows = (tools) => titles(activeItems(otherWorktreeMenu(), tools)).includes('Show Uncommitted Changes');
+
+  assert.deepEqual([shows(timeline), shows(unsaved)], [true, false]);
 });
 
 test('activeItems on Product\'s defaults drops another worktree\'s Review Work and Remove Worktree… with the separator before it', () => {
@@ -243,9 +280,32 @@ for (const [name, target, tool] of [
   ['nothing to show', {}, null],
 ]) {
   test(`targetTool needs ${tool ?? 'no switch'} for ${name}`, () => {
-    assert.equal(targetTool(target), tool);
+    assert.equal(targetTool(target, engineering), tool);
   });
 }
+
+for (const [uncommitted, unsaved, history, tool] of [
+  [true, true, 'timeline', 'uncommitted'],
+  [true, false, 'timeline', 'uncommitted'],
+  [false, true, 'timeline', 'unsaved'],
+  [false, false, 'timeline', 'unsaved'],
+  [true, true, 'laneGraph', 'uncommitted'],
+  [true, false, 'laneGraph', 'uncommitted'],
+  [false, true, 'laneGraph', 'uncommitted'],
+  [false, false, 'laneGraph', 'uncommitted'],
+]) {
+  const on = [uncommitted && 'Uncommitted', unsaved && 'Unsaved changes'].filter(Boolean).join(' and ') || 'neither switch';
+  test(`targetTool needs ${tool} for an uncommitted target with ${on} on and the ${history === 'timeline' ? 'timeline' : 'lane graph'}`, () => {
+    const switches = new Set([uncommitted && 'uncommitted', unsaved && 'unsaved'].filter(Boolean));
+    const tools = { ...engineering, choices: { ...engineering.choices, history }, on: switches };
+
+    assert.equal(targetTool({ uncommitted: true }, tools), tool);
+  });
+}
+
+test('targetTool on Product\'s defaults needs Unsaved changes, which is on, for an uncommitted target', () => {
+  assert.deepEqual([targetTool({ uncommitted: true }, product), isActive(product, 'unsaved')], ['unsaved', true]);
+});
 
 test('keyTool needs Send Selection for ⌘↩ and Reviews for ⇧⌘↩', () => {
   assert.deepEqual([keyTool({ shift: false }), keyTool({ shift: true })], ['selection', 'reviews']);

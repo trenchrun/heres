@@ -52,11 +52,14 @@ public enum ToolCatalog {
     })
 
     private static let engineeringSwitches = switches.subtracting(["unsaved", "drafts", "plainStatus", "getLatest"])
+    private static let productChoices = firstChoices.merging([.words: "plainWords", .history: "timeline"]) { $1 }
+    private static let productSwitches = engineeringSwitches.subtracting(["uncommitted", "ranges", "selection", "switch", "newBranch", "cleanUp"])
+        .union(["unsaved"])
 
     public static func defaults(_ mode: Mode) -> ResolvedTools {
         switch mode {
         case .engineering: ResolvedTools(choices: firstChoices, on: engineeringSwitches)
-        case .product: ResolvedTools(choices: firstChoices, on: engineeringSwitches.subtracting(["ranges", "selection", "switch", "newBranch", "cleanUp"]))
+        case .product: ResolvedTools(choices: productChoices, on: productSwitches)
         }
     }
 

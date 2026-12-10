@@ -22,7 +22,8 @@ private let switches = [
 private let defaultChoices: [ToolRegion: String] = [.words: "gitTerms", .history: "laneGraph", .details: "commitPane", .changes: "lineDiff"]
 private let engineeringOff: Set = ["unsaved", "drafts", "plainStatus", "getLatest"]
 private let engineeringOn = Set(switches).subtracting(engineeringOff)
-private let productOff = engineeringOff.union(["ranges", "selection", "switch", "newBranch", "cleanUp"])
+private let productOff = engineeringOff.subtracting(["unsaved"]).union(["uncommitted", "ranges", "selection", "switch", "newBranch", "cleanUp"])
+private let productChoices: [ToolRegion: String] = [.words: "plainWords", .history: "timeline", .details: "commitPane", .changes: "lineDiff"]
 
 @Suite struct ToolCatalogTests {
     @Test func theToolsAreTheCatalogsInDisplayOrder() {
@@ -56,15 +57,18 @@ private let productOff = engineeringOff.union(["ranges", "selection", "switch", 
         #expect(ToolCatalog.defaults(.product).on == Set(switches).subtracting(productOff))
     }
 
-    @Test(arguments: Mode.allCases)
-    func eachModeChoosesEachRegionsFirstTool(mode: Mode) {
-        #expect(ToolCatalog.defaults(mode).choices == defaultChoices)
+    @Test func engineeringChoosesEachRegionsFirstTool() {
+        #expect(ToolCatalog.defaults(.engineering).choices == defaultChoices)
+    }
+
+    @Test func productChoosesPlainWordsAndTheTimeline() {
+        #expect(ToolCatalog.defaults(.product).choices == productChoices)
     }
 
     @Test func aChosenToolAndAnOnSwitchAreActive() {
         let tools = ToolCatalog.defaults(.product)
 
-        #expect([tools.isActive("laneGraph"), tools.isActive("notes"), tools.isActive("ranges"), tools.isActive("timeline")] == [true, true, false, false])
+        #expect([tools.isActive("timeline"), tools.isActive("notes"), tools.isActive("ranges"), tools.isActive("laneGraph")] == [true, true, false, false])
     }
 
     @Test func validateAcceptsAChoiceAndSwitches() throws {
@@ -131,8 +135,17 @@ private let productOff = engineeringOff.union(["ranges", "selection", "switch", 
     }
 
     @Test func storedDefaultValuesDontCountAsCustomized() throws {
-        try withModesFile(#"{"version":1,"tools":{"product":{"notes":true,"ranges":false,"history":"laneGraph"}}}"#) { url throws in
+        try withModesFile(#"{"version":1,"tools":{"product":{"notes":true,"ranges":false,"history":"timeline"}}}"#) { url throws in
             #expect(try ModeSettings.read(from: url).isCustomized(.product) == false)
+        }
+    }
+
+    @Test func aFileWrittenBeforeProductsTimelineDefaultsResolvesToThemKeepingItsValues() throws {
+        try withModesFile(#"{"version":1,"tools":{"product":{"ranges":true,"pull":false}}}"#) { url in
+            let resolved = try ModeSettings.read(from: url).resolved(.product)
+
+            #expect(resolved.choices == productChoices)
+            #expect(resolved.on == Set(switches).subtracting(productOff).union(["ranges"]).subtracting(["pull"]))
         }
     }
 
@@ -151,7 +164,7 @@ private let productOff = engineeringOff.union(["ranges", "selection", "switch", 
         try withModesFile(text) { url in
             let settings = try ModeSettings.read(from: url)
 
-            #expect(settings.resolved(.product).choices == defaultChoices)
+            #expect(settings.resolved(.product).choices == productChoices)
             #expect(settings.resolved(.product).on == Set(switches).subtracting(productOff).subtracting(["notes"]))
         }
     }
@@ -252,7 +265,7 @@ private let productOff = engineeringOff.union(["ranges", "selection", "switch", 
     @Test func setToolsWritesOnlyTheValuesThatDifferFromTheDefaults() throws {
         try withModesFile(#"{"version":1}"#) { url in
             let written = try ModeSettings.setTools(
-                ["notes": .bool(false), "fetch": .bool(true), "switch": .bool(true), "history": .string("laneGraph")], mode: .product, in: url)
+                ["notes": .bool(false), "fetch": .bool(true), "switch": .bool(true), "history": .string("timeline")], mode: .product, in: url)
 
             #expect(written.resolved(.product).on == Set(switches).subtracting(productOff).subtracting(["notes"]).union(["switch"]))
             #expect(try stored(url) == ["version": .number(1), "tools": .object(["product": .object(["notes": .bool(false), "switch": .bool(true)])])])
@@ -348,9 +361,9 @@ private let productOff = engineeringOff.union(["ranges", "selection", "switch", 
             #expect(reply == [
                 "mode": .string("product"), "own": .bool(true),
                 "choices": .object([
-                    "words": .string("gitTerms"), "history": .string("laneGraph"), "details": .string("commitPane"), "changes": .string("lineDiff"),
+                    "words": .string("plainWords"), "history": .string("timeline"), "details": .string("commitPane"), "changes": .string("lineDiff"),
                 ]),
-                "on": .array(["fetch", "pull", "reviews", "status", "uncommitted", "worktrees"].map(JSONValue.string)), "error": .null,
+                "on": .array(["fetch", "pull", "reviews", "status", "unsaved", "worktrees"].map(JSONValue.string)), "error": .null,
             ])
         }
     }
@@ -382,9 +395,9 @@ private let productOff = engineeringOff.union(["ranges", "selection", "switch", 
         try withModesFile(#"{"version":1,"defaultMode":"product","tools":{"product":{"notes":false}}}"#) { url in
             let reply = try ModeSettings.read(from: url).settingsReply()
 
-            func choice(_ id: String, _ options: [String]) -> JSONValue {
+            func choice(_ id: String, _ options: [String], _ value: String) -> JSONValue {
                 .object([
-                    "id": .string(id), "kind": .string("choice"), "value": .string(options[0]), "options": .array(options.map(JSONValue.string)),
+                    "id": .string(id), "kind": .string("choice"), "value": .string(value), "options": .array(options.map(JSONValue.string)),
                     "customized": .bool(false),
                 ])
             }
@@ -393,11 +406,11 @@ private let productOff = engineeringOff.union(["ranges", "selection", "switch", 
                     .object(["id": .string($0.0), "on": .bool($0.1), "customized": .bool($0.2)])
                 })])
             }
-            func mode(_ id: String, customized: Bool, off: Set<String>, changed: Set<String>) -> JSONValue {
+            func mode(_ id: String, customized: Bool, choices: [ToolRegion: String], off: Set<String>, changed: Set<String>) -> JSONValue {
                 func tools(_ ids: [String]) -> [(String, Bool, Bool)] { ids.map { ($0, !off.contains($0), changed.contains($0)) } }
                 return .object(["id": .string(id), "customized": .bool(customized), "regions": .array([
-                    choice("words", ["gitTerms", "plainWords"]), choice("history", ["laneGraph", "timeline"]),
-                    choice("details", ["commitPane", "timelineCard"]), choice("changes", ["lineDiff"]),
+                    choice("words", ["gitTerms", "plainWords"], choices[.words]!), choice("history", ["laneGraph", "timeline"], choices[.history]!),
+                    choice("details", ["commitPane", "timelineCard"], choices[.details]!), choice("changes", ["lineDiff"], choices[.changes]!),
                     region("workingState", tools(["uncommitted", "unsaved", "worktrees", "drafts", "ranges"])),
                     region("agent", tools(["status", "plainStatus", "notes", "selection", "reviews"])),
                     region("actions", tools(["fetch", "pull", "getLatest", "switch", "newBranch", "cleanUp"])),
@@ -406,8 +419,8 @@ private let productOff = engineeringOff.union(["ranges", "selection", "switch", 
             #expect(reply == [
                 "defaultMode": .string("product"),
                 "modes": .array([
-                    mode("engineering", customized: false, off: engineeringOff, changed: []),
-                    mode("product", customized: true, off: productOff.union(["notes"]), changed: ["notes"]),
+                    mode("engineering", customized: false, choices: defaultChoices, off: engineeringOff, changed: []),
+                    mode("product", customized: true, choices: productChoices, off: productOff.union(["notes"]), changed: ["notes"]),
                 ]),
             ])
         }

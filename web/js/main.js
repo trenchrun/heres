@@ -14,7 +14,7 @@ import { createFilesView } from './files-view.js';
 import { filterCommits, scopeOptions } from './filter.js';
 import { shortHash } from './format.js';
 import { layoutGraph } from './graph.js';
-import { changesOf, detachedHeads, folderName, worktreeMarks, worktreeOptions } from './labels.js';
+import { changesOf, detachedHeads, folderName, refLabels, worktreeMarks, worktreeOptions } from './labels.js';
 import { createLogView } from './log-view.js';
 import { commitMenu, detailsMenu, diffMenu, fileMenu, joinMenus, narrowReport, refMenu, worktreeMenu } from './menus.js';
 import { followTarget, navigationStep } from './navigate.js';
@@ -30,11 +30,13 @@ import {
   parseChanges,
   parseCommit,
   parseLog,
+  parseOriginHead,
   parseRefs,
   parseRemotes,
   parseTracks,
   parseUncommitted,
   parseUpstreams,
+  parseUserEmail,
   parseWorking,
   parseWorktrees,
   statusCount,
@@ -62,6 +64,8 @@ import {
 import { createReviewBar } from './review-view.js';
 import { actionStates, autoFetchNotice, fetchNotice, pullNotice, trackingState } from './sync.js';
 import { createSyncView } from './sync-view.js';
+import { layoutTimeline } from './timeline.js';
+import { createTimelineView } from './timeline-view.js';
 import { TOOL_NAMES, activeItems, isActive, keyTool, offerText, parseModeReply, shownControls, targetTool } from './tools.js';
 import { followUncommitted, toggleState, uncommittedSummary } from './uncommitted.js';
 import { fill, vocabulary } from './words.js';
@@ -97,7 +101,10 @@ const COMMAND_TOOLS = {
 // the panes whose labels take the window's words, by their words' keys
 const PANE_LABELS = { log: '#log', details: '#details', diff: '#diff' };
 // what arrived, as offers name it, for the switch a target needs
-const TARGET_ARRIVALS = { notes: 'notes', ranges: 'range', uncommitted: 'uncommitted' };
+const TARGET_ARRIVALS = { notes: 'notes', ranges: 'range', uncommitted: 'uncommitted', unsaved: 'uncommitted' };
+// the prefixes of an unsaved card's key and of an expanded combined draft's track id
+const UNSAVED = 'unsaved:';
+const COMBINED = 'combined:';
 const bridge = createBridge(window.location);
 const worktreeButton = document.querySelector('#worktree');
 const worktreeLabel = worktreeButton.querySelector('.worktree-label');
@@ -105,6 +112,9 @@ const agentStatus = document.querySelector('#agent-status');
 const scopeSelect = document.querySelector('#scope');
 const followHead = document.querySelector('#follow-head');
 const followHeadLabel = document.querySelector('.follow-head-label');
+const followHeadToggle = followHead.closest('.toggle');
+const logPane = document.querySelector('#log');
+const timelinePane = document.querySelector('#timeline');
 const uncommittedToggle = document.querySelector('#uncommitted');
 const uncommittedLabel = uncommittedToggle.querySelector('.uncommitted-label');
 const uncommittedBadge = uncommittedToggle.querySelector('.uncommitted-badge');
@@ -157,11 +167,17 @@ const files = createFilesView(document.querySelector('#files'), {
   onSelectParent: (index) => loadChanges(state.selected, index),
   onContextMenu: showFileMenu,
 });
-const log = createLogView(document.querySelector('#log'), {
+const log = createLogView(logPane, {
   onSelect: selectCommit,
   onChoose: chooseCommit,
   onContextMenu: showLogMenu,
   onColumnsChange: saveColumns,
+});
+const timeline = createTimelineView(timelinePane, {
+  onSelect: selectCard,
+  onChoose: chooseCard,
+  onExpand: expandCombined,
+  onContextMenu: showTimelineMenu,
 });
 const overview = createWorktreesView(document.querySelector('#worktrees'), worktreeButton, {
   onOpen: loadOverview,
@@ -216,7 +232,14 @@ const state = {
   // the notice naming the ignored heres.agent values, shown after the load that read them
   patternsNotice: '',
   truncated: false,
+  limit: null,
   byHash: new Map(),
+  // each loaded commit's index in the log's order, and the history load's worktree marks
+  positions: new Map(),
+  marks: null,
+  // the timeline's expanded combined drafts, by their merges' hashes, and the commit it pins at the top or expands a combined draft for
+  expanded: new Set(),
+  timelineTarget: null,
   head: null,
   refs: null,
   upstreams: null,
@@ -290,10 +313,11 @@ let fileLoads = 0;
 
 // an open range's log lists its commits in place of the branch scope's; All branches adds the other worktrees' detached HEADs
 // `full` is the open popover's pending worktrees reply, which then serves the changes marks too
-const fetchHistory = latest(async (scope, range, full) => {
+// the timeline loads All branches, and keeps the branch selector's scope for the lane graph
+const fetchHistory = latest(async (scope, range, full, timelineShown) => {
   const refs = await bridge.request('refs');
   const options = scopeOptions(parseRefs(refs).refs, state.words);
-  const available = options.some((option) => option.value === scope) ? scope : 'all';
+  const available = !timelineShown && options.some((option) => option.value === scope) ? scope : 'all';
   const worktrees = parseWorktrees(refs);
   const marks = worktreeMarks(worktrees, state.root);
   const heads = detachedHeads(marks);
@@ -301,7 +325,7 @@ const fetchHistory = latest(async (scope, range, full) => {
   if (range !== null) params = { scope: 'range', base: range.base, head: range.head ?? undefined };
   else if (available === 'all' && heads.length > 0) params = { scope: 'all', heads };
   const [log, changes] = await Promise.all([bridge.request('log', params), otherChanges(worktrees, full)]);
-  return { refs, worktrees, marks, changes, log, options, scope: available, range };
+  return { refs, worktrees, marks, changes, log, options, scope: timelineShown ? scope : available, range };
 });
 const fetchDetails = latest(async (hash) => (hash === null ? null : parseCommit(await bridge.request('commit', { hash }))));
 const fetchChanges = latest(async (hash, parent) => (hash === null ? null : parseChanges(await bridge.request('changes', { hash, parent }))));
@@ -386,7 +410,7 @@ async function start() {
   loadAgentStatus();
   await takeNavigation();
   // focusing clears a selection outside the log, so it comes before the mode's diff can show a target's lines
-  log.focus();
+  historyView().focus();
   loadUncommitted();
   await load();
 }
@@ -404,8 +428,14 @@ function applyTools(tools) {
   showModeNotice(tools.error);
   const shown = shownControls(tools);
   uncommittedToggle.hidden = !shown.uncommittedToggle;
+  followHeadToggle.hidden = !shown.laneGraphControls;
+  search.hidden = !shown.laneGraphControls;
+  showAgentsToggle();
+  showRangeControl();
   diff.setCommenting(shown.comments);
+  const historyChanged = showHistoryPane();
   if (wordsChanged) showWords();
+  if (historyChanged) historyView().showLoading();
   if (!state.ready) return;
   if (!shown.newBranch) newBranch.close();
   if (!shown.cleanUp) cleanup.close();
@@ -414,8 +444,34 @@ function applyTools(tools) {
   showSync();
   showNotes();
   showReviewBar();
+  if (!historyChanged && active('timeline') && isActive(before, 'unsaved') !== active('unsaved')) showTimeline();
   showToolViews(before);
+  // the other history view reloads afresh, whatever the last load read
+  if (historyChanged) {
+    state.raw = null;
+    load();
+  }
   applyOffered();
+}
+
+// shows the log or, while it's chosen, the timeline in the log pane's place; true when that changed
+function showHistoryPane() {
+  const shown = active('timeline');
+  if (timelinePane.hidden === !shown) return false;
+  logPane.hidden = shown;
+  timelinePane.hidden = !shown;
+  return true;
+}
+
+function historyView() {
+  return active('timeline') ? timeline : log;
+}
+
+// the selected commit: the log's, or the timeline's selected version, HEAD's while the folder's unsaved card is selected
+function selectedHash() {
+  if (!active('timeline')) return log.selected();
+  const key = timeline.selected();
+  return key?.startsWith(UNSAVED) ? (state.refs?.head.hash ?? null) : key;
 }
 
 // redraws the texts the page shows in the window's words; a notice already showing keeps its words, and applyTools redraws the bars
@@ -423,12 +479,16 @@ function showWords() {
   const { words } = state;
   uncommittedLabel.textContent = words.uncommitted.toggle;
   for (const [key, selector] of Object.entries(PANE_LABELS)) document.querySelector(selector).setAttribute('aria-label', words.panes[key]);
+  timelinePane.setAttribute('aria-label', words.panes.log);
   followHeadLabel.textContent = words.laneGraph.follow;
   scopeSelect.setAttribute('aria-label', words.laneGraph.scope);
   agentsToggle.title = words.laneGraph.agents;
   search.placeholder = words.laneGraph.search;
   search.setAttribute('aria-label', words.laneGraph.searchLabel);
   log.setWords(words);
+  timeline.setWords(words);
+  // who made each version and the drafts' names come from the layout
+  if (active('timeline')) showTimeline();
   overview.setWords(words);
   details.setWords(words);
   files.setWords(words);
@@ -442,7 +502,7 @@ function showWords() {
   if (state.refs !== null) showScopes(scopeOptions(state.refs.refs, words));
   if (!state.ready) return;
   // the commit's labels come from the log, which has redrawn them
-  if (state.view === 'commit' && state.details !== null && state.details.hash === log.selected()) showDetails();
+  if (state.view === 'commit' && state.details !== null && state.details.hash === selectedHash()) showDetails();
   if (state.view === 'range') showRangeSummary();
   if (state.view !== 'uncommitted') return;
   // the files pane's text without changes, and the summary, come from the words
@@ -450,14 +510,16 @@ function showWords() {
   showUncommitted();
 }
 
-// the Uncommitted or range view a tool turned off leaves shows again once it's back on; the log lists or drops an open range as Ranges turns
+// the uncommitted view, which Uncommitted or Unsaved changes shows, or the range view, that a tool turned off leaves shows again once it's back on
+// the log lists or drops an open range as Ranges turns
 function showToolViews(before) {
-  const leaving = (state.view === 'uncommitted' && !active('uncommitted')) || (state.view === 'range' && !active('ranges'));
+  const uncommitted = active('uncommitted') || active('unsaved');
+  const leaving = (state.view === 'uncommitted' && !uncommitted) || (state.view === 'range' && !active('ranges'));
   if (leaving) {
     const { view } = state;
-    leaveView(log.selected());
+    leaveView(selectedHash());
     state.hiddenView = view;
-  } else if (state.view === 'commit' && state.hiddenView === 'uncommitted' && active('uncommitted')) {
+  } else if (state.view === 'commit' && state.hiddenView === 'uncommitted' && uncommitted) {
     enterMode();
   } else if (state.view === 'commit' && state.hiddenView === 'range' && state.range !== null && active('ranges')) {
     showRange();
@@ -542,7 +604,7 @@ function applyOffered() {
 
 async function load(full = null) {
   try {
-    const history = await fetchHistory(state.scope, listedRange(), full);
+    const history = await fetchHistory(state.scope, listedRange(), full, active('timeline'));
     const { raw } = state;
     const same = raw && raw.range === history.range && raw.log === history.log.log;
     const refsChanged = ['forEachRef', 'head', 'agentPatterns', 'worktrees'].some((key) => raw?.refs[key] !== history.refs[key]);
@@ -553,8 +615,8 @@ async function load(full = null) {
     updateTracking(history.refs);
   } catch (error) {
     Object.assign(state, { raw: null, upstreams: null });
-    log.showError(error.message, () => {
-      log.showLoading();
+    historyView().showError(error.message, () => {
+      historyView().showLoading();
       load();
     });
     finishAction(false);
@@ -587,26 +649,33 @@ function showHistory(history) {
   const agents = logAgents(commits, patterns);
   const graph = layoutGraph(commits);
   const byHash = new Map(commits.map((commit) => [commit.hash, commit]));
+  const positions = new Map(commits.map((commit, index) => [commit.hash, index]));
   const raw = { refs: history.refs, log: history.log.log, range: history.range };
-  Object.assign(state, { raw, refs: { refs, head }, commits, agents, byHash, truncated, scope: history.scope, loggedRange: history.range });
+  const loaded = { raw, refs: { refs, head }, commits, agents, byHash, positions, truncated, limit: history.log.limit, marks: history.marks };
+  Object.assign(state, { ...loaded, scope: history.scope, loggedRange: history.range });
   state.worktrees = history.worktrees;
   showWorktrees(worktreeOptions(history.worktrees, state.root, state.words));
   showAgentStatus();
   showScopes(history.options);
   const changes = currentChanges();
   state.changesKey = JSON.stringify(changes);
-  log.setData({ commits, agents, graph, refs, head, marks: history.marks, changes, truncated, limit: history.log.limit, inRange: history.range !== null });
+  // the timeline follows the folder's version while its previous version is selected
+  const onHead = active('timeline') && state.view === 'commit' && state.head !== null && timeline.selected() === state.head;
+  if (active('timeline')) showTimeline();
+  else log.setData({ commits, agents, graph, refs, head, marks: history.marks, changes, truncated, limit: history.log.limit, inRange: history.range !== null });
   showAgentsToggle();
   applyFilter();
   showPatternsNotice(ignoredPatternsNotice(ignored));
+  // a history view shown afresh may select what the panes don't show yet
+  if (state.view === 'commit' && (state.selected?.hash ?? null) !== selectedHash()) selectCommit(selectedHash());
   // the selection survived the reload, but its refs and which parents are loaded may have changed
-  if (state.view === 'commit' && state.details !== null && state.details.hash === log.selected()) showDetails();
+  else if (state.view === 'commit' && state.details !== null && state.details.hash === selectedHash()) showDetails();
   // the branch in the mode's summary, the refs naming the range's ends and its commit count may have changed
   if (state.view === 'uncommitted') showSummary();
   if (state.view === 'range') showRangeSummary();
   showToggles();
   const followed = followTarget({
-    enabled: followHead.checked,
+    enabled: active('timeline') ? onHead : followHead.checked,
     previousHead: state.head,
     head: head.hash,
     isLoaded: (hash) => state.byHash.has(hash),
@@ -718,7 +787,7 @@ async function takeNavigation() {
 
 // shows a target or a note set, or offers the tool it needs; either replaces an offered navigation, as it replaces the current one
 function applyNavigation(reply) {
-  const tool = targetTool(reply);
+  const tool = targetTool(reply, state.tools);
   if (tool !== null && !active(tool)) return offerTarget(tool, () => showNavigation(reply));
   const shows = reply.notes !== undefined || reply.commit !== undefined || reply.uncommitted === true;
   if (shows && state.offer?.kind === 'navigation') dismissOffer();
@@ -776,7 +845,7 @@ function showNote(number) {
     return false;
   }
   state.noteReveal = number;
-  const tool = targetTool(note);
+  const tool = targetTool(note, state.tools);
   if (tool !== null && !active(tool)) {
     return offerTarget(tool, () => {
       if (state.notes?.notes[number - 1] === note) goToNote(number);
@@ -1144,7 +1213,8 @@ function shownChanges() {
 // runs on the loaded history; widening the scope reloads, and the reload runs it again
 function navigate() {
   const target = state.target;
-  const step = navigationStep(target.commit, { isLoaded: (hash) => state.byHash.has(hash), scope: state.scope, isFilteredOut });
+  const scope = active('timeline') ? 'all' : state.scope;
+  const step = navigationStep(target.commit, { isLoaded: (hash) => state.byHash.has(hash), scope, isFilteredOut });
   if (step.kind === 'widen') {
     state.scope = 'all';
     scopeSelect.value = 'all';
@@ -1161,9 +1231,9 @@ function navigate() {
   }
   if (step.clearFilter) clearFiltersHiding(target.commit);
   if (state.view !== 'commit') leaveView(target.commit);
-  else log.select(target.commit);
-  log.focus();
-  // supersedes the changes request log.select just made, so the changes shown are the ones preferring the file
+  else showCommit(target.commit);
+  historyView().focus();
+  // supersedes the changes request the selection just made, so the changes shown are the ones preferring the file
   if (target.file !== undefined) loadChanges(state.selected, 0, target.file);
 }
 
@@ -1464,8 +1534,9 @@ function showChanges() {
   const key = JSON.stringify(changes);
   if (key === state.changesKey) return;
   state.changesKey = key;
-  log.setChanges(changes);
-  if (state.view === 'commit' && state.details !== null && state.details.hash === log.selected()) showDetails();
+  if (active('timeline')) showTimeline();
+  else log.setChanges(changes);
+  if (state.view === 'commit' && state.details !== null && state.details.hash === selectedHash()) showDetails();
 }
 
 // shows `text` in the footer, red when it reports a failure, in full in its tooltip; an empty text clears it, back to the modes' failure if any
@@ -1648,7 +1719,7 @@ function clearSearch() {
 }
 
 function showAgentsToggle() {
-  agentsToggle.hidden = !state.agentsOnly && !state.agents.some((agents) => agents.length > 0);
+  agentsToggle.hidden = !active('laneGraph') || (!state.agentsOnly && !state.agents.some((agents) => agents.length > 0));
   agentsToggle.setAttribute('aria-pressed', String(state.agentsOnly));
 }
 
@@ -1671,7 +1742,9 @@ function filtersHiding(hash) {
   };
 }
 
+// the timeline has no filters
 function isFilteredOut(hash) {
+  if (active('timeline')) return false;
   const hiding = filtersHiding(hash);
   return hiding.search || hiding.agents;
 }
@@ -1686,9 +1759,87 @@ function clearFiltersHiding(hash) {
   applyFilter();
 }
 
+// the timeline lays a loaded commit it has no card for out again as its target, pinned at the top or expanding its combined draft
 function showCommit(hash) {
+  if (active('timeline')) {
+    if (hash === null || timeline.select(hash)) return;
+    state.timelineTarget = hash;
+    showTimeline();
+    timeline.select(hash);
+    return;
+  }
   if (isFilteredOut(hash)) clearFiltersHiding(hash);
   log.select(hash);
+}
+
+// lays the loaded history out as the timeline; a version target's combined draft stays expanded, and a pinned target stays until replaced
+function showTimeline() {
+  if (state.raw === null) return;
+  const { refs, head } = state.refs;
+  const layout = layoutTimeline(
+    {
+      commits: state.commits,
+      agents: state.agents,
+      refs,
+      head,
+      originHead: parseOriginHead(state.raw.refs),
+      worktrees: state.worktrees,
+      root: state.root,
+      userEmail: parseUserEmail(state.raw.refs),
+      unsaved: active('unsaved') ? currentChanges() : [],
+      expanded: state.expanded,
+      range: state.loggedRange !== null,
+      target: state.timelineTarget,
+    },
+    state.words,
+  );
+  const targeted = layout.cards[layout.rows.get(state.timelineTarget)];
+  if (targeted?.kind === 'version') {
+    if (targeted.track.startsWith(COMBINED)) state.expanded.add(targeted.track.slice(COMBINED.length));
+    state.timelineTarget = null;
+  }
+  const emptyText = state.loggedRange === null ? state.words.log.empty : state.words.log.emptyRange;
+  timeline.setData(layout, { truncated: state.truncated, limit: state.limit, emptyText, root: state.root });
+  showHistorySelection();
+}
+
+// a version card shows its changes as the log's selection does, and the folder's unsaved card the uncommitted changes
+function selectCard(key) {
+  if (!key?.startsWith(UNSAVED)) selectCommit(key);
+  else if (state.view !== 'uncommitted') enterMode();
+}
+
+// another folder's unsaved card shows that folder with its changes, as its worktree menu's item does
+function chooseCard(key) {
+  if (!key?.startsWith(UNSAVED)) {
+    chooseCommit(key);
+    return;
+  }
+  const path = key.slice(UNSAVED.length);
+  if (path !== state.root) showWorktree({ path, open: 'uncommitted' }, 'openUncommitted');
+}
+
+// a collapsed draft's selected version hands the selection to the version that combined it
+function expandCombined(hash, expand) {
+  if (expand) state.expanded.add(hash);
+  else state.expanded.delete(hash);
+  const selected = timeline.selected();
+  showTimeline();
+  if (!expand && timeline.selected() !== selected) timeline.select(hash);
+}
+
+// a card's menu: a version's commit menu, another folder's worktree menu; a draft's header: its worktree's menu, else its branch's
+async function showTimelineMenu({ card, track, x, y }) {
+  if (card?.kind === 'unsaved') {
+    if (card.path !== state.root) showMenu(labelWorktreeMenu({ worktreePath: card.path, count: card.count }), x, y);
+  } else if (card !== null) {
+    const commit = state.byHash.get(card.hash);
+    if (commit !== undefined) showMenu(commitMenu(commit, state.words), x, y);
+  } else if (track?.kind === 'draft' && track.worktree !== null) {
+    showMenu(labelWorktreeMenu({ worktreePath: track.worktree, count: null }), x, y);
+  } else if (track?.kind === 'draft') {
+    showMenu(await labelRefMenu({ ref: track.ref, kind: 'local', text: track.ref.replace(/^refs\/heads\//, '') }), x, y);
+  }
 }
 
 // the log's own reloads change nothing in the panes while they show the uncommitted changes or a range's
@@ -1716,7 +1867,18 @@ async function loadDetails(hash) {
 
 function showDetails() {
   const { hash } = state.details;
-  details.setCommit(state.details, { labels: log.labels(hash), agents: log.agents(hash), isLoaded: (parent) => state.byHash.has(parent) });
+  details.setCommit(state.details, { labels: labelsOf(hash), agents: agentsOf(hash), isLoaded: (parent) => state.byHash.has(parent) });
+}
+
+// the ref labels the log shows on a commit, computed as the log does while the timeline shows
+function labelsOf(hash) {
+  if (!active('timeline')) return log.labels(hash);
+  return refLabels(state.refs.refs, state.refs.head, state.marks, currentChanges(), state.words).get(hash) ?? [];
+}
+
+function agentsOf(hash) {
+  const index = state.positions.get(hash);
+  return index === undefined ? [] : state.agents[index];
 }
 
 async function loadChanges(commit, index, preferred = null) {
@@ -1793,7 +1955,7 @@ function samePair(a, b) {
 function selectParent(hash) {
   if (!state.byHash.has(hash)) return;
   showCommit(hash);
-  log.focus();
+  historyView().focus();
 }
 
 // with changes in the working tree, the file whose diff is shown loads again in place, redrawn only when what it shows changed
@@ -1850,7 +2012,8 @@ async function loadUncommitted() {
   showChanges();
   const count = state.uncommitted?.changes.length ?? 0;
   const mode = state.view !== 'commit';
-  const follows = followUncommitted({ enabled: followHead.checked, mode, previousCount, count, selected: log.selected(), head: state.head });
+  const enabled = followHead.checked && !active('timeline');
+  const follows = followUncommitted({ enabled, mode, previousCount, count, selected: selectedHash(), head: state.head });
   if (state.uncommittedTarget !== null) showUncommittedTarget();
   else if (follows && active('uncommitted')) enterMode();
   else if (state.view === 'uncommitted') showUncommitted();
@@ -1885,7 +2048,7 @@ function showToggles() {
 
 function enterMode() {
   Object.assign(state, { view: 'uncommitted', rangeTarget: null, listed: null, shown: null, file: null, hiddenView: null });
-  log.setInactive(true);
+  showHistorySelection();
   showToggles();
   showUncommitted();
 }
@@ -1893,14 +2056,24 @@ function enterMode() {
 // shows a commit, leaving the uncommitted changes or the range's: the log's selected one, or another it selects
 function leaveView(hash) {
   Object.assign(state, { view: 'commit', uncommittedTarget: null, rangeTarget: null, listed: null, shown: null, file: null });
-  log.setInactive(false);
+  showHistorySelection();
   showToggles();
-  if (hash === log.selected()) selectCommit(hash);
+  if (hash === historyView().selected()) selectCommit(hash);
   else showCommit(hash);
 }
 
+// the history's selection shows inactive while the uncommitted or range view shows, unless the timeline selects the folder's unsaved card for it
+function showHistorySelection() {
+  if (!active('timeline')) {
+    log.setInactive(state.view !== 'commit');
+    return;
+  }
+  const own = state.view === 'uncommitted' && active('unsaved') && timeline.select(`${UNSAVED}${state.root}`);
+  timeline.setInactive(state.view !== 'commit' && !own);
+}
+
 function toggleMode() {
-  if (state.view === 'uncommitted') leaveView(log.selected());
+  if (state.view === 'uncommitted') leaveView(selectedHash());
   else enterMode();
 }
 
@@ -1948,13 +2121,13 @@ function closeRange() {
   Object.assign(state, { range: null, rangeTarget: null, rangeLoad: null, rangeError: null });
   if (state.hiddenView === 'range') state.hiddenView = null;
   showRangeControl();
-  if (shown) leaveView(log.selected());
+  if (shown) leaveView(selectedHash());
 }
 
 function showRangeControl() {
   const shown = state.range !== null && active('ranges');
   rangeControl.hidden = !shown;
-  scopeSelect.hidden = shown;
+  scopeSelect.hidden = shown || !active('laneGraph');
 }
 
 // the open range, which the log lists while Ranges is on
@@ -1963,7 +2136,7 @@ function listedRange() {
 }
 
 function toggleRange() {
-  if (state.view === 'range') leaveView(log.selected());
+  if (state.view === 'range') leaveView(selectedHash());
   else showRange();
 }
 
@@ -1972,7 +2145,7 @@ function showRange() {
   Object.assign(state, { view: 'range', uncommittedTarget: null, listed: null, shown: null, file: null, hiddenView: null });
   const fixed = state.range.head !== null;
   if (fixed && state.rangeLoad === null) state.rangeError = null;
-  log.setInactive(true);
+  showHistorySelection();
   showToggles();
   showRangeChanges();
   if (!fixed || state.rangeLoad === null) loadRange();
