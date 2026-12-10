@@ -1,14 +1,14 @@
 /** The Clean Up overlay: a modal dialog listing what can be cleaned up, each with a checkbox, and then each item's result. */
 
-const SECTIONS = [
-  ['worktrees', 'Worktrees'],
-  ['branches', 'Branches'],
-  ['check', 'Check first'],
-];
+import { WORDS } from './words.js';
+
+const SECTIONS = ['worktrees', 'branches', 'check'];
 
 /** Creates the overlay in `dialog`; `onToggle` gets an item's id and tick, `onClose` runs once the dialog has closed. */
 export function createCleanupView(dialog, { onToggle, onCleanUp, onRetry, onClose }) {
   let running = false;
+  let words = WORDS.gitTerms;
+  let showing = null;
   dialog.classList.add('cleanup');
   dialog.tabIndex = -1;
   dialog.setAttribute('aria-label', 'Clean Up');
@@ -53,11 +53,12 @@ export function createCleanupView(dialog, { onToggle, onCleanUp, onRetry, onClos
     const nodes = [element('p', 'cleanup-header', header)];
     if (note !== null) nodes.push(element('p', 'cleanup-note', note));
     const body = element('div', 'cleanup-body');
-    for (const [key, name] of SECTIONS) {
+    const names = { ...words.cleanupView, check: 'Check first' };
+    for (const key of SECTIONS) {
       const shown = items.filter((item) => item.section === key && (phase !== 'results' || lines.has(item.id)));
       if (shown.length === 0) continue;
       const section = element('section', 'cleanup-section');
-      section.append(element('h3', 'cleanup-section-title', name), ...shown.map((item) => rowNode(item, { phase, line: lines?.get(item.id) })));
+      section.append(element('h3', 'cleanup-section-title', names[key]), ...shown.map((item) => rowNode(item, { phase, line: lines?.get(item.id) })));
       body.append(section);
     }
     nodes.push(body);
@@ -93,6 +94,7 @@ export function createCleanupView(dialog, { onToggle, onCleanUp, onRetry, onClos
   return {
     /** Opens the dialog when closed and shows `state`: its `phase` (loading, failure, empty, list, running or results) and that phase's content. */
     show(state) {
+      showing = state;
       running = state.phase === 'running';
       const nodes = [element('h2', 'cleanup-heading', 'Clean Up')];
       if (state.phase === 'loading') nodes.push(element('p', 'cleanup-message', 'Reading what can be cleaned up…'));
@@ -102,6 +104,11 @@ export function createCleanupView(dialog, { onToggle, onCleanUp, onRetry, onClos
       nodes.push(buttonsNode(state));
       replace(nodes);
       if (!dialog.open) dialog.showModal();
+    },
+    /** Redraws the open dialog's section names in the window's words; `show` gives its items' texts. */
+    setWords(next) {
+      words = next;
+      if (dialog.open && showing !== null) this.show(showing);
     },
     /** Whether the dialog is open. */
     isOpen() {

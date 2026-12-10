@@ -1,14 +1,13 @@
 /** Decisions for an agent's note set: which notes are on what the window shows, where each goes, and what the report says. */
 
 import { targetPositions } from './diff-selection.js';
+import { fill } from './words.js';
 
 /** @typedef {{ number: number, commit?: string, uncommitted?: true, base?: string, file?: string,
                lines?: { side: 'old' | 'new', start: number, end: number }, text: string }} Note */
 /** @typedef {{ kind: 'commit', hash: string, parent: string, firstParent: string } | { kind: 'uncommitted' }
              | { kind: 'range', base: string, head: string | null }} Shown */
 
-const PLACES = { commit: 'this commit', uncommitted: 'the uncommitted changes', range: 'this range' };
-const UNCHANGED = { commit: "which this commit doesn't change", uncommitted: 'which has no uncommitted changes', range: "which this range doesn't change" };
 
 /** Returns the notes on what the window shows, in set order: a commit against its first parent, the uncommitted changes, or a range. */
 export function notesOn(notes, shown) {
@@ -53,15 +52,15 @@ export function placeNotes(file, notes, rows) {
 }
 
 /** Names where a note is, for its card. */
-export function noteLabel(note, { placement, kind, inDiff }) {
+export function noteLabel(note, { placement, kind, inDiff }, words) {
   const lines = note.lines == null ? null : linesLabel(note.lines);
   if (placement === 'details') {
-    if (note.file == null) return `On ${PLACES[kind]}`;
-    const unchanged = `${note.file}, ${UNCHANGED[kind]}`;
+    if (note.file == null) return `On ${words.notes[kind]}`;
+    const unchanged = `${note.file}, ${words.notes[`${kind}Unchanged`]}`;
     return lines === null ? unchanged : `${unchanged} · ${lines}`;
   }
   if (lines === null) return 'File';
-  return placement === 'top' && !inDiff ? `${lines}, not in the diff` : lines;
+  return placement === 'top' && !inDiff ? fill(words.notes.notInDiff, { lines }) : lines;
 }
 
 /** Whether the window shows what a note is on: its place, and its file when it has one, matched by path or old path. */

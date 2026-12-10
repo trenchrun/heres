@@ -252,9 +252,9 @@ test('mock mode answers the fixture\'s reply for mode=engineering and mode=produ
 });
 
 test('mock off removes the switches it names from the mode\'s reply', async () => {
-  const reply = await mockBridge('?mock&mode=product&off=notes,status').request('mode');
+  const reply = await mockBridge('?mock&mode=product&off=notes,plainStatus').request('mode');
 
-  assert.deepEqual(reply, { ...recorded(modes, 'mode', { mode: 'product' }), on: ['fetch', 'pull', 'reviews', 'uncommitted', 'worktrees'] });
+  assert.deepEqual(reply, { ...recorded(modes, 'mode', { mode: 'product' }), on: ['drafts', 'getLatest', 'reviews', 'unsaved'] });
 });
 
 test('mock mode fails with invalidRequest for a mode other than engineering or product', async () => {
@@ -271,6 +271,36 @@ test('mock off fails with invalidRequest naming a switch the mode doesn\'t have 
   });
 });
 
+test('mock on turns on the switches it names in the mode\'s reply', async () => {
+  const reply = await mockBridge('?mock&mode=product&on=worktrees,status').request('mode');
+
+  assert.deepEqual(reply.on.toSorted(), ['drafts', 'getLatest', 'notes', 'plainStatus', 'reviews', 'status', 'unsaved', 'worktrees']);
+});
+
+test('mock on chooses the choice tools it names in their regions', async () => {
+  const reply = await mockBridge('?mock&on=timeline,timelineCard,unsaved').request('mode');
+
+  assert.deepEqual([reply.choices, reply.on.includes('unsaved')], [
+    { words: 'gitTerms', history: 'timeline', details: 'timelineCard', changes: 'lineDiff' },
+    true,
+  ]);
+});
+
+test('mock on applies after off', async () => {
+  const reply = await mockBridge('?mock&mode=product&off=notes,plainStatus&on=notes').request('mode');
+
+  assert.deepEqual(reply.on.toSorted(), ['drafts', 'getLatest', 'notes', 'reviews', 'unsaved']);
+});
+
+for (const id of ['filmstrip', 'history']) {
+  test(`mock on fails with invalidRequest naming ${id}, which isn't a tool`, async () => {
+    await assert.rejects(mockBridge(`?mock&on=timeline,${id}`).request('mode'), {
+      code: 'invalidRequest',
+      message: `Invalid on: "${id}" isn't a tool.`,
+    });
+  });
+}
+
 test('mock turnOnTool answers {}, then sends modeChanged with the tool on in the mode\'s reply', async () => {
   const bridge = mockBridge('?mock&mode=product&off=notes');
   const changed = nextEvent(bridge, 'modeChanged');
@@ -278,7 +308,7 @@ test('mock turnOnTool answers {}, then sends modeChanged with the tool on in the
   const reply = await bridge.request('turnOnTool', { tool: 'ranges' });
   await changed;
 
-  assert.deepEqual([reply, (await bridge.request('mode')).on.toSorted()], [{}, ['fetch', 'pull', 'ranges', 'reviews', 'status', 'uncommitted', 'worktrees']]);
+  assert.deepEqual([reply, (await bridge.request('mode')).on.toSorted()], [{}, ['drafts', 'getLatest', 'plainStatus', 'ranges', 'reviews', 'unsaved']]);
 });
 
 test('mock modesSaveError fails turnOnTool with modesFailed and sends no modeChanged', async () => {
@@ -652,6 +682,24 @@ test('mock sessions=squashed adds a working session in the squashed worktree to 
       mockSession('/fixtures/y', 'done', 60),
       mockSession('/fixtures/y', 'done', 180),
       mockSession('/fixtures/squashed', 'working', 10),
+    ],
+  });
+});
+
+test('mock sessions in the website set put the shown worktree, x, y and squashed sessions in its own folders', async () => {
+  const bridge = statusBridge('?mock=website&sessions=squashed');
+  const changed = nextEvent(bridge, 'agentStatus');
+
+  const reply = await bridge.request('agentStatus');
+  await changed;
+
+  assert.deepEqual(reply, {
+    sessions: [
+      mockSession('/fixtures/website', 'working', 25, 1, MOCK_TASK),
+      mockSession('/fixtures/new-pricing-page', 'needsYou', 4),
+      mockSession('/fixtures/bright-running-fox', 'done', 60),
+      mockSession('/fixtures/bright-running-fox', 'done', 180),
+      mockSession('/fixtures/quiet-river', 'working', 10),
     ],
   });
 });

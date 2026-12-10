@@ -4,7 +4,9 @@ import { parsePatch } from '../js/diff-parse.js';
 import { isShowing, keepsRange, noteLabel, notesByPane, notesOn, placeNotes, reportedNote } from '../js/notes.js';
 import { parseChanges, parseLog } from '../js/parse.js';
 import { loadFixtures, recorded, recordedDiff } from './helpers.js';
+import { WORDS } from '../js/words.js';
 
+const git = WORDS.gitTerms;
 const scripted = loadFixtures();
 const notes = loadFixtures('scripted-notes').notes.map((note, index) => ({ ...note, number: index + 1 }));
 const note = (number) => notes[number - 1];
@@ -109,33 +111,50 @@ test('placeNotes puts a note on a file without lines at the top, in the diff', (
 });
 
 test('noteLabel names a single new line', () => {
-  assert.equal(noteLabel(note(2), { placement: 'under', kind: 'commit', inDiff: true }), 'Line 3');
+  assert.equal(noteLabel(note(2), { placement: 'under', kind: 'commit', inDiff: true }, git), 'Line 3');
 });
 
 test('noteLabel names a range of new lines with an en dash', () => {
-  assert.equal(noteLabel(note(5), { placement: 'under', kind: 'commit', inDiff: true }), 'Lines 5–9');
+  assert.equal(noteLabel(note(5), { placement: 'under', kind: 'commit', inDiff: true }, git), 'Lines 5–9');
 });
 
 test('noteLabel names an old line', () => {
-  assert.equal(noteLabel(note(4), { placement: 'under', kind: 'commit', inDiff: true }), 'Old line 3');
+  assert.equal(noteLabel(note(4), { placement: 'under', kind: 'commit', inDiff: true }, git), 'Old line 3');
 });
 
 test('noteLabel marks lines at the top that the diff doesn\'t show', () => {
-  assert.equal(noteLabel(note(6), { placement: 'top', kind: 'commit', inDiff: false }), 'Lines 9–10, not in the diff');
+  assert.equal(noteLabel(note(6), { placement: 'top', kind: 'commit', inDiff: false }, git), 'Lines 9–10, not in the diff');
 });
 
 test('noteLabel names a note on a file without lines', () => {
-  assert.equal(noteLabel(note(9), { placement: 'top', kind: 'commit', inDiff: true }), 'File');
+  assert.equal(noteLabel(note(9), { placement: 'top', kind: 'commit', inDiff: true }, git), 'File');
 });
 
 test('noteLabel names a note without a file in the details pane by what it is on', () => {
-  assert.equal(noteLabel(note(1), { placement: 'details', kind: 'commit', inDiff: true }), 'On this commit');
+  assert.equal(noteLabel(note(1), { placement: 'details', kind: 'commit', inDiff: true }, git), 'On this commit');
+});
+
+test('noteLabel names places and lines outside the diff in plain words', () => {
+  const plain = WORDS.plainWords;
+  const onUnchanged = { number: 1, uncommitted: true, file: 'README.md', text: 'Unchanged.' };
+
+  assert.deepEqual(
+    [
+      noteLabel(note(1), { placement: 'details', kind: 'commit', inDiff: true }, plain),
+      noteLabel(onUnchanged, { placement: 'details', kind: 'uncommitted', inDiff: true }, plain),
+      noteLabel(note(6), { placement: 'top', kind: 'commit', inDiff: false }, plain),
+    ],
+    ['On this version', 'README.md, which has no unsaved changes', 'Lines 9–10, not in what changed'],
+  );
 });
 
 test('noteLabel names a range\'s note on a file it doesn\'t change, followed by its lines', () => {
   const onUnchanged = { number: 1, commit: rangeHead, base: rangeBase, file: 'README.md', lines: { side: 'old', start: 5, end: 9 }, text: 'Unchanged.' };
 
-  assert.equal(noteLabel(onUnchanged, { placement: 'details', kind: 'range', inDiff: true }), "README.md, which this range doesn't change · Old lines 5–9");
+  assert.equal(
+    noteLabel(onUnchanged, { placement: 'details', kind: 'range', inDiff: true }, git),
+    "README.md, which this range doesn't change · Old lines 5–9",
+  );
 });
 
 test('isShowing holds for note 2 while "Edit main" shows src/app/main.txt', () => {

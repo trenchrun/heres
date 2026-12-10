@@ -1,0 +1,1594 @@
+{
+  "name" : "website",
+  "requests" : [
+    {
+      "kind" : "aheadBehind",
+      "params" : {
+        "upstream" : "refs/remotes/origin/main"
+      },
+      "reply" : {
+        "data" : {
+          "counts" : "0\t2\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "1f8bb27b7e9b51492a1be6120e0cf57db13e7e5c",
+          "c9fb11ab7b382dcb7390c5704c5fb52db337c590"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "1f8bb27b7e9b51492a1be6120e0cf57db13e7e5c blob 109\nc9fb11ab7b382dcb7390c5704c5fb52db337c590 blob 278\n",
+          "small" : "1f8bb27b7e9b51492a1be6120e0cf57db13e7e5c blob 109\n<footer>\n  <a href=\"index.html\">Home</a>\n  <a href=\"plans.html\">Plans</a>\n  <p>© Paws & Claws</p>\n</footer>\n\nc9fb11ab7b382dcb7390c5704c5fb52db337c590 blob 278\n<footer class=\"site-footer\">\n  <nav>\n    <a href=\"index.html\">Home</a>\n    <a href=\"plans.html\">Plans</a>\n  </nav>\n  <ul class=\"social\">\n    <li><a href=\"https://example.com/pawsandclaws\">Follow us</a></li>\n  </ul>\n  <p class=\"legal\">© Paws & Claws Pet Insurance</p>\n</footer>\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "1f8bb27b7e9b51492a1be6120e0cf57db13e7e5c",
+          "e07d5f519751c58792cb32b5208ede1d18bbea1f"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "1f8bb27b7e9b51492a1be6120e0cf57db13e7e5c blob 109\ne07d5f519751c58792cb32b5208ede1d18bbea1f blob 178\n",
+          "small" : "1f8bb27b7e9b51492a1be6120e0cf57db13e7e5c blob 109\n<footer>\n  <a href=\"index.html\">Home</a>\n  <a href=\"plans.html\">Plans</a>\n  <p>© Paws & Claws</p>\n</footer>\n\ne07d5f519751c58792cb32b5208ede1d18bbea1f blob 178\n<footer class=\"site-footer\">\n  <nav>\n    <a href=\"index.html\">Home</a>\n    <a href=\"plans.html\">Plans</a>\n  </nav>\n  <p class=\"legal\">© Paws & Claws Pet Insurance</p>\n</footer>\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "365efea8ad38731318dfb15d7ab11b64482161a3",
+          "e3f76b00ada4f53a5b7695791218904b6a93d4a4"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "365efea8ad38731318dfb15d7ab11b64482161a3 blob 344\ne3f76b00ada4f53a5b7695791218904b6a93d4a4 blob 344\n",
+          "small" : "365efea8ad38731318dfb15d7ab11b64482161a3 blob 344\n<!doctype html>\n<title>Plans · Paws & Claws</title>\n<link rel=\"stylesheet\" href=\"styles.css\">\n<h1>Our plans</h1>\n<p>Every plan includes 24/7 vet advise by phone.</p>\n<h2>Cats</h2>\n<p>Basic: $14 a month. Complete: $27 a month.</p>\n<h2>Dogs</h2>\n<p>Basic covers accidents for $18 a month. Complete adds illness and checkups for $34 a month.</p>\n\ne3f76b00ada4f53a5b7695791218904b6a93d4a4 blob 344\n<!doctype html>\n<title>Plans · Paws & Claws</title>\n<link rel=\"stylesheet\" href=\"styles.css\">\n<h1>Our plans</h1>\n<p>Every plan includes 24/7 vet advice by phone.</p>\n<h2>Cats</h2>\n<p>Basic: $14 a month. Complete: $27 a month.</p>\n<h2>Dogs</h2>\n<p>Basic covers accidents for $18 a month. Complete adds illness and checkups for $34 a month.</p>\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "365efea8ad38731318dfb15d7ab11b64482161a3"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "365efea8ad38731318dfb15d7ab11b64482161a3 blob 344\n",
+          "small" : "365efea8ad38731318dfb15d7ab11b64482161a3 blob 344\n<!doctype html>\n<title>Plans · Paws & Claws</title>\n<link rel=\"stylesheet\" href=\"styles.css\">\n<h1>Our plans</h1>\n<p>Every plan includes 24/7 vet advise by phone.</p>\n<h2>Cats</h2>\n<p>Basic: $14 a month. Complete: $27 a month.</p>\n<h2>Dogs</h2>\n<p>Basic covers accidents for $18 a month. Complete adds illness and checkups for $34 a month.</p>\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "4466b3e05ed2c7b08673182a706d9bb62b191e84"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "4466b3e05ed2c7b08673182a706d9bb62b191e84 blob 107\n",
+          "small" : "4466b3e05ed2c7b08673182a706d9bb62b191e84 blob 107\n<!doctype html>\n<title>Dog breeds · Paws & Claws</title>\n<ul>\n  <li>Beagle</li>\n  <li>Labrador</li>\n</ul>\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "581d300e31eda3a031294e69d93101c0a47d7151",
+          "07d47c989d1e53a0e8be4be3dc6d7c3489073058"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "581d300e31eda3a031294e69d93101c0a47d7151 blob 357\n07d47c989d1e53a0e8be4be3dc6d7c3489073058 blob 313\n",
+          "small" : "581d300e31eda3a031294e69d93101c0a47d7151 blob 357\n<!doctype html>\n<title>Paws & Claws Pet Insurance</title>\n<link rel=\"stylesheet\" href=\"styles.css\">\n<div class=\"sale\">Spring sale: 20% off your first three months of any plan, for cats and dogs alike</div>\n<h1>Pet insurance that keeps up with your pets</h1>\n<p>Cover for cats and dogs, from their first vet visit.</p>\n<a href=\"plans.html\">See the plans</a>\n\n07d47c989d1e53a0e8be4be3dc6d7c3489073058 blob 313\n<!doctype html>\n<title>Paws & Claws Pet Insurance</title>\n<link rel=\"stylesheet\" href=\"styles.css\">\n<div class=\"sale\">Spring sale: 20% off for three months</div>\n<h1>Pet insurance that keeps up with your pets</h1>\n<p>Cover for cats and dogs, from their first vet visit.</p>\n<a href=\"plans.html\">See the plans</a>\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "5ae46b26c549aa7bbc84167e5598952eedc22ccd"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "5ae46b26c549aa7bbc84167e5598952eedc22ccd blob 274\n",
+          "small" : "5ae46b26c549aa7bbc84167e5598952eedc22ccd blob 274\n<!doctype html>\n<title>Contact · Paws & Claws</title>\n<h1>Contact us</h1>\n<form action=\"/contact\" method=\"post\">\n  <label>Email <input type=\"email\" name=\"email\" required></label>\n  <label>Message <textarea name=\"message\"></textarea></label>\n  <button>Send</button>\n</form>\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "5b1a3d9e2d8ce403ca9672547e9a8d15e2c52a6d",
+          "7a737519de432c0b0c3a91afab7ef6598e9a1b3e"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "5b1a3d9e2d8ce403ca9672547e9a8d15e2c52a6d blob 156\n7a737519de432c0b0c3a91afab7ef6598e9a1b3e blob 281\n",
+          "small" : "5b1a3d9e2d8ce403ca9672547e9a8d15e2c52a6d blob 156\n<!doctype html>\n<title>Pricing · Paws & Claws</title>\n<link rel=\"stylesheet\" href=\"styles.css\">\n<h1>Pricing</h1>\n<p>Pick the cover that fits your pet.</p>\n\n7a737519de432c0b0c3a91afab7ef6598e9a1b3e blob 281\n<!doctype html>\n<title>Pricing · Paws & Claws</title>\n<link rel=\"stylesheet\" href=\"styles.css\">\n<h1>Pricing</h1>\n<table>\n  <tr><th></th><th>Basic</th><th>Complete</th></tr>\n  <tr><td>Cats</td><td>$14</td><td>$27</td></tr>\n  <tr><td>Dogs</td><td>$18</td><td>$34</td></tr>\n</table>\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "5b1a3d9e2d8ce403ca9672547e9a8d15e2c52a6d"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "5b1a3d9e2d8ce403ca9672547e9a8d15e2c52a6d blob 156\n",
+          "small" : "5b1a3d9e2d8ce403ca9672547e9a8d15e2c52a6d blob 156\n<!doctype html>\n<title>Pricing · Paws & Claws</title>\n<link rel=\"stylesheet\" href=\"styles.css\">\n<h1>Pricing</h1>\n<p>Pick the cover that fits your pet.</p>\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "5b724596f84cf014f845bbfea04eea7a60914552",
+          "179c9bcea43c1d316c8c55448b1cfb8ef16e2862"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "5b724596f84cf014f845bbfea04eea7a60914552 blob 221\n179c9bcea43c1d316c8c55448b1cfb8ef16e2862 blob 242\n",
+          "small" : "5b724596f84cf014f845bbfea04eea7a60914552 blob 221\nbody { font-family: system-ui, sans-serif; margin: 0; color: #222; }\nh1 { font-size: 2.5rem; }\nfooter { padding: 2rem; background: #f4f1ea; }\n@media (max-width: 600px) {\n  footer { padding: 1rem; font-size: 0.875rem; }\n}\n\n179c9bcea43c1d316c8c55448b1cfb8ef16e2862 blob 242\nbody { font-family: system-ui, sans-serif; margin: 0; color: #eee; background: #121212; }\nh1 { font-size: 2.5rem; }\nfooter { padding: 2rem; background: #1e1e1e; }\n@media (max-width: 600px) {\n  footer { padding: 1rem; font-size: 0.875rem; }\n}\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "7bfcbafed6a4b7dec7b250d16364fd0ca472edc6",
+          "5b724596f84cf014f845bbfea04eea7a60914552"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "7bfcbafed6a4b7dec7b250d16364fd0ca472edc6 blob 142\n5b724596f84cf014f845bbfea04eea7a60914552 blob 221\n",
+          "small" : "7bfcbafed6a4b7dec7b250d16364fd0ca472edc6 blob 142\nbody { font-family: system-ui, sans-serif; margin: 0; color: #222; }\nh1 { font-size: 2.5rem; }\nfooter { padding: 2rem; background: #f4f1ea; }\n\n5b724596f84cf014f845bbfea04eea7a60914552 blob 221\nbody { font-family: system-ui, sans-serif; margin: 0; color: #222; }\nh1 { font-size: 2.5rem; }\nfooter { padding: 2rem; background: #f4f1ea; }\n@media (max-width: 600px) {\n  footer { padding: 1rem; font-size: 0.875rem; }\n}\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "7bfcbafed6a4b7dec7b250d16364fd0ca472edc6"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "7bfcbafed6a4b7dec7b250d16364fd0ca472edc6 blob 142\n",
+          "small" : "7bfcbafed6a4b7dec7b250d16364fd0ca472edc6 blob 142\nbody { font-family: system-ui, sans-serif; margin: 0; color: #222; }\nh1 { font-size: 2.5rem; }\nfooter { padding: 2rem; background: #f4f1ea; }\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "93aaaba52c43a35c006d9d6d2c171bbca93b86b4"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "93aaaba52c43a35c006d9d6d2c171bbca93b86b4 blob 148\n",
+          "small" : "93aaaba52c43a35c006d9d6d2c171bbca93b86b4 blob 148\n<!doctype html>\n<title>FAQ · Paws & Claws</title>\n<h1>Questions and answers</h1>\n<h2>When does cover start?</h2>\n<p>The day after you sign up.</p>\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "a70607fa529fec1dcfae697d1d5dfa900b25a9fc",
+          "581d300e31eda3a031294e69d93101c0a47d7151"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "a70607fa529fec1dcfae697d1d5dfa900b25a9fc blob 251\n581d300e31eda3a031294e69d93101c0a47d7151 blob 357\n",
+          "small" : "a70607fa529fec1dcfae697d1d5dfa900b25a9fc blob 251\n<!doctype html>\n<title>Paws & Claws Pet Insurance</title>\n<link rel=\"stylesheet\" href=\"styles.css\">\n<h1>Pet insurance that keeps up with your pets</h1>\n<p>Cover for cats and dogs, from their first vet visit.</p>\n<a href=\"plans.html\">See the plans</a>\n\n581d300e31eda3a031294e69d93101c0a47d7151 blob 357\n<!doctype html>\n<title>Paws & Claws Pet Insurance</title>\n<link rel=\"stylesheet\" href=\"styles.css\">\n<div class=\"sale\">Spring sale: 20% off your first three months of any plan, for cats and dogs alike</div>\n<h1>Pet insurance that keeps up with your pets</h1>\n<p>Cover for cats and dogs, from their first vet visit.</p>\n<a href=\"plans.html\">See the plans</a>\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "a70607fa529fec1dcfae697d1d5dfa900b25a9fc",
+          "aa8a468c758a2b09894edca3c823ab2c692ee71b"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "a70607fa529fec1dcfae697d1d5dfa900b25a9fc blob 251\naa8a468c758a2b09894edca3c823ab2c692ee71b blob 241\n",
+          "small" : "a70607fa529fec1dcfae697d1d5dfa900b25a9fc blob 251\n<!doctype html>\n<title>Paws & Claws Pet Insurance</title>\n<link rel=\"stylesheet\" href=\"styles.css\">\n<h1>Pet insurance that keeps up with your pets</h1>\n<p>Cover for cats and dogs, from their first vet visit.</p>\n<a href=\"plans.html\">See the plans</a>\n\naa8a468c758a2b09894edca3c823ab2c692ee71b blob 241\n<!doctype html>\n<title>Paws & Claws Pet Insurance</title>\n<link rel=\"stylesheet\" href=\"styles.css\">\n<h1>Care for every paw, at every age</h1>\n<p>Cover for cats and dogs, from their first vet visit.</p>\n<a href=\"plans.html\">See the plans</a>\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "a70607fa529fec1dcfae697d1d5dfa900b25a9fc"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "a70607fa529fec1dcfae697d1d5dfa900b25a9fc blob 251\n",
+          "small" : "a70607fa529fec1dcfae697d1d5dfa900b25a9fc blob 251\n<!doctype html>\n<title>Paws & Claws Pet Insurance</title>\n<link rel=\"stylesheet\" href=\"styles.css\">\n<h1>Pet insurance that keeps up with your pets</h1>\n<p>Cover for cats and dogs, from their first vet visit.</p>\n<a href=\"plans.html\">See the plans</a>\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "c0a6b6822079242cb7f07e5a13bba96e61de5206",
+          "1f8bb27b7e9b51492a1be6120e0cf57db13e7e5c"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "c0a6b6822079242cb7f07e5a13bba96e61de5206 blob 108\n1f8bb27b7e9b51492a1be6120e0cf57db13e7e5c blob 109\n",
+          "small" : "c0a6b6822079242cb7f07e5a13bba96e61de5206 blob 108\n<footer>\n  <a href=\"index.html\">Home</a>\n  <a href=\"plan.html\">Plans</a>\n  <p>© Paws & Claws</p>\n</footer>\n\n1f8bb27b7e9b51492a1be6120e0cf57db13e7e5c blob 109\n<footer>\n  <a href=\"index.html\">Home</a>\n  <a href=\"plans.html\">Plans</a>\n  <p>© Paws & Claws</p>\n</footer>\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "c0a6b6822079242cb7f07e5a13bba96e61de5206"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "c0a6b6822079242cb7f07e5a13bba96e61de5206 blob 108\n",
+          "small" : "c0a6b6822079242cb7f07e5a13bba96e61de5206 blob 108\n<footer>\n  <a href=\"index.html\">Home</a>\n  <a href=\"plan.html\">Plans</a>\n  <p>© Paws & Claws</p>\n</footer>\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "c4fe56a25ac3377459089021b66bcbf15482999f",
+          "eab1606953d6222943a0aef1a3e49e529da0642f"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "c4fe56a25ac3377459089021b66bcbf15482999f blob 295\neab1606953d6222943a0aef1a3e49e529da0642f blob 295\n",
+          "small" : "c4fe56a25ac3377459089021b66bcbf15482999f blob 295\n<!doctype html>\n<title>Plans · Paws & Claws</title>\n<link rel=\"stylesheet\" href=\"styles.css\">\n<h1>Our plans</h1>\n<p>Every plan includes 24/7 vet advise by phone.</p>\n<h2>Cats</h2>\n<p>Basic: $12 a month. Complete: $24 a month.</p>\n<h2>Dogs</h2>\n<p>Basic: $18 a month. Complete: $34 a month.</p>\n\neab1606953d6222943a0aef1a3e49e529da0642f blob 295\n<!doctype html>\n<title>Plans · Paws & Claws</title>\n<link rel=\"stylesheet\" href=\"styles.css\">\n<h1>Our plans</h1>\n<p>Every plan includes 24/7 vet advise by phone.</p>\n<h2>Cats</h2>\n<p>Basic: $14 a month. Complete: $27 a month.</p>\n<h2>Dogs</h2>\n<p>Basic: $18 a month. Complete: $34 a month.</p>\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "c4fe56a25ac3377459089021b66bcbf15482999f"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "c4fe56a25ac3377459089021b66bcbf15482999f blob 295\n",
+          "small" : "c4fe56a25ac3377459089021b66bcbf15482999f blob 295\n<!doctype html>\n<title>Plans · Paws & Claws</title>\n<link rel=\"stylesheet\" href=\"styles.css\">\n<h1>Our plans</h1>\n<p>Every plan includes 24/7 vet advise by phone.</p>\n<h2>Cats</h2>\n<p>Basic: $12 a month. Complete: $24 a month.</p>\n<h2>Dogs</h2>\n<p>Basic: $18 a month. Complete: $34 a month.</p>\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "e07d5f519751c58792cb32b5208ede1d18bbea1f",
+          "c9fb11ab7b382dcb7390c5704c5fb52db337c590"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "e07d5f519751c58792cb32b5208ede1d18bbea1f blob 178\nc9fb11ab7b382dcb7390c5704c5fb52db337c590 blob 278\n",
+          "small" : "e07d5f519751c58792cb32b5208ede1d18bbea1f blob 178\n<footer class=\"site-footer\">\n  <nav>\n    <a href=\"index.html\">Home</a>\n    <a href=\"plans.html\">Plans</a>\n  </nav>\n  <p class=\"legal\">© Paws & Claws Pet Insurance</p>\n</footer>\n\nc9fb11ab7b382dcb7390c5704c5fb52db337c590 blob 278\n<footer class=\"site-footer\">\n  <nav>\n    <a href=\"index.html\">Home</a>\n    <a href=\"plans.html\">Plans</a>\n  </nav>\n  <ul class=\"social\">\n    <li><a href=\"https://example.com/pawsandclaws\">Follow us</a></li>\n  </ul>\n  <p class=\"legal\">© Paws & Claws Pet Insurance</p>\n</footer>\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "eab1606953d6222943a0aef1a3e49e529da0642f",
+          "365efea8ad38731318dfb15d7ab11b64482161a3"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "eab1606953d6222943a0aef1a3e49e529da0642f blob 295\n365efea8ad38731318dfb15d7ab11b64482161a3 blob 344\n",
+          "small" : "eab1606953d6222943a0aef1a3e49e529da0642f blob 295\n<!doctype html>\n<title>Plans · Paws & Claws</title>\n<link rel=\"stylesheet\" href=\"styles.css\">\n<h1>Our plans</h1>\n<p>Every plan includes 24/7 vet advise by phone.</p>\n<h2>Cats</h2>\n<p>Basic: $14 a month. Complete: $27 a month.</p>\n<h2>Dogs</h2>\n<p>Basic: $18 a month. Complete: $34 a month.</p>\n\n365efea8ad38731318dfb15d7ab11b64482161a3 blob 344\n<!doctype html>\n<title>Plans · Paws & Claws</title>\n<link rel=\"stylesheet\" href=\"styles.css\">\n<h1>Our plans</h1>\n<p>Every plan includes 24/7 vet advise by phone.</p>\n<h2>Cats</h2>\n<p>Basic: $14 a month. Complete: $27 a month.</p>\n<h2>Dogs</h2>\n<p>Basic covers accidents for $18 a month. Complete adds illness and checkups for $34 a month.</p>\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "changes",
+      "params" : {
+        "hash" : "0e9e7a6983fde12bbf7e92ac9d9fc52cec4d69cf",
+        "parent" : "64f4477f61bd731867bd90dfceea3806ca8bfce0"
+      },
+      "reply" : {
+        "data" : {
+          "diffTree" : ":000000 100644 0000000000000000000000000000000000000000 93aaaba52c43a35c006d9d6d2c171bbca93b86b4 A\u0000faq.html\u00005\t0\tfaq.html\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "changes",
+      "params" : {
+        "hash" : "0e9e7a6983fde12bbf7e92ac9d9fc52cec4d69cf",
+        "parent" : "f158359474bfd19f908bc5d2291abcd692d121af"
+      },
+      "reply" : {
+        "data" : {
+          "diffTree" : ""
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "changes",
+      "params" : {
+        "hash" : "1fa5861b0a76c42f44886423e3b29b5926b864dc",
+        "parent" : "e8759f6f9f2af51baf10df5fdca5b2e09da6d632"
+      },
+      "reply" : {
+        "data" : {
+          "diffTree" : ":100644 100644 a70607fa529fec1dcfae697d1d5dfa900b25a9fc 581d300e31eda3a031294e69d93101c0a47d7151 M\u0000index.html\u00001\t0\tindex.html\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "changes",
+      "params" : {
+        "hash" : "215a1d34b95bb7b7bf1279b1719bec38f46c44ea",
+        "parent" : "1fa5861b0a76c42f44886423e3b29b5926b864dc"
+      },
+      "reply" : {
+        "data" : {
+          "diffTree" : ":100644 100644 581d300e31eda3a031294e69d93101c0a47d7151 07d47c989d1e53a0e8be4be3dc6d7c3489073058 M\u0000index.html\u00001\t1\tindex.html\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "changes",
+      "params" : {
+        "hash" : "26ab2a20a9c81c39042d0959d72c80c534c3fef8",
+        "parent" : "d8633be32b2dbbc8ab186377b288b8aea8c040d7"
+      },
+      "reply" : {
+        "data" : {
+          "diffTree" : ":100644 100644 5b724596f84cf014f845bbfea04eea7a60914552 179c9bcea43c1d316c8c55448b1cfb8ef16e2862 M\u0000styles.css\u00002\t2\tstyles.css\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "changes",
+      "params" : {
+        "hash" : "2fd478acb16bea04f011a4fcf27aac9d414bb595",
+        "parent" : "f52a7c6c4c5e62d5df21cf8cc57e466ab3f7c968"
+      },
+      "reply" : {
+        "data" : {
+          "diffTree" : ":100644 100644 c4fe56a25ac3377459089021b66bcbf15482999f eab1606953d6222943a0aef1a3e49e529da0642f M\u0000plans.html\u00001\t1\tplans.html\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "changes",
+      "params" : {
+        "hash" : "4f11313b374f2e15be7ea5435e280309ea7dae9c",
+        "parent" : "d88ef3c0006c68167399bcbe736ee84867b1b766"
+      },
+      "reply" : {
+        "data" : {
+          "diffTree" : ":100644 100644 e07d5f519751c58792cb32b5208ede1d18bbea1f c9fb11ab7b382dcb7390c5704c5fb52db337c590 M\u0000footer.html\u00003\t0\tfooter.html\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "changes",
+      "params" : {
+        "hash" : "5668d1a2c20c0f1585868464916226f246650fbd",
+        "parent" : "d8633be32b2dbbc8ab186377b288b8aea8c040d7"
+      },
+      "reply" : {
+        "data" : {
+          "diffTree" : ":100644 100644 eab1606953d6222943a0aef1a3e49e529da0642f 365efea8ad38731318dfb15d7ab11b64482161a3 M\u0000plans.html\u00001\t1\tplans.html\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "changes",
+      "params" : {
+        "hash" : "64f4477f61bd731867bd90dfceea3806ca8bfce0",
+        "parent" : "2fd478acb16bea04f011a4fcf27aac9d414bb595"
+      },
+      "reply" : {
+        "data" : {
+          "diffTree" : ":100644 100644 1f8bb27b7e9b51492a1be6120e0cf57db13e7e5c c9fb11ab7b382dcb7390c5704c5fb52db337c590 M\u0000footer.html\u0000:100644 100644 7bfcbafed6a4b7dec7b250d16364fd0ca472edc6 5b724596f84cf014f845bbfea04eea7a60914552 M\u0000styles.css\u00009\t4\tfooter.html\u00003\t0\tstyles.css\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "changes",
+      "params" : {
+        "hash" : "64f4477f61bd731867bd90dfceea3806ca8bfce0",
+        "parent" : "6cd9b06391be4afa0f50f1a1b70e4b5013ec67ba"
+      },
+      "reply" : {
+        "data" : {
+          "diffTree" : ":100644 100644 c4fe56a25ac3377459089021b66bcbf15482999f eab1606953d6222943a0aef1a3e49e529da0642f M\u0000plans.html\u00001\t1\tplans.html\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "changes",
+      "params" : {
+        "hash" : "6c8a95feb74476a44f50f85462e687b2af96e52d",
+        "parent" : "5668d1a2c20c0f1585868464916226f246650fbd"
+      },
+      "reply" : {
+        "data" : {
+          "diffTree" : ":100644 100644 365efea8ad38731318dfb15d7ab11b64482161a3 e3f76b00ada4f53a5b7695791218904b6a93d4a4 M\u0000plans.html\u00001\t1\tplans.html\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "changes",
+      "params" : {
+        "hash" : "6cd9b06391be4afa0f50f1a1b70e4b5013ec67ba",
+        "parent" : "4f11313b374f2e15be7ea5435e280309ea7dae9c"
+      },
+      "reply" : {
+        "data" : {
+          "diffTree" : ":100644 100644 7bfcbafed6a4b7dec7b250d16364fd0ca472edc6 5b724596f84cf014f845bbfea04eea7a60914552 M\u0000styles.css\u00003\t0\tstyles.css\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "changes",
+      "params" : {
+        "hash" : "99d83633bb8f5e250fa56c038310c0a34c1af88a",
+        "parent" : "a2b94c415bc79168d23d065f387ed299f1c202dd"
+      },
+      "reply" : {
+        "data" : {
+          "diffTree" : ":000000 100644 0000000000000000000000000000000000000000 c4fe56a25ac3377459089021b66bcbf15482999f A\u0000plans.html\u00009\t0\tplans.html\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "changes",
+      "params" : {
+        "hash" : "a2b94c415bc79168d23d065f387ed299f1c202dd",
+        "parent" : "empty"
+      },
+      "reply" : {
+        "data" : {
+          "diffTree" : ":000000 100644 0000000000000000000000000000000000000000 c0a6b6822079242cb7f07e5a13bba96e61de5206 A\u0000footer.html\u0000:000000 100644 0000000000000000000000000000000000000000 a70607fa529fec1dcfae697d1d5dfa900b25a9fc A\u0000index.html\u0000:000000 100644 0000000000000000000000000000000000000000 7bfcbafed6a4b7dec7b250d16364fd0ca472edc6 A\u0000styles.css\u00005\t0\tfooter.html\u00006\t0\tindex.html\u00003\t0\tstyles.css\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "changes",
+      "params" : {
+        "hash" : "a896054ceb4778d36584d6f9a0a5756ec2e8775e",
+        "parent" : "6c8a95feb74476a44f50f85462e687b2af96e52d"
+      },
+      "reply" : {
+        "data" : {
+          "diffTree" : ":000000 100644 0000000000000000000000000000000000000000 4466b3e05ed2c7b08673182a706d9bb62b191e84 A\u0000breeds.html\u00006\t0\tbreeds.html\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "changes",
+      "params" : {
+        "hash" : "c736a975041ef8ae9eb91a9d771b35b105b37446",
+        "parent" : "5668d1a2c20c0f1585868464916226f246650fbd"
+      },
+      "reply" : {
+        "data" : {
+          "diffTree" : ":000000 100644 0000000000000000000000000000000000000000 5b1a3d9e2d8ce403ca9672547e9a8d15e2c52a6d A\u0000pricing.html\u00005\t0\tpricing.html\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "changes",
+      "params" : {
+        "hash" : "d8633be32b2dbbc8ab186377b288b8aea8c040d7",
+        "parent" : "e8759f6f9f2af51baf10df5fdca5b2e09da6d632"
+      },
+      "reply" : {
+        "data" : {
+          "diffTree" : ":100644 100644 a70607fa529fec1dcfae697d1d5dfa900b25a9fc aa8a468c758a2b09894edca3c823ab2c692ee71b M\u0000index.html\u00001\t1\tindex.html\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "changes",
+      "params" : {
+        "hash" : "d88ef3c0006c68167399bcbe736ee84867b1b766",
+        "parent" : "f52a7c6c4c5e62d5df21cf8cc57e466ab3f7c968"
+      },
+      "reply" : {
+        "data" : {
+          "diffTree" : ":100644 100644 1f8bb27b7e9b51492a1be6120e0cf57db13e7e5c e07d5f519751c58792cb32b5208ede1d18bbea1f M\u0000footer.html\u00006\t4\tfooter.html\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "changes",
+      "params" : {
+        "hash" : "da7561161b67073d929cacdc5bd2041460572acd",
+        "parent" : "c736a975041ef8ae9eb91a9d771b35b105b37446"
+      },
+      "reply" : {
+        "data" : {
+          "diffTree" : ":100644 100644 5b1a3d9e2d8ce403ca9672547e9a8d15e2c52a6d 7a737519de432c0b0c3a91afab7ef6598e9a1b3e M\u0000pricing.html\u00005\t1\tpricing.html\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "changes",
+      "params" : {
+        "hash" : "e8759f6f9f2af51baf10df5fdca5b2e09da6d632",
+        "parent" : "0e9e7a6983fde12bbf7e92ac9d9fc52cec4d69cf"
+      },
+      "reply" : {
+        "data" : {
+          "diffTree" : ":000000 100644 0000000000000000000000000000000000000000 5ae46b26c549aa7bbc84167e5598952eedc22ccd A\u0000contact.html\u00008\t0\tcontact.html\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "changes",
+      "params" : {
+        "hash" : "f158359474bfd19f908bc5d2291abcd692d121af",
+        "parent" : "64f4477f61bd731867bd90dfceea3806ca8bfce0"
+      },
+      "reply" : {
+        "data" : {
+          "diffTree" : ":000000 100644 0000000000000000000000000000000000000000 93aaaba52c43a35c006d9d6d2c171bbca93b86b4 A\u0000faq.html\u00005\t0\tfaq.html\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "changes",
+      "params" : {
+        "hash" : "f52a7c6c4c5e62d5df21cf8cc57e466ab3f7c968",
+        "parent" : "99d83633bb8f5e250fa56c038310c0a34c1af88a"
+      },
+      "reply" : {
+        "data" : {
+          "diffTree" : ":100644 100644 c0a6b6822079242cb7f07e5a13bba96e61de5206 1f8bb27b7e9b51492a1be6120e0cf57db13e7e5c M\u0000footer.html\u00001\t1\tfooter.html\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "cleanupCandidates",
+      "params" : {
+
+      },
+      "reply" : {
+        "data" : {
+          "candidates" : {
+            "base" : {
+              "commit" : "a896054ceb4778d36584d6f9a0a5756ec2e8775e",
+              "name" : "origin/main",
+              "ref" : "refs/remotes/origin/main"
+            },
+            "branches" : [
+
+            ],
+            "unchecked" : 0,
+            "worktrees" : [
+
+            ]
+          }
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "commit",
+      "params" : {
+        "hash" : "0e9e7a6983fde12bbf7e92ac9d9fc52cec4d69cf"
+      },
+      "reply" : {
+        "data" : {
+          "show" : "0e9e7a6983fde12bbf7e92ac9d9fc52cec4d69cf\u000064f4477f61bd731867bd90dfceea3806ca8bfce0 f158359474bfd19f908bc5d2291abcd692d121af\u0000Sam Rivera\u0000you@example.com\u00001700000600\u0000Test Committer\u0000committer@example.com\u00001700000600\u0000Merge branch 'faq-page'\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "commit",
+      "params" : {
+        "hash" : "1fa5861b0a76c42f44886423e3b29b5926b864dc"
+      },
+      "reply" : {
+        "data" : {
+          "show" : "1fa5861b0a76c42f44886423e3b29b5926b864dc\u0000e8759f6f9f2af51baf10df5fdca5b2e09da6d632\u0000Sam Rivera\u0000you@example.com\u00001700000780\u0000Test Committer\u0000committer@example.com\u00001700000780\u0000Add the spring sale banner\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "commit",
+      "params" : {
+        "hash" : "215a1d34b95bb7b7bf1279b1719bec38f46c44ea"
+      },
+      "reply" : {
+        "data" : {
+          "show" : "215a1d34b95bb7b7bf1279b1719bec38f46c44ea\u00001fa5861b0a76c42f44886423e3b29b5926b864dc\u0000Ana Lima\u0000ana@example.com\u00001700000840\u0000Test Committer\u0000committer@example.com\u00001700000840\u0000Shorten the sale text\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "commit",
+      "params" : {
+        "hash" : "26ab2a20a9c81c39042d0959d72c80c534c3fef8"
+      },
+      "reply" : {
+        "data" : {
+          "show" : "26ab2a20a9c81c39042d0959d72c80c534c3fef8\u0000d8633be32b2dbbc8ab186377b288b8aea8c040d7\u0000Codex\u0000noreply@openai.com\u00001700000960\u0000Test Committer\u0000committer@example.com\u00001700000960\u0000Try a darker theme\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "commit",
+      "params" : {
+        "hash" : "2fd478acb16bea04f011a4fcf27aac9d414bb595"
+      },
+      "reply" : {
+        "data" : {
+          "show" : "2fd478acb16bea04f011a4fcf27aac9d414bb595\u0000f52a7c6c4c5e62d5df21cf8cc57e466ab3f7c968\u0000Sam Rivera\u0000you@example.com\u00001700000420\u0000Test Committer\u0000committer@example.com\u00001700000420\u0000Update the cat prices\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "commit",
+      "params" : {
+        "hash" : "4f11313b374f2e15be7ea5435e280309ea7dae9c"
+      },
+      "reply" : {
+        "data" : {
+          "show" : "4f11313b374f2e15be7ea5435e280309ea7dae9c\u0000d88ef3c0006c68167399bcbe736ee84867b1b766\u0000Sam Rivera\u0000you@example.com\u00001700000300\u0000Test Committer\u0000committer@example.com\u00001700000300\u0000Add social links to the footer\n\nCo-Authored-By: Claude Sonnet 5 <noreply@anthropic.com>\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "commit",
+      "params" : {
+        "hash" : "5668d1a2c20c0f1585868464916226f246650fbd"
+      },
+      "reply" : {
+        "data" : {
+          "show" : "5668d1a2c20c0f1585868464916226f246650fbd\u0000d8633be32b2dbbc8ab186377b288b8aea8c040d7\u0000Sam Rivera\u0000you@example.com\u00001700001020\u0000Test Committer\u0000committer@example.com\u00001700001020\u0000Reword the dog plans\n\nCo-Authored-By: Claude Sonnet 5 <noreply@anthropic.com>\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "commit",
+      "params" : {
+        "hash" : "64f4477f61bd731867bd90dfceea3806ca8bfce0"
+      },
+      "reply" : {
+        "data" : {
+          "show" : "64f4477f61bd731867bd90dfceea3806ca8bfce0\u00002fd478acb16bea04f011a4fcf27aac9d414bb595 6cd9b06391be4afa0f50f1a1b70e4b5013ec67ba\u0000Sam Rivera\u0000you@example.com\u00001700000480\u0000Test Committer\u0000committer@example.com\u00001700000480\u0000Merge pull request #3 from sam/new-footer\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "commit",
+      "params" : {
+        "hash" : "6c8a95feb74476a44f50f85462e687b2af96e52d"
+      },
+      "reply" : {
+        "data" : {
+          "show" : "6c8a95feb74476a44f50f85462e687b2af96e52d\u00005668d1a2c20c0f1585868464916226f246650fbd\u0000Ana Lima\u0000ana@example.com\u00001700001200\u0000Test Committer\u0000committer@example.com\u00001700001200\u0000Fix a typo on the plans page\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "commit",
+      "params" : {
+        "hash" : "6cd9b06391be4afa0f50f1a1b70e4b5013ec67ba"
+      },
+      "reply" : {
+        "data" : {
+          "show" : "6cd9b06391be4afa0f50f1a1b70e4b5013ec67ba\u00004f11313b374f2e15be7ea5435e280309ea7dae9c\u0000Sam Rivera\u0000you@example.com\u00001700000360\u0000Test Committer\u0000committer@example.com\u00001700000360\u0000Make the footer smaller on phones\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "commit",
+      "params" : {
+        "hash" : "99d83633bb8f5e250fa56c038310c0a34c1af88a"
+      },
+      "reply" : {
+        "data" : {
+          "show" : "99d83633bb8f5e250fa56c038310c0a34c1af88a\u0000a2b94c415bc79168d23d065f387ed299f1c202dd\u0000Sam Rivera\u0000you@example.com\u00001700000120\u0000Test Committer\u0000committer@example.com\u00001700000120\u0000Add the plans page\n\nLists the cat and dog plans with their monthly prices.\n\nCo-Authored-By: Claude Sonnet 5 <noreply@anthropic.com>\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "commit",
+      "params" : {
+        "hash" : "a2b94c415bc79168d23d065f387ed299f1c202dd"
+      },
+      "reply" : {
+        "data" : {
+          "show" : "a2b94c415bc79168d23d065f387ed299f1c202dd\u0000\u0000Sam Rivera\u0000you@example.com\u00001700000060\u0000Test Committer\u0000committer@example.com\u00001700000060\u0000Start the pet insurance site\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "commit",
+      "params" : {
+        "hash" : "a896054ceb4778d36584d6f9a0a5756ec2e8775e"
+      },
+      "reply" : {
+        "data" : {
+          "show" : "a896054ceb4778d36584d6f9a0a5756ec2e8775e\u00006c8a95feb74476a44f50f85462e687b2af96e52d\u0000Ana Lima\u0000ana@example.com\u00001700001260\u0000Test Committer\u0000committer@example.com\u00001700001260\u0000Add the dog breed list\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "commit",
+      "params" : {
+        "hash" : "c736a975041ef8ae9eb91a9d771b35b105b37446"
+      },
+      "reply" : {
+        "data" : {
+          "show" : "c736a975041ef8ae9eb91a9d771b35b105b37446\u00005668d1a2c20c0f1585868464916226f246650fbd\u0000Sam Rivera\u0000you@example.com\u00001700001080\u0000Test Committer\u0000committer@example.com\u00001700001080\u0000Add the new pricing page\n\nCo-Authored-By: Claude Sonnet 5 <noreply@anthropic.com>\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "commit",
+      "params" : {
+        "hash" : "d8633be32b2dbbc8ab186377b288b8aea8c040d7"
+      },
+      "reply" : {
+        "data" : {
+          "show" : "d8633be32b2dbbc8ab186377b288b8aea8c040d7\u0000e8759f6f9f2af51baf10df5fdca5b2e09da6d632\u0000Sam Rivera\u0000you@example.com\u00001700000900\u0000Test Committer\u0000committer@example.com\u00001700000900\u0000Change the hero text\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "commit",
+      "params" : {
+        "hash" : "d88ef3c0006c68167399bcbe736ee84867b1b766"
+      },
+      "reply" : {
+        "data" : {
+          "show" : "d88ef3c0006c68167399bcbe736ee84867b1b766\u0000f52a7c6c4c5e62d5df21cf8cc57e466ab3f7c968\u0000Sam Rivera\u0000you@example.com\u00001700000240\u0000Test Committer\u0000committer@example.com\u00001700000240\u0000Redesign the footer\n\nGroups the links in a nav and moves the legal line below them.\n\nCo-Authored-By: Claude Sonnet 5 <noreply@anthropic.com>\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "commit",
+      "params" : {
+        "hash" : "da7561161b67073d929cacdc5bd2041460572acd"
+      },
+      "reply" : {
+        "data" : {
+          "show" : "da7561161b67073d929cacdc5bd2041460572acd\u0000c736a975041ef8ae9eb91a9d771b35b105b37446\u0000Sam Rivera\u0000you@example.com\u00001700001140\u0000Test Committer\u0000committer@example.com\u00001700001140\u0000Compare plans in a table\n\nCo-Authored-By: Claude Sonnet 5 <noreply@anthropic.com>\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "commit",
+      "params" : {
+        "hash" : "e8759f6f9f2af51baf10df5fdca5b2e09da6d632"
+      },
+      "reply" : {
+        "data" : {
+          "show" : "e8759f6f9f2af51baf10df5fdca5b2e09da6d632\u00000e9e7a6983fde12bbf7e92ac9d9fc52cec4d69cf\u0000Sam Rivera\u0000you@example.com\u00001700000720\u0000Test Committer\u0000committer@example.com\u00001700000720\u0000Add a contact form\n\nVisitors can write to us from the contact page.\n\nCo-Authored-By: Claude Sonnet 5 <noreply@anthropic.com>\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "commit",
+      "params" : {
+        "hash" : "f158359474bfd19f908bc5d2291abcd692d121af"
+      },
+      "reply" : {
+        "data" : {
+          "show" : "f158359474bfd19f908bc5d2291abcd692d121af\u000064f4477f61bd731867bd90dfceea3806ca8bfce0\u0000Sam Rivera\u0000you@example.com\u00001700000540\u0000Test Committer\u0000committer@example.com\u00001700000540\u0000Add the FAQ page\n\nCo-Authored-By: Claude Sonnet 5 <noreply@anthropic.com>\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "commit",
+      "params" : {
+        "hash" : "f52a7c6c4c5e62d5df21cf8cc57e466ab3f7c968"
+      },
+      "reply" : {
+        "data" : {
+          "show" : "f52a7c6c4c5e62d5df21cf8cc57e466ab3f7c968\u000099d83633bb8f5e250fa56c038310c0a34c1af88a\u0000Ana Lima\u0000ana@example.com\u00001700000180\u0000Test Committer\u0000committer@example.com\u00001700000180\u0000Fix the footer links\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "0e9e7a6983fde12bbf7e92ac9d9fc52cec4d69cf",
+        "parent" : "64f4477f61bd731867bd90dfceea3806ca8bfce0",
+        "path" : "faq.html"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/faq.html b/faq.html\nnew file mode 100644\nindex 0000000..93aaaba\n--- /dev/null\n+++ b/faq.html\n@@ -0,0 +1,5 @@\n+<!doctype html>\n+<title>FAQ · Paws & Claws</title>\n+<h1>Questions and answers</h1>\n+<h2>When does cover start?</h2>\n+<p>The day after you sign up.</p>\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "1fa5861b0a76c42f44886423e3b29b5926b864dc",
+        "parent" : "e8759f6f9f2af51baf10df5fdca5b2e09da6d632",
+        "path" : "index.html"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/index.html b/index.html\nindex a70607f..581d300 100644\n--- a/index.html\n+++ b/index.html\n@@ -1,6 +1,7 @@\n <!doctype html>\n <title>Paws & Claws Pet Insurance</title>\n <link rel=\"stylesheet\" href=\"styles.css\">\n+<div class=\"sale\">Spring sale: 20% off your first three months of any plan, for cats and dogs alike</div>\n <h1>Pet insurance that keeps up with your pets</h1>\n <p>Cover for cats and dogs, from their first vet visit.</p>\n <a href=\"plans.html\">See the plans</a>\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "215a1d34b95bb7b7bf1279b1719bec38f46c44ea",
+        "parent" : "1fa5861b0a76c42f44886423e3b29b5926b864dc",
+        "path" : "index.html"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/index.html b/index.html\nindex 581d300..07d47c9 100644\n--- a/index.html\n+++ b/index.html\n@@ -1,7 +1,7 @@\n <!doctype html>\n <title>Paws & Claws Pet Insurance</title>\n <link rel=\"stylesheet\" href=\"styles.css\">\n-<div class=\"sale\">Spring sale: 20% off your first three months of any plan, for cats and dogs alike</div>\n+<div class=\"sale\">Spring sale: 20% off for three months</div>\n <h1>Pet insurance that keeps up with your pets</h1>\n <p>Cover for cats and dogs, from their first vet visit.</p>\n <a href=\"plans.html\">See the plans</a>\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "26ab2a20a9c81c39042d0959d72c80c534c3fef8",
+        "parent" : "d8633be32b2dbbc8ab186377b288b8aea8c040d7",
+        "path" : "styles.css"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/styles.css b/styles.css\nindex 5b72459..179c9bc 100644\n--- a/styles.css\n+++ b/styles.css\n@@ -1,6 +1,6 @@\n-body { font-family: system-ui, sans-serif; margin: 0; color: #222; }\n+body { font-family: system-ui, sans-serif; margin: 0; color: #eee; background: #121212; }\n h1 { font-size: 2.5rem; }\n-footer { padding: 2rem; background: #f4f1ea; }\n+footer { padding: 2rem; background: #1e1e1e; }\n @media (max-width: 600px) {\n   footer { padding: 1rem; font-size: 0.875rem; }\n }\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "2fd478acb16bea04f011a4fcf27aac9d414bb595",
+        "parent" : "f52a7c6c4c5e62d5df21cf8cc57e466ab3f7c968",
+        "path" : "plans.html"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/plans.html b/plans.html\nindex c4fe56a..eab1606 100644\n--- a/plans.html\n+++ b/plans.html\n@@ -4,6 +4,6 @@\n <h1>Our plans</h1>\n <p>Every plan includes 24/7 vet advise by phone.</p>\n <h2>Cats</h2>\n-<p>Basic: $12 a month. Complete: $24 a month.</p>\n+<p>Basic: $14 a month. Complete: $27 a month.</p>\n <h2>Dogs</h2>\n <p>Basic: $18 a month. Complete: $34 a month.</p>\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "4f11313b374f2e15be7ea5435e280309ea7dae9c",
+        "parent" : "d88ef3c0006c68167399bcbe736ee84867b1b766",
+        "path" : "footer.html"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/footer.html b/footer.html\nindex e07d5f5..c9fb11a 100644\n--- a/footer.html\n+++ b/footer.html\n@@ -3,5 +3,8 @@\n     <a href=\"index.html\">Home</a>\n     <a href=\"plans.html\">Plans</a>\n   </nav>\n+  <ul class=\"social\">\n+    <li><a href=\"https://example.com/pawsandclaws\">Follow us</a></li>\n+  </ul>\n   <p class=\"legal\">© Paws & Claws Pet Insurance</p>\n </footer>\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "5668d1a2c20c0f1585868464916226f246650fbd",
+        "parent" : "d8633be32b2dbbc8ab186377b288b8aea8c040d7",
+        "path" : "plans.html"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/plans.html b/plans.html\nindex eab1606..365efea 100644\n--- a/plans.html\n+++ b/plans.html\n@@ -6,4 +6,4 @@\n <h2>Cats</h2>\n <p>Basic: $14 a month. Complete: $27 a month.</p>\n <h2>Dogs</h2>\n-<p>Basic: $18 a month. Complete: $34 a month.</p>\n+<p>Basic covers accidents for $18 a month. Complete adds illness and checkups for $34 a month.</p>\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "64f4477f61bd731867bd90dfceea3806ca8bfce0",
+        "parent" : "2fd478acb16bea04f011a4fcf27aac9d414bb595",
+        "path" : "footer.html"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/footer.html b/footer.html\nindex 1f8bb27..c9fb11a 100644\n--- a/footer.html\n+++ b/footer.html\n@@ -1,5 +1,10 @@\n-<footer>\n-  <a href=\"index.html\">Home</a>\n-  <a href=\"plans.html\">Plans</a>\n-  <p>© Paws & Claws</p>\n+<footer class=\"site-footer\">\n+  <nav>\n+    <a href=\"index.html\">Home</a>\n+    <a href=\"plans.html\">Plans</a>\n+  </nav>\n+  <ul class=\"social\">\n+    <li><a href=\"https://example.com/pawsandclaws\">Follow us</a></li>\n+  </ul>\n+  <p class=\"legal\">© Paws & Claws Pet Insurance</p>\n </footer>\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "64f4477f61bd731867bd90dfceea3806ca8bfce0",
+        "parent" : "2fd478acb16bea04f011a4fcf27aac9d414bb595",
+        "path" : "styles.css"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/styles.css b/styles.css\nindex 7bfcbaf..5b72459 100644\n--- a/styles.css\n+++ b/styles.css\n@@ -1,3 +1,6 @@\n body { font-family: system-ui, sans-serif; margin: 0; color: #222; }\n h1 { font-size: 2.5rem; }\n footer { padding: 2rem; background: #f4f1ea; }\n+@media (max-width: 600px) {\n+  footer { padding: 1rem; font-size: 0.875rem; }\n+}\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "64f4477f61bd731867bd90dfceea3806ca8bfce0",
+        "parent" : "6cd9b06391be4afa0f50f1a1b70e4b5013ec67ba",
+        "path" : "plans.html"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/plans.html b/plans.html\nindex c4fe56a..eab1606 100644\n--- a/plans.html\n+++ b/plans.html\n@@ -4,6 +4,6 @@\n <h1>Our plans</h1>\n <p>Every plan includes 24/7 vet advise by phone.</p>\n <h2>Cats</h2>\n-<p>Basic: $12 a month. Complete: $24 a month.</p>\n+<p>Basic: $14 a month. Complete: $27 a month.</p>\n <h2>Dogs</h2>\n <p>Basic: $18 a month. Complete: $34 a month.</p>\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "6c8a95feb74476a44f50f85462e687b2af96e52d",
+        "parent" : "5668d1a2c20c0f1585868464916226f246650fbd",
+        "path" : "plans.html"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/plans.html b/plans.html\nindex 365efea..e3f76b0 100644\n--- a/plans.html\n+++ b/plans.html\n@@ -2,7 +2,7 @@\n <title>Plans · Paws & Claws</title>\n <link rel=\"stylesheet\" href=\"styles.css\">\n <h1>Our plans</h1>\n-<p>Every plan includes 24/7 vet advise by phone.</p>\n+<p>Every plan includes 24/7 vet advice by phone.</p>\n <h2>Cats</h2>\n <p>Basic: $14 a month. Complete: $27 a month.</p>\n <h2>Dogs</h2>\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "6cd9b06391be4afa0f50f1a1b70e4b5013ec67ba",
+        "parent" : "4f11313b374f2e15be7ea5435e280309ea7dae9c",
+        "path" : "styles.css"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/styles.css b/styles.css\nindex 7bfcbaf..5b72459 100644\n--- a/styles.css\n+++ b/styles.css\n@@ -1,3 +1,6 @@\n body { font-family: system-ui, sans-serif; margin: 0; color: #222; }\n h1 { font-size: 2.5rem; }\n footer { padding: 2rem; background: #f4f1ea; }\n+@media (max-width: 600px) {\n+  footer { padding: 1rem; font-size: 0.875rem; }\n+}\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "99d83633bb8f5e250fa56c038310c0a34c1af88a",
+        "parent" : "a2b94c415bc79168d23d065f387ed299f1c202dd",
+        "path" : "plans.html"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/plans.html b/plans.html\nnew file mode 100644\nindex 0000000..c4fe56a\n--- /dev/null\n+++ b/plans.html\n@@ -0,0 +1,9 @@\n+<!doctype html>\n+<title>Plans · Paws & Claws</title>\n+<link rel=\"stylesheet\" href=\"styles.css\">\n+<h1>Our plans</h1>\n+<p>Every plan includes 24/7 vet advise by phone.</p>\n+<h2>Cats</h2>\n+<p>Basic: $12 a month. Complete: $24 a month.</p>\n+<h2>Dogs</h2>\n+<p>Basic: $18 a month. Complete: $34 a month.</p>\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "a2b94c415bc79168d23d065f387ed299f1c202dd",
+        "parent" : "empty",
+        "path" : "footer.html"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/footer.html b/footer.html\nnew file mode 100644\nindex 0000000..c0a6b68\n--- /dev/null\n+++ b/footer.html\n@@ -0,0 +1,5 @@\n+<footer>\n+  <a href=\"index.html\">Home</a>\n+  <a href=\"plan.html\">Plans</a>\n+  <p>© Paws & Claws</p>\n+</footer>\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "a2b94c415bc79168d23d065f387ed299f1c202dd",
+        "parent" : "empty",
+        "path" : "index.html"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/index.html b/index.html\nnew file mode 100644\nindex 0000000..a70607f\n--- /dev/null\n+++ b/index.html\n@@ -0,0 +1,6 @@\n+<!doctype html>\n+<title>Paws & Claws Pet Insurance</title>\n+<link rel=\"stylesheet\" href=\"styles.css\">\n+<h1>Pet insurance that keeps up with your pets</h1>\n+<p>Cover for cats and dogs, from their first vet visit.</p>\n+<a href=\"plans.html\">See the plans</a>\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "a2b94c415bc79168d23d065f387ed299f1c202dd",
+        "parent" : "empty",
+        "path" : "styles.css"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/styles.css b/styles.css\nnew file mode 100644\nindex 0000000..7bfcbaf\n--- /dev/null\n+++ b/styles.css\n@@ -0,0 +1,3 @@\n+body { font-family: system-ui, sans-serif; margin: 0; color: #222; }\n+h1 { font-size: 2.5rem; }\n+footer { padding: 2rem; background: #f4f1ea; }\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "a896054ceb4778d36584d6f9a0a5756ec2e8775e",
+        "parent" : "6c8a95feb74476a44f50f85462e687b2af96e52d",
+        "path" : "breeds.html"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/breeds.html b/breeds.html\nnew file mode 100644\nindex 0000000..4466b3e\n--- /dev/null\n+++ b/breeds.html\n@@ -0,0 +1,6 @@\n+<!doctype html>\n+<title>Dog breeds · Paws & Claws</title>\n+<ul>\n+  <li>Beagle</li>\n+  <li>Labrador</li>\n+</ul>\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "c736a975041ef8ae9eb91a9d771b35b105b37446",
+        "parent" : "5668d1a2c20c0f1585868464916226f246650fbd",
+        "path" : "pricing.html"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/pricing.html b/pricing.html\nnew file mode 100644\nindex 0000000..5b1a3d9\n--- /dev/null\n+++ b/pricing.html\n@@ -0,0 +1,5 @@\n+<!doctype html>\n+<title>Pricing · Paws & Claws</title>\n+<link rel=\"stylesheet\" href=\"styles.css\">\n+<h1>Pricing</h1>\n+<p>Pick the cover that fits your pet.</p>\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "d8633be32b2dbbc8ab186377b288b8aea8c040d7",
+        "parent" : "e8759f6f9f2af51baf10df5fdca5b2e09da6d632",
+        "path" : "index.html"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/index.html b/index.html\nindex a70607f..aa8a468 100644\n--- a/index.html\n+++ b/index.html\n@@ -1,6 +1,6 @@\n <!doctype html>\n <title>Paws & Claws Pet Insurance</title>\n <link rel=\"stylesheet\" href=\"styles.css\">\n-<h1>Pet insurance that keeps up with your pets</h1>\n+<h1>Care for every paw, at every age</h1>\n <p>Cover for cats and dogs, from their first vet visit.</p>\n <a href=\"plans.html\">See the plans</a>\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "d88ef3c0006c68167399bcbe736ee84867b1b766",
+        "parent" : "f52a7c6c4c5e62d5df21cf8cc57e466ab3f7c968",
+        "path" : "footer.html"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/footer.html b/footer.html\nindex 1f8bb27..e07d5f5 100644\n--- a/footer.html\n+++ b/footer.html\n@@ -1,5 +1,7 @@\n-<footer>\n-  <a href=\"index.html\">Home</a>\n-  <a href=\"plans.html\">Plans</a>\n-  <p>© Paws & Claws</p>\n+<footer class=\"site-footer\">\n+  <nav>\n+    <a href=\"index.html\">Home</a>\n+    <a href=\"plans.html\">Plans</a>\n+  </nav>\n+  <p class=\"legal\">© Paws & Claws Pet Insurance</p>\n </footer>\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "da7561161b67073d929cacdc5bd2041460572acd",
+        "parent" : "c736a975041ef8ae9eb91a9d771b35b105b37446",
+        "path" : "pricing.html"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/pricing.html b/pricing.html\nindex 5b1a3d9..7a73751 100644\n--- a/pricing.html\n+++ b/pricing.html\n@@ -2,4 +2,8 @@\n <title>Pricing · Paws & Claws</title>\n <link rel=\"stylesheet\" href=\"styles.css\">\n <h1>Pricing</h1>\n-<p>Pick the cover that fits your pet.</p>\n+<table>\n+  <tr><th></th><th>Basic</th><th>Complete</th></tr>\n+  <tr><td>Cats</td><td>$14</td><td>$27</td></tr>\n+  <tr><td>Dogs</td><td>$18</td><td>$34</td></tr>\n+</table>\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "e8759f6f9f2af51baf10df5fdca5b2e09da6d632",
+        "parent" : "0e9e7a6983fde12bbf7e92ac9d9fc52cec4d69cf",
+        "path" : "contact.html"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/contact.html b/contact.html\nnew file mode 100644\nindex 0000000..5ae46b2\n--- /dev/null\n+++ b/contact.html\n@@ -0,0 +1,8 @@\n+<!doctype html>\n+<title>Contact · Paws & Claws</title>\n+<h1>Contact us</h1>\n+<form action=\"/contact\" method=\"post\">\n+  <label>Email <input type=\"email\" name=\"email\" required></label>\n+  <label>Message <textarea name=\"message\"></textarea></label>\n+  <button>Send</button>\n+</form>\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "f158359474bfd19f908bc5d2291abcd692d121af",
+        "parent" : "64f4477f61bd731867bd90dfceea3806ca8bfce0",
+        "path" : "faq.html"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/faq.html b/faq.html\nnew file mode 100644\nindex 0000000..93aaaba\n--- /dev/null\n+++ b/faq.html\n@@ -0,0 +1,5 @@\n+<!doctype html>\n+<title>FAQ · Paws & Claws</title>\n+<h1>Questions and answers</h1>\n+<h2>When does cover start?</h2>\n+<p>The day after you sign up.</p>\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "f52a7c6c4c5e62d5df21cf8cc57e466ab3f7c968",
+        "parent" : "99d83633bb8f5e250fa56c038310c0a34c1af88a",
+        "path" : "footer.html"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/footer.html b/footer.html\nindex c0a6b68..1f8bb27 100644\n--- a/footer.html\n+++ b/footer.html\n@@ -1,5 +1,5 @@\n <footer>\n   <a href=\"index.html\">Home</a>\n-  <a href=\"plan.html\">Plans</a>\n+  <a href=\"plans.html\">Plans</a>\n   <p>© Paws & Claws</p>\n </footer>\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "log",
+      "params" : {
+        "heads" : [
+          "26ab2a20a9c81c39042d0959d72c80c534c3fef8"
+        ],
+        "scope" : "all"
+      },
+      "reply" : {
+        "data" : {
+          "limit" : 50000,
+          "log" : "a896054ceb4778d36584d6f9a0a5756ec2e8775e\u00006c8a95feb74476a44f50f85462e687b2af96e52d\u0000Ana Lima\u0000ana@example.com\u00001700001260\u0000Add the dog breed list\u0000\u00006c8a95feb74476a44f50f85462e687b2af96e52d\u00005668d1a2c20c0f1585868464916226f246650fbd\u0000Ana Lima\u0000ana@example.com\u00001700001200\u0000Fix a typo on the plans page\u0000\u0000da7561161b67073d929cacdc5bd2041460572acd\u0000c736a975041ef8ae9eb91a9d771b35b105b37446\u0000Sam Rivera\u0000you@example.com\u00001700001140\u0000Compare plans in a table\u0000Claude Sonnet 5 <noreply@anthropic.com>\u0000c736a975041ef8ae9eb91a9d771b35b105b37446\u00005668d1a2c20c0f1585868464916226f246650fbd\u0000Sam Rivera\u0000you@example.com\u00001700001080\u0000Add the new pricing page\u0000Claude Sonnet 5 <noreply@anthropic.com>\u00005668d1a2c20c0f1585868464916226f246650fbd\u0000d8633be32b2dbbc8ab186377b288b8aea8c040d7\u0000Sam Rivera\u0000you@example.com\u00001700001020\u0000Reword the dog plans\u0000Claude Sonnet 5 <noreply@anthropic.com>\u000026ab2a20a9c81c39042d0959d72c80c534c3fef8\u0000d8633be32b2dbbc8ab186377b288b8aea8c040d7\u0000Codex\u0000noreply@openai.com\u00001700000960\u0000Try a darker theme\u0000\u0000d8633be32b2dbbc8ab186377b288b8aea8c040d7\u0000e8759f6f9f2af51baf10df5fdca5b2e09da6d632\u0000Sam Rivera\u0000you@example.com\u00001700000900\u0000Change the hero text\u0000\u0000215a1d34b95bb7b7bf1279b1719bec38f46c44ea\u00001fa5861b0a76c42f44886423e3b29b5926b864dc\u0000Ana Lima\u0000ana@example.com\u00001700000840\u0000Shorten the sale text\u0000\u00001fa5861b0a76c42f44886423e3b29b5926b864dc\u0000e8759f6f9f2af51baf10df5fdca5b2e09da6d632\u0000Sam Rivera\u0000you@example.com\u00001700000780\u0000Add the spring sale banner\u0000\u0000e8759f6f9f2af51baf10df5fdca5b2e09da6d632\u00000e9e7a6983fde12bbf7e92ac9d9fc52cec4d69cf\u0000Sam Rivera\u0000you@example.com\u00001700000720\u0000Add a contact form\u0000Claude Sonnet 5 <noreply@anthropic.com>\u00000e9e7a6983fde12bbf7e92ac9d9fc52cec4d69cf\u000064f4477f61bd731867bd90dfceea3806ca8bfce0 f158359474bfd19f908bc5d2291abcd692d121af\u0000Sam Rivera\u0000you@example.com\u00001700000600\u0000Merge branch 'faq-page'\u0000\u0000f158359474bfd19f908bc5d2291abcd692d121af\u000064f4477f61bd731867bd90dfceea3806ca8bfce0\u0000Sam Rivera\u0000you@example.com\u00001700000540\u0000Add the FAQ page\u0000Claude Sonnet 5 <noreply@anthropic.com>\u000064f4477f61bd731867bd90dfceea3806ca8bfce0\u00002fd478acb16bea04f011a4fcf27aac9d414bb595 6cd9b06391be4afa0f50f1a1b70e4b5013ec67ba\u0000Sam Rivera\u0000you@example.com\u00001700000480\u0000Merge pull request #3 from sam/new-footer\u0000\u00006cd9b06391be4afa0f50f1a1b70e4b5013ec67ba\u00004f11313b374f2e15be7ea5435e280309ea7dae9c\u0000Sam Rivera\u0000you@example.com\u00001700000360\u0000Make the footer smaller on phones\u0000\u00004f11313b374f2e15be7ea5435e280309ea7dae9c\u0000d88ef3c0006c68167399bcbe736ee84867b1b766\u0000Sam Rivera\u0000you@example.com\u00001700000300\u0000Add social links to the footer\u0000Claude Sonnet 5 <noreply@anthropic.com>\u0000d88ef3c0006c68167399bcbe736ee84867b1b766\u0000f52a7c6c4c5e62d5df21cf8cc57e466ab3f7c968\u0000Sam Rivera\u0000you@example.com\u00001700000240\u0000Redesign the footer\u0000Claude Sonnet 5 <noreply@anthropic.com>\u00002fd478acb16bea04f011a4fcf27aac9d414bb595\u0000f52a7c6c4c5e62d5df21cf8cc57e466ab3f7c968\u0000Sam Rivera\u0000you@example.com\u00001700000420\u0000Update the cat prices\u0000\u0000f52a7c6c4c5e62d5df21cf8cc57e466ab3f7c968\u000099d83633bb8f5e250fa56c038310c0a34c1af88a\u0000Ana Lima\u0000ana@example.com\u00001700000180\u0000Fix the footer links\u0000\u000099d83633bb8f5e250fa56c038310c0a34c1af88a\u0000a2b94c415bc79168d23d065f387ed299f1c202dd\u0000Sam Rivera\u0000you@example.com\u00001700000120\u0000Add the plans page\u0000Claude Sonnet 5 <noreply@anthropic.com>\u0000a2b94c415bc79168d23d065f387ed299f1c202dd\u0000\u0000Sam Rivera\u0000you@example.com\u00001700000060\u0000Start the pet insurance site\u0000\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "refs",
+      "params" : {
+
+      },
+      "reply" : {
+        "data" : {
+          "agentPatterns" : "",
+          "forEachRef" : "5668d1a2c20c0f1585868464916226f246650fbd\u0000\u0000refs/heads/main\u0000\u0000*\n1fa5861b0a76c42f44886423e3b29b5926b864dc\u0000\u0000refs/heads/sale-banner\u0000\u0000 \n215a1d34b95bb7b7bf1279b1719bec38f46c44ea\u0000\u0000refs/heads/spring-sale\u0000\u0000 \n5668d1a2c20c0f1585868464916226f246650fbd\u0000\u0000refs/heads/worktree-bright-running-fox\u0000\u0000 \nda7561161b67073d929cacdc5bd2041460572acd\u0000\u0000refs/heads/worktree-new-pricing-page\u0000\u0000 \na896054ceb4778d36584d6f9a0a5756ec2e8775e\u0000\u0000refs/remotes/origin/HEAD\u0000refs/remotes/origin/main\u0000 \na896054ceb4778d36584d6f9a0a5756ec2e8775e\u0000\u0000refs/remotes/origin/main\u0000\u0000 \n0e9e7a6983fde12bbf7e92ac9d9fc52cec4d69cf\u0000\u0000refs/tags/launch\u0000\u0000 \n",
+          "head" : "5668d1a2c20c0f1585868464916226f246650fbd\n",
+          "remotes" : "origin\n",
+          "upstreams" : "refs/heads/main\u0000refs/remotes/origin/main\nrefs/heads/sale-banner\u0000\nrefs/heads/spring-sale\u0000\nrefs/heads/worktree-bright-running-fox\u0000\nrefs/heads/worktree-new-pricing-page\u0000\n",
+          "userEmail" : "you@example.com\u0000",
+          "worktrees" : "worktree /fixtures/website\u0000HEAD 5668d1a2c20c0f1585868464916226f246650fbd\u0000branch refs/heads/main\u0000\u0000worktree /fixtures/bright-running-fox\u0000HEAD 5668d1a2c20c0f1585868464916226f246650fbd\u0000branch refs/heads/worktree-bright-running-fox\u0000\u0000worktree /fixtures/new-pricing-page\u0000HEAD da7561161b67073d929cacdc5bd2041460572acd\u0000branch refs/heads/worktree-new-pricing-page\u0000\u0000worktree /fixtures/quiet-river\u0000HEAD 26ab2a20a9c81c39042d0959d72c80c534c3fef8\u0000detached\u0000\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "repoInfo",
+      "params" : {
+
+      },
+      "reply" : {
+        "data" : {
+          "hasCommits" : true,
+          "isShallow" : false,
+          "name" : "repo",
+          "objectFormat" : "sha1",
+          "root" : "/fixtures/website"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "tracks",
+      "params" : {
+
+      },
+      "reply" : {
+        "data" : {
+          "tracks" : "refs/heads/main\u0000behind 2\nrefs/heads/sale-banner\u0000\nrefs/heads/spring-sale\u0000\nrefs/heads/worktree-bright-running-fox\u0000\nrefs/heads/worktree-new-pricing-page\u0000\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "uncommitted",
+      "params" : {
+
+      },
+      "reply" : {
+        "data" : {
+          "diffIndex" : ":100644 100644 365efea8ad38731318dfb15d7ab11b64482161a3 0000000000000000000000000000000000000000 M\u0000plans.html\u00001\t1\tplans.html\u0000",
+          "head" : "5668d1a2c20c0f1585868464916226f246650fbd\n",
+          "status" : "1 .M N... 100644 100644 100644 365efea8ad38731318dfb15d7ab11b64482161a3 365efea8ad38731318dfb15d7ab11b64482161a3 plans.html\u0000? notes.txt\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "uncommittedDiff",
+      "params" : {
+        "parent" : "5668d1a2c20c0f1585868464916226f246650fbd",
+        "path" : "plans.html"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/plans.html b/plans.html\nindex 365efea..eaad3b7 100644\n--- a/plans.html\n+++ b/plans.html\n@@ -1,7 +1,7 @@\n <!doctype html>\n <title>Plans · Paws & Claws</title>\n <link rel=\"stylesheet\" href=\"styles.css\">\n-<h1>Our plans</h1>\n+<h1>Plans for every pet</h1>\n <p>Every plan includes 24/7 vet advise by phone.</p>\n <h2>Cats</h2>\n <p>Basic: $14 a month. Complete: $27 a month.</p>\n",
+          "working" : "354\n<!doctype html>\n<title>Plans · Paws & Claws</title>\n<link rel=\"stylesheet\" href=\"styles.css\">\n<h1>Plans for every pet</h1>\n<p>Every plan includes 24/7 vet advise by phone.</p>\n<h2>Cats</h2>\n<p>Basic: $14 a month. Complete: $27 a month.</p>\n<h2>Dogs</h2>\n<p>Basic covers accidents for $18 a month. Complete adds illness and checkups for $34 a month.</p>\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "untrackedDiff",
+      "params" : {
+        "path" : "notes.txt"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/notes.txt b/notes.txt\nnew file mode 100644\nindex 0000000..e77a37a\n--- /dev/null\n+++ b/notes.txt\n@@ -0,0 +1 @@\n+Ask Ana about the dog breed list.\n",
+          "working" : "34\nAsk Ana about the dog breed list.\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "worktrees",
+      "params" : {
+        "full" : false
+      },
+      "reply" : {
+        "data" : {
+          "overview" : {
+            "base" : {
+              "commit" : "a896054ceb4778d36584d6f9a0a5756ec2e8775e",
+              "name" : "origin/main",
+              "ref" : "refs/remotes/origin/main"
+            },
+            "commonDir" : "/fixtures/website/.git",
+            "worktrees" : [
+              {
+                "branch" : "refs/heads/main",
+                "comparison" : null,
+                "description" : null,
+                "error" : null,
+                "head" : "5668d1a2c20c0f1585868464916226f246650fbd",
+                "hints" : [
+
+                ],
+                "lastActivity" : null,
+                "locked" : null,
+                "main" : true,
+                "overlaps" : [
+
+                ],
+                "path" : "/fixtures/website",
+                "prunable" : false,
+                "uncommitted" : 2,
+                "upstreamGone" : false
+              },
+              {
+                "branch" : "refs/heads/worktree-bright-running-fox",
+                "comparison" : null,
+                "description" : null,
+                "error" : null,
+                "head" : "5668d1a2c20c0f1585868464916226f246650fbd",
+                "hints" : [
+
+                ],
+                "lastActivity" : null,
+                "locked" : null,
+                "main" : false,
+                "overlaps" : [
+
+                ],
+                "path" : "/fixtures/bright-running-fox",
+                "prunable" : false,
+                "uncommitted" : 1,
+                "upstreamGone" : false
+              },
+              {
+                "branch" : "refs/heads/worktree-new-pricing-page",
+                "comparison" : null,
+                "description" : null,
+                "error" : null,
+                "head" : "da7561161b67073d929cacdc5bd2041460572acd",
+                "hints" : [
+
+                ],
+                "lastActivity" : null,
+                "locked" : null,
+                "main" : false,
+                "overlaps" : [
+
+                ],
+                "path" : "/fixtures/new-pricing-page",
+                "prunable" : false,
+                "uncommitted" : 1,
+                "upstreamGone" : false
+              },
+              {
+                "branch" : null,
+                "comparison" : null,
+                "description" : null,
+                "error" : null,
+                "head" : "26ab2a20a9c81c39042d0959d72c80c534c3fef8",
+                "hints" : [
+
+                ],
+                "lastActivity" : null,
+                "locked" : null,
+                "main" : false,
+                "overlaps" : [
+
+                ],
+                "path" : "/fixtures/quiet-river",
+                "prunable" : false,
+                "uncommitted" : 0,
+                "upstreamGone" : false
+              }
+            ]
+          }
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "worktrees",
+      "params" : {
+        "full" : true
+      },
+      "reply" : {
+        "data" : {
+          "overview" : {
+            "base" : {
+              "commit" : "a896054ceb4778d36584d6f9a0a5756ec2e8775e",
+              "name" : "origin/main",
+              "ref" : "refs/remotes/origin/main"
+            },
+            "commonDir" : "/fixtures/website/.git",
+            "worktrees" : [
+              {
+                "branch" : "refs/heads/main",
+                "comparison" : {
+                  "ahead" : 0,
+                  "behind" : 2,
+                  "files" : 2,
+                  "mergeBase" : "5668d1a2c20c0f1585868464916226f246650fbd",
+                  "merged" : {
+                    "by" : "ancestry"
+                  },
+                  "paths" : [
+                    "notes.txt",
+                    "plans.html"
+                  ]
+                },
+                "description" : null,
+                "error" : null,
+                "head" : "5668d1a2c20c0f1585868464916226f246650fbd",
+                "hints" : [
+
+                ],
+                "lastActivity" : 1700003600,
+                "locked" : null,
+                "main" : true,
+                "overlaps" : [
+
+                ],
+                "path" : "/fixtures/website",
+                "prunable" : false,
+                "uncommitted" : 2,
+                "upstreamGone" : false
+              },
+              {
+                "branch" : "refs/heads/worktree-bright-running-fox",
+                "comparison" : {
+                  "ahead" : 0,
+                  "behind" : 2,
+                  "files" : 1,
+                  "mergeBase" : "5668d1a2c20c0f1585868464916226f246650fbd",
+                  "merged" : {
+                    "by" : "ancestry"
+                  },
+                  "paths" : [
+                    "gallery.html"
+                  ]
+                },
+                "description" : null,
+                "error" : null,
+                "head" : "5668d1a2c20c0f1585868464916226f246650fbd",
+                "hints" : [
+
+                ],
+                "lastActivity" : 1700003600,
+                "locked" : null,
+                "main" : false,
+                "overlaps" : [
+
+                ],
+                "path" : "/fixtures/bright-running-fox",
+                "prunable" : false,
+                "uncommitted" : 1,
+                "upstreamGone" : false
+              },
+              {
+                "branch" : "refs/heads/worktree-new-pricing-page",
+                "comparison" : {
+                  "ahead" : 2,
+                  "behind" : 2,
+                  "files" : 1,
+                  "mergeBase" : "5668d1a2c20c0f1585868464916226f246650fbd",
+                  "merged" : null,
+                  "paths" : [
+                    "pricing.html"
+                  ]
+                },
+                "description" : null,
+                "error" : null,
+                "head" : "da7561161b67073d929cacdc5bd2041460572acd",
+                "hints" : [
+
+                ],
+                "lastActivity" : 1700003600,
+                "locked" : null,
+                "main" : false,
+                "overlaps" : [
+
+                ],
+                "path" : "/fixtures/new-pricing-page",
+                "prunable" : false,
+                "uncommitted" : 1,
+                "upstreamGone" : false
+              },
+              {
+                "branch" : null,
+                "comparison" : {
+                  "ahead" : 1,
+                  "behind" : 3,
+                  "files" : 1,
+                  "mergeBase" : "d8633be32b2dbbc8ab186377b288b8aea8c040d7",
+                  "merged" : null,
+                  "paths" : [
+                    "styles.css"
+                  ]
+                },
+                "description" : null,
+                "error" : null,
+                "head" : "26ab2a20a9c81c39042d0959d72c80c534c3fef8",
+                "hints" : [
+
+                ],
+                "lastActivity" : 1700000960,
+                "locked" : null,
+                "main" : false,
+                "overlaps" : [
+
+                ],
+                "path" : "/fixtures/quiet-river",
+                "prunable" : false,
+                "uncommitted" : 0,
+                "upstreamGone" : false
+              }
+            ]
+          }
+        },
+        "ok" : true
+      }
+    }
+  ],
+  "version" : 1
+}

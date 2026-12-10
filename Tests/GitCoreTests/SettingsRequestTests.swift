@@ -80,7 +80,7 @@ private func reply(_ data: [String: JSONValue], _ key: String) -> [String: JSONV
         ("setTools", ["mode": .string("product"), "changes": .array([])], "changes"),
         ("setTools", ["mode": .string("product"), "changes": .object(["timeline": .bool(true)])], "changes.timeline"),
         ("setTools", ["mode": .string("product"), "changes": .object(["notes": .string("off")])], "changes.notes"),
-        ("setTools", ["mode": .string("product"), "changes": .object(["history": .string("timeline")])], "changes.history"),
+        ("setTools", ["mode": .string("product"), "changes": .object(["history": .string("filmstrip")])], "changes.history"),
         ("setTools", ["mode": .string("product"), "changes": .object(["notes": .bool(false)]), "all": .bool(true)], "all"),
         ("resetTools", [:], "mode"),
         ("resetTools", ["mode": .string("design")], "mode"),

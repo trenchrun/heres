@@ -1,9 +1,10 @@
 /** Commit search and the branch scopes the log can show. */
 
 const HASH_PREFIX = /^[0-9a-f]{4,}$/;
+// each kind's group, by its words' key
 const SCOPE_GROUPS = [
-  ['branch', 'Local'],
-  ['remote', 'Remote'],
+  ['branch', 'local'],
+  ['remote', 'remote'],
 ];
 
 /** Returns the indices of the commits whose subject, names or emails contain the query, ignoring case, or whose hash it prefixes; `agents` keeps agent ones. */
@@ -30,14 +31,14 @@ function matches(commit, needle, hashPrefix) {
 }
 
 /** Lists the log scopes in display order: all branches, HEAD, then the local and remote branches, each sorted by name. */
-export function scopeOptions(refs) {
+export function scopeOptions(refs, words) {
   const options = [
-    { value: 'all', label: 'All branches', group: null },
-    { value: 'head', label: 'HEAD', group: null },
+    { value: 'all', label: words.scope.all, group: null },
+    { value: 'head', label: words.scope.head, group: null },
   ];
-  for (const [kind, group] of SCOPE_GROUPS) {
+  for (const [kind, key] of SCOPE_GROUPS) {
     const names = refs.filter((ref) => ref.kind === kind).sort((a, b) => byName(a.short, b.short));
-    options.push(...names.map((ref) => ({ value: ref.name, label: ref.short, group })));
+    options.push(...names.map((ref) => ({ value: ref.name, label: ref.short, group: words.scope[key] })));
   }
   return options;
 }

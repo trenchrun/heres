@@ -6,6 +6,7 @@ import { noteLabel, placeNotes } from './notes.js';
 import { noteCard } from './notes-view.js';
 import { commentLabel, placeComments } from './review.js';
 import { commentNode } from './review-view.js';
+import { WORDS, fill } from './words.js';
 
 const LAYOUTS = [
   ['unified', 'Unified'],
@@ -35,7 +36,6 @@ export function createDiffView(
   const title = element('div', 'diff-title');
   const toggle = element('div', 'diff-layout');
   toggle.setAttribute('role', 'group');
-  toggle.setAttribute('aria-label', 'Diff layout');
   const buttons = new Map(
     LAYOUTS.map(([value, label]) => {
       const button = element('button', '', label);
@@ -55,8 +55,12 @@ export function createDiffView(
   const body = element('div', 'diff-body');
   root.append(header, body);
 
+  let words = WORDS.gitTerms;
   let layout = 'unified';
   let current = null;
+  // the change the header shows, and whether the body shows that its diff loads
+  let headed = null;
+  let loading = false;
   let revealed = false;
   let target = null;
   let reportedLines = '[]';
@@ -76,14 +80,19 @@ export function createDiffView(
   });
   const showsRows = () => current !== null && (current.result.state === 'text' || (current.result.state === 'large' && revealed));
   const card = ({ note, inDiff = true }, placement) =>
-    noteCard(note, { label: noteLabel(note, { placement, inDiff }), count: noteCount, current: note.number === currentNote, onSelect: onSelectNote });
+    noteCard(note, {
+      label: noteLabel(note, { placement, inDiff }, words),
+      count: noteCount,
+      current: note.number === currentNote,
+      onSelect: onSelectNote,
+    });
   const noteCards = () => body.querySelectorAll('.note-card');
   // an editor taller or shorter after typing or resizing changes its row's height in its column
   const growing = new ResizeObserver(() => alignNotes());
   const editing = (items, state) => (state !== null && items.some((comment) => comment.key === state.key) ? state : null);
   const commentItem = ({ comment, located }, placement) =>
     commentNode(comment, {
-      label: commentLabel(comment, { placement, located }),
+      label: commentLabel(comment, { placement, located }, words),
       located,
       current: comment.key === currentComment,
       quoted: placement !== 'under',
@@ -92,13 +101,15 @@ export function createDiffView(
     });
 
   function showHeader(change) {
+    headed = change;
     header.hidden = change === null;
-    title.replaceChildren(...(change === null ? [] : headerContent(change)));
+    title.replaceChildren(...(change === null ? [] : headerContent(change, words)));
   }
 
   function showMessage(change, text, error = false) {
     current = null;
     target = null;
+    loading = false;
     showHeader(change);
     commentButton.hidden = true;
     body.replaceChildren(element('div', error ? 'pane-message error' : 'pane-message', text));
@@ -137,7 +148,7 @@ export function createDiffView(
     } else if (showsRows()) {
       body.replaceChildren(withTop(top, element('div', 'pane-message', 'No content changes')));
     } else {
-      const view = stateView(change, result, () => {
+      const view = stateView(change, result, words, () => {
         revealed = true;
         render();
       });
@@ -205,6 +216,11 @@ export function createDiffView(
     onLayoutChange(layout);
   }
 
+  function showLoading(change) {
+    showMessage(change, words.diff.loading);
+    loading = true;
+  }
+
   function setCards({ notes: fileNotes = [], count = 0, comments: fileComments = [], editor: editorState = null }) {
     [notes, noteCount, comments, editor] = [fileNotes, count, fileComments, editorState];
   }
@@ -225,6 +241,7 @@ export function createDiffView(
   }
 
   setLayout(layout);
+  toggle.setAttribute('aria-label', words.diff.layout);
   root.addEventListener('contextmenu', showMenu);
   document.addEventListener('selectionchange', () => {
     clearTimeout(selectionTimer);
@@ -237,9 +254,7 @@ export function createDiffView(
       showMessage(null, 'Select a file');
     },
     /** Shows a change's header and a loading indicator in place of its diff. */
-    showLoading(change) {
-      showMessage(change, 'Loading diff…');
-    },
+    showLoading,
     /** Shows a change's header and an error's message in place of its diff. */
     showError(change, text) {
       showMessage(change, text, true);
@@ -325,6 +340,14 @@ export function createDiffView(
     setLayout,
     /** Switches to the other layout and reports it to `onLayoutChange`. */
     toggleLayout,
+    /** Redraws the pane's texts in the window's words, as `update` redraws the shown file. */
+    setWords(next) {
+      words = next;
+      toggle.setAttribute('aria-label', words.diff.layout);
+      showHeader(headed);
+      if (current !== null) redraw();
+      else if (loading) showLoading(headed);
+    },
     /** Reports a selection change to `onSelectLines` now instead of after the selection delay. */
     flushSelection() {
       clearTimeout(selectionTimer);
@@ -333,15 +356,15 @@ export function createDiffView(
   };
 }
 
-function headerContent(change) {
+function headerContent(change, words) {
   const path = element('span', 'diff-path');
   if (change.oldPath !== null) path.append(element('span', 'diff-old-path', `${change.oldPath} → `));
   path.append(change.path);
   path.title = change.oldPath === null ? change.path : `${change.oldPath} → ${change.path}`;
-  const status = element('span', `diff-status status-${change.conflicted ? 'U' : change.status}`, statusText(change));
+  const status = element('span', `diff-status status-${change.conflicted ? 'U' : change.status}`, statusText(change, words));
   const counts = element('span', 'file-counts');
   if (change.untracked) {
-    counts.append(element('span', 'file-untracked', change.repository ? 'repository' : 'untracked'));
+    counts.append(element('span', 'file-untracked', change.repository ? words.change.repository : words.change.untracked));
   } else if (change.added === null) {
     counts.append(element('span', 'file-binary', 'binary'));
   } else {
@@ -351,9 +374,9 @@ function headerContent(change) {
   return [path, status, counts];
 }
 
-function statusText(change) {
+function statusText(change, words) {
   if (change.conflicted) return 'Conflicted';
-  if (change.untracked) return `${STATUS_TITLES[change.status]}, untracked`;
+  if (change.untracked) return fill(words.change.untrackedStatus, { status: STATUS_TITLES[change.status] });
   return STATUS_TITLES[change.status] + (change.similarity === null ? '' : `, ${change.similarity}% similar`);
 }
 
@@ -521,20 +544,20 @@ function fillerRow() {
   return element('div', 'diff-row diff-filler');
 }
 
-function stateView(change, result, reveal) {
+function stateView(change, result, words, reveal) {
   const view = element('div', 'diff-state');
-  const { heading, detail } = describe(change, result);
+  const { heading, detail } = describe(change, result, words);
   view.append(element('div', 'diff-state-title', heading));
   if (detail !== null) view.append(element('div', 'diff-state-detail', detail));
   if (result.state === 'large') {
-    const button = element('button', '', 'Show diff');
+    const button = element('button', '', words.diff.show);
     button.addEventListener('click', reveal);
     view.append(button);
   }
   return view;
 }
 
-function describe(change, result) {
+function describe(change, result, words) {
   const verb = change.status === 'A' ? 'added' : change.status === 'D' ? 'deleted' : 'changed';
   switch (result.state) {
     case 'submodule':
@@ -550,9 +573,9 @@ function describe(change, result) {
     case 'empty':
       return { heading: `Empty file ${verb}`, detail: null };
     case 'large':
-      return { heading: 'Large diff', detail: `${result.lines.toLocaleString('en-US')} lines · ${formatSize(result.size)}` };
+      return { heading: words.diff.large, detail: `${result.lines.toLocaleString('en-US')} lines · ${formatSize(result.size)}` };
     case 'repository':
-      return { heading: 'Repository inside the working tree', detail: "Heres doesn't show its files." };
+      return { heading: words.diff.repository, detail: "Heres doesn't show its files." };
     default:
       throw new Error(`No view for the diff state ${JSON.stringify(result.state)}`);
   }

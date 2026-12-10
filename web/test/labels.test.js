@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import { changesOf, detachedHeads, refLabels, worktreeMarks, worktreeOptions } from '../js/labels.js';
 import { parseLog, parseRefs, parseWorktrees } from '../js/parse.js';
 import { loadFixtures, recorded } from './helpers.js';
+import { WORDS } from '../js/words.js';
 
+const git = WORDS.gitTerms;
 const scripted = loadFixtures();
 const refsReply = recorded(scripted, 'refs');
 const { refs, head } = parseRefs(refsReply);
@@ -54,7 +56,7 @@ test('detachedHeads lists a commit two worktrees are detached at once, in list o
 });
 
 test('refLabels marks a branch checked out in another worktree with its path', () => {
-  const label = labelOf(refLabels(refs, head, marks), 'y');
+  const label = labelOf(refLabels(refs, head, marks, [], git), 'y');
 
   assert.deepEqual(label, {
     kind: 'local',
@@ -68,17 +70,17 @@ test('refLabels marks a branch checked out in another worktree with its path', (
 });
 
 test('refLabels adds the lock\'s reason to a marked branch\'s title', () => {
-  assert.equal(labelOf(refLabels(refs, head, marks), 'x').title, 'refs/heads/x (checked out in /fixtures/x, locked: agent running)');
+  assert.equal(labelOf(refLabels(refs, head, marks, [], git), 'x').title, 'refs/heads/x (checked out in /fixtures/x, locked: agent running)');
 });
 
 test('refLabels says locked in a marked branch\'s title when the lock has no reason', () => {
   const branches = new Map([['refs/heads/y', { path: '/fixtures/y', locked: '' }]]);
 
-  assert.equal(labelOf(refLabels(refs, head, { branches, detached: [] }), 'y').title, 'refs/heads/y (checked out in /fixtures/y, locked)');
+  assert.equal(labelOf(refLabels(refs, head, { branches, detached: [] }, [], git), 'y').title, 'refs/heads/y (checked out in /fixtures/y, locked)');
 });
 
 test('refLabels never marks the current branch', () => {
-  const label = labelOf(refLabels(refs, head, worktreeMarks(worktrees, '/fixtures/y')), 'main');
+  const label = labelOf(refLabels(refs, head, worktreeMarks(worktrees, '/fixtures/y'), [], git), 'main');
 
   assert.deepEqual(label, {
     kind: 'current',
@@ -92,7 +94,7 @@ test('refLabels never marks the current branch', () => {
 });
 
 test('refLabels labels a detached worktree\'s commit with its folder name', () => {
-  assert.deepEqual(refLabels(refs, head, marks).get(bySubject('Detached work').hash), [
+  assert.deepEqual(refLabels(refs, head, marks, [], git).get(bySubject('Detached work').hash), [
     {
       kind: 'worktree',
       text: 'agent-detached',
@@ -118,7 +120,7 @@ test('refLabels puts detached worktrees after HEAD and the current branch, with 
     { hash, path: '/work/agent-2', locked: 'busy' },
   ];
 
-  const labels = refLabels(shared, { hash, ref: 'refs/heads/main' }, { branches: new Map(), detached }).get(hash);
+  const labels = refLabels(shared, { hash, ref: 'refs/heads/main' }, { branches: new Map(), detached }, [], git).get(hash);
 
   assert.deepEqual(
     labels.map(({ kind, text, title }) => [kind, text, title]),
@@ -137,13 +139,13 @@ test('refLabels puts a detached worktree after the window\'s own detached HEAD',
   const hash = 'd'.repeat(40);
   const detached = [{ hash, path: '/work/agent', locked: null }];
 
-  const labels = refLabels([], { hash, ref: null }, { branches: new Map(), detached }).get(hash);
+  const labels = refLabels([], { hash, ref: null }, { branches: new Map(), detached }, [], git).get(hash);
 
   assert.deepEqual(labels.map((label) => label.text), ['HEAD', 'agent']);
 });
 
 test('refLabels gives the scripted remote and tag labels their full ref names, without a worktree', () => {
-  const labels = refLabels(refs, head, marks).get(bySubject('Delete docs').hash);
+  const labels = refLabels(refs, head, marks, [], git).get(bySubject('Delete docs').hash);
 
   assert.deepEqual(
     labels.map(({ text, ref, worktreePath }) => [text, ref, worktreePath]),
@@ -155,7 +157,7 @@ test('refLabels gives the scripted remote and tag labels their full ref names, w
 });
 
 test('refLabels without marks gives the scripted labels in their order, none of them marked', () => {
-  const labels = refLabels(refs, head);
+  const labels = refLabels(refs, head, undefined, [], git);
   const texts = (subject) => labels.get(bySubject(subject).hash).map((label) => `${label.kind} ${label.text}`);
 
   assert.deepEqual(
@@ -180,7 +182,7 @@ test('refLabels labels the window\'s detached HEAD before the branches at its co
   const hash = 'e'.repeat(40);
   const branch = { name: 'refs/heads/main', short: 'main', kind: 'branch', hash, current: false };
 
-  assert.deepEqual(refLabels([branch], { hash, ref: null }).get(hash), [
+  assert.deepEqual(refLabels([branch], { hash, ref: null }, undefined, [], git).get(hash), [
     { kind: 'head', text: 'HEAD', title: 'HEAD (detached)', worktree: false, ref: null, worktreePath: null, count: null },
     { kind: 'local', text: 'main', title: 'refs/heads/main', worktree: false, ref: 'refs/heads/main', worktreePath: null, count: null },
   ]);
@@ -224,7 +226,7 @@ test('changesOf without an overview gives the page\'s own mark alone', () => {
 test('refLabels labels a dirty worktree\'s HEAD with its count, before the commit\'s ref labels', () => {
   const changes = changesOf(overview, '/fixtures/scripted', clean);
 
-  assert.deepEqual(refLabels(refs, head, marks, changes).get(headOf('/fixtures/y')), [
+  assert.deepEqual(refLabels(refs, head, marks, changes, git).get(headOf('/fixtures/y')), [
     { kind: 'changes', text: '2', title: '2 uncommitted changes in /fixtures/y', worktree: false, ref: null, worktreePath: '/fixtures/y', count: 2 },
     {
       kind: 'local',
@@ -241,7 +243,7 @@ test('refLabels labels a dirty worktree\'s HEAD with its count, before the commi
 test('refLabels says change in the title of a worktree with one uncommitted change', () => {
   const changes = changesOf(overview, '/fixtures/scripted', { head: head.hash, count: 1 });
 
-  assert.equal(labelOf(refLabels(refs, head, marks, changes), '1').title, '1 uncommitted change in /fixtures/scripted');
+  assert.equal(labelOf(refLabels(refs, head, marks, changes, git), '1').title, '1 uncommitted change in /fixtures/scripted');
 });
 
 test('refLabels gives two dirty worktrees on one commit a label each, in list order, before HEAD', () => {
@@ -251,13 +253,13 @@ test('refLabels gives two dirty worktrees on one commit a label each, in list or
     { hash, path: '/work/two', count: 1 },
   ];
 
-  const labels = refLabels([], { hash, ref: null }, undefined, changes).get(hash);
+  const labels = refLabels([], { hash, ref: null }, undefined, changes, git).get(hash);
 
   assert.deepEqual(labels.map(({ kind, text }) => [kind, text]), [['changes', '5'], ['changes', '1'], ['head', 'HEAD']]);
 });
 
 test('worktreeOptions lists the scripted worktrees but the stale one, in list order, with the page\'s own current', () => {
-  assert.deepEqual(worktreeOptions(worktrees, '/fixtures/scripted'), {
+  assert.deepEqual(worktreeOptions(worktrees, '/fixtures/scripted', git), {
     hidden: false,
     options: [
       { path: '/fixtures/scripted', label: 'scripted · main', current: true },
@@ -271,7 +273,7 @@ test('worktreeOptions lists the scripted worktrees but the stale one, in list or
 });
 
 test('worktreeOptions from a linked worktree makes it the current option', () => {
-  const current = worktreeOptions(worktrees, '/fixtures/y').options.filter((option) => option.current);
+  const current = worktreeOptions(worktrees, '/fixtures/y', git).options.filter((option) => option.current);
 
   assert.deepEqual(current.map((option) => option.label), ['y · y']);
 });
@@ -283,15 +285,55 @@ test('worktreeOptions hides the switcher of a bare main entry with one linked wo
     { ...other, path: '/work', head: 'a'.repeat(40), branch: 'refs/heads/main', bare: false },
   ];
 
-  assert.deepEqual(worktreeOptions(listed, '/work'), { hidden: true, options: [{ path: '/work', label: 'work · main', current: true }] });
+  assert.deepEqual(worktreeOptions(listed, '/work', git), { hidden: true, options: [{ path: '/work', label: 'work · main', current: true }] });
 });
 
 test('worktreeOptions hides the switcher of a single worktree', () => {
-  assert.equal(worktreeOptions(worktrees.slice(0, 1), '/fixtures/scripted').hidden, true);
+  assert.equal(worktreeOptions(worktrees.slice(0, 1), '/fixtures/scripted', git).hidden, true);
 });
 
 test('worktreeOptions shows an unborn HEAD\'s branch', () => {
   const listed = [{ path: '/new', head: null, branch: 'refs/heads/fresh', detached: false, bare: false, locked: null, prunable: false }];
 
-  assert.equal(worktreeOptions(listed, '/new').options[0].label, 'new · fresh');
+  assert.equal(worktreeOptions(listed, '/new', git).options[0].label, 'new · fresh');
+});
+
+test('refLabels titles the labels by what they are in plain words, without ref names', () => {
+  const hash = 'f'.repeat(40);
+  const shared = [
+    { name: 'refs/heads/main', short: 'main', kind: 'branch', hash, current: true },
+    { name: 'refs/heads/side', short: 'side', kind: 'branch', hash, current: false },
+    { name: 'refs/heads/other', short: 'other', kind: 'branch', hash, current: false },
+    { name: 'refs/remotes/origin/main', short: 'origin/main', kind: 'remote', hash, current: false },
+    { name: 'refs/tags/v1', short: 'v1', kind: 'tag', hash, current: false },
+  ];
+  const marked = { branches: new Map([['refs/heads/side', { path: '/work/side', locked: '' }]]), detached: [{ hash, path: '/work/agent', locked: null }] };
+  const changes = [{ hash, path: '/work/side', count: 2 }];
+
+  const labels = refLabels(shared, { hash, ref: 'refs/heads/main' }, marked, changes, WORDS.plainWords).get(hash);
+
+  assert.deepEqual(labels.map(({ kind, title }) => [kind, title]), [
+    ['changes', '2 changes not saved as a version yet in /work/side'],
+    ['current', 'The draft the folder is on'],
+    ['worktree', 'The folder at /work/agent is on this version, not on a draft'],
+    ['local', 'A draft open in /work/side, locked'],
+    ['local', 'A draft'],
+    ['remote', 'A draft in the online copy'],
+    ['tag', 'A tag'],
+  ]);
+});
+
+test('refLabels names the window\'s detached HEAD in plain words', () => {
+  const hash = 'e'.repeat(40);
+
+  assert.deepEqual(
+    refLabels([], { hash, ref: null }, undefined, [], WORDS.plainWords).get(hash).map(({ text, title }) => [text, title]),
+    [["The folder's version", "The folder's version, not on a draft"]],
+  );
+});
+
+test('worktreeOptions marks a detached worktree in plain words', () => {
+  const options = worktreeOptions(worktrees, '/fixtures/scripted', WORDS.plainWords).options;
+
+  assert.equal(options.find((option) => option.path === '/fixtures/agent-detached').label, 'agent-detached · not on a draft');
 });

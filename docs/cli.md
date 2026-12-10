@@ -56,9 +56,9 @@ heres plugin path
 - `heres plugin path` prints the folder of the Claude Code plugin in the installed Heres.app, which the [marketplace](claude-code.md#claude-code-plugin) installs from.
 - `heres --help` lists the options.
 
-The footer shows how far the checked-out branch is ahead of and behind its upstream. Fetch (⇧⌘F) fetches all remotes; Pull (⇧⌘P) fetches, then fast-forwards the checked-out branch, and never creates a merge commit, rebases or overwrites local changes. Like `git pull`, it may then run git's automatic maintenance (`gc --auto`).
+The footer shows how far the checked-out branch is ahead of and behind its upstream. Fetch (⇧⌘F) fetches all remotes; Pull (⇧⌘P) fetches, then fast-forwards the checked-out branch, and never creates a merge commit, rebases or overwrites local changes. Like `git pull`, it may then run git's automatic maintenance (`gc --auto`). Get Latest (⇧⌘L) runs Fetch, then Pull when the branch is behind its upstream and hasn't diverged.
 
-Opening a repository's window, from the app, `heres` or a link, fetches once its history has loaded, when the repository has a remote and its mode has Fetch on. Switching worktrees and refreshing don't. A failed fetch on open shows as a red notice in the footer, and one that changes nothing shows no notice.
+Opening a repository's window, from the app, `heres` or a link, fetches once its history has loaded, when the repository has a remote and its mode has Fetch or Get latest on. Switching worktrees and refreshing don't. A failed fetch on open shows as a red notice in the footer, and one that changes nothing shows no notice.
 
 In a partial clone (`git clone --filter=…`), Heres doesn't download missing contents by itself. A commit whose contents are missing shows a Download button in its changed files, which fetches what that commit needs from the remote.
 

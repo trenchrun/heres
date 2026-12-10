@@ -71,7 +71,7 @@ public struct GitClient: Sendable {
             let refs = try await git(.refs), head = try await git(.head), upstreams = try await git(.upstreams), remotes = try await git(.remotes)
             return GitResponse(outputs: [
                 "forEachRef": refs, "head": head, "upstreams": upstreams, "remotes": remotes, "worktrees": try await git(.worktrees),
-                "agentPatterns": try await git(.agentPatterns),
+                "agentPatterns": try await git(.agentPatterns), "userEmail": try await git(.userEmail),
             ])
         case .log(let scope):
             let headResolves = try await !git(.head).isEmpty

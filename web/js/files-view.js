@@ -2,6 +2,7 @@
 
 import { buildTree, findChange } from './file-tree.js';
 import { shortHash } from './format.js';
+import { WORDS, fill } from './words.js';
 
 const ROW_PADDING = 8;
 const INDENT = 16;
@@ -14,7 +15,6 @@ export function createFilesView(root, { onSelectFile = () => {}, onSelectParent 
   const header = element('div', 'files-header');
   const summary = element('span', 'files-summary');
   const parentSelect = element('select', 'files-parent');
-  parentSelect.setAttribute('aria-label', 'Compare with parent');
   header.append(summary, parentSelect);
   const list = element('div', 'files-list');
   list.tabIndex = 0;
@@ -22,6 +22,7 @@ export function createFilesView(root, { onSelectFile = () => {}, onSelectParent 
   root.append(header, list, message);
   header.hidden = true;
 
+  let words = WORDS.gitTerms;
   let commit = null;
   let parentIndex = 0;
   let base = null;
@@ -32,6 +33,7 @@ export function createFilesView(root, { onSelectFile = () => {}, onSelectParent 
   let selectedPath = null;
 
   const parent = () => base ?? commit.parents[parentIndex] ?? 'empty';
+  const parentText = (hash, index) => fill(words.files.parent, { number: index + 1, version: shortHash(hash) });
   const visible = (entry) => entry.dirs.every((path) => !collapsed.has(path));
 
   function clearList() {
@@ -101,7 +103,7 @@ export function createFilesView(root, { onSelectFile = () => {}, onSelectParent 
         container.append(row, group);
         render(node.children, group, depth + 1, [...dirs, node.path]);
       } else {
-        const entry = { change: node.change, row: fileRow(node), dirs, index: entries.length };
+        const entry = { change: node.change, row: fileRow(node, words), dirs, index: entries.length };
         entry.row.style.paddingLeft = `${ROW_PADDING + (depth + 1) * INDENT}px`;
         entry.row.addEventListener('click', (event) => {
           if (!event.ctrlKey) choose(entry);
@@ -128,6 +130,7 @@ export function createFilesView(root, { onSelectFile = () => {}, onSelectParent 
     event.preventDefault();
     move(event.key === 'ArrowUp' ? -1 : 1);
   });
+  parentSelect.setAttribute('aria-label', words.files.compare);
   parentSelect.addEventListener('change', () => {
     parentIndex = parentSelect.selectedIndex;
     showMessage('Loading changes…');
@@ -142,7 +145,7 @@ export function createFilesView(root, { onSelectFile = () => {}, onSelectParent 
       base = null;
       parentIndex = 0;
       parentSelect.hidden = commit === null || commit.parents.length < 2;
-      parentSelect.replaceChildren(...(commit?.parents ?? []).map((hash, index) => new Option(`Parent ${index + 1} · ${shortHash(hash)}`, hash)));
+      parentSelect.replaceChildren(...(commit?.parents ?? []).map((hash, index) => new Option(parentText(hash, index), hash)));
       showMessage(commit === null ? '' : 'Loading changes…');
     },
     /** Shows the commit's changes against a parent, selecting the preferred path, else the previous one, else the first; false when preferred isn't changed. */
@@ -205,6 +208,15 @@ export function createFilesView(root, { onSelectFile = () => {}, onSelectParent 
       message.classList.add('with-action');
       message.replaceChildren(element('div', '', text), button);
     },
+    /** Redraws the pane's texts in the window's words, keeping the list, its folders and the selection. */
+    setWords(next) {
+      words = next;
+      parentSelect.setAttribute('aria-label', words.files.compare);
+      [...parentSelect.options].forEach((option, index) => {
+        option.text = parentText(option.value, index);
+      });
+      for (const { row, change } of entries) rowTexts(row, change, words);
+    },
     /** Selects a file by its new or old path, expanding its directories; returns false when the commit doesn't change it. */
     select(path) {
       const entry = entryAt(path);
@@ -215,19 +227,16 @@ export function createFilesView(root, { onSelectFile = () => {}, onSelectParent 
   };
 }
 
-function fileRow({ name, change }) {
+function fileRow({ name, change }, words) {
   const row = element('div', 'tree-row tree-file');
   const letter = change.conflicted ? 'U' : change.status;
   const status = element('span', `file-status status-${letter}`, letter);
-  if (change.conflicted) status.title = 'Conflicted';
-  else if (change.untracked) status.title = `${STATUS_TITLES[change.status]}, untracked`;
-  else status.title = STATUS_TITLES[change.status] + (change.similarity === null ? '' : `, ${change.similarity}% similar`);
   const label = element('span', 'tree-name');
   if (change.oldPath !== null) label.append(element('span', 'file-old', `${oldName(change)} → `));
   label.append(name);
   const counts = element('span', 'file-counts');
   if (change.untracked) {
-    counts.append(element('span', 'file-untracked', change.repository ? 'repository' : 'untracked'));
+    counts.append(element('span', 'file-untracked'));
   } else if (change.added === null) {
     counts.append(element('span', 'file-binary', 'binary'));
   } else {
@@ -236,7 +245,17 @@ function fileRow({ name, change }) {
   }
   row.append(status, label, counts);
   row.title = change.oldPath === null ? change.path : `${change.oldPath} → ${change.path}`;
+  rowTexts(row, change, words);
   return row;
+}
+
+function rowTexts(row, change, words) {
+  const status = row.querySelector('.file-status');
+  if (change.conflicted) status.title = 'Conflicted';
+  else if (change.untracked) status.title = fill(words.change.untrackedStatus, { status: STATUS_TITLES[change.status] });
+  else status.title = STATUS_TITLES[change.status] + (change.similarity === null ? '' : `, ${change.similarity}% similar`);
+  const untracked = row.querySelector('.file-untracked');
+  if (untracked !== null) untracked.textContent = change.repository ? words.change.repository : words.change.untracked;
 }
 
 function oldName({ oldPath, path }) {

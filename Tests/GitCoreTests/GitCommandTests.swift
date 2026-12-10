@@ -25,7 +25,7 @@ private func readCommands() throws -> [GitCommand] {
         .commit(hash), .changes(hash, parent: .emptyTree, emptyTree: sha1EmptyTree), .changedPaths(base: hash, head: .emptyTree, emptyTree: sha1EmptyTree),
         .fileDiff(commit: hash, parent: .emptyTree, path: try RepoPath("a.txt"), oldPath: nil, emptyTree: sha1EmptyTree),
         .blobCheck([hash]), .blobContents([hash]), .upstreams, .remotes, .aheadBehind(try RefName("refs/remotes/origin/main")), .uncommittedStatus,
-        .worktrees, .agentPatterns, .commitCounts(head: hash, base: other),
+        .worktrees, .agentPatterns, .userEmail, .commitCounts(head: hash, base: other),
         .mergedCandidates(base: other, mergeBase: hash, paths: [try RepoPath("a.txt")]), .candidateDiffs([other], head: hash, paths: [try RepoPath("a.txt")]),
         .baseRefs, .branchDescriptions, .upstreamTracks([try RefName("refs/heads/a")]), .headTimes([hash]),
         .branchTips, .mergedBranches(into: hash), .unmergedCount(tip: hash, base: other),
@@ -119,6 +119,11 @@ private func stashEntry() throws -> StashEntry {
     @Test func agentPatternsGetEveryHeresAgentValueAndAllowExitOneForAnUnsetKey() {
         #expect(GitCommand.agentPatterns.arguments == global + ["config", "-z", "--get-all", "heres.agent"])
         #expect(GitCommand.agentPatterns.allowedExitCodes == [0, 1])
+    }
+
+    @Test func userEmailGetsTheUserEmailAndAllowsExitOneForAnUnsetKey() {
+        #expect(GitCommand.userEmail.arguments == global + ["config", "-z", "--get", "user.email"])
+        #expect(GitCommand.userEmail.allowedExitCodes == [0, 1])
     }
 
     @Test func untrackedFileDiffAllowsExitOneForTheDifference() throws {

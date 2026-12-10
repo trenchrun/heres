@@ -3,6 +3,7 @@
 import { shortHash } from './format.js';
 import { worktreeMarks } from './labels.js';
 import { pullBlocker, pullNotice } from './sync.js';
+import { fill } from './words.js';
 
 /** @typedef {{ branch: string, tip: string } | { remote: string, tip: string } | { create: string, start: string }} SwitchTarget */
 /** @typedef {{ kind: 'switch', target: SwitchTarget, pull: boolean, upstream?: string } | { kind: 'showWorktree', path: string }} BranchAction */
@@ -12,7 +13,7 @@ import { pullBlocker, pullNotice } from './sync.js';
               { kind: 'remote', ref: string, name: string, localName: string|null, action: BranchAction|null, reason: string|null }} BranchRow */
 
 /** The popover's local and remote rows, and each row's action, or the reason it has none; `tracks` is null until it loads, `busy` a running action's reason. */
-export function branchRows({ refs, head, upstreams, tracks, remotes, worktrees, root, busy }) {
+export function branchRows({ refs, head, upstreams, tracks, remotes, worktrees, root, busy }, words) {
   const names = new Set(refs.map((ref) => ref.name));
   const tracked = new Set(upstreams.values());
   const checkedOut = worktreeMarks(worktrees, root).branches;
@@ -33,7 +34,7 @@ export function branchRows({ refs, head, upstreams, tracks, remotes, worktrees, 
       gone: upstream !== null && !names.has(upstream),
       worktreePath: checkedOut.get(ref.name)?.path ?? null,
     };
-    return withBusy({ ...row, ...localActions(row, ref, upstream !== null && names.has(upstream)) }, busy);
+    return withBusy({ ...row, ...localActions(row, ref, upstream !== null && names.has(upstream), words) }, busy);
   });
   const remote = refs
     .filter((ref) => ref.kind === 'remote' && !tracked.has(ref.name))
@@ -41,8 +42,8 @@ export function branchRows({ refs, head, upstreams, tracks, remotes, worktrees, 
     .map((ref) => {
       const localName = localNameOf(ref.name, remotes);
       let reason = null;
-      if (localName === null) reason = `${ref.short} isn't a branch of a configured remote.`;
-      else if (names.has(`refs/heads/${localName}`)) reason = `A local branch ${localName} already exists.`;
+      if (localName === null) reason = fill(words.branches.notOfRemote, { name: ref.short });
+      else if (names.has(`refs/heads/${localName}`)) reason = fill(words.branches.localExists, { name: localName });
       const action = reason === null ? { kind: 'switch', target: { remote: ref.name, tip: ref.hash }, pull: false } : null;
       return withBusy({ kind: 'remote', ref: ref.name, name: ref.short, localName, action, reason }, busy);
     });
@@ -72,28 +73,29 @@ export function localNameOf(remoteRef, remotes) {
 }
 
 /** Why a new branch can't take this name, or null: empty (an empty problem, shown as no message), against git's branch-name rules, or taken. */
-export function branchNameProblem(name, refs) {
+export function branchNameProblem(name, refs, words) {
+  const texts = words.branchName;
   if (name === '') return '';
-  if (name.startsWith('-')) return "Branch names can't start with “-”.";
-  if (name === '@' || name === 'HEAD') return `“${name}” can't be a branch name.`;
-  if (name.includes(' ')) return "Branch names can't contain spaces.";
-  if (/[\x00-\x1f\x7f]/.test(name)) return "Branch names can't contain control characters.";
+  if (name.startsWith('-')) return texts.dash;
+  if (name === '@' || name === 'HEAD') return fill(texts.reserved, { name });
+  if (name.includes(' ')) return texts.spaces;
+  if (/[\x00-\x1f\x7f]/.test(name)) return texts.control;
   const reserved = [...name].find((char) => '~^:?*[\\'.includes(char));
-  if (reserved !== undefined) return `Branch names can't contain “${reserved}”.`;
+  if (reserved !== undefined) return fill(texts.contains, { text: reserved });
   const sequence = ['..', '@{', '//'].find((candidate) => name.includes(candidate));
-  if (sequence !== undefined) return `Branch names can't contain “${sequence}”.`;
-  if (name.startsWith('/') || name.endsWith('/')) return "Branch names can't start or end with “/”.";
-  if (name.endsWith('.')) return "Branch names can't end with “.”.";
+  if (sequence !== undefined) return fill(texts.contains, { text: sequence });
+  if (name.startsWith('/') || name.endsWith('/')) return texts.slash;
+  if (name.endsWith('.')) return texts.dot;
   const parts = name.split('/');
-  if (parts.some((part) => part.startsWith('.'))) return 'No part of a branch name can start with “.”.';
-  if (parts.some((part) => part.endsWith('.lock'))) return 'No part of a branch name can end with “.lock”.';
+  if (parts.some((part) => part.startsWith('.'))) return texts.dotPart;
+  if (parts.some((part) => part.endsWith('.lock'))) return texts.lockPart;
   const branches = refs.filter((ref) => ref.kind === 'branch').map((ref) => ref.short);
-  if (branches.includes(name)) return `A branch named ${name} already exists.`;
+  if (branches.includes(name)) return fill(texts.taken, { name });
   // git keeps each branch as a file under refs/heads/, so a branch can't also be a folder of others
   const inside = branches.find((branch) => branch.startsWith(`${name}/`));
-  if (inside !== undefined) return `${name} is a folder of branches, such as ${inside}.`;
+  if (inside !== undefined) return fill(texts.folder, { name, inside });
   const holder = branches.find((branch) => name.startsWith(`${branch}/`));
-  if (holder !== undefined) return `The branch ${holder} exists, so it can't be a folder of branches.`;
+  if (holder !== undefined) return fill(texts.holder, { holder });
   return null;
 }
 
@@ -104,9 +106,9 @@ export function newBranchStart({ hash, subject, head }) {
 }
 
 /** The New Branch dialog's Create button, the message under the name (the name's problem, git's failure, then the busy reason) and whether it's editable. */
-export function newBranchForm({ name, refs, busy, creating, error }) {
+export function newBranchForm({ name, refs, busy, creating, error }, words) {
   if (creating) return { enabled: false, label: 'Creating…', message: null, editable: false };
-  const problem = branchNameProblem(name, refs);
+  const problem = branchNameProblem(name, refs, words);
   let message = null;
   if (problem) message = { kind: 'problem', text: problem };
   else if (error !== null) message = { kind: 'failure', text: error };
@@ -115,42 +117,43 @@ export function newBranchForm({ name, refs, busy, creating, error }) {
 }
 
 /** The notice and banner text for a switch's reply; `upstream` is set when it pulled, `after` is HEAD after the reload (null if that failed). */
-export function switchNotice({ target, upstream, reply, after, carried }) {
+export function switchNotice({ target, upstream, reply, after, carried }, words) {
+  const texts = words.branches;
   const name = shortName(reply.branch);
   const parts = [];
   const messages = [];
-  if ('remote' in target) parts.push(`Checked out ${name} as a new branch tracking ${shortName(target.remote)}.`);
-  else if ('create' in target) parts.push(`Created ${name} at ${shortHash(target.start)} and switched to it.`);
+  if ('remote' in target) parts.push(fill(texts.checkedOutAs, { name, remote: shortName(target.remote) }));
+  else if ('create' in target) parts.push(fill(texts.createdAndSwitched, { name, version: shortHash(target.start) }));
   else parts.push(`Switched to ${name}.`);
-  if (carried && reply.stash === undefined) parts.push('Your uncommitted changes came along.');
+  if (carried && reply.stash === undefined) parts.push(texts.carried);
   if (reply.hookError !== undefined) {
-    parts.push('The post-checkout hook failed.');
+    parts.push(texts.hookFailed);
     messages.push(reply.hookError);
   }
   if (reply.pullError !== undefined) {
-    parts.push('The pull failed.');
+    parts.push(texts.pullFailed);
     messages.push(reply.pullError);
   } else if (upstream !== null && after !== null) {
-    parts.push(pullNotice({ branch: name, upstream, before: target.tip, after }));
+    parts.push(pullNotice({ branch: name, upstream, before: target.tip, after }, words));
   }
   if (reply.stash?.restored === true) parts.push('Brought your changes.');
   if (reply.stash?.restored === false) {
-    parts.push(`Your changes didn't apply cleanly: the stash “${reply.stash.name}” keeps them, and conflicted files show in Uncommitted.`);
+    parts.push(fill(texts.stashKept, { name: reply.stash.name }));
     messages.push(reply.stash.message);
   }
   return { text: parts.join(' '), failure: messages.length > 0, banner: messages.length === 0 ? null : messages.join('\n\n') };
 }
 
 // a branch in another worktree can't be checked out here; Switch and Pull follows Pull's rule, so it needs the counts
-function localActions(row, ref, tracking) {
+function localActions(row, ref, tracking, words) {
   if (row.current) return { action: null, pull: null, reason: null };
   if (row.worktreePath !== null) return { action: { kind: 'showWorktree', path: row.worktreePath }, pull: null, reason: null };
   const target = { branch: ref.name, tip: ref.hash };
   const action = { kind: 'switch', target, pull: false };
   if (!tracking || row.ahead === null) return { action, pull: null, reason: null };
   const { name: branch, upstream, ahead, behind } = row;
-  if (pullBlocker({ kind: 'tracking', branch, upstream, ahead, behind }) !== null) return { action, pull: null, reason: null };
-  const label = behind > 0 ? `Switch and Pull ↓${behind}` : 'Switch and Pull';
+  if (pullBlocker({ kind: 'tracking', branch, upstream, ahead, behind }, words) !== null) return { action, pull: null, reason: null };
+  const label = behind > 0 ? fill(words.branches.switchAndPullBehind, { count: behind }) : words.branches.switchAndPull;
   return { action, pull: { label, action: { kind: 'switch', target, pull: true, upstream } }, reason: null };
 }
 

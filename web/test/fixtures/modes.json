@@ -44,20 +44,19 @@
         "data" : {
           "choices" : {
             "changes" : "lineDiff",
-            "details" : "commitPane",
-            "history" : "laneGraph",
-            "words" : "gitTerms"
+            "details" : "timelineCard",
+            "history" : "timeline",
+            "words" : "plainWords"
           },
           "error" : null,
           "mode" : "product",
           "on" : [
-            "fetch",
+            "drafts",
+            "getLatest",
             "notes",
-            "pull",
+            "plainStatus",
             "reviews",
-            "status",
-            "uncommitted",
-            "worktrees"
+            "unsaved"
           ],
           "own" : true
         },
@@ -82,7 +81,8 @@
                   "id" : "words",
                   "kind" : "choice",
                   "options" : [
-                    "gitTerms"
+                    "gitTerms",
+                    "plainWords"
                   ],
                   "value" : "gitTerms"
                 },
@@ -91,7 +91,8 @@
                   "id" : "history",
                   "kind" : "choice",
                   "options" : [
-                    "laneGraph"
+                    "laneGraph",
+                    "timeline"
                   ],
                   "value" : "laneGraph"
                 },
@@ -100,7 +101,8 @@
                   "id" : "details",
                   "kind" : "choice",
                   "options" : [
-                    "commitPane"
+                    "commitPane",
+                    "timelineCard"
                   ],
                   "value" : "commitPane"
                 },
@@ -124,8 +126,18 @@
                     },
                     {
                       "customized" : false,
+                      "id" : "unsaved",
+                      "on" : false
+                    },
+                    {
+                      "customized" : false,
                       "id" : "worktrees",
                       "on" : true
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "drafts",
+                      "on" : false
                     },
                     {
                       "customized" : false,
@@ -142,6 +154,11 @@
                       "customized" : false,
                       "id" : "status",
                       "on" : true
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "plainStatus",
+                      "on" : false
                     },
                     {
                       "customized" : false,
@@ -173,6 +190,11 @@
                       "customized" : false,
                       "id" : "pull",
                       "on" : true
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "getLatest",
+                      "on" : false
                     },
                     {
                       "customized" : false,
@@ -202,27 +224,30 @@
                   "id" : "words",
                   "kind" : "choice",
                   "options" : [
-                    "gitTerms"
+                    "gitTerms",
+                    "plainWords"
                   ],
-                  "value" : "gitTerms"
+                  "value" : "plainWords"
                 },
                 {
                   "customized" : false,
                   "id" : "history",
                   "kind" : "choice",
                   "options" : [
-                    "laneGraph"
+                    "laneGraph",
+                    "timeline"
                   ],
-                  "value" : "laneGraph"
+                  "value" : "timeline"
                 },
                 {
                   "customized" : false,
                   "id" : "details",
                   "kind" : "choice",
                   "options" : [
-                    "commitPane"
+                    "commitPane",
+                    "timelineCard"
                   ],
-                  "value" : "commitPane"
+                  "value" : "timelineCard"
                 },
                 {
                   "customized" : false,
@@ -240,11 +265,21 @@
                     {
                       "customized" : false,
                       "id" : "uncommitted",
+                      "on" : false
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "unsaved",
                       "on" : true
                     },
                     {
                       "customized" : false,
                       "id" : "worktrees",
+                      "on" : false
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "drafts",
                       "on" : true
                     },
                     {
@@ -261,6 +296,11 @@
                     {
                       "customized" : false,
                       "id" : "status",
+                      "on" : false
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "plainStatus",
                       "on" : true
                     },
                     {
@@ -287,11 +327,16 @@
                     {
                       "customized" : false,
                       "id" : "fetch",
-                      "on" : true
+                      "on" : false
                     },
                     {
                       "customized" : false,
                       "id" : "pull",
+                      "on" : false
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "getLatest",
                       "on" : true
                     },
                     {

@@ -26,8 +26,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         agentStatus.onChange = { [weak self] keys in self?.agentStatusChanged(keys) }
         agentStatus.start()
         modes.onChange = { [weak self] in self?.modesChanged() }
-        NotificationCenter.default.addObserver(forName: NSWindow.didBecomeMainNotification, object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated { MainMenu.updateToolItems() }
+        // a window that becomes main while the app is inactive, as when opened in the background, leaves NSApp.mainWindow nil until activation
+        for name in [NSWindow.didBecomeMainNotification, NSApplication.didBecomeActiveNotification] {
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { _ in
+                MainActor.assumeIsolated { MainMenu.updateToolItems() }
+            }
         }
         // without window tabs, AppKit adds no tab items to the View and Window menus
         NSWindow.allowsAutomaticWindowTabbing = false

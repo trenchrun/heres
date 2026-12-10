@@ -63,8 +63,8 @@ const malformed = [
   ],
   [
     'a region id without a name',
-    (data) => (data.modes[0].regions[1].id = 'timeline', data),
-    /expected modes\[0\]\.regions\[1\]\.id to be a region Heres names, got "timeline"/,
+    (data) => (data.modes[0].regions[1].id = 'filmstrip', data),
+    /expected modes\[0\]\.regions\[1\]\.id to be a region Heres names, got "filmstrip"/,
   ],
   [
     'an unknown region kind',
@@ -73,8 +73,8 @@ const malformed = [
   ],
   [
     'an option without a name',
-    (data) => (data.modes[0].regions[1].options.push('timeline'), data),
-    /expected modes\[0\]\.regions\[1\]\.options\[1\] to be a tool Heres names, got "timeline"/,
+    (data) => (data.modes[0].regions[1].options.push('filmstrip'), data),
+    /expected modes\[0\]\.regions\[1\]\.options\[2\] to be a tool Heres names, got "filmstrip"/,
   ],
   [
     'a choice outside its options',
@@ -93,8 +93,8 @@ const malformed = [
   ],
   [
     'a switch id without a name',
-    (data) => (data.modes[0].regions[4].tools[2].id = 'timeline', data),
-    /expected modes\[0\]\.regions\[4\]\.tools\[2\]\.id to be a tool Heres names, got "timeline"/,
+    (data) => (data.modes[0].regions[4].tools[2].id = 'filmstrip', data),
+    /expected modes\[0\]\.regions\[4\]\.tools\[2\]\.id to be a tool Heres names, got "filmstrip"/,
   ],
   [
     'a switch without on',
@@ -114,31 +114,46 @@ for (const [name, change, message] of malformed) {
   });
 }
 
-test('modeRows gives Engineering a heading per region, a choice row per choice region and a switch row per tool, every switch on', () => {
+test('modeRows gives Engineering a heading per region, a choice row per choice region and a switch row per tool, the new switches off', () => {
   assert.deepEqual(summary(modeRows(parseModesReply(reply()), 'engineering')), [
     ['words', 'choice', 'words', 'gitTerms'],
     ['history', 'choice', 'history', 'laneGraph'],
     ['details', 'choice', 'details', 'commitPane'],
     ['changes', 'choice', 'changes', 'lineDiff'],
     ['workingState', 'switch', 'uncommitted', true],
+    ['workingState', 'switch', 'unsaved', false],
     ['workingState', 'switch', 'worktrees', true],
+    ['workingState', 'switch', 'drafts', false],
     ['workingState', 'switch', 'ranges', true],
     ['agent', 'switch', 'status', true],
+    ['agent', 'switch', 'plainStatus', false],
     ['agent', 'switch', 'notes', true],
     ['agent', 'switch', 'selection', true],
     ['agent', 'switch', 'reviews', true],
     ['actions', 'switch', 'fetch', true],
     ['actions', 'switch', 'pull', true],
+    ['actions', 'switch', 'getLatest', false],
     ['actions', 'switch', 'switch', true],
     ['actions', 'switch', 'newBranch', true],
     ['actions', 'switch', 'cleanUp', true],
   ]);
 });
 
-test('modeRows gives Product its switches, with Ranges, Send Selection, Switch, New Branch and Remove and Clean Up off', () => {
+test('modeRows gives Product its switches, with Uncommitted, Worktrees, Ranges, Status, Send Selection, Fetch, Pull, Switch, New Branch and Remove and Clean Up off', () => {
   const off = modeRows(parseModesReply(reply()), 'product').filter((row) => row.kind === 'switch' && !row.value);
 
-  assert.deepEqual(off.map((row) => row.label), ['Ranges', 'Send Selection', 'Switch', 'New Branch', 'Remove and Clean Up']);
+  assert.deepEqual(off.map((row) => row.label), [
+    'Uncommitted',
+    'Worktrees',
+    'Ranges',
+    'Status',
+    'Send Selection',
+    'Fetch',
+    'Pull',
+    'Switch',
+    'New Branch',
+    'Remove and Clean Up',
+  ]);
 });
 
 test('modeRows names a choice row\'s region and options', () => {
@@ -146,8 +161,34 @@ test('modeRows names a choice row\'s region and options', () => {
 
   assert.deepEqual(
     { region: words.region.label, label: words.label, options: words.options.map(({ value, label }) => ({ value, label })) },
-    { region: 'Words', label: 'Tool', options: [{ value: 'gitTerms', label: 'Git terms' }] },
+    { region: 'Words', label: 'Tool', options: [{ value: 'gitTerms', label: 'Git terms' }, { value: 'plainWords', label: 'Plain words' }] },
   );
+});
+
+test('modeRows gives each choice region with two tools its second option, described', () => {
+  const rows = modeRows(parseModesReply(reply()), 'product').filter((row) => row.kind === 'choice');
+
+  assert.deepEqual(rows.map((row) => row.options.slice(1).map(({ value, label, description }) => [value, label, description])), [
+    [['plainWords', 'Plain words', 'Plain words: version, draft, combined, what changed, folder, and changes not saved as a version yet.']],
+    [['timeline', 'Timeline', 'One card per version, with who made it, when and its summary, and drafts not yet combined as side tracks.']],
+    [['timelineCard', 'Timeline card', "The selected version's details in its timeline card. With the lane graph, the commit pane shows."]],
+    [],
+  ]);
+});
+
+test('modeRows describes the new switches', () => {
+  const rows = modeRows(parseModesReply(reply()), 'engineering');
+  const described = ['unsaved', 'drafts', 'plainStatus', 'getLatest'].map((id) => rows.find((row) => row.id === id)).map((row) => [row.label, row.description]);
+
+  assert.deepEqual(described, [
+    [
+      'Unsaved changes',
+      "The changes not saved as a version yet, as the first card of each folder's track in the timeline. With the lane graph, use Uncommitted.",
+    ],
+    ['Drafts', "The drafts switcher in the toolbar, for the folder and each draft's folder, where agents work."],
+    ['Plain status', 'Your agent\'s status as a sentence in the toolbar, such as “Claude is working on Website”.'],
+    ['Get latest', 'The Get latest button and Repository ▸ Get Latest: Fetch, then Pull.'],
+  ]);
 });
 
 test('modeRows marks only the customized rows of the mode asked for', () => {

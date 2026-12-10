@@ -4,6 +4,7 @@ import { agentTitle } from './agents.js';
 import { formatDate, shortHash } from './format.js';
 import { refLabels } from './labels.js';
 import { DEFAULT_COLUMNS, columnWidths, dragBorder, storedColumns } from './log-columns.js';
+import { WORDS, fill } from './words.js';
 
 const ROW_HEIGHT = 22;
 const LANE_WIDTH = 14;
@@ -21,8 +22,8 @@ export function createLogView(root, { onSelect = () => {}, onChoose = () => {}, 
   root.style.setProperty('--log-row-height', `${ROW_HEIGHT}px`);
   const banner = element('div', 'log-banner');
   const header = element('div', 'log-header');
-  const subjectColumn = element('div', 'log-subject', 'Subject');
-  const fixedColumns = ['Author', 'Date', 'Hash'].map((name) => element('div', `log-${name.toLowerCase()}`, name));
+  const subjectColumn = element('div', 'log-subject');
+  const fixedColumns = ['author', 'date', 'hash'].map((name) => element('div', `log-${name}`));
   // each fixed column's header holds the border on its left, numbered from Subject|Author
   const borders = fixedColumns.map((column, index) => {
     const border = element('div', 'log-border');
@@ -42,6 +43,8 @@ export function createLogView(root, { onSelect = () => {}, onChoose = () => {}, 
   root.append(banner, header, body);
   banner.hidden = true;
 
+  let words = WORDS.gitTerms;
+  let loading = false;
   let data = null;
   let filter = null;
   let selectedHash = null;
@@ -60,7 +63,21 @@ export function createLogView(root, { onSelect = () => {}, onChoose = () => {}, 
     return filter === null ? index : sortedIndexOf(filter, index);
   };
 
+  // each header's text precedes its border
+  function showHeaders() {
+    const texts = [words.log.subject, words.log.author, 'Date', words.log.hash];
+    [subjectColumn, ...fixedColumns].forEach((column, index) => {
+      if (column.firstChild?.nodeType === Node.TEXT_NODE) column.firstChild.data = texts[index];
+      else column.prepend(texts[index]);
+    });
+  }
+
+  function showBanner() {
+    banner.textContent = fill(words.log.truncated, { limit: data.limit?.toLocaleString('en-US') });
+  }
+
   function showMessage(text, retry) {
+    loading = false;
     data = null;
     filter = null;
     banner.hidden = true;
@@ -77,7 +94,8 @@ export function createLogView(root, { onSelect = () => {}, onChoose = () => {}, 
   }
 
   function updateMessage() {
-    const text = data.commits.length === 0 ? data.emptyText : filter?.length === 0 ? 'No matching commits' : null;
+    const empty = data.inRange ? words.log.emptyRange : words.log.empty;
+    const text = data.commits.length === 0 ? empty : filter?.length === 0 ? words.log.noMatch : null;
     message.className = 'log-message';
     message.replaceChildren(text ?? '');
     message.hidden = text === null;
@@ -199,7 +217,7 @@ export function createLogView(root, { onSelect = () => {}, onChoose = () => {}, 
       ref.dataset.label = position;
       subject.append(ref);
     });
-    const text = element('span', commit.subject === '' ? 'log-text empty' : 'log-text', commit.subject || '(no message)');
+    const text = element('span', commit.subject === '' ? 'log-text empty' : 'log-text', commit.subject || words.log.noMessage);
     subject.append(text);
     subject.title = commit.subject;
     const author = authorCell(commit, data.agents[index]);
@@ -302,6 +320,7 @@ export function createLogView(root, { onSelect = () => {}, onChoose = () => {}, 
     });
     border.addEventListener('contextmenu', (event) => event.preventDefault());
   }
+  showHeaders();
   new ResizeObserver(layoutColumns).observe(header);
   new ResizeObserver(schedule).observe(scroller);
   new ResizeObserver(schedule).observe(subjectColumn);
@@ -313,23 +332,25 @@ export function createLogView(root, { onSelect = () => {}, onChoose = () => {}, 
   return {
     /** Shows a loading indicator in place of the commits. */
     showLoading() {
-      showMessage('Loading commits…');
+      showMessage(words.log.loading);
+      loading = true;
     },
     /** Shows an error's message in place of the commits, with a Retry button calling `retry`. */
     showError(text, retry) {
       showMessage(text, retry);
     },
-    /** Shows a laid-out log, or `emptyText` without commits; keeps the selected commit at its place when still loaded, else selects HEAD or the first. */
-    setData({ commits, agents, graph, refs, head, marks, changes = [], truncated, limit, emptyText = 'No commits yet' }) {
+    /** Shows a laid-out log, empty as a range's while `inRange`; keeps the selected commit at its place when still loaded, else selects HEAD or the first. */
+    setData({ commits, agents, graph, refs, head, marks, changes = [], truncated, limit, inRange = false }) {
+      loading = false;
       const offset = selectedOffset();
       const previous = selectedHash;
       const byHash = new Map(commits.map((commit, index) => [commit.hash, index]));
-      const labels = refLabels(refs, head, marks, changes);
-      data = { commits, agents, graph, refs, head, marks, rows: byHash, labels, lanes: lanesReached(graph), emptyText };
+      const labels = refLabels(refs, head, marks, changes, words);
+      data = { commits, agents, graph, refs, head, marks, changes, limit, rows: byHash, labels, lanes: lanesReached(graph), inRange };
       filter = null;
       now = Date.now();
       banner.hidden = !truncated;
-      banner.textContent = `Only the newest ${limit?.toLocaleString('en-US')} commits are shown.`;
+      showBanner();
       clearRows();
       updateMessage();
       if (previous !== null && data.rows.has(previous)) {
@@ -344,10 +365,21 @@ export function createLogView(root, { onSelect = () => {}, onChoose = () => {}, 
     /** Replaces the changes marks and redraws the shown rows' labels, keeping the scroll position and the selection; nothing before `setData`. */
     setChanges(changes) {
       if (data === null) return;
-      data.labels = refLabels(data.refs, data.head, data.marks, changes);
+      data.changes = changes;
+      data.labels = refLabels(data.refs, data.head, data.marks, changes, words);
       // rebuilt in the same task, so no frame shows the rows missing
       clearRows();
       renderRows();
+    },
+    /** Redraws the headers, messages and rows in the window's words, keeping the scroll position and the selection; an error stays as it is. */
+    setWords(next) {
+      words = next;
+      showHeaders();
+      if (loading) this.showLoading();
+      if (data === null) return;
+      showBanner();
+      updateMessage();
+      this.setChanges(data.changes);
     },
     /** Shows only the commits at the given indices, without graph lines, or every commit for null. */
     setFilter(indices) {
