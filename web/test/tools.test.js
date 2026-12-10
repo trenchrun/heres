@@ -55,7 +55,7 @@ test('parseModeReply reads the fixture\'s Product reply', () => {
   assert.deepEqual(product, {
     mode: 'product',
     own: true,
-    choices: { changes: 'lineDiff', details: 'commitPane', history: 'timeline', words: 'plainWords' },
+    choices: { changes: 'lineDiff', details: 'timelineCard', history: 'timeline', words: 'plainWords' },
     on: new Set(['fetch', 'notes', 'pull', 'reviews', 'status', 'unsaved', 'worktrees']),
     error: null,
   });

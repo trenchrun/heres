@@ -234,6 +234,7 @@ export const WORDS = {
       hide: 'Hide its commits',
       pinned: 'Not on the timeline: only a tag or a remote branch reaches this commit.',
     },
+    card: { who: 'By', when: 'Date', names: { one: 'Branch', other: 'Branches' }, tags: { one: 'Tag', other: 'Tags' } },
     notices: {
       notInHistory: "Commit {version} isn't in the loaded history: no branch or tag reaches it, or it's past the commit limit.",
       fileUnchanged: "{file} isn't changed in {version}.",
@@ -499,6 +500,7 @@ export const WORDS = {
       hide: 'Hide its versions',
       pinned: 'Not on the timeline: only a tag or a draft in the online copy reaches this version.',
     },
+    card: { who: 'Made by', when: 'When', names: { one: 'Draft', other: 'Drafts' }, tags: { one: 'Tag', other: 'Tags' } },
     notices: {
       notInHistory: "This version isn't in the history Heres loaded: no draft or tag reaches it, or it's past the version limit.",
       fileUnchanged: "{file} isn't changed in this version.",

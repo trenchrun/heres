@@ -32,6 +32,7 @@ export function createTimelineView(root, { onSelect = () => {}, onChoose = () =>
   root.append(banner, body);
   banner.hidden = true;
 
+  const slot = element('div', 'timeline-hosted');
   let words = WORDS.gitTerms;
   let loading = false;
   let data = null;
@@ -39,14 +40,19 @@ export function createTimelineView(root, { onSelect = () => {}, onChoose = () =>
   let rows = new Map();
   let frame = 0;
   let now = Date.now();
+  let hosted = null;
+  // the hosting row, kept in the page through a redraw so an editor in it keeps its text and focus
+  let kept = null;
 
   // a card's key: its hash, or unsaved:<path> for an unsaved card
   const keyOf = (card) => (card.kind === 'unsaved' ? `${UNSAVED}${card.path}` : card.hash);
   // another folder's unsaved card opens that folder when clicked; the selection and the keys pass it by
   const selectable = (card) => card.kind !== 'unsaved' || card.path === data.root;
   const rowOf = (key) => (key === null ? undefined : data?.keys.get(key));
-  const cardTop = (row) => data.tops[row] + (data.headers.has(row) ? HEADER_HEIGHT : 0);
+  const headerHeight = (row) => (data.headers.has(row) ? HEADER_HEIGHT + (data.host.header && row === data.host.row ? data.host.height : 0) : 0);
+  const cardTop = (row) => data.tops[row] + headerHeight(row);
   const cardCenter = (row) => cardTop(row) + CARD_HEIGHT / 2;
+  const cardNode = (shown) => shown.querySelector(':scope > .timeline-card');
   const columnLeft = (column, offset) => `calc(var(--column-width) * ${column} + ${offset}px)`;
 
   function showBanner() {
@@ -58,6 +64,9 @@ export function createTimelineView(root, { onSelect = () => {}, onChoose = () =>
     data = null;
     banner.hidden = true;
     clearRows();
+    detachSlot();
+    kept?.remove();
+    kept = null;
     lines.replaceChildren();
     spacer.style.height = '0';
     message.className = retry ? 'timeline-message error' : 'timeline-message';
@@ -78,21 +87,88 @@ export function createTimelineView(root, { onSelect = () => {}, onChoose = () =>
   }
 
   function clearRows() {
-    for (const row of rows.values()) row.remove();
+    for (const shown of rows.values()) {
+      if (kept === null && shown.contains(slot)) kept = shown;
+      else shown.remove();
+    }
     rows = new Map();
   }
 
-  // the rows' tops, each taller by a header's height where a track's header or the pinned card's note sits
-  function measure(layout) {
+  function headersOf(layout) {
     const headers = new Map();
     const add = (row, header) => headers.set(row, [...(headers.get(row) ?? []), header]);
     if (layout.cards[0]?.kind === 'pinned') add(0, { pinned: true, column: 0 });
     layout.tracks.forEach((track, index) => {
       if (track.rows[0] !== null) add(track.rows[0], { pinned: false, column: track.column, track: index });
     });
-    const tops = new Float64Array(layout.cards.length + 1);
-    for (let row = 0; row < layout.cards.length; row++) tops[row + 1] = tops[row] + CARD_HEIGHT + ROW_GAP + (headers.has(row) ? HEADER_HEIGHT : 0);
-    return { headers, tops };
+    return headers;
+  }
+
+  // the rows' tops, each taller by a header's height where headers sit, and the hosting row by the hosted element's height
+  function computeTops() {
+    const { cards, headers, host } = data;
+    const tops = new Float64Array(cards.length + 1);
+    for (let row = 0; row < cards.length; row++) {
+      tops[row + 1] = tops[row] + CARD_HEIGHT + ROW_GAP + (headers.has(row) ? HEADER_HEIGHT : 0) + (row === host.row ? host.height : 0);
+    }
+    data.tops = tops;
+  }
+
+  function relayout() {
+    computeTops();
+    spacer.style.height = `${data.tops[data.cards.length]}px`;
+    for (const [row, shown] of rows) position(shown, row);
+    drawLines();
+    schedule();
+  }
+
+  function position(shown, row) {
+    Object.assign(shown.style, { top: `${data.tops[row]}px`, height: `${data.tops[row + 1] - data.tops[row]}px` });
+    cardNode(shown).style.top = `${headerHeight(row)}px`;
+  }
+
+  // the row whose card or header holds the hosted element: the selected card's, or the range track's first
+  function hostRow() {
+    if (hosted === null || data === null) return undefined;
+    if (hosted.range) return data.layout.tracks.find((track) => track.kind === 'range')?.rows[0] ?? undefined;
+    const row = rowOf(selectedKey);
+    return row !== undefined && selectable(data.cards[row]) ? row : undefined;
+  }
+
+  function detachSlot() {
+    slot.parentNode?.classList.remove('hosting');
+    slot.remove();
+  }
+
+  function attach(row) {
+    const shown = ensureRow(row);
+    const target = hosted.range ? shown : cardNode(shown);
+    if (slot.parentNode !== target) {
+      detachSlot();
+      target.append(slot);
+    }
+    target.classList.toggle('hosting', !hosted.range);
+    slot.style.left = hosted.range ? columnLeft(data.cards[row].column, CARD_INSET) : '';
+  }
+
+  // puts the hosted element in its row, rendering that row, and lays the rows out again for its height, keeping that row where it shows
+  function place() {
+    if (data === null) {
+      detachSlot();
+      return;
+    }
+    const row = hostRow();
+    if (row === undefined) detachSlot();
+    else attach(row);
+    const header = hosted?.range === true;
+    const height = row === undefined ? 0 : slot.offsetHeight + (header ? ROW_GAP : 0);
+    const { host } = data;
+    if (row === host.row && header === host.header && height === host.height) return;
+    const anchor = row ?? rowOf(selectedKey);
+    const offset = anchor === undefined ? null : data.tops[anchor] - scroller.scrollTop;
+    data.host = { row, header, height };
+    relayout();
+    if (offset !== null) scroller.scrollTop = data.tops[anchor] - offset;
   }
 
   function layoutColumns() {
@@ -154,6 +230,7 @@ export function createTimelineView(root, { onSelect = () => {}, onChoose = () =>
   function choose(key, mode, picked = false) {
     const changed = key !== selectedKey;
     selectedKey = key;
+    place();
     const row = rowOf(key);
     if (row !== undefined) reveal(row, mode);
     schedule();
@@ -206,28 +283,45 @@ export function createTimelineView(root, { onSelect = () => {}, onChoose = () =>
     if (data === null || data.cards.length === 0) return;
     const first = Math.max(0, rowAt(scroller.scrollTop) - OVERSCAN);
     const last = Math.min(data.cards.length - 1, rowAt(scroller.scrollTop + scroller.clientHeight) + OVERSCAN);
-    for (let row = first; row <= last; row++) {
-      let shown = rows.get(row);
-      if (!shown) {
-        shown = createRow(row);
-        rows.set(row, shown);
-        spacer.append(shown);
-      }
-      shown.querySelector('.timeline-card').classList.toggle('selected', keyOf(data.cards[row]) === selectedKey);
-    }
+    for (let row = first; row <= last; row++) ensureRow(row);
+    // the hosting row stays in the page while it's scrolled out of view
+    const { row: host } = data.host;
+    if (host !== undefined) attach(host);
     for (const [row, shown] of rows) {
-      if (row >= first && row <= last) continue;
-      shown.remove();
-      rows.delete(row);
+      if ((row < first || row > last) && row !== host) {
+        shown.remove();
+        rows.delete(row);
+      } else {
+        cardNode(shown).classList.toggle('selected', keyOf(data.cards[row]) === selectedKey);
+      }
     }
+    kept?.remove();
+    kept = null;
   }
 
-  function createRow(row) {
+  // a row's node, created when it isn't rendered, from the kept row while that shows the same card
+  function ensureRow(row) {
+    let shown = rows.get(row);
+    if (shown) return shown;
+    const reuse = kept !== null && kept.dataset.key === keyOf(data.cards[row]) ? kept : null;
+    if (reuse) kept = null;
+    shown = createRow(row, reuse);
+    rows.set(row, shown);
+    if (!reuse) spacer.append(shown);
+    return shown;
+  }
+
+  // a reused row keeps its card's node and the hosted element, and gets its headers and the card's own lines afresh
+  function createRow(row, reuse) {
     const card = data.cards[row];
-    const shown = element('div', 'timeline-row');
-    Object.assign(shown.style, { top: `${data.tops[row]}px`, height: `${data.tops[row + 1] - data.tops[row]}px` });
-    for (const header of data.headers.get(row) ?? []) shown.append(...createHeader(header));
-    shown.append(createCard(card, row));
+    const shown = reuse ?? element('div', 'timeline-row');
+    shown.dataset.key = keyOf(card);
+    const node = reuse ? cardNode(reuse) : element('div');
+    for (const child of [...shown.children]) if (child !== node && child !== slot) child.remove();
+    fillCard(node, card, row);
+    shown.prepend(...(data.headers.get(row) ?? []).flatMap(createHeader));
+    if (node.parentNode !== shown) shown.append(node);
+    position(shown, row);
     return shown;
   }
 
@@ -253,21 +347,31 @@ export function createTimelineView(root, { onSelect = () => {}, onChoose = () =>
     return [label, empty];
   }
 
-  function createCard(card, row) {
-    const node = element('div', `timeline-card ${card.kind}`);
-    node.dataset.row = row;
-    Object.assign(node.style, { left: columnLeft(card.column, CARD_INSET), top: `${data.headers.has(row) ? HEADER_HEIGHT : 0}px` });
-    const track = card.kind === 'pinned' ? -1 : data.trackIndex.get(card.track);
-    if (track !== -1) node.style.setProperty('--track-color', trackColor(track));
+  function fillCard(node, card, row) {
+    node.className = `timeline-card ${card.kind}`;
+    node.classList.toggle('hosting', slot.parentNode === node);
     node.classList.toggle('other', !selectable(card));
+    node.classList.toggle('current', card.current === true);
+    node.dataset.row = row;
+    node.style.left = columnLeft(card.column, CARD_INSET);
+    const track = card.kind === 'pinned' ? -1 : data.trackIndex.get(card.track);
+    if (track === -1) node.style.removeProperty('--track-color');
+    else node.style.setProperty('--track-color', trackColor(track));
+    const head = cardHead(card);
+    const old = node.querySelector(':scope > .timeline-head');
+    if (old) old.replaceWith(head);
+    else node.prepend(head);
+  }
+
+  function cardHead(card) {
+    const head = element('div', 'timeline-head');
     if (card.kind === 'unsaved') {
       const summary = element('div', 'timeline-summary');
       summary.append(element('span', 'timeline-text', words.uncommitted.changes), element('span', 'timeline-count', String(card.count)));
-      node.title = fill(words.uncommitted.count, { count: card.count });
-      node.append(summary);
-      return node;
+      head.title = fill(words.uncommitted.count, { count: card.count });
+      head.append(summary);
+      return head;
     }
-    node.classList.toggle('current', card.current === true);
     const meta = element('div', 'timeline-meta');
     if (card.agents.length > 0) {
       const icon = element('span', 'agent-icon');
@@ -294,8 +398,8 @@ export function createTimelineView(root, { onSelect = () => {}, onChoose = () =>
     const text = element('span', card.summary === '' ? 'timeline-text empty' : 'timeline-text', card.summary || words.log.noMessage);
     summary.append(text);
     summary.title = card.summary;
-    node.append(meta, summary);
-    return node;
+    head.append(meta, summary);
+    return head;
   }
 
   function trackColor(index) {
@@ -304,8 +408,9 @@ export function createTimelineView(root, { onSelect = () => {}, onChoose = () =>
 
   scroller.addEventListener('scroll', schedule);
   // a card's right-click or Control-click opens its menu, leaving the focus and the selection as they were
+  // the hosted element's own clicks, menus and keys are its own
   scroller.addEventListener('click', (event) => {
-    if (event.ctrlKey || data === null) return;
+    if (event.ctrlKey || data === null || event.target.closest('.timeline-hosted')) return;
     const node = event.target.closest('.timeline-card');
     if (!node) return;
     const card = data.cards[Number(node.dataset.row)];
@@ -315,10 +420,11 @@ export function createTimelineView(root, { onSelect = () => {}, onChoose = () =>
     else choose(keyOf(card), 'nearest', true);
   });
   scroller.addEventListener('mousedown', (event) => {
+    if (event.target.closest('.timeline-hosted')) return;
     if ((event.button === 2 || event.ctrlKey) && event.target.closest('.timeline-card, .timeline-header, .timeline-empty')) event.preventDefault();
   });
   scroller.addEventListener('contextmenu', (event) => {
-    if (data === null) return;
+    if (data === null || event.target.closest('.timeline-hosted')) return;
     const node = event.target.closest('.timeline-card');
     const header = event.target.closest('.timeline-header[data-track], .timeline-empty');
     if (!node && !header) return;
@@ -328,7 +434,7 @@ export function createTimelineView(root, { onSelect = () => {}, onChoose = () =>
     onContextMenu({ card, track: data.layout.tracks[index] ?? null, x: event.clientX, y: event.clientY });
   });
   scroller.addEventListener('keydown', (event) => {
-    if (!NAVIGATION_KEYS.has(event.key) || event.metaKey || event.altKey || event.ctrlKey) return;
+    if (!NAVIGATION_KEYS.has(event.key) || event.metaKey || event.altKey || event.ctrlKey || event.target.closest('.timeline-hosted')) return;
     event.preventDefault();
     move(event.key);
   });
@@ -336,6 +442,7 @@ export function createTimelineView(root, { onSelect = () => {}, onChoose = () =>
     layoutColumns();
     schedule();
   }).observe(scroller);
+  new ResizeObserver(() => place()).observe(slot);
 
   return {
     /** Shows a loading indicator in place of the cards. */
@@ -352,28 +459,35 @@ export function createTimelineView(root, { onSelect = () => {}, onChoose = () =>
       loading = false;
       const offset = data === null ? null : selectedOffset();
       const previous = selectedKey;
-      const { headers, tops } = measure(layout);
       const keys = new Map(layout.cards.map((card, row) => [keyOf(card), row]));
       const trackIndex = new Map(layout.tracks.map((track, index) => [track.id, index]));
       const filled = new Set(layout.cards.map((card) => card.track));
-      data = { layout, cards: layout.cards, columns: layout.columns, keys, trackIndex, filled, headers, tops, limit, emptyText, root: own };
+      const host = { row: undefined, header: false, height: 0 };
+      const headers = headersOf(layout);
+      data = { layout, cards: layout.cards, columns: layout.columns, keys, trackIndex, filled, headers, tops: null, host, limit, emptyText, root: own };
+      const stays = previous !== null && keys.has(previous) && selectable(layout.cards[keys.get(previous)]);
+      if (!stays) {
+        const current = layout.cards.find((card) => card.current);
+        const first = selectableFrom(0, 1);
+        selectedKey = current ? current.hash : first === -1 ? null : keyOf(layout.cards[first]);
+      }
       now = Date.now();
       banner.hidden = !truncated;
       showBanner();
       clearRows();
-      spacer.style.height = `${tops[layout.cards.length]}px`;
+      computeTops();
+      spacer.style.height = `${data.tops[layout.cards.length]}px`;
       layoutColumns();
       drawLines();
+      place();
       updateMessage();
-      if (previous !== null && keys.has(previous) && selectable(layout.cards[keys.get(previous)])) {
-        if (offset !== null) scroller.scrollTop = tops[keys.get(previous)] - offset;
+      const row = rowOf(selectedKey);
+      if (stays) {
+        if (offset !== null) scroller.scrollTop = data.tops[row] - offset;
+      } else if (row === undefined) {
+        scroller.scrollTop = 0;
       } else {
-        const current = layout.cards.find((card) => card.current);
-        const first = selectableFrom(0, 1);
-        selectedKey = current ? current.hash : first === -1 ? null : keyOf(layout.cards[first]);
-        const row = rowOf(selectedKey);
-        if (row === undefined) scroller.scrollTop = 0;
-        else reveal(row, 'center');
+        reveal(row, 'center');
       }
       schedule();
       if (selectedKey !== previous) onSelect(selectedKey);
@@ -401,6 +515,13 @@ export function createTimelineView(root, { onSelect = () => {}, onChoose = () =>
     /** Moves the keyboard focus to the timeline. */
     focus() {
       scroller.focus();
+    },
+    /** Puts `node` in the selected card below its own lines, or with `range` under the range track's header; null takes it out. */
+    host(node, { range = false } = {}) {
+      hosted = node === null ? null : { range };
+      if (node === null) slot.replaceChildren();
+      else if (slot.childNodes.length !== 1 || slot.firstChild !== node) slot.replaceChildren(node);
+      place();
     },
     /** Draws the selected card as an unfocused selection while `inactive`, whether or not the timeline has focus. */
     setInactive(inactive) {

@@ -205,6 +205,13 @@ export function parseCommit({ show }) {
   };
 }
 
+/** Splits a commit message into its subject, the first paragraph as git takes it, and the body after it. */
+export function splitMessage(message) {
+  const separator = /\n[ \t]*\n/.exec(message);
+  if (!separator) return { subject: message, body: '' };
+  return { subject: message.slice(0, separator.index), body: message.slice(separator.index + separator[0].length).replace(/^(?:[ \t]*\n)+/, '') };
+}
+
 /** Reads the files a commit changes from `--raw` entries, joined by path with their `--numstat` line counts. */
 export function parseChanges({ diffTree }) {
   const { changes, uncounted } = readChanges(diffTree, 'parseChanges');

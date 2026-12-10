@@ -4,8 +4,10 @@ import { agentLine } from './agents.js';
 import { formatDate, shortHash } from './format.js';
 import { noteLabel } from './notes.js';
 import { noteCard } from './notes-view.js';
+import { splitMessage } from './parse.js';
 import { commentLabel } from './review.js';
 import { commentNode } from './review-view.js';
+import { cardDetails } from './timeline.js';
 import { WORDS, fill } from './words.js';
 
 const COPIED_MS = 1500;
@@ -28,6 +30,8 @@ export function createDetailsView(
   let currentComment = null;
   let content = null;
   let cleared = false;
+  let layout = 'pane';
+  let redraw = null;
 
   // the content alone is replaced, so an editor among the cards keeps its focus
   function show(shown, shownSummary = null, isContent = true) {
@@ -92,19 +96,81 @@ export function createDetailsView(
   }
 
   function showMessage(text, error = false) {
+    redraw = () => showMessage(text, error);
     show(element('div', error ? 'pane-message error' : 'pane-message', text), null, false);
   }
 
   function showSummary(heading, first, second) {
-    const key = [heading, first, second].join('\n');
+    redraw = () => showSummary(heading, first, second);
+    const key = [layout, heading, first, second].join('\n');
     if (key === summary) return;
     const content = element('div', 'details-content');
-    const message = element('div', 'details-message');
-    message.append(element('div', 'details-subject', heading));
+    if (layout === 'pane') {
+      const message = element('div', 'details-message');
+      message.append(element('div', 'details-subject', heading));
+      content.append(message);
+    }
     const lines = element('div', 'details-summary');
     lines.append(element('div', '', first), element('div', '', second));
-    content.append(message, lines);
+    content.append(lines);
     show(content, key);
+  }
+
+  function paneCommit(commit, { labels, agents, isLoaded }) {
+    const texts = words.details;
+    const content = element('div', 'details-content');
+    const { subject, body } = splitMessage(commit.message);
+    const message = element('div', 'details-message');
+    message.append(element('div', subject === '' ? 'details-subject empty' : 'details-subject', subject || words.log.noMessage));
+    if (body !== '') message.append(element('div', 'details-body', body));
+
+    const meta = element('dl', 'details-meta');
+    meta.append(element('dt', '', texts.author), person(commit.author, commit.authorEmail, commit.authorTime));
+    const sameCommitter =
+      commit.committer === commit.author && commit.committerEmail === commit.authorEmail && commit.committerTime === commit.authorTime;
+    if (!sameCommitter) meta.append(element('dt', '', texts.committer), person(commit.committer, commit.committerEmail, commit.committerTime));
+    if (agents.length > 0) meta.append(element('dt', '', agents.length > 1 ? 'Agents' : 'Agent'), agentsValue(agents));
+    meta.append(element('dt', '', texts.hash), hashValue(commit.hash));
+    meta.append(element('dt', '', commit.parents.length > 1 ? texts.parents : texts.parent), parentsValue(commit.parents, isLoaded));
+    if (labels.length > 0) {
+      const refs = element('dd', 'details-refs');
+      for (const label of labels) {
+        const ref = element('span', `ref ref-${label.kind}`, label.text);
+        ref.classList.toggle('in-worktree', label.worktree);
+        ref.title = label.title;
+        refs.append(ref);
+      }
+      meta.append(element('dt', '', labels.length > 1 ? texts.refs : texts.ref), refs);
+    }
+    content.append(message, meta);
+    return content;
+  }
+
+  function cardCommit(commit, { labels, agents, userEmail, main }) {
+    const texts = words.card;
+    const { who, identities, when, description, names, tags } = cardDetails({ commit, agents, labels, userEmail, main }, words);
+    const content = element('div', 'details-content');
+    const meta = element('dl', 'details-meta');
+    const made = element('dd', 'details-agents');
+    made.append(element('div', '', who));
+    for (const identity of identities) {
+      const line = element('div', 'details-agent');
+      line.append(element('span', 'agent-icon'), identity);
+      made.append(line);
+    }
+    meta.append(element('dt', '', texts.who), made, element('dt', '', texts.when), element('dd', '', when));
+    content.append(meta);
+    if (description !== '') content.append(element('div', 'details-body', description));
+    if (names.length + tags.length === 0) return content;
+    const refs = element('dl', 'details-meta');
+    for (const [list, kind, text] of [[names, 'local', texts.names], [tags, 'tag', texts.tags]]) {
+      if (list.length === 0) continue;
+      const value = element('dd', 'details-refs');
+      value.append(...list.map((name) => element('span', `ref ref-${kind}`, name)));
+      refs.append(element('dt', '', fill(text, { count: list.length })), value);
+    }
+    content.append(refs);
+    return content;
   }
 
   function person(name, email, time) {
@@ -160,6 +226,15 @@ export function createDetailsView(
   });
 
   return {
+    /** Lays the details out for the commit pane or for a timeline card; a change redraws what shows. */
+    setLayout(next) {
+      if (next === layout) return;
+      layout = next;
+      root.classList.toggle('card-layout', layout === 'card');
+      const wasCleared = cleared;
+      redraw?.();
+      cleared = wasCleared;
+    },
     /** Shows that no commit is selected. */
     clear() {
       showMessage(words.details.select);
@@ -173,41 +248,16 @@ export function createDetailsView(
     showError(text) {
       showMessage(text, true);
     },
-    /** Shows a commit's details with its ref labels and agents; `isLoaded` tells which parents the log can select. */
-    setCommit(commit, { labels = [], agents = [], isLoaded = () => false } = {}) {
-      const texts = words.details;
-      const content = element('div', 'details-content');
-      const { subject, body } = splitMessage(commit.message);
-      const message = element('div', 'details-message');
-      message.append(element('div', subject === '' ? 'details-subject empty' : 'details-subject', subject || words.log.noMessage));
-      if (body !== '') message.append(element('div', 'details-body', body));
-
-      const meta = element('dl', 'details-meta');
-      meta.append(element('dt', '', texts.author), person(commit.author, commit.authorEmail, commit.authorTime));
-      const sameCommitter =
-        commit.committer === commit.author && commit.committerEmail === commit.authorEmail && commit.committerTime === commit.authorTime;
-      if (!sameCommitter) meta.append(element('dt', '', texts.committer), person(commit.committer, commit.committerEmail, commit.committerTime));
-      if (agents.length > 0) meta.append(element('dt', '', agents.length > 1 ? 'Agents' : 'Agent'), agentsValue(agents));
-      meta.append(element('dt', '', texts.hash), hashValue(commit.hash));
-      meta.append(element('dt', '', commit.parents.length > 1 ? texts.parents : texts.parent), parentsValue(commit.parents, isLoaded));
-      if (labels.length > 0) {
-        const refs = element('dd', 'details-refs');
-        for (const label of labels) {
-          const ref = element('span', `ref ref-${label.kind}`, label.text);
-          ref.classList.toggle('in-worktree', label.worktree);
-          ref.title = label.title;
-          refs.append(ref);
-        }
-        meta.append(element('dt', '', labels.length > 1 ? texts.refs : texts.ref), refs);
-      }
-      content.append(message, meta);
-      show(content);
+    /** Shows a commit's details with its labels and agents; `isLoaded` tells which parents the log can select, `userEmail` and `main` serve a card. */
+    setCommit(commit, { labels = [], agents = [], isLoaded = () => false, userEmail = null, main = null } = {}) {
+      redraw = () => this.setCommit(commit, { labels, agents, isLoaded, userEmail, main });
+      show(layout === 'card' ? cardCommit(commit, { labels, agents, userEmail, main }) : paneCommit(commit, { labels, agents, isLoaded }));
     },
-    /** Shows the uncommitted changes' heading and the summary's two lines, leaving the pane as it is when it shows the same summary. */
+    /** Shows the uncommitted changes' heading, a card's without it, and the summary's two lines, leaving them as they are when they're the same. */
     setUncommitted({ base, counts }) {
       showSummary(words.uncommitted.changes, base, counts);
     },
-    /** Shows the range heading and `rangeSummary`'s two lines, leaving the pane as it is when it shows the same summary. */
+    /** Shows the range heading, a card's without it, and `rangeSummary`'s two lines, leaving them as they are when they're the same. */
     setRange({ ends, counts }) {
       showSummary('Range', ends, counts);
     },
@@ -264,13 +314,6 @@ function agentsValue(agents) {
     value.append(line);
   }
   return value;
-}
-
-function splitMessage(message) {
-  // the subject is the first paragraph, as git takes it
-  const separator = /\n[ \t]*\n/.exec(message);
-  if (!separator) return { subject: message, body: '' };
-  return { subject: message.slice(0, separator.index), body: message.slice(separator.index + separator[0].length).replace(/^(?:[ \t]*\n)+/, '') };
 }
 
 function element(tag, className, text) {

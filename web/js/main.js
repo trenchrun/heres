@@ -64,7 +64,7 @@ import {
 import { createReviewBar } from './review-view.js';
 import { actionStates, autoFetchNotice, fetchNotice, pullNotice, trackingState } from './sync.js';
 import { createSyncView } from './sync-view.js';
-import { layoutTimeline } from './timeline.js';
+import { layoutTimeline, mainBranch } from './timeline.js';
 import { createTimelineView } from './timeline-view.js';
 import { TOOL_NAMES, activeItems, isActive, keyTool, offerText, parseModeReply, shownControls, targetTool } from './tools.js';
 import { followUncommitted, toggleState, uncommittedSummary } from './uncommitted.js';
@@ -128,9 +128,12 @@ const agentsToggle = document.querySelector('#agents');
 const search = document.querySelector('#search');
 const notice = document.querySelector('#notice');
 const cleanupOpen = document.querySelector('#cleanup-open');
-const panes = createPanes(document.querySelector('.panes'), { onChange: saveSplits });
+const panesRoot = document.querySelector('.panes');
+const detailsPane = document.querySelector('#details');
+const filesPane = document.querySelector('#files');
+const panes = createPanes(panesRoot, { onChange: saveSplits });
 const commentActions = { onSelect: pickComment, onEdit: editComment, onDelete: deleteComment, onInput: editorInput, onSave: saveComment, onCancel: closeEditor };
-const details = createDetailsView(document.querySelector('#details'), {
+const details = createDetailsView(detailsPane, {
   onSelectParent: selectParent,
   onCopy: (text) => bridge.request('copyText', { text }),
   onSelectNote: pickNote,
@@ -436,6 +439,7 @@ function applyTools(tools) {
   const historyChanged = showHistoryPane();
   if (wordsChanged) showWords();
   if (historyChanged) historyView().showLoading();
+  placeDetails();
   if (!state.ready) return;
   if (!shown.newBranch) newBranch.close();
   if (!shown.cleanUp) cleanup.close();
@@ -1867,7 +1871,12 @@ async function loadDetails(hash) {
 
 function showDetails() {
   const { hash } = state.details;
-  details.setCommit(state.details, { labels: labelsOf(hash), agents: agentsOf(hash), isLoaded: (parent) => state.byHash.has(parent) });
+  const card = state.raw === null ? { userEmail: null, main: null } : { userEmail: parseUserEmail(state.raw.refs), main: mainRef() };
+  details.setCommit(state.details, { labels: labelsOf(hash), agents: agentsOf(hash), isLoaded: (parent) => state.byHash.has(parent), ...card });
+}
+
+function mainRef() {
+  return mainBranch(state.refs.refs, parseOriginHead(state.raw.refs))?.ref ?? state.refs.head.ref;
 }
 
 // the ref labels the log shows on a commit, computed as the log does while the timeline shows
@@ -2066,10 +2075,27 @@ function leaveView(hash) {
 function showHistorySelection() {
   if (!active('timeline')) {
     log.setInactive(state.view !== 'commit');
+  } else {
+    const own = state.view === 'uncommitted' && active('unsaved') && timeline.select(`${UNSAVED}${state.root}`);
+    timeline.setInactive(state.view !== 'commit' && !own);
+  }
+  placeDetails();
+}
+
+// while Timeline card is active the details go into the timeline: the selected card's version, the folder's unsaved card's summary, or the
+// range's under its header; else they're the details pane in the grid
+function placeDetails() {
+  const card = active('timelineCard');
+  details.setLayout(card ? 'card' : 'pane');
+  panes.setDetails(!card);
+  if (!card) {
+    timeline.host(null);
+    if (detailsPane.parentNode !== panesRoot) filesPane.before(detailsPane);
     return;
   }
-  const own = state.view === 'uncommitted' && active('unsaved') && timeline.select(`${UNSAVED}${state.root}`);
-  timeline.setInactive(state.view !== 'commit' && !own);
+  const shown = state.view !== 'uncommitted' || timeline.selected() === `${UNSAVED}${state.root}`;
+  timeline.host(shown ? detailsPane : null, { range: state.view === 'range' });
+  if (!shown) detailsPane.remove();
 }
 
 function toggleMode() {

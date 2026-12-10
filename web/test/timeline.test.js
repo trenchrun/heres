@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { logAgents, parseAgentPatterns } from '../js/agents.js';
-import { changesOf } from '../js/labels.js';
+import { changesOf, refLabels } from '../js/labels.js';
 import { parseLog, parseOriginHead, parseRefs, parseUserEmail, parseWorktrees } from '../js/parse.js';
-import { combinedName, layoutTimeline, mainBranch, whoMadeIt } from '../js/timeline.js';
+import { cardDetails, combinedName, layoutTimeline, mainBranch, whoMadeIt } from '../js/timeline.js';
 import { WORDS } from '../js/words.js';
 import { loadFixtures, recorded } from './helpers.js';
 
@@ -425,6 +425,78 @@ test('whoMadeIt says You for the user.email in another case, else the author', (
     [whoMadeIt(sam, [], 'sam@EXAMPLE.com', plain), whoMadeIt(sam, [], 'ana@example.com', plain), whoMadeIt(sam, [], null, plain)],
     ['You', 'Sam Rivera', 'Sam Rivera'],
   );
+});
+
+const shown = (fields = {}) => ({
+  hash: 'a1',
+  parents: ['b2'],
+  author: 'Sam Rivera',
+  authorEmail: 'Sam@Example.com',
+  authorTime: 1700000000,
+  committer: 'GitHub',
+  committerEmail: 'noreply@github.com',
+  committerTime: 1700000500,
+  message: 'Add the plans page',
+  ...fields,
+});
+const fullDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'full', timeStyle: 'short' }).format(1700000000 * 1000);
+const noMarks = { detached: [], branches: new Map() };
+const labelsOf = (refs, words, marks = noMarks) =>
+  refLabels(refs, { hash: 'z9', ref: 'refs/heads/main' }, marks, [], words).get('a1') ?? [];
+
+test('cardDetails says You for a version by the user.email, when it was made in full, and no description for a summary alone', () => {
+  assert.deepEqual(cardDetails({ commit: shown(), agents: [], labels: [], userEmail: 'sam@example.com', main: 'refs/heads/main' }, plain), {
+    who: 'You',
+    identities: [],
+    when: fullDate,
+    description: '',
+    names: [],
+    tags: [],
+  });
+});
+
+test('cardDetails names an agent\'s version by the agent, with each agent\'s matched identity, and keeps its description', () => {
+  const codex = { name: 'Codex', role: 'author', identity: 'Codex <noreply@openai.com>' };
+  const commit = shown({ message: 'Reword the dog plans\nfor the spring\n\nShorter lines.\n\nAnd a list:\n- one' });
+
+  assert.deepEqual(cardDetails({ commit, agents: [codex, agent], labels: [], userEmail: 'sam@example.com', main: null }, git), {
+    who: 'Codex and Claude',
+    identities: ['Codex (author: Codex <noreply@openai.com>)', 'Claude (co-author: Claude <noreply@anthropic.com>)'],
+    when: fullDate,
+    description: 'Shorter lines.\n\nAnd a list:\n- one',
+    names: [],
+    tags: [],
+  });
+});
+
+test('cardDetails names someone else\'s version by its author', () => {
+  assert.equal(cardDetails({ commit: shown(), agents: [], labels: [], userEmail: 'ana@example.com', main: null }, plain).who, 'Sam Rivera');
+});
+
+test('cardDetails lists the drafts and tags naming the version, in the window\'s words, without the main track\'s branch or remote branches', () => {
+  const refs = [
+    branch('main', 'a1', true),
+    branch('worktree-new-pricing-page', 'a1'),
+    branch('sam/sale-banner', 'a1'),
+    remote('origin/main', 'a1'),
+    tag('launch', 'a1'),
+    tag('v1.0', 'a1'),
+  ];
+  const marks = { detached: [{ hash: 'a1', path: '/repo/quiet-river', locked: null }], branches: new Map() };
+  const details = (words) =>
+    cardDetails({ commit: shown(), agents: [], labels: labelsOf(refs, words, marks), userEmail: null, main: 'refs/heads/main' }, words);
+
+  assert.deepEqual(
+    [details(plain).names, details(plain).tags],
+    [['Draft: quiet river', 'Draft: new pricing page', 'Draft: sale banner'], ['launch', 'v1.0']],
+  );
+  assert.deepEqual([details(git).names, details(git).tags], [['quiet-river (detached)', 'worktree-new-pricing-page', 'sam/sale-banner'], ['launch', 'v1.0']]);
+});
+
+test('cardDetails lists the checked-out branch when it isn\'t the main track\'s', () => {
+  const labels = labelsOf([branch('main', 'z9'), branch('faq-page', 'a1', true)], plain);
+
+  assert.deepEqual(cardDetails({ commit: shown(), agents: [], labels, userEmail: null, main: 'refs/heads/main' }, plain).names, ['Draft: faq page']);
 });
 
 test('combinedName reads the draft from git\'s and GitHub\'s merge subjects', () => {

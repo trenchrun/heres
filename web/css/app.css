@@ -1552,6 +1552,14 @@ select {
     'diff diff';
 }
 
+/* the files pane takes the details pane's place above the diff */
+.panes.without-details {
+  grid-template-areas:
+    'log files'
+    'log files'
+    'diff diff';
+}
+
 .panes.resizing {
   user-select: none;
 }
@@ -1911,15 +1919,47 @@ select {
 }
 
 .timeline-card {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 2px;
-  padding: 0 8px;
+  overflow: hidden;
   border: 1px solid var(--border);
   border-left: 3px solid var(--track-color, var(--fg-dim));
   background: var(--bg);
   white-space: nowrap;
+}
+
+/* the card's own lines, which the selection highlights; a hosting card grows below them */
+.timeline-head {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  box-sizing: border-box;
+  height: 40px;
+  padding: 0 8px;
+}
+
+.timeline-card.hosting {
+  height: auto;
+}
+
+.timeline-hosted {
+  white-space: normal;
+  cursor: auto;
+}
+
+.timeline-card > .timeline-hosted {
+  border-top: 1px solid var(--border);
+}
+
+/* under the range track's header, the view sets its left edge */
+.timeline-row > .timeline-hosted {
+  position: absolute;
+  top: 18px;
+  box-sizing: border-box;
+  width: calc(var(--column-width) - 12px);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--lane-0);
+  border-radius: 6px;
+  background: var(--bg);
 }
 
 .timeline-card.current {
@@ -1932,15 +1972,15 @@ select {
   border-left-style: solid;
 }
 
-.timeline-card.selected {
+.timeline-card.selected > .timeline-head {
   background: var(--selection-inactive);
 }
 
-.timeline-scroll:focus .timeline-card.selected {
+.timeline-scroll:focus .timeline-card.selected > .timeline-head {
   background: var(--selection);
 }
 
-.timeline.inactive .timeline-scroll:focus .timeline-card.selected {
+.timeline.inactive .timeline-scroll:focus .timeline-card.selected > .timeline-head {
   background: var(--selection-inactive);
 }
 
@@ -2213,6 +2253,39 @@ select {
 
 .details-copy-status.error {
   color: var(--error);
+}
+
+/* the details in a timeline card, which grows with them */
+#details.card-layout {
+  border: 0;
+  overflow: visible;
+}
+
+.card-layout .details-content {
+  padding: 6px 8px 8px;
+}
+
+.card-layout .details-meta {
+  margin: 0;
+}
+
+.card-layout .details-meta + .details-body,
+.card-layout .details-body + .details-meta,
+.card-layout .details-meta + .details-meta {
+  margin-top: 8px;
+}
+
+.card-layout .details-summary {
+  margin-top: 0;
+}
+
+.card-layout .details-notes {
+  padding: 0 8px 8px;
+}
+
+.details.card-layout > .pane-message {
+  height: auto;
+  padding: 8px;
 }
 
 /* changed files */

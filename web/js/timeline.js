@@ -1,7 +1,9 @@
 /** Lays out the timeline: the main track, drafts not yet combined as side tracks, combined drafts folded into their merges, and the columns. */
 
+import { agentLine } from './agents.js';
 import { draftName, draftWords } from './drafts.js';
 import { folderName } from './labels.js';
+import { splitMessage } from './parse.js';
 import { WORDS, fill } from './words.js';
 
 /** @typedef {import('./agents.js').Agent} Agent */
@@ -21,6 +23,7 @@ const COMBINED_SUBJECTS = [
   /^Merge pull request #\d+ from [^/\s]+\/(\S+)$/,
 ];
 const AGENT_LIST = new Intl.ListFormat('en', { type: 'conjunction' });
+const FULL_DATE = new Intl.DateTimeFormat(undefined, { dateStyle: 'full', timeStyle: 'short' });
 const ORIGIN = 'refs/remotes/origin/';
 const NONE = Object.freeze([]);
 const MAIN = 'main';
@@ -41,6 +44,25 @@ export function whoMadeIt(commit, agents, userEmail, words) {
   if (agents.length > 0) return AGENT_LIST.format(agents.map((agent) => agent.name));
   if (userEmail && commit.email.toLowerCase() === userEmail.toLowerCase()) return words.timeline.you;
   return commit.author;
+}
+
+/** A selected version's card: who made it with each agent's identity, when in full, its description, and the drafts but `main` and tags naming it. */
+export function cardDetails({ commit, agents, labels, userEmail, main }, words) {
+  const names = [];
+  const tags = [];
+  for (const label of labels) {
+    if ((label.kind === 'current' || label.kind === 'local') && label.ref !== main) names.push(draftName({ branch: label.ref, folder: null }, words));
+    else if (label.kind === 'worktree') names.push(draftName({ branch: null, folder: label.text }, words));
+    else if (label.kind === 'tag') tags.push(label.text);
+  }
+  return {
+    who: whoMadeIt({ author: commit.author, email: commit.authorEmail }, agents, userEmail, words),
+    identities: agents.map(agentLine),
+    when: FULL_DATE.format(commit.authorTime * 1000),
+    description: splitMessage(commit.message).body,
+    names,
+    tags,
+  };
 }
 
 /** The draft a merge subject names: Merge branch '<b>', Merge remote-tracking branch '<r>/<b>' or Merge pull request #<n> from <owner>/<b>; else null. */

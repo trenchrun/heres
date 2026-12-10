@@ -4,10 +4,11 @@ Heres shows its settings at first launch, and Heres ▸ Settings… (⌘,) opens
 
 ## Modes
 
-A mode is a choice of tool for every region of the window. Engineering mode is for software engineers: the commit graph with branch lanes, each commit's changed files and their line diffs, and actions on branches and worktrees. Product mode is for anyone who lets an AI agent work on their files: plain words, the timeline of versions with drafts not yet combined beside it, and each folder's changes not saved as a version yet as the first card of its track. It keeps Engineering's other tools for now, with Uncommitted, Ranges, Send Selection, Switch, New Branch and Remove and Clean Up off.
+A mode is a choice of tool for every region of the window. Engineering mode is for software engineers: the commit graph with branch lanes, each commit's changed files and their line diffs, and actions on branches and worktrees. Product mode is for anyone who lets an AI agent work on their files: plain words, the timeline of versions with drafts not yet combined beside it, each version's details in its card when it's selected, and each folder's changes not saved as a version yet as the first card of its track. It keeps Engineering's other tools for now, with Uncommitted, Ranges, Send Selection, Switch, New Branch and Remove and Clean Up off.
 
 - **Tools that need the timeline:** Timeline card and Unsaved changes take effect only while History uses the timeline. With the lane graph, the commit pane shows, and the Uncommitted toggle shows the uncommitted changes.
 - **The timeline:** while it's chosen, the branches menu, Follow HEAD, the Agents toggle, search and Edit ▸ Find… hide.
+- **Timeline card:** the selected card holds who made the version, when, its description, its agents, the drafts and tags naming it, and its notes and comments, and the files pane takes the details pane's place. The folder's unsaved card holds what its changes are compared with, and an open range's header holds its ends and counts.
 
 - **The first-launch question:** while no default mode is chosen, Settings opens at launch and asks how you will use Heres, before the introduction and the settings. The mode you choose becomes the default. Closing the window without choosing asks again at the next launch.
 - **Default mode:** the mode of every repository without its own. View ▸ Mode gives the front window's repository its own mode, and choosing the default's mode there removes it. Every open window applies a change at once.

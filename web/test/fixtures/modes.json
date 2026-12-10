@@ -44,7 +44,7 @@
         "data" : {
           "choices" : {
             "changes" : "lineDiff",
-            "details" : "commitPane",
+            "details" : "timelineCard",
             "history" : "timeline",
             "words" : "plainWords"
           },
@@ -248,7 +248,7 @@
                     "commitPane",
                     "timelineCard"
                   ],
-                  "value" : "commitPane"
+                  "value" : "timelineCard"
                 },
                 {
                   "customized" : false,

@@ -23,7 +23,7 @@ private let defaultChoices: [ToolRegion: String] = [.words: "gitTerms", .history
 private let engineeringOff: Set = ["unsaved", "drafts", "plainStatus", "getLatest"]
 private let engineeringOn = Set(switches).subtracting(engineeringOff)
 private let productOff = engineeringOff.subtracting(["unsaved"]).union(["uncommitted", "ranges", "selection", "switch", "newBranch", "cleanUp"])
-private let productChoices: [ToolRegion: String] = [.words: "plainWords", .history: "timeline", .details: "commitPane", .changes: "lineDiff"]
+private let productChoices: [ToolRegion: String] = [.words: "plainWords", .history: "timeline", .details: "timelineCard", .changes: "lineDiff"]
 
 @Suite struct ToolCatalogTests {
     @Test func theToolsAreTheCatalogsInDisplayOrder() {
@@ -61,7 +61,7 @@ private let productChoices: [ToolRegion: String] = [.words: "plainWords", .histo
         #expect(ToolCatalog.defaults(.engineering).choices == defaultChoices)
     }
 
-    @Test func productChoosesPlainWordsAndTheTimeline() {
+    @Test func productChoosesPlainWordsTheTimelineAndTheTimelineCard() {
         #expect(ToolCatalog.defaults(.product).choices == productChoices)
     }
 
@@ -361,7 +361,7 @@ private let productChoices: [ToolRegion: String] = [.words: "plainWords", .histo
             #expect(reply == [
                 "mode": .string("product"), "own": .bool(true),
                 "choices": .object([
-                    "words": .string("plainWords"), "history": .string("timeline"), "details": .string("commitPane"), "changes": .string("lineDiff"),
+                    "words": .string("plainWords"), "history": .string("timeline"), "details": .string("timelineCard"), "changes": .string("lineDiff"),
                 ]),
                 "on": .array(["fetch", "pull", "reviews", "status", "unsaved", "worktrees"].map(JSONValue.string)), "error": .null,
             ])
