@@ -145,8 +145,8 @@ final class RepoWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
             menuItem.state = menuItem.representedObject as? String == modes.mode(ofRepository: key).mode.rawValue ? .on : .off
             return true
         }
-        guard let action = menuItem.action, let tool = MainMenu.tool(for: action) else { return true }
-        return tools.isActive(tool)
+        guard let action = menuItem.action, let owners = MainMenu.tools(for: action) else { return true }
+        return owners.contains(where: tools.isActive)
     }
 
     @objc func refreshRepo(_ sender: Any?) {

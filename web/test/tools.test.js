@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MODE_NAMES, TOOL_NAMES, actionTool, activeItems, isActive, keyTool, offerText, parseModeReply, shownControls, targetTool } from '../js/tools.js';
+import {
+  MODE_NAMES, TOOL_NAMES, actionTool, activeItems, commandTools, isActive, keyTool, offerText, parseModeReply, shownControls, targetTool,
+} from '../js/tools.js';
 import { branchRows, labelRow } from '../js/branches.js';
 import { commitMenu, detailsMenu, diffMenu, fileMenu, joinMenus, refMenu, worktreeMenu } from '../js/menus.js';
 import { parseLog, parseRefs, parseRemotes, parseTracks, parseUpstreams, parseWorktrees } from '../js/parse.js';
@@ -168,6 +170,42 @@ test('the lane graph\'s controls show with the lane graph and hide with the time
   const timeline = { ...engineering, choices: { ...engineering.choices, history: 'timeline' } };
 
   assert.deepEqual([shownControls(engineering).laneGraphControls, shownControls(timeline).laneGraphControls], [true, false]);
+});
+
+test('What changed hides exactly the files pane, which the line diff shows', () => {
+  const whatChanged = { ...everySwitch, choices: { ...everySwitch.choices, changes: 'whatChanged' } };
+
+  assert.deepEqual([hidden(whatChanged), shownControls(everySwitch).filesPane], [['filesPane'], true]);
+});
+
+test('commandTools gives Toggle Side-by-Side Diff both Changes tools', () => {
+  assert.deepEqual(commandTools('toggleDiffLayout'), ['lineDiff', 'whatChanged']);
+});
+
+for (const [name, tools] of [
+  ['toggleUncommitted', ['uncommitted']],
+  ['focusSearch', ['laneGraph']],
+  ['fetch', ['fetch']],
+  ['pull', ['pull']],
+  ['getLatest', ['getLatest']],
+  ['cleanUp', ['cleanUp']],
+  ['switchBranch', ['switch']],
+  ['newBranch', ['newBranch']],
+  ['sendSelection', ['selection']],
+  ['nextNote', ['notes']],
+  ['previousNote', ['notes']],
+  ['addComment', ['reviews']],
+  ['sendReview', ['reviews']],
+  ['nextComment', ['reviews']],
+  ['previousComment', ['reviews']],
+]) {
+  test(`commandTools gives ${name} its one tool`, () => {
+    assert.deepEqual(commandTools(name), tools);
+  });
+}
+
+test('commandTools gives null for a command every mode keeps', () => {
+  assert.equal(commandTools('refresh'), null);
 });
 
 test('actionTool gives each menu action kind its tools, the uncommitted kind both Uncommitted and Unsaved changes, none for copying, links, Finder', () => {

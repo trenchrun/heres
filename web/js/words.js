@@ -5,7 +5,7 @@
 /** The texts that differ by the Words tool, by its id: both hold the same groups and keys, a group per module or view that shows them. */
 export const WORDS = {
   gitTerms: {
-    panes: { log: 'Commits', details: 'Commit details', diff: 'Diff' },
+    panes: { log: 'Commits', details: 'Commit details', diff: 'Diff', changes: 'Changes' },
     uncommitted: {
       toggle: 'Uncommitted',
       changes: 'Uncommitted changes',
@@ -18,6 +18,12 @@ export const WORDS = {
     },
     change: { untrackedStatus: '{status}, untracked', untracked: 'untracked', repository: 'repository' },
     files: { compare: 'Compare with parent', parent: 'Parent {number} · {version}' },
+    scroll: {
+      select: 'Select a commit',
+      loading: 'Loading changes…',
+      none: 'No changes',
+      more: { one: 'Show {count} more file', other: 'Show {count} more files' },
+    },
     diff: {
       layout: 'Diff layout',
       loading: 'Loading diff…',
@@ -330,7 +336,7 @@ export const WORDS = {
     },
   },
   plainWords: {
-    panes: { log: 'Versions', details: 'Version details', diff: 'What changed' },
+    panes: { log: 'Versions', details: 'Version details', diff: 'What changed', changes: 'What changed' },
     uncommitted: {
       toggle: 'Unsaved changes',
       changes: 'Changes not saved as a version yet',
@@ -343,6 +349,12 @@ export const WORDS = {
     },
     change: { untrackedStatus: '{status}, not in any version yet', untracked: 'new', repository: 'folder' },
     files: { compare: 'Compare with previous version', parent: 'Previous version {number} · {version}' },
+    scroll: {
+      select: 'Select a version',
+      loading: 'Loading what changed…',
+      none: 'No changes',
+      more: { one: 'Show {count} more file', other: 'Show {count} more files' },
+    },
     diff: {
       layout: 'Layout of what changed',
       loading: 'Loading what changed…',

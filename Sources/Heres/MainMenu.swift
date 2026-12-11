@@ -15,15 +15,16 @@ enum MainMenu {
         #selector(RepoWindowController.switchBranch(_:)): .switchBranch, #selector(RepoWindowController.newBranch(_:)): .newBranch,
         #selector(RepoWindowController.toggleDiffLayout(_:)): .toggleDiffLayout, #selector(RepoWindowController.toggleUncommitted(_:)): .toggleUncommitted,
     ]
-    private static let tools: [Selector: String] = [
-        #selector(RepoWindowController.sendSelection(_:)): "selection", #selector(RepoWindowController.addComment(_:)): "reviews",
-        #selector(RepoWindowController.sendReview(_:)): "reviews", #selector(RepoWindowController.focusSearch(_:)): "laneGraph",
-        #selector(RepoWindowController.toggleDiffLayout(_:)): "lineDiff", #selector(RepoWindowController.toggleUncommitted(_:)): "uncommitted",
-        #selector(RepoWindowController.previousNote(_:)): "notes", #selector(RepoWindowController.nextNote(_:)): "notes",
-        #selector(RepoWindowController.previousComment(_:)): "reviews", #selector(RepoWindowController.nextComment(_:)): "reviews",
-        #selector(RepoWindowController.fetchRemotes(_:)): "fetch", #selector(RepoWindowController.pullBranch(_:)): "pull",
-        #selector(RepoWindowController.getLatest(_:)): "getLatest", #selector(RepoWindowController.switchBranch(_:)): "switch",
-        #selector(RepoWindowController.newBranch(_:)): "newBranch", #selector(RepoWindowController.cleanUp(_:)): "cleanUp",
+    private static let itemTools: [Selector: Set<String>] = [
+        #selector(RepoWindowController.sendSelection(_:)): ["selection"], #selector(RepoWindowController.addComment(_:)): ["reviews"],
+        #selector(RepoWindowController.sendReview(_:)): ["reviews"], #selector(RepoWindowController.focusSearch(_:)): ["laneGraph"],
+        #selector(RepoWindowController.toggleDiffLayout(_:)): ["lineDiff", "whatChanged"],
+        #selector(RepoWindowController.toggleUncommitted(_:)): ["uncommitted"],
+        #selector(RepoWindowController.previousNote(_:)): ["notes"], #selector(RepoWindowController.nextNote(_:)): ["notes"],
+        #selector(RepoWindowController.previousComment(_:)): ["reviews"], #selector(RepoWindowController.nextComment(_:)): ["reviews"],
+        #selector(RepoWindowController.fetchRemotes(_:)): ["fetch"], #selector(RepoWindowController.pullBranch(_:)): ["pull"],
+        #selector(RepoWindowController.getLatest(_:)): ["getLatest"], #selector(RepoWindowController.switchBranch(_:)): ["switch"],
+        #selector(RepoWindowController.newBranch(_:)): ["newBranch"], #selector(RepoWindowController.cleanUp(_:)): ["cleanUp"],
     ]
 
     /// The modes' names in the app.
@@ -55,9 +56,9 @@ enum MainMenu {
         return (item.keyEquivalent, item.keyEquivalentModifierMask)
     }
 
-    /// The tool a menu item's action belongs to, nil for the items every mode keeps.
-    static func tool(for action: Selector) -> String? {
-        tools[action]
+    /// The tools any of which shows a menu item, or nil for an item every mode keeps.
+    static func tools(for action: Selector) -> Set<String>? {
+        itemTools[action]
     }
 
     /// A separator that `showItems` hides when it would be doubled or at the menu's edge.
@@ -67,7 +68,7 @@ enum MainMenu {
         return item
     }
 
-    /// Hides the menu's items whose tool isn't active, and its tool separators left doubled or at an edge; nil tools show every item.
+    /// Hides the menu's items none of whose tools is active, and its tool separators left doubled or at an edge; nil tools show every item.
     static func showItems(of tools: ResolvedTools?, in menu: NSMenu) {
         var separator: NSMenuItem?
         var afterItem = false
@@ -83,7 +84,9 @@ enum MainMenu {
                 afterItem = false
                 continue
             }
-            if let action = item.action, let tool = tool(for: action) { item.isHidden = tools.map { !$0.isActive(tool) } ?? false }
+            if let action = item.action, let owners = itemTools[action] {
+                item.isHidden = tools.map { tools in !owners.contains(where: tools.isActive) } ?? false
+            }
             guard !item.isHidden else { continue }
             separator?.isHidden = false
             separator = nil

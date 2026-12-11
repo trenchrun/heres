@@ -1690,6 +1690,27 @@ select {
     'diff diff';
 }
 
+/* the one scroll takes the files and diff panes' place: below the history and the details, or beside the history at full height */
+.panes.what-changed {
+  grid-template-areas:
+    'log details'
+    'log details'
+    'changes changes';
+}
+
+.panes.what-changed.without-details {
+  grid-template-areas:
+    'log changes'
+    'log changes'
+    'log changes';
+}
+
+.panes:not(.what-changed) > #changes,
+.panes.what-changed > #files,
+.panes.what-changed > #diff {
+  display: none;
+}
+
 .panes.resizing {
   user-select: none;
 }
@@ -1772,6 +1793,15 @@ select {
 #diff {
   grid-area: diff;
   border-top: 1px solid var(--border);
+}
+
+#changes {
+  grid-area: changes;
+  border-top: 1px solid var(--border);
+}
+
+.panes.without-details > #changes {
+  border-top: none;
 }
 
 /* log */
@@ -3270,6 +3300,78 @@ tr.prose-highlight {
 .diff-state-detail {
   font: var(--mono);
   overflow-wrap: anywhere;
+}
+
+/* the one scroll: a section per changed file, each header staying at the top while its section is in view */
+
+.changes-scroll {
+  display: flex;
+  flex-direction: column;
+}
+
+.changes-scroller {
+  flex: 1;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+.changes-scroller[hidden],
+.changes-more[hidden] {
+  display: none;
+}
+
+.changes-list {
+  position: relative;
+}
+
+.changes-section {
+  border-bottom: 1px solid var(--border);
+}
+
+.changes-section > .diff-header,
+.diff.embedded > .diff-header {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--bg);
+}
+
+.diff-folder {
+  color: var(--fg-dim);
+}
+
+.changes-more {
+  display: block;
+  margin: 12px auto;
+  padding: 2px 12px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--fg);
+}
+
+/* an embedded diff view takes its content's height; only long lines scroll, sideways */
+
+.diff.embedded .diff-body {
+  flex: none;
+}
+
+.diff.embedded .diff-scroll,
+.diff.embedded .diff-stack,
+.diff.embedded .prose-scroll,
+.diff.embedded .image-scroll {
+  position: static;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.diff.embedded .diff-split {
+  overflow-x: hidden;
+}
+
+.diff.embedded .pane-message {
+  height: auto;
 }
 
 .settings-page {

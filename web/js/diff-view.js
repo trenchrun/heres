@@ -23,10 +23,11 @@ const MODE_NAMES = { 100644: 'regular file', 100755: 'executable', 120000: 'symb
 const MIN_DIGITS = 2;
 const SELECTION_DELAY = 200;
 
-/** Creates the diff pane; its callbacks get the toggled diff or image layout, a chosen view, selected lines, a note's number, comments and right-clicks. */
+/** Creates the diff pane, or an `embedded` file section; callbacks get toggled layouts, a chosen view, selected lines, a note, comments and right-clicks. */
 export function createDiffView(
   root,
   {
+    embedded = false,
     onLayoutChange = () => {},
     onImageLayoutChange = () => {},
     onChooseView = () => {},
@@ -39,6 +40,7 @@ export function createDiffView(
 ) {
   root.replaceChildren();
   root.classList.add('diff');
+  root.classList.toggle('embedded', embedded);
   const header = element('div', 'diff-header');
   const title = element('div', 'diff-title');
   const toggle = element('div', 'diff-layout');
@@ -131,7 +133,7 @@ export function createDiffView(
   function showHeader(change) {
     headed = change;
     header.hidden = change === null;
-    title.replaceChildren(...(change === null ? [] : headerContent(change, words)));
+    title.replaceChildren(...(change === null ? [] : headerContent(change, words, embedded)));
   }
 
   function showChooser() {
@@ -330,13 +332,15 @@ export function createDiffView(
     onContextMenu({ x: event.clientX, y: event.clientY, hasText });
   }
 
+  function selectionChanged() {
+    clearTimeout(selectionTimer);
+    selectionTimer = setTimeout(() => reportLines(selectedPositions(body)), SELECTION_DELAY);
+  }
+
   setLayout(layout);
   toggle.setAttribute('aria-label', words.diff.layout);
   root.addEventListener('contextmenu', showMenu);
-  document.addEventListener('selectionchange', () => {
-    clearTimeout(selectionTimer);
-    selectionTimer = setTimeout(() => reportLines(selectedPositions(body)), SELECTION_DELAY);
-  });
+  document.addEventListener('selectionchange', selectionChanged);
 
   return {
     /** Shows that no file is selected. */
@@ -470,13 +474,32 @@ export function createDiffView(
       clearTimeout(selectionTimer);
       reportLines(selectedPositions(body));
     },
+    /** Stops following the document's selection and the view's sizes, for a view whose root leaves the page. */
+    dispose() {
+      document.removeEventListener('selectionchange', selectionChanged);
+      clearTimeout(selectionTimer);
+      fitting.disconnect();
+      growing.disconnect();
+    },
   };
 }
 
-function headerContent(change, words) {
+/** A section's header before its file loads: the path, with its folders dimmed, the status and the line counts. */
+export function sectionHeader(change, words) {
+  const header = element('div', 'diff-header');
+  const title = element('div', 'diff-title');
+  title.append(...headerContent(change, words, true));
+  header.append(title);
+  return header;
+}
+
+// a section's header dims the path's folders
+function headerContent(change, words, folders) {
   const path = element('span', 'diff-path');
   if (change.oldPath !== null) path.append(element('span', 'diff-old-path', `${change.oldPath} → `));
-  path.append(change.path);
+  const name = change.path.lastIndexOf('/') + 1;
+  if (folders && name > 0) path.append(element('span', 'diff-folder', change.path.slice(0, name)), change.path.slice(name));
+  else path.append(change.path);
   path.title = change.oldPath === null ? change.path : `${change.oldPath} → ${change.path}`;
   const status = element('span', `diff-status status-${change.conflicted ? 'U' : change.status}`, statusText(change, words));
   const counts = element('span', 'file-counts');

@@ -213,22 +213,34 @@ private struct Folder {
     }
 
     @Test func eachToolsMenuItemsBelongToIt() {
-        let items: [(Selector, String)] = [
-            (#selector(RepoWindowController.sendSelection(_:)), "selection"), (#selector(RepoWindowController.addComment(_:)), "reviews"),
-            (#selector(RepoWindowController.sendReview(_:)), "reviews"), (#selector(RepoWindowController.focusSearch(_:)), "laneGraph"),
-            (#selector(RepoWindowController.toggleDiffLayout(_:)), "lineDiff"), (#selector(RepoWindowController.toggleUncommitted(_:)), "uncommitted"),
-            (#selector(RepoWindowController.previousNote(_:)), "notes"), (#selector(RepoWindowController.nextNote(_:)), "notes"),
-            (#selector(RepoWindowController.previousComment(_:)), "reviews"), (#selector(RepoWindowController.nextComment(_:)), "reviews"),
-            (#selector(RepoWindowController.fetchRemotes(_:)), "fetch"), (#selector(RepoWindowController.pullBranch(_:)), "pull"),
-            (#selector(RepoWindowController.getLatest(_:)), "getLatest"), (#selector(RepoWindowController.switchBranch(_:)), "switch"),
-            (#selector(RepoWindowController.newBranch(_:)), "newBranch"), (#selector(RepoWindowController.cleanUp(_:)), "cleanUp"),
+        let items: [(Selector, Set<String>)] = [
+            (#selector(RepoWindowController.sendSelection(_:)), ["selection"]), (#selector(RepoWindowController.addComment(_:)), ["reviews"]),
+            (#selector(RepoWindowController.sendReview(_:)), ["reviews"]), (#selector(RepoWindowController.focusSearch(_:)), ["laneGraph"]),
+            (#selector(RepoWindowController.toggleDiffLayout(_:)), ["lineDiff", "whatChanged"]),
+            (#selector(RepoWindowController.toggleUncommitted(_:)), ["uncommitted"]),
+            (#selector(RepoWindowController.previousNote(_:)), ["notes"]), (#selector(RepoWindowController.nextNote(_:)), ["notes"]),
+            (#selector(RepoWindowController.previousComment(_:)), ["reviews"]), (#selector(RepoWindowController.nextComment(_:)), ["reviews"]),
+            (#selector(RepoWindowController.fetchRemotes(_:)), ["fetch"]), (#selector(RepoWindowController.pullBranch(_:)), ["pull"]),
+            (#selector(RepoWindowController.getLatest(_:)), ["getLatest"]), (#selector(RepoWindowController.switchBranch(_:)), ["switch"]),
+            (#selector(RepoWindowController.newBranch(_:)), ["newBranch"]), (#selector(RepoWindowController.cleanUp(_:)), ["cleanUp"]),
         ]
 
-        #expect(items.map { MainMenu.tool(for: $0.0) } == items.map(\.1))
+        #expect(items.map { MainMenu.tools(for: $0.0) } == items.map(\.1))
     }
 
     @Test func refreshBelongsToNoTool() {
-        #expect(MainMenu.tool(for: #selector(RepoWindowController.refreshRepo(_:))) == nil)
+        #expect(MainMenu.tools(for: #selector(RepoWindowController.refreshRepo(_:))) == nil)
+    }
+
+    @Test(arguments: ["lineDiff", "whatChanged"])
+    func toggleSideBySideShowsWithEitherChangesTool(changes: String) {
+        let view = menu([#selector(RepoWindowController.toggleDiffLayout(_:))])
+        var tools = ToolCatalog.defaults(.engineering)
+        tools.choices[.changes] = changes
+
+        MainMenu.showItems(of: tools, in: view)
+
+        #expect(shown(view) == ["toggleDiffLayout:"])
     }
 
     @Test func anOffToolsItemsAreHidden() {
