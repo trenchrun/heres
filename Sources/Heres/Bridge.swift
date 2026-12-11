@@ -12,6 +12,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     enum Event {
         case refresh, shown, workingTree, focusSearch, toggleDiffLayout, toggleUncommitted, fetch, pull, getLatest, navigate, sendSelection, previousNote, nextNote
         case replies, addComment, sendReview, previousComment, nextComment, agentStatus, cleanUp, switchBranch, newBranch, modeChanged
+        case preview(PreviewEvent)
     }
 
     private enum Navigation {
@@ -22,6 +23,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     private static let globalPrefsKey = "prefs.global"
 
     weak var webView: WKWebView?
+    weak var preview: SitePreview?
     private let client: GitClient
     private let selections: SelectionStore
     private let agentStatus: AgentStatusStore
@@ -94,6 +96,11 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         case .switchBranch: ["type": "command", "name": "switchBranch"]
         case .newBranch: ["type": "command", "name": "newBranch"]
         case .modeChanged: ["type": "modeChanged"]
+        case .preview(let event):
+            [
+                "type": "preview", "side": event.side.rawValue, "state": event.state.rawValue, "address": event.address ?? NSNull(),
+                "title": event.title ?? NSNull(), "message": event.message ?? NSNull(),
+            ]
         }
         webView?.callAsyncJavaScript("window.heres?.onEvent(event)", arguments: ["event": payload], in: nil, in: .page, completionHandler: nil)
     }
@@ -249,6 +256,38 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
                 if case .failure(_, let text) = BridgeReply(error) { message = text }
                 return .failure(code: "modesFailed", message: message)
             }
+        case .preview(let request):
+            guard let preview else { return Self.windowClosed }
+            preview.show(request)
+            return .success([:])
+        case .previewCommand(let command):
+            guard let preview else { return Self.windowClosed }
+            preview.perform(command)
+            return .success([:])
+        case .chooseSiteFolder:
+            return await chooseSiteFolder()
+        }
+    }
+
+    private static let windowClosed = BridgeReply.failure(code: "windowClosed", message: "The window was closed.")
+
+    // asks for a folder in a sheet, starting at the worktree's top level; replies with its path relative to the top level, or null when cancelled
+    private func chooseSiteFolder() async -> BridgeReply {
+        guard let window = webView?.window else { return Self.windowClosed }
+        let top = URL(fileURLWithPath: client.repo.root, isDirectory: true)
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.directoryURL = top
+        panel.message = "Choose the folder that holds the site's index.html."
+        panel.prompt = "Choose"
+        guard await panel.beginSheetModal(for: window) == .OK, let folder = panel.url else { return .success(["path": .null]) }
+        do throws(GitError) {
+            let path = try SiteFolder.relative(folder.resolvingSymlinksInPath().path, in: top.resolvingSymlinksInPath().path, named: client.repo.root)
+            return .success(["path": .string(path)])
+        } catch {
+            return BridgeReply(error)
         }
     }
 

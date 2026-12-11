@@ -10,6 +10,7 @@ public enum BridgeRequest: Sendable, Equatable {
     case setReview(Review?, unsent: Int), sendReview(Review, sent: [Int], unsent: Int), takeReplies, agentStatus, takeAutoFetch
     case removeWorktree(WorktreeTarget, agentSession: Bool), cleanUp(CleanupRequest)
     case switchBranch(SwitchRequest), createBranch(name: RefName, start: CommitHash), mode, setTool(String, on: Bool)
+    case preview(PreviewRequest), previewCommand(PreviewCommand), chooseSiteFolder
 
     /// The largest `setPrefs` params, in bytes once encoded as JSON.
     public static let prefsLimit = 64 << 10
@@ -31,6 +32,10 @@ public enum BridgeRequest: Sendable, Equatable {
     public static let mentionsNamesLimit = 100
     /// The most UTF-8 bytes a `mentions` name has.
     public static let mentionNameLimit = 255
+    /// The most characters a preview frame's address has.
+    public static let previewAddressLimit = 4_096
+    /// The site widths a `preview` request takes, in CSS px.
+    public static let siteWidths = 200.0...4_000.0
 
     /// Decodes a payload's kind and params, as WebKit delivers them; throws `invalidRequest` naming the field at fault.
     public static func decode(kind: String, params: [String: Any]) throws(GitError) -> BridgeRequest {
@@ -141,8 +146,41 @@ public enum BridgeRequest: Sendable, Equatable {
             let tool = try params.string("tool")
             guard ToolCatalog.isSwitch(tool) else { throw .invalidRequest(field: "tool", reason: "expected a switch's id") }
             return .setTool(tool, on: try params.bool("on"))
+        case "preview": return .preview(try preview(params))
+        case "previewCommand":
+            try params.rejectingUnknownKeys(["command"])
+            guard let command = PreviewCommand(rawValue: try params.string("command")) else {
+                throw .invalidRequest(field: "command", reason: "expected back, forward or reload")
+            }
+            return .previewCommand(command)
+        case "chooseSiteFolder":
+            try params.rejectingUnknownKeys([])
+            return .chooseSiteFolder
         default: throw .invalidRequest(field: "kind", reason: "unknown kind \"\(kind)\"")
         }
+    }
+
+    private static func preview(_ params: Params) throws(GitError) -> PreviewRequest {
+        try params.rejectingUnknownKeys(["frames", "siteWidth"])
+        let items = try params.objects("frames", keys: ["side", "url", "x", "y", "width", "height", "visible"])
+        guard items.count <= 2 else { throw .invalidRequest(field: "frames", reason: "has more than 2 frames") }
+        var frames: [PreviewFrame] = []
+        for item in items {
+            guard let side = PreviewSide(rawValue: try item.string("side")) else {
+                throw .invalidRequest(field: item.field("side"), reason: "expected before or after")
+            }
+            if frames.contains(where: { $0.side == side }) { throw .invalidRequest(field: item.field("side"), reason: "is used by another frame") }
+            let (location, address) = try item.siteURL("url")
+            frames.append(PreviewFrame(
+                side: side, location: location, address: address, x: try item.coordinate("x"), y: try item.coordinate("y"),
+                width: try item.length("width"), height: try item.length("height"), visible: try item.bool("visible")
+            ))
+        }
+        guard params.isPresent("siteWidth") else { throw .invalidRequest(field: "siteWidth", reason: "is missing") }
+        guard case .number(let siteWidth) = params.values["siteWidth"], siteWidths.contains(siteWidth) else {
+            throw .invalidRequest(field: "siteWidth", reason: "expected a number from 200 to 4,000")
+        }
+        return PreviewRequest(frames: frames, siteWidth: siteWidth)
     }
 
     private static func switchRequest(_ params: Params) throws(GitError) -> SwitchRequest {
@@ -222,6 +260,52 @@ public enum BridgeRequest: Sendable, Equatable {
 /// What `showWorktree` opens in the worktree it shows: its work since the base, as a range from the merge base, or its uncommitted changes.
 public enum WorktreeOpen: String, Sendable {
     case work, uncommitted
+}
+
+/// A side of the website preview.
+public enum PreviewSide: String, Sendable, CaseIterable {
+    case before, after
+}
+
+/// A command for both sides of the website preview.
+public enum PreviewCommand: String, Sendable {
+    case back, forward, reload
+}
+
+/// A side to show: its site and address, its rectangle in CSS px of the page's viewport, and whether it shows.
+public struct PreviewFrame: Sendable, Equatable {
+    public let side: PreviewSide
+    public let location: SiteLocation
+    /// The URL's path, query and fragment, as encoded in the URL.
+    public let address: String
+    public let x: Double, y: Double, width: Double, height: Double
+    public let visible: Bool
+
+    public init(side: PreviewSide, location: SiteLocation, address: String, x: Double, y: Double, width: Double, height: Double, visible: Bool) {
+        self.side = side
+        self.location = location
+        self.address = address
+        self.x = x
+        self.y = y
+        self.width = width
+        self.height = height
+        self.visible = visible
+    }
+
+    public var url: URL {
+        URL(string: SiteLocation.scheme + "://" + location.host + address)!
+    }
+}
+
+/// The website preview's sides to show, at most one per side, and the width in CSS px their pages are laid out at.
+public struct PreviewRequest: Sendable, Equatable {
+    public let frames: [PreviewFrame]
+    public let siteWidth: Double
+
+    public init(frames: [PreviewFrame], siteWidth: Double) {
+        self.frames = frames
+        self.siteWidth = siteWidth
+    }
 }
 
 /// A main-menu command whose shortcut a context menu item shows.
@@ -446,6 +530,28 @@ struct Params {
             throw .invalidRequest(field: field(name), reason: "expected a number of 0 or more")
         }
         return number
+    }
+
+    /// A finite number above 0.
+    func length(_ name: String) throws(GitError) -> Double {
+        guard isPresent(name) else { throw .invalidRequest(field: field(name), reason: "is missing") }
+        guard case .number(let number) = values[name], number.isFinite, number > 0 else {
+            throw .invalidRequest(field: field(name), reason: "expected a number above 0")
+        }
+        return number
+    }
+
+    /// A `heres-site` URL's site and address, the address starting with `/` and at most 4,096 characters.
+    func siteURL(_ name: String) throws(GitError) -> (SiteLocation, String) {
+        let raw = try string(name), prefix = SiteLocation.scheme + "://"
+        guard raw.hasPrefix(prefix), URL(string: raw) != nil else { throw .invalidRequest(field: field(name), reason: "expected a \(prefix) URL") }
+        let rest = raw.dropFirst(prefix.count), host = rest.prefix { !"/?#".contains($0) }, address = String(rest.dropFirst(host.count))
+        let location = try prefixingFields { () throws(GitError) in try SiteLocation(host: String(host)) }
+        guard address.hasPrefix("/") else { throw .invalidRequest(field: field(name), reason: "expected an address starting with /") }
+        guard address.count <= BridgeRequest.previewAddressLimit else {
+            throw .invalidRequest(field: field(name), reason: "has an address over 4,096 characters")
+        }
+        return (location, address)
     }
 
     func optionalObject(_ name: String) throws(GitError) -> [String: JSONValue]? {

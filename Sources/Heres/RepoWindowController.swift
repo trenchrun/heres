@@ -85,11 +85,11 @@ final class RepoWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
         let worktree = RepoKey(root: client.repo.root)
         guard worktree != shownKey else { return shown }
         shown.stopWatching()
-        shown.webView.isHidden = true
+        shown.view.isHidden = true
         let existing = pages[worktree]
         let page = existing ?? addPage(client, fetchOnOpen: false)
         shownKey = worktree
-        page.webView.isHidden = false
+        page.view.isHidden = false
         window?.makeFirstResponder(page.webView)
         startWatching(page, title: .refreshOffWorktree)
         setSubtitle()
@@ -257,9 +257,9 @@ final class RepoWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
                 await self?.showWorktree(at: path, open: open) ?? .failure(code: "windowClosed", message: "The window was closed.")
             })
         page.otherWorktrees = otherWorktrees(than: page.key)
-        page.webView.frame = content.bounds
-        page.webView.autoresizingMask = [.width, .height]
-        content.addSubview(page.webView)
+        page.view.frame = content.bounds
+        page.view.autoresizingMask = [.width, .height]
+        content.addSubview(page.view)
         pages[page.key] = page
         return page
     }
@@ -350,7 +350,7 @@ final class RepoWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
         for key in WorktreePage.stale(hidden, listed: list) {
             guard let page = pages.removeValue(forKey: key) else { continue }
             page.close()
-            page.webView.removeFromSuperview()
+            page.view.removeFromSuperview()
         }
     }
 }
