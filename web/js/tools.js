@@ -24,6 +24,7 @@ export const TOOL_NAMES = {
   readingView: 'Reading view',
   imageCompare: 'Image compare',
   svgCompare: 'SVG compare',
+  sitePreview: 'Website preview',
   workingState: 'Working state',
   uncommitted: 'Uncommitted',
   unsaved: 'Unsaved changes',

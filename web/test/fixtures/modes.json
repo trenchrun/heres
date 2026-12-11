@@ -150,6 +150,11 @@
                       "customized" : false,
                       "id" : "svgCompare",
                       "on" : false
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "sitePreview",
+                      "on" : false
                     }
                   ]
                 },
@@ -330,6 +335,11 @@
                       "customized" : false,
                       "id" : "svgCompare",
                       "on" : true
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "sitePreview",
+                      "on" : false
                     }
                   ]
                 },

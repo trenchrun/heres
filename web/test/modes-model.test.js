@@ -134,6 +134,7 @@ test('modeRows gives Engineering a heading per region, a choice row per choice r
     ['fileViews', 'switch', 'readingView', false],
     ['fileViews', 'switch', 'imageCompare', false],
     ['fileViews', 'switch', 'svgCompare', false],
+    ['fileViews', 'switch', 'sitePreview', false],
     ['workingState', 'switch', 'uncommitted', true],
     ['workingState', 'switch', 'unsaved', false],
     ['workingState', 'switch', 'worktrees', true],
@@ -159,6 +160,7 @@ test('modeRows gives Product its switches, with the tools Engineering needs off'
   const off = modeRows(parseModesReply(reply()), 'product').filter((row) => row.kind === 'switch' && !row.value);
 
   assert.deepEqual(off.map((row) => row.label), [
+    'Website preview',
     'Uncommitted',
     'Worktrees',
     'Ranges',
@@ -205,6 +207,7 @@ test('modeRows heads File views after Changes and describes its switches', () =>
     ['Reading view', 'Text files as documents to read, with their changes marked inline.'],
     ['Image compare', 'Images side by side, or blended with a slider.'],
     ['SVG compare', 'SVG files drawn side by side, or blended with a slider.'],
+    ['Website preview', "A site's pages before and after what's selected, from the folder holding its index.html, in place of the changes."],
   ]);
 });
 
