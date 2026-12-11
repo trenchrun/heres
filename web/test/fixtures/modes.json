@@ -43,7 +43,7 @@
       "reply" : {
         "data" : {
           "choices" : {
-            "changes" : "lineDiff",
+            "changes" : "whatChanged",
             "details" : "timelineCard",
             "history" : "timeline",
             "words" : "plainWords"
@@ -53,10 +53,14 @@
           "on" : [
             "drafts",
             "getLatest",
+            "imageCompare",
             "notes",
             "plainReplies",
             "plainStatus",
+            "readingView",
+            "renderedMarkdown",
             "reviews",
+            "svgCompare",
             "taskCommits",
             "unsaved"
           ],
@@ -118,9 +122,36 @@
                   "id" : "changes",
                   "kind" : "choice",
                   "options" : [
-                    "lineDiff"
+                    "lineDiff",
+                    "whatChanged"
                   ],
                   "value" : "lineDiff"
+                },
+                {
+                  "id" : "fileViews",
+                  "kind" : "switches",
+                  "tools" : [
+                    {
+                      "customized" : false,
+                      "id" : "renderedMarkdown",
+                      "on" : false
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "readingView",
+                      "on" : false
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "imageCompare",
+                      "on" : false
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "svgCompare",
+                      "on" : false
+                    }
+                  ]
                 },
                 {
                   "id" : "workingState",
@@ -271,9 +302,36 @@
                   "id" : "changes",
                   "kind" : "choice",
                   "options" : [
-                    "lineDiff"
+                    "lineDiff",
+                    "whatChanged"
                   ],
-                  "value" : "lineDiff"
+                  "value" : "whatChanged"
+                },
+                {
+                  "id" : "fileViews",
+                  "kind" : "switches",
+                  "tools" : [
+                    {
+                      "customized" : false,
+                      "id" : "renderedMarkdown",
+                      "on" : true
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "readingView",
+                      "on" : true
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "imageCompare",
+                      "on" : true
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "svgCompare",
+                      "on" : true
+                    }
+                  ]
                 },
                 {
                   "id" : "workingState",

@@ -5,6 +5,7 @@ public struct GitCommand: Sendable, Hashable {
     public enum Subcommand: String, Sendable {
         case revParse = "rev-parse", revList = "rev-list", forEachRef = "for-each-ref", log, diffTree = "diff-tree", diffIndex = "diff-index", diff
         case catFile = "cat-file", remote, fetch, merge, status, mergeBase = "merge-base", worktree, config, branch, `switch`, stash
+        case lsTree = "ls-tree"
     }
 
     /// Options before every subcommand, overriding the user config that changes output; `stashPush` leaves out `--literal-pathspecs`.
@@ -16,6 +17,9 @@ public struct GitCommand: Sendable, Hashable {
 
     /// The most commits a log returns; the log command asks for one more so a longer history shows as truncated.
     public static let logLimit = 50_000
+
+    /// The lines of context a whole-file patch takes: one hunk holds all of a file under a million lines.
+    public static let wholeFileContext = 1_000_000
 
     /// How long an action command may run before it is killed.
     public static let actionTimeout = Duration.seconds(300)
@@ -111,9 +115,11 @@ public struct GitCommand: Sendable, Hashable {
     }
 
     /// Prints the patch of one file a commit changes against a parent; a rename passes its old path too.
-    public static func fileDiff(commit: CommitHash, parent: Parent, path: RepoPath, oldPath: RepoPath?, emptyTree: String) -> GitCommand {
+    public static func fileDiff(
+        commit: CommitHash, parent: Parent, path: RepoPath, oldPath: RepoPath?, context: DiffContext = .hunks, emptyTree: String
+    ) -> GitCommand {
         GitCommand(.diff, [
-            "--no-color", "--no-ext-diff", "--no-textconv", "-M", "-C", "--histogram", "-U3", "--src-prefix=a/", "--dst-prefix=b/",
+            "--no-color", "--no-ext-diff", "--no-textconv", "-M", "-C", "--histogram", contextOption(context), "--src-prefix=a/", "--dst-prefix=b/",
             "--end-of-options", revision(of: parent, emptyTree: emptyTree), commit.value, "--",
         ] + [oldPath, path].compactMap { $0?.value })
     }
@@ -132,9 +138,11 @@ public struct GitCommand: Sendable, Hashable {
     }
 
     /// Prints the patch of one file the work tree changes against a base, with Git LFS's filter off; a move passes its old path too.
-    public static func uncommittedFileDiff(base: Parent, path: RepoPath, oldPath: RepoPath?, emptyTree: String) -> GitCommand {
+    public static func uncommittedFileDiff(
+        base: Parent, path: RepoPath, oldPath: RepoPath?, context: DiffContext = .hunks, emptyTree: String
+    ) -> GitCommand {
         GitCommand(.diffIndex, [
-            "-p", "--no-color", "--no-ext-diff", "--no-textconv", "-M", "-C", "--histogram", "-U3", "--src-prefix=a/", "--dst-prefix=b/",
+            "-p", "--no-color", "--no-ext-diff", "--no-textconv", "-M", "-C", "--histogram", contextOption(context), "--src-prefix=a/", "--dst-prefix=b/",
             "--ignore-submodules=dirty", "--end-of-options", revision(of: base, emptyTree: emptyTree), "--",
         ] + [oldPath, path].compactMap { $0?.value }, config: lfsFilterOff)
     }
@@ -155,6 +163,18 @@ public struct GitCommand: Sendable, Hashable {
     /// Prints each object's id, type and size, then its content.
     public static func blobContents(_ ids: [CommitHash]) -> GitCommand {
         GitCommand(.catFile, ["--batch"], input: lines(ids))
+    }
+
+    /// Prints a path's entry at a commit as its mode, type, object id and size (`-` for a tree or a submodule) ending in NUL, or nothing without one.
+    public static func treeEntry(_ commit: CommitHash, path: RepoPath) -> GitCommand {
+        GitCommand(.lsTree, [
+            "-z", "--format=%(objectmode) %(objecttype) %(objectname) %(objectsize)", "--end-of-options", commit.value, "--", path.value,
+        ])
+    }
+
+    /// Prints a blob's bytes.
+    public static func blob(_ id: CommitHash) -> GitCommand {
+        GitCommand(.catFile, ["blob", id.value])
     }
 
     /// Lists each local branch's ref and its upstream ref, or nothing for none, NUL-separated, one branch per line.
@@ -337,6 +357,13 @@ public struct GitCommand: Sendable, Hashable {
             "-r", "-z", "-M", "-C", "--raw", "--numstat", "--no-ext-diff", "--no-textconv",
             "--end-of-options", revision(of: parent, emptyTree: emptyTree), hash.value,
         ]
+    }
+
+    private static func contextOption(_ context: DiffContext) -> String {
+        switch context {
+        case .hunks: "-U3"
+        case .wholeFile: "-U\(wholeFileContext)"
+        }
     }
 
     private static func revision(of parent: Parent, emptyTree: String) -> String {

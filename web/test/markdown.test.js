@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseMarkdown } from '../js/markdown.js';
+import { parseInline, parseMarkdown } from '../js/markdown.js';
 
 const paragraph = (...lines) => ({ type: 'paragraph', lines: lines.map((line) => [{ text: line }]) });
 const list = (ordered, start, ...items) => ({ type: 'list', ordered, start, items: items.map((lines) => lines.map((line) => [{ text: line }])) });
@@ -126,4 +126,92 @@ test('headings, links, images, quotes, tables and HTML stay as typed', () => {
   const lines = ['# Heading', 'A [link](https://example.com) and ![image](a.png)', '> quote', '| a | b |', '<b>html</b>'];
 
   assert.deepEqual(parseMarkdown(lines.join('\n')), [paragraph(...lines)]);
+});
+
+const inline = (text, references) => parseInline(text, { document: true, references });
+
+test('parseInline without document keeps links, images, strikethrough and entities as typed', () => {
+  const text = '[a](b) ![c](d) ~~e~~ <https://f.example> &amp; https://g.example';
+
+  assert.deepEqual(parseInline(text), [{ text }]);
+});
+
+test('in document mode, an inline link gives its text runs the address', () => {
+  assert.deepEqual(inline('See [the **harbour** office](https://example.com/harbour "Office") now'), [
+    { text: 'See ' },
+    { text: 'the ', link: 'https://example.com/harbour' },
+    { text: 'harbour', strong: true, link: 'https://example.com/harbour' },
+    { text: ' office', link: 'https://example.com/harbour' },
+    { text: ' now' },
+  ]);
+});
+
+test('in document mode, a link\'s address may be in angle brackets or hold balanced parentheses', () => {
+  assert.deepEqual(inline('[a](<my file.md>) [b](https://e.example/a_(b))'), [
+    { text: 'a', link: 'my file.md' },
+    { text: ' ' },
+    { text: 'b', link: 'https://e.example/a_(b)' },
+  ]);
+});
+
+test('in document mode, full, collapsed and shortcut reference links resolve, ignoring case, and unknown ones stay text', () => {
+  const references = new Map([['museum', { href: 'https://example.com/museum', title: null }]]);
+
+  assert.deepEqual(inline('[the museum][Museum], [museum][], [museum] and [nowhere][none]', references), [
+    { text: 'the museum', link: 'https://example.com/museum' },
+    { text: ', ' },
+    { text: 'museum', link: 'https://example.com/museum' },
+    { text: ', ' },
+    { text: 'museum', link: 'https://example.com/museum' },
+    { text: ' and [nowhere][none]' },
+  ]);
+});
+
+test('in document mode, an image gives one run of its alt text with its source and title', () => {
+  assert.deepEqual(inline('![Map of the *harbour*](../images/map.svg "The map") and ![](a.png)'), [
+    { text: 'Map of the harbour', image: { src: '../images/map.svg', title: 'The map' } },
+    { text: ' and ' },
+    { text: '', image: { src: 'a.png', title: null } },
+  ]);
+});
+
+test('in document mode, double tildes strike text through', () => {
+  assert.deepEqual(inline('a ~~gone~~ b ~one~'), [{ text: 'a ' }, { text: 'gone', strike: true }, { text: ' b ~one~' }]);
+});
+
+test('in document mode, angle-bracket and bare addresses link, and a bare one leaves out trailing punctuation', () => {
+  assert.deepEqual(inline('<https://a.example/x> or <ada@example.com>, see https://b.example/y.'), [
+    { text: 'https://a.example/x', link: 'https://a.example/x' },
+    { text: ' or ' },
+    { text: 'ada@example.com', link: 'mailto:ada@example.com' },
+    { text: ', see ' },
+    { text: 'https://b.example/y', link: 'https://b.example/y' },
+    { text: '.' },
+  ]);
+});
+
+test('in document mode, inline HTML stays as text', () => {
+  assert.deepEqual(inline('the <span class="name">Long Night</span>'), [{ text: 'the <span class="name">Long Night</span>' }]);
+});
+
+test('in document mode, soft breaks become spaces, and two trailing spaces or a backslash make hard breaks', () => {
+  assert.deepEqual(inline('one\n  two  \nthree\\\nfour  '), [
+    { text: 'one two' },
+    { text: '\n', break: true },
+    { text: 'three' },
+    { text: '\n', break: true },
+    { text: 'four' },
+  ]);
+});
+
+test('in document mode, entities decode and unknown ones stay as typed', () => {
+  assert.deepEqual(inline('&amp; &lt;b&gt; &copy; &#233; &#x1F600; &nosuch;'), [{ text: '& <b> © é 😀 &nosuch;' }]);
+});
+
+test('in document mode, a backslash escapes punctuation and is dropped', () => {
+  assert.deepEqual(inline('\\*not em\\* \\[not a link\\](x) a\\b'), [{ text: '*not em* [not a link](x) a\\b' }]);
+});
+
+test('in document mode, emphasis pairs across soft breaks', () => {
+  assert.deepEqual(inline('*one\ntwo*'), [{ text: 'one two', em: true }]);
 });

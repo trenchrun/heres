@@ -18,6 +18,12 @@ export const TOOL_NAMES = {
   timelineCard: 'Timeline card',
   changes: 'Changes',
   lineDiff: 'Files and line diff',
+  whatChanged: 'What changed',
+  fileViews: 'File views',
+  renderedMarkdown: 'Rendered Markdown',
+  readingView: 'Reading view',
+  imageCompare: 'Image compare',
+  svgCompare: 'SVG compare',
   workingState: 'Working state',
   uncommitted: 'Uncommitted',
   unsaved: 'Unsaved changes',
@@ -57,6 +63,25 @@ const ACTION_TOOLS = {
   copy: null,
   link: null,
   reveal: null,
+};
+// the menu commands and the tools any of which lets each act; the commands every mode keeps aren't listed
+const COMMAND_TOOLS = {
+  toggleUncommitted: ['uncommitted'],
+  focusSearch: ['laneGraph'],
+  toggleDiffLayout: ['lineDiff', 'whatChanged'],
+  fetch: ['fetch'],
+  pull: ['pull'],
+  getLatest: ['getLatest'],
+  cleanUp: ['cleanUp'],
+  switchBranch: ['switch'],
+  newBranch: ['newBranch'],
+  sendSelection: ['selection'],
+  nextNote: ['notes'],
+  previousNote: ['notes'],
+  addComment: ['reviews'],
+  sendReview: ['reviews'],
+  nextComment: ['reviews'],
+  previousComment: ['reviews'],
 };
 // the tools that take effect only while the timeline is chosen
 const TIMELINE_ONLY = new Set(['unsaved', 'timelineCard']);
@@ -104,7 +129,13 @@ export function shownControls(tools) {
     cleanUp: on('cleanUp'),
     reviewWork: on('ranges'),
     removeWorktree: on('cleanUp'),
+    filesPane: !on('whatChanged'),
   };
+}
+
+/** The tools any of which lets a menu command act, or null for one every mode keeps. */
+export function commandTools(name) {
+  return Object.hasOwn(COMMAND_TOOLS, name) ? COMMAND_TOOLS[name] : null;
 }
 
 /** The tools a context-menu action belongs to, any of which shows it; null for the actions every mode keeps; throws for a kind it doesn't know. */

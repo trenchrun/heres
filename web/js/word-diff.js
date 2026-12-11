@@ -4,7 +4,8 @@
 /** @typedef {[number, number]} Range */
 
 const TOKEN = /[\p{L}\p{N}\p{M}_]+|\s+|[^]/gu;
-const MIN_SIMILARITY = 0.4;
+/** The share of characters two texts must keep to be paired, as `pairLines` uses it. */
+export const MIN_SIMILARITY = 0.4;
 const MAX_LINE_LENGTH = 1000;
 const MAX_BLOCK_LINES = 200;
 
@@ -24,6 +25,38 @@ export function diffTokens(oldText, newText) {
   });
   const total = oldText.length + newText.length;
   return { old: ranges(oldTokens, removed), new: ranges(newTokens, added), similarity: total === 0 ? 1 : (2 * unchanged) / total };
+}
+
+/** Splits two texts into ordered equal, delete and insert segments from their token diff, with each segment's offsets on its side. */
+export function editSegments(oldText, newText) {
+  const oldTokens = tokenize(oldText);
+  const newTokens = tokenize(newText);
+  const { removed, added } = editScript(oldTokens, newTokens);
+  const segments = [];
+  const extend = (op, side, length) => {
+    const last = segments.at(-1);
+    const at = { old: oldOffset, new: newOffset };
+    if (last?.op === op) {
+      for (const name of side) last[name][1] += length;
+    } else {
+      segments.push({ op, ...Object.fromEntries(side.map((name) => [name, [at[name], at[name] + length]])) });
+    }
+  };
+  let [i, j, oldOffset, newOffset] = [0, 0, 0, 0];
+  while (i < oldTokens.length || j < newTokens.length) {
+    if (i < oldTokens.length && removed[i]) {
+      extend('delete', ['old'], oldTokens[i].length);
+      oldOffset += oldTokens[i++].length;
+    } else if (j < newTokens.length && added[j]) {
+      extend('insert', ['new'], newTokens[j].length);
+      newOffset += newTokens[j++].length;
+    } else {
+      extend('equal', ['old', 'new'], oldTokens[i].length);
+      oldOffset += oldTokens[i++].length;
+      newOffset += newTokens[j++].length;
+    }
+  }
+  return segments;
 }
 
 /** Pairs each change block's k-th removed line with its k-th added line, by line index, with the word ranges to highlight. */

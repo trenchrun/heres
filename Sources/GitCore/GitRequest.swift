@@ -1,9 +1,16 @@
 /// A typed read-only request against the repo a `GitClient` is bound to.
 public enum GitRequest: Sendable, Hashable {
     case refs, log(LogScope), commit(CommitHash), changes(CommitHash, Parent)
-    case fileDiff(commit: CommitHash, parent: Parent, path: RepoPath, oldPath: RepoPath?)
+    case fileDiff(commit: CommitHash, parent: Parent, path: RepoPath, oldPath: RepoPath?, context: DiffContext)
     case blobs([CommitHash]), aheadBehind(RefName), tracks(RefName?)
-    case uncommitted(base: CommitHash?), uncommittedDiff(parent: Parent, path: RepoPath, oldPath: RepoPath?), untrackedDiff(RepoPath)
+    case uncommitted(base: CommitHash?), uncommittedDiff(parent: Parent, path: RepoPath, oldPath: RepoPath?, context: DiffContext), untrackedDiff(RepoPath)
+    /// A file's bytes at a commit, or in the working tree when `at` is nil.
+    case content(at: CommitHash?, path: RepoPath)
+}
+
+/// How much of a file a patch holds around its changes.
+public enum DiffContext: Sendable, Hashable {
+    case hunks, wholeFile
 }
 
 /// A user-started action that writes to the repo a `GitClient` is bound to.

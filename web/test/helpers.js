@@ -16,13 +16,14 @@ export function recorded(fixtures, kind, params = {}) {
   return request.reply.data;
 }
 
-export function recordedDiff(fixtures, subject, path) {
+export function recordedDiff(fixtures, subject, path, { full = false } = {}) {
   const { commits } = parseLog(recorded(fixtures, 'log', { scope: 'all' }));
   const commit = commits.find((candidate) => candidate.subject === subject);
   const parent = commit.parents[0] ?? 'empty';
   const change = parseChanges(recorded(fixtures, 'changes', { hash: commit.hash, parent })).find((entry) => entry.path === path);
   const params = { hash: commit.hash, parent, path };
   if (change.oldPath !== null) params.oldPath = change.oldPath;
+  if (full) params.full = true;
   const ids = [change.oldBlob, change.newBlob].filter((id) => !/^0+$/.test(id));
   return { change, diff: recorded(fixtures, 'fileDiff', params).diff, blobs: recorded(fixtures, 'blobs', { ids }) };
 }

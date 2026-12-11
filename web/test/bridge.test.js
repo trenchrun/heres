@@ -254,7 +254,10 @@ test('mock mode answers the fixture\'s reply for mode=engineering and mode=produ
 test('mock off removes the switches it names from the mode\'s reply', async () => {
   const reply = await mockBridge('?mock&mode=product&off=notes,plainStatus').request('mode');
 
-  assert.deepEqual(reply, { ...recorded(modes, 'mode', { mode: 'product' }), on: ['drafts', 'getLatest', 'plainReplies', 'reviews', 'taskCommits', 'unsaved'] });
+  assert.deepEqual(reply, {
+    ...recorded(modes, 'mode', { mode: 'product' }),
+    on: ['drafts', 'getLatest', 'imageCompare', 'plainReplies', 'readingView', 'renderedMarkdown', 'reviews', 'svgCompare', 'taskCommits', 'unsaved'],
+  });
 });
 
 test('mock mode fails with invalidRequest for a mode other than engineering or product', async () => {
@@ -275,7 +278,8 @@ test('mock on turns on the switches it names in the mode\'s reply', async () => 
   const reply = await mockBridge('?mock&mode=product&on=worktrees,status').request('mode');
 
   assert.deepEqual(reply.on.toSorted(), [
-    'drafts', 'getLatest', 'notes', 'plainReplies', 'plainStatus', 'reviews', 'status', 'taskCommits', 'unsaved', 'worktrees',
+    'drafts', 'getLatest', 'imageCompare', 'notes', 'plainReplies', 'plainStatus', 'readingView', 'renderedMarkdown', 'reviews', 'status', 'svgCompare',
+    'taskCommits', 'unsaved', 'worktrees',
   ]);
 });
 
@@ -291,7 +295,9 @@ test('mock on chooses the choice tools it names in their regions', async () => {
 test('mock on applies after off', async () => {
   const reply = await mockBridge('?mock&mode=product&off=notes,plainStatus&on=notes').request('mode');
 
-  assert.deepEqual(reply.on.toSorted(), ['drafts', 'getLatest', 'notes', 'plainReplies', 'reviews', 'taskCommits', 'unsaved']);
+  assert.deepEqual(reply.on.toSorted(), [
+    'drafts', 'getLatest', 'imageCompare', 'notes', 'plainReplies', 'readingView', 'renderedMarkdown', 'reviews', 'svgCompare', 'taskCommits', 'unsaved',
+  ]);
 });
 
 for (const id of ['filmstrip', 'history']) {
@@ -303,25 +309,58 @@ for (const id of ['filmstrip', 'history']) {
   });
 }
 
-test('mock turnOnTool answers {}, then sends modeChanged with the tool on in the mode\'s reply', async () => {
+test('mock setTool on answers {}, then sends modeChanged with the tool on in the mode\'s reply', async () => {
   const bridge = mockBridge('?mock&mode=product&off=notes');
   const changed = nextEvent(bridge, 'modeChanged');
 
-  const reply = await bridge.request('turnOnTool', { tool: 'ranges' });
+  const reply = await bridge.request('setTool', { tool: 'ranges', on: true });
   await changed;
 
   assert.deepEqual([reply, (await bridge.request('mode')).on.toSorted()], [
     {},
-    ['drafts', 'getLatest', 'plainReplies', 'plainStatus', 'ranges', 'reviews', 'taskCommits', 'unsaved'],
+    [
+      'drafts', 'getLatest', 'imageCompare', 'plainReplies', 'plainStatus', 'ranges', 'readingView', 'renderedMarkdown', 'reviews', 'svgCompare',
+      'taskCommits', 'unsaved',
+    ],
   ]);
 });
 
-test('mock modesSaveError fails turnOnTool with modesFailed and sends no modeChanged', async () => {
+test('mock setTool off answers {}, then sends modeChanged with the tool off in the mode\'s reply, after on', async () => {
+  const bridge = mockBridge('?mock&mode=product&on=renderedMarkdown,ranges');
+  const changed = nextEvent(bridge, 'modeChanged');
+
+  const reply = await bridge.request('setTool', { tool: 'renderedMarkdown', on: false });
+  await changed;
+
+  assert.deepEqual([reply, (await bridge.request('mode')).on.toSorted()], [
+    {},
+    [
+      'drafts', 'getLatest', 'imageCompare', 'notes', 'plainReplies', 'plainStatus', 'ranges', 'readingView', 'reviews', 'svgCompare', 'taskCommits',
+      'unsaved',
+    ],
+  ]);
+});
+
+test('mock setTool keeps the last value set for a tool', async () => {
+  const bridge = mockBridge('?mock');
+
+  await bridge.request('setTool', { tool: 'svgCompare', on: true });
+  await bridge.request('setTool', { tool: 'svgCompare', on: false });
+  await bridge.request('setTool', { tool: 'imageCompare', on: false });
+  await bridge.request('setTool', { tool: 'imageCompare', on: true });
+  const { on } = await bridge.request('mode');
+  // the modeChanged events fire on a timer, after which the next test's bridge would receive them
+  await new Promise((done) => setTimeout(done));
+
+  assert.deepEqual([on.includes('svgCompare'), on.includes('imageCompare')], [false, true]);
+});
+
+test('mock modesSaveError fails setTool with modesFailed and sends no modeChanged', async () => {
   const bridge = mockBridge('?mock&off=notes&modesSaveError');
   const events = [];
   bridge.onEvent((event) => events.push(event.type));
 
-  await assert.rejects(bridge.request('turnOnTool', { tool: 'notes' }), {
+  await assert.rejects(bridge.request('setTool', { tool: 'notes', on: true }), {
     code: 'modesFailed',
     message:
       'Invalid /Users/you/Library/Application Support/io.github.trenchrun.heres/modes.json: couldn\'t be written: ' +

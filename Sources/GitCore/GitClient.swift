@@ -7,6 +7,8 @@ public struct RepoInfo: Sendable, Codable, Equatable {
 
 /// Runs typed read-only requests, and the user's actions, in one repo opened at its top level.
 public struct GitClient: Sendable {
+    /// The most bytes of a file the `content` request returns: 10 MiB, whose base64 fits in the runner's output limit.
+    public static let contentLimit = 10 << 20
     private static let smallBlobLimit = 1024
     // the longest id and its newline take 65 bytes of cat-file's stdin
     private static let blobBatch = GitRunner.inputLimit / 65
@@ -85,8 +87,8 @@ public struct GitClient: Sendable {
             return GitResponse(outputs: ["show": try await git(.commit(hash))])
         case .changes(let hash, let parent):
             return GitResponse(outputs: ["diffTree": try await git(.changes(hash, parent: parent, emptyTree: emptyTree))])
-        case .fileDiff(let commit, let parent, let path, let oldPath):
-            let diff = try await git(.fileDiff(commit: commit, parent: parent, path: path, oldPath: oldPath, emptyTree: emptyTree))
+        case .fileDiff(let commit, let parent, let path, let oldPath, let context):
+            let diff = try await git(.fileDiff(commit: commit, parent: parent, path: path, oldPath: oldPath, context: context, emptyTree: emptyTree))
             return GitResponse(outputs: ["diff": diff])
         case .blobs(let ids):
             var check = "", small = ""
@@ -104,8 +106,8 @@ public struct GitClient: Sendable {
             var outputs = ["head": head, "status": try await git(.uncommittedStatus), "diffIndex": diffIndex]
             if let base { outputs["treeDiff"] = try await git(.changedPaths(base: base, head: headParent, emptyTree: emptyTree)) }
             return GitResponse(outputs: outputs)
-        case .uncommittedDiff(let parent, let path, let oldPath):
-            let diff = try await git(.uncommittedFileDiff(base: parent, path: path, oldPath: oldPath, emptyTree: emptyTree))
+        case .uncommittedDiff(let parent, let path, let oldPath, let context):
+            let diff = try await git(.uncommittedFileDiff(base: parent, path: path, oldPath: oldPath, context: context, emptyTree: emptyTree))
             return GitResponse(outputs: ["diff": diff, "working": try working(path)])
         case .untrackedDiff(let path):
             let diff = try await git(.untrackedFileDiff(path: path))
@@ -114,6 +116,14 @@ public struct GitClient: Sendable {
                 throw .failed(exitCode: 1, stderr: "Git couldn't read “\(path.value)” in the working tree; it may have been moved or deleted.")
             }
             return GitResponse(outputs: ["diff": diff, "working": try working(path)])
+        case .content(let commit?, let path):
+            let entry = try await git(.treeEntry(commit, path: path))
+            guard let blob = try Self.contentBlob(in: entry) else { return GitResponse(outputs: ["entry": entry, "content": ""]) }
+            let bytes = try await runner.runBytes(.blob(blob), in: root)
+            return GitResponse(outputs: ["entry": entry, "content": bytes.base64EncodedString()])
+        case .content(nil, let path):
+            guard let file = try workingFile(path, limit: Self.contentLimit) else { return GitResponse(outputs: ["working": "", "content": ""]) }
+            return GitResponse(outputs: ["working": "\(file.size)\n", "content": file.bytes?.base64EncodedString() ?? ""])
         }
     }
 
@@ -173,20 +183,35 @@ public struct GitClient: Sendable {
     }
 
     private func working(_ path: RepoPath) throws(GitError) -> String {
-        guard let attributes = Self.attributes(of: path, in: root), attributes[.type] as? FileAttributeType == .typeRegular else { return "" }
-        let file = root.path + "/" + path.value
+        guard let file = try workingFile(path, limit: Self.smallBlobLimit) else { return "" }
+        return "\(file.size)\n" + (file.bytes.map { String(decoding: $0, as: UTF8.self) } ?? "")
+    }
+
+    // a regular working file's size, and its bytes when within the limit; nil when absent, not a regular file or reached through a symlink
+    private func workingFile(_ path: RepoPath, limit: Int) throws(GitError) -> (size: Int, bytes: Data?)? {
+        guard let attributes = Self.attributes(of: path, in: root), attributes[.type] as? FileAttributeType == .typeRegular else { return nil }
         guard let size = (attributes[.size] as? NSNumber)?.intValue else {
             throw .failed(exitCode: -1, stderr: "Could not read the size of “\(path.value)” in the working tree.")
         }
-        guard size <= Self.smallBlobLimit else { return "\(size)\n" }
+        guard size <= limit else { return (size, nil) }
         do {
-            let handle = try FileHandle(forReadingFrom: URL(fileURLWithPath: file))
+            let handle = try FileHandle(forReadingFrom: URL(fileURLWithPath: root.path + "/" + path.value))
             defer { try? handle.close() }
-            let content = try handle.read(upToCount: Self.smallBlobLimit) ?? Data()
-            return "\(size)\n" + String(decoding: content, as: UTF8.self)
+            return (size, try handle.read(upToCount: limit) ?? Data())
         } catch {
             throw .failed(exitCode: -1, stderr: "Could not read “\(path.value)” in the working tree: \(error.localizedDescription)")
         }
+    }
+
+    // the blob of a regular file's entry within the content limit; nil for no entry, another kind of entry or a larger blob
+    private static func contentBlob(in entry: String) throws(GitError) -> CommitHash? {
+        guard !entry.isEmpty else { return nil }
+        let fields = entry.dropLast().split(separator: " ", omittingEmptySubsequences: false)
+        guard entry.hasSuffix("\u{0}"), fields.count == 4, let id = try? CommitHash(String(fields[2])) else {
+            throw .failed(exitCode: 0, stderr: "Unexpected output from git ls-tree: expected a mode, type, object id and size ending in NUL")
+        }
+        guard ["100644", "100755"].contains(fields[0]), fields[1] == "blob", let size = Int(fields[3]), size <= contentLimit else { return nil }
+        return id
     }
 
     private static func fullHash(_ output: String) throws(GitError) -> CommitHash {

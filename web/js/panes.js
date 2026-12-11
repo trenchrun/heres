@@ -21,9 +21,12 @@ export function createPanes(root, { onChange = () => {} } = {}) {
     const top = clamp(splits.top, height, MIN_TOP, MIN_DIFF);
     root.style.gridTemplateColumns = `minmax(0, ${log}fr) minmax(0, ${1 - log}fr)`;
     root.style.gridTemplateRows = `minmax(0, ${top * DETAILS_SHARE}fr) minmax(0, ${top * (1 - DETAILS_SHARE)}fr) minmax(0, ${1 - top}fr)`;
+    // the one scroll beside the history leaves the top and bottom split unused
+    const sideBySide = root.classList.contains('what-changed') && root.classList.contains('without-details');
     vertical.style.left = `${log * 100}%`;
-    vertical.style.height = `${top * 100}%`;
+    vertical.style.height = sideBySide ? '100%' : `${top * 100}%`;
     horizontal.style.top = `${top * 100}%`;
+    horizontal.hidden = sideBySide;
   }
 
   function splitter(orientation, key, minBefore, minAfter) {
@@ -69,6 +72,12 @@ export function createPanes(root, { onChange = () => {} } = {}) {
     /** Shows the details pane in the grid, or lays out the files pane in its place. */
     setDetails(shown) {
       root.classList.toggle('without-details', !shown);
+      layout();
+    },
+    /** Lays out the files and diff panes for `lineDiff`, or the one scroll in their place for `whatChanged`. */
+    setChanges(tool) {
+      root.classList.toggle('what-changed', tool === 'whatChanged');
+      layout();
     },
   };
 }

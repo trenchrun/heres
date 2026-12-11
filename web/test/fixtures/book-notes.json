@@ -1,0 +1,61 @@
+{
+  "notes" : [
+    {
+      "commit" : "98d350b9c007f16e049be8305000f8da77978f89",
+      "file" : "chapters/02-the-harbour.md",
+      "lines" : {
+        "end" : 18,
+        "side" : "new",
+        "start" : 18
+      },
+      "text" : "The **Night Mail** is new: the timetable now has four ships."
+    },
+    {
+      "commit" : "98d350b9c007f16e049be8305000f8da77978f89",
+      "file" : "chapters/02-the-harbour.md",
+      "lines" : {
+        "end" : 49,
+        "side" : "old",
+        "start" : 49
+      },
+      "text" : "This paragraph was rewritten from scratch. The new version keeps the letter but moves Ada onto the sea wall."
+    },
+    {
+      "commit" : "75eeac0cb661238dfe27aa97e8dabce03d9ed043",
+      "file" : "images/cover.png",
+      "text" : "The new cover is red and a little larger, with a clear corner for the title."
+    },
+    {
+      "commit" : "0ab85b8b5e9059d2a3f042e25ecc929ad5a0d3ae",
+      "file" : "appendix.md",
+      "lines" : {
+        "end" : 161,
+        "side" : "new",
+        "start" : 161
+      },
+      "text" : "Entry 80 was logged on the 11th, not the 1st."
+    },
+    {
+      "commit" : "c2dd6a248726a7739444797b299e8a846557f8aa",
+      "file" : "notes.txt",
+      "lines" : {
+        "end" : 5,
+        "side" : "new",
+        "start" : 5
+      },
+      "text" : "The pier was rebuilt in 1981, which chapter two relies on."
+    },
+    {
+      "file" : "chapters/01-arrival.md",
+      "lines" : {
+        "end" : 3,
+        "side" : "new",
+        "start" : 3
+      },
+      "text" : "*Not saved yet:* the opening line now says what Ada carries.",
+      "uncommitted" : true
+    }
+  ],
+  "title" : "Chapter two's changes",
+  "version" : 1
+}

@@ -6,8 +6,8 @@ let usage = """
     Usage: make-fixtures
                Records the scripted repo into web/test/fixtures/scripted.json, its note set into scripted-notes.json,
                its work tree after an agent's edits into scripted-edited.json, the Settings page's reply on the
-               default settings into settings.json, the modes replies into modes.json, and the website repo into
-               website.json.
+               default settings into settings.json, the modes replies into modes.json, the website repo into
+               website.json, and the book repo into book.json, its note set into book-notes.json.
            make-fixtures --from <repo> [--commits <n>] [--name <name>]
                Records a repo's refs, log and newest n commits (default 200) into web/dev-fixtures/<name>.json,
                named after the repo's folder by default.
@@ -102,7 +102,7 @@ final class Recorder {
         case .git(let request):
             reply = await BridgeReply.run(request, on: client)
         case .prefs, .setPrefs, .copyText, .takeNavigation, .showWorktree, .setSelection, .sendSelection, .setReview, .sendReview, .takeReplies, .contextMenu,
-             .revealInFinder, .link, .agentStatus, .takeAutoFetch, .mode, .turnOnTool:
+             .revealInFinder, .link, .agentStatus, .takeAutoFetch, .mode, .setTool:
             throw ToolError(description: "\(kind) is answered by the bridge itself and isn't recorded.")
         case .action, .removeWorktree, .cleanUp, .switchBranch, .createBranch:
             throw ToolError(description: "\(kind) is an action that writes to the repo and isn't recorded.")
@@ -158,9 +158,12 @@ final class Recorder {
     }
 }
 
-/// One file a commit changes: its paths, old mode and blobs from git's diff-tree raw entry.
+/// One file a commit changes: its status letter, paths, modes and blobs from git's diff-tree raw entry.
 struct Change {
-    let path: String, oldPath: String?, oldMode: String, oldBlob: String, newBlob: String
+    let status: Character, path: String, oldPath: String?, oldMode: String, newMode: String, oldBlob: String, newBlob: String
+
+    var hasOldSide: Bool { oldMode != "000000" }
+    var hasNewSide: Bool { newMode != "000000" }
 
     /// Reads the raw entries of `diff-tree -z --raw --numstat` output, which come before its numstat entries.
     static func parse(_ output: String) throws -> [Change] {
@@ -176,9 +179,33 @@ struct Change {
             let parts = meta.split(separator: " ").map(String.init)
             guard parts.count == 5, let status = parts[4].first else { throw ToolError(description: "Unexpected diff-tree raw entry: \(meta)") }
             let oldPath = try "RC".contains(status) ? path() : nil
-            changes.append(Change(path: try path(), oldPath: oldPath, oldMode: String(parts[0].dropFirst()), oldBlob: parts[2], newBlob: parts[3]))
+            changes.append(Change(
+                status: status, path: try path(), oldPath: oldPath, oldMode: String(parts[0].dropFirst()), newMode: parts[1], oldBlob: parts[2],
+                newBlob: parts[3]
+            ))
         }
         return changes
+    }
+
+    /// Applies the change to a tree's set of paths.
+    func apply(to paths: inout Set<String>) {
+        if status == "R", let oldPath { paths.remove(oldPath) }
+        if hasNewSide { paths.insert(path) } else { paths.remove(path) }
+    }
+}
+
+/// The kinds of file the page shows by a view, from a path's extension ignoring case, as `web/js/file-kinds.js` reads them.
+enum FileKind {
+    case document, image
+
+    init?(path: String) {
+        let name = path.split(separator: "/").last ?? ""
+        guard let dot = name.lastIndex(of: "."), dot != name.startIndex else { return nil }
+        switch name[name.index(after: dot)...].lowercased() {
+        case "md", "markdown", "mdown", "mkd", "mkdn", "txt", "text": self = .document
+        case "png", "jpg", "jpeg", "gif", "webp", "bmp", "ico", "tif", "tiff", "avif", "heic", "heif", "svg": self = .image
+        default: return nil
+        }
     }
 }
 
@@ -234,6 +261,13 @@ func recordChanges(of commit: String, against parent: String, with recorder: Rec
         var params: [String: JSONValue] = ["hash": hash, "parent": .string(parent), "path": .string(change.path)]
         if let oldPath = change.oldPath { params["oldPath"] = .string(oldPath) }
         try await recorder.record("fileDiff", params)
+        switch FileKind(path: change.path) {
+        case .document: try await recorder.record("fileDiff", params.merging(["full": .bool(true)]) { $1 })
+        case .image:
+            if change.hasOldSide { try await recorder.record("content", ["hash": .string(parent), "path": .string(change.oldPath ?? change.path)]) }
+            if change.hasNewSide { try await recorder.record("content", ["hash": hash, "path": .string(change.path)]) }
+        case nil: break
+        }
         let ids = [change.oldBlob, change.newBlob].filter { !$0.allSatisfy { $0 == "0" } }
         // every change, not only binary ones: an LFS pointer under `diff=lfs` without a driver diffs as text
         if !ids.isEmpty { try await recorder.record("blobs", ["ids": .array(ids.map(JSONValue.string))]) }
@@ -253,13 +287,26 @@ func recordUncommitted(against base: String? = nil, with recorder: Recorder) asy
         var params: [String: JSONValue] = ["parent": parent, "path": .string(change.path)]
         if let oldPath = change.oldPath { params["oldPath"] = .string(oldPath) }
         try await recorder.record("uncommittedDiff", params)
+        switch FileKind(path: change.path) {
+        case .document: try await recorder.record("uncommittedDiff", params.merging(["full": .bool(true)]) { $1 })
+        case .image:
+            if change.hasOldSide { try await recorder.record("content", ["hash": parent, "path": .string(change.oldPath ?? change.path)]) }
+            if change.hasNewSide { try await recorder.record("content", ["path": .string(change.path)]) }
+        case nil: break
+        }
         if !change.oldBlob.allSatisfy({ $0 == "0" }), change.oldMode != "160000" {
             try await recorder.record("blobs", ["ids": .array([.string(change.oldBlob)])])
         }
     }
-    for record in status.split(separator: "\0") where record.hasPrefix("? ") && !record.hasSuffix("/") {
-        try await recorder.record("untrackedDiff", ["path": .string(String(record.dropFirst(2)))])
+    for path in untrackedFiles(status) {
+        try await recorder.record("untrackedDiff", ["path": .string(path)])
+        if FileKind(path: path) == .image { try await recorder.record("content", ["path": .string(path)]) }
     }
+}
+
+/// Reads the untracked files' paths from `status --porcelain=v2 -z` output, leaving out untracked repositories.
+func untrackedFiles(_ status: String) -> [String] {
+    status.split(separator: "\0").filter { $0.hasPrefix("? ") && !$0.hasSuffix("/") }.map { String($0.dropFirst(2)) }
 }
 
 /// Records every request the scripted repo's UI can make into the committed fixtures, and the working-tree requests once it is edited.
@@ -357,6 +404,60 @@ func recordWebsite() async throws {
     print("Wrote \(file.path)")
 }
 
+/// Records the book repo's history and uncommitted changes, with its images' contents at every commit and in the working tree, into the committed fixtures.
+@MainActor
+func recordBook() async throws {
+    let repo = try BookRepo.make()
+    defer { try? repo.remove() }
+    let client = try await isolatedClient(repo)
+    let root = URL(fileURLWithPath: client.repo.root)
+    let recorder = Recorder(client: client, name: "book", paths: [root.path: "/fixtures/book", root.deletingLastPathComponent().path: "/fixtures"])
+
+    try await recorder.record("repoInfo")
+    try await recorder.record("refs")
+    try await recorder.record("tracks")
+    for full in [false, true] { try await recorder.record("worktrees", ["full": .bool(full)]) }
+    let all = try commits(try await recorder.record("log", ["scope": .string("all")]))
+    for commit in all { try await recordCommit(commit, with: recorder) }
+    try await recordUncommitted(with: recorder)
+
+    // rendered chapters show the images at their own version: the tree's paths follow each commit's changes, oldest first, in this linear history
+    var tree: Set<String> = []
+    for commit in all.reversed() {
+        let params: [String: JSONValue] = ["hash": .string(commit.hash), "parent": .string(commit.parents.first ?? "empty")]
+        guard case .string(let diffTree) = try await recorder.record("changes", params)?["diffTree"] else {
+            throw ToolError(description: "The book's changes of \(commit.subject) have no diffTree output.")
+        }
+        for change in try Change.parse(diffTree) { change.apply(to: &tree) }
+        for path in tree.sorted() where FileKind(path: path) == .image {
+            try await recorder.record("content", ["hash": .string(commit.hash), "path": .string(path)])
+        }
+    }
+    guard let uncommitted = try await recorder.record("uncommitted"), case .string(let diffIndex) = uncommitted["diffIndex"],
+          case .string(let status) = uncommitted["status"]
+    else {
+        throw ToolError(description: "The book's uncommitted reply lacks its diffIndex or status output.")
+    }
+    for change in try Change.parse(diffIndex) { change.apply(to: &tree) }
+    for path in tree.union(untrackedFiles(status)).sorted() where FileKind(path: path) == .image {
+        try await recorder.record("content", ["path": .string(path)])
+    }
+
+    guard recorder.failures.isEmpty else {
+        throw ToolError(description: "Requests failed on the book repo:\n" + recorder.failures.joined(separator: "\n"))
+    }
+    let file = webRoot.appendingPathComponent("test/fixtures/book.json")
+    try recorder.write(to: file)
+    print("Wrote \(file.path)")
+
+    let notesFile = webRoot.appendingPathComponent("test/fixtures/book-notes.json")
+    try writeFixture(try bookNotes(hash: { subject in
+        guard let commit = all.first(where: { $0.subject == subject }) else { throw ToolError(description: "The book's log has no commit \"\(subject)\".") }
+        return commit.hash
+    }), to: notesFile)
+    print("Wrote \(notesFile.path)")
+}
+
 /// Opens a client on a built repo, with git's home in its temporary folder so the user's own config stays out.
 func isolatedClient(_ repo: RepoBuilder) async throws -> GitClient {
     let environment = ProcessInfo.processInfo.environment.merging(["HOME": repo.directory.path, "XDG_CONFIG_HOME": repo.directory.path]) { $1 }
@@ -399,6 +500,30 @@ func scriptedNotes(hash: (String) throws -> String) throws -> NoteSet {
         ),
         note(nil, base: "Rename util", file: "src/helpers.txt", lines: "1", "In the working tree, the helpers' first line is now in capitals."),
         note(nil, file: main, lines: "3", "# Not a heading\nA [link](https://example.com) and an <b>HTML tag</b> stay as typed,\n> as does a quote."),
+    ])
+}
+
+/// The mock note set on the book repo's commits, found by subject: notes under a table row, a removed block, an image, a fold, text and the working tree.
+func bookNotes(hash: (String) throws -> String) throws -> NoteSet {
+    // a nil commit is a note on the uncommitted changes
+    func note(_ commit: String?, file: String, lines: String? = nil, side: LineRange.Side = .new, _ text: String) throws -> Note {
+        let anchor = try NoteAnchor(
+            commit: try commit.map { try CommitHash(hash($0)) }, uncommitted: commit == nil, base: nil,
+            file: try RepoPath(file), lines: try lines.map { try LineRange($0, side: side) }
+        )
+        return try Note(anchor: anchor, text: text)
+    }
+    let chapterTwo = "chapters/02-the-harbour.md"
+    return try NoteSet(title: "Chapter two's changes", notes: [
+        note("Revise chapter two", file: chapterTwo, lines: "18", "The **Night Mail** is new: the timetable now has four ships."),
+        note(
+            "Revise chapter two", file: chapterTwo, lines: "49", side: .old,
+            "This paragraph was rewritten from scratch. The new version keeps the letter but moves Ada onto the sea wall."
+        ),
+        note("New cover and map", file: "images/cover.png", "The new cover is red and a little larger, with a clear corner for the title."),
+        note("Fix a date in the appendix", file: "appendix.md", lines: "161", "Entry 80 was logged on the 11th, not the 1st."),
+        note("Tighten the opening chapter", file: "notes.txt", lines: "5", "The pier was rebuilt in 1981, which chapter two relies on."),
+        note(nil, file: "chapters/01-arrival.md", lines: "3", "*Not saved yet:* the opening line now says what Ada carries."),
     ])
 }
 
@@ -468,6 +593,7 @@ do {
     } else {
         try await recordScripted()
         try await recordWebsite()
+        try await recordBook()
         try recordSettings()
         try recordModes()
     }

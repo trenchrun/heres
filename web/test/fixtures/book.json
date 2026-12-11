@@ -1,0 +1,1515 @@
+{
+  "name" : "book",
+  "requests" : [
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "00d883ac8b19dd3ac24d69cd55f952ff1c515096"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "00d883ac8b19dd3ac24d69cd55f952ff1c515096 blob 302\n",
+          "small" : "00d883ac8b19dd3ac24d69cd55f952ff1c515096 blob 302\nAda's mother left the island in 1998.\nShe wrote every month until the letters stopped.\n\nThe harbour has two piers: the old stone one\nand the ferry pier rebuilt in 1981.\n\nRemember: the key opens the boathouse,\nnot the house.\n\nAsk the café owner about the lighthouse keeper\nand the winter of the storm.\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "287ec6b3123428fc2c2464846b8ba02e3236f2c0",
+          "1834216c4c6c706a83649a317da2ef0290f4f1ff"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "287ec6b3123428fc2c2464846b8ba02e3236f2c0 blob 200\n1834216c4c6c706a83649a317da2ef0290f4f1ff blob 200\n",
+          "small" : "287ec6b3123428fc2c2464846b8ba02e3236f2c0 blob 200\nwOF2\u0000\u0001\u0000\u00003X}���\u00116[����\u00149^����\u0017<a����\u001a?d����\u001dBg���� Ej����#Hm���\u0001&Kp���\u0004)Ns���\u0007,Qv���\n/Ty���\r2W|���\u00105Z���\u00138]����\u0016;`����\u0019>c����\u001cAf����\u001fDi����\"Gl���\u0000%Jo���\u0003(Mr���\u0006+Pu���\t.Sx���\f1V{���\u000f4Y~���\u00127\\����\u0015:_���\n1834216c4c6c706a83649a317da2ef0290f4f1ff blob 200\nwOF2\u0000\u0001\u0000\u0000��\u001dR���&[���/d��\u00038m��\fAv��\u0015J��\u001eS���'\\���0e��\u00049n��\rBw��\u0016K���\u001fT���(]���1f��\u0005:o��\u000eCx��\u0017L��� U���)^���2g��\u0006;p��\u000fDy��\u0018M���!V���*_���3h��\u0007<q��\u0010Ez��\u0019N���\"W���+`���4i��\b=r��\u0011F{��\u001aO���#X���,a��\u00005j��\t>\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "287ec6b3123428fc2c2464846b8ba02e3236f2c0"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "287ec6b3123428fc2c2464846b8ba02e3236f2c0 blob 200\n",
+          "small" : "287ec6b3123428fc2c2464846b8ba02e3236f2c0 blob 200\nwOF2\u0000\u0001\u0000\u00003X}���\u00116[����\u00149^����\u0017<a����\u001a?d����\u001dBg���� Ej����#Hm���\u0001&Kp���\u0004)Ns���\u0007,Qv���\n/Ty���\r2W|���\u00105Z���\u00138]����\u0016;`����\u0019>c����\u001cAf����\u001fDi����\"Gl���\u0000%Jo���\u0003(Mr���\u0006+Pu���\t.Sx���\f1V{���\u000f4Y~���\u00127\\����\u0015:_���\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "45270a8a7d1c69229edf71fbe987c474d51cc181"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "45270a8a7d1c69229edf71fbe987c474d51cc181 blob 805\n",
+          "small" : "45270a8a7d1c69229edf71fbe987c474d51cc181 blob 805\n# Arrival\n\nThe ferry came in under a low sky, and Ada stood at the rail with her one bag.\n\nThe town was smaller than her mother had promised, a row of slate-grey houses\nleaning toward the water as if they were listening for something.\n\nShe had not been back in twenty years. The harbour master's hut\nwas gone, and in its place stood a café with blue shutters and a\nchalkboard promising soup.\n\nShe had brought three things, and she was *still* not sure about the **last** one:\n\n- a notebook with a green cover\n- her mother's letters, tied with string\n- a brass key she had never once used\n\n> The sea keeps what it is given, and returns it when it likes.\n\nShe walked up the hill with the wind at her back, and did not look round.\n\nAt the top, the house was waiting, its windows dark and its door unlocked.\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "51dbe31751ad7da59e1b5204a5d28e15ea8210ce",
+          "7f475dc46b85d1bf9877f79de2854ef5933c9bbd"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "51dbe31751ad7da59e1b5204a5d28e15ea8210ce blob 1269\n7f475dc46b85d1bf9877f79de2854ef5933c9bbd blob 1268\n",
+          "small" : ""
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "594a2b9c348dfc6c20b9d99fbe6f693ea43f8dc9"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "594a2b9c348dfc6c20b9d99fbe6f693ea43f8dc9 blob 669\n",
+          "small" : "594a2b9c348dfc6c20b9d99fbe6f693ea43f8dc9 blob 669\n����\u0000\u0010JFIF\u0000\u0001\u0001\u0000\u0000H\u0000H\u0000\u0000��\u0000\u0011\b\u0000 \u0000 \u0003\u0001\"\u0000\u0002\u0011\u0001\u0003\u0011\u0001��\u0000\u001f\u0000\u0000\u0001\u0005\u0001\u0001\u0001\u0001\u0001\u0001\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0001\u0002\u0003\u0004\u0005\u0006\u0007\b\t\n\u000b��\u0000�\u0010\u0000\u0002\u0001\u0003\u0003\u0002\u0004\u0003\u0005\u0005\u0004\u0004\u0000\u0000\u0001}\u0001\u0002\u0003\u0000\u0004\u0011\u0005\u0012!1A\u0006\u0013Qa\u0007\"q\u00142���\b#B��\u0015R��$3br�\t\n\u0016\u0017\u0018\u0019\u001a%&'()*456789:CDEFGHIJSTUVWXYZcdefghijstuvwxyz���������������������������������������������������������������������������\u0000\u001f\u0001\u0000\u0003\u0001\u0001\u0001\u0001\u0001\u0001\u0001\u0001\u0001\u0000\u0000\u0000\u0000\u0000\u0000\u0001\u0002\u0003\u0004\u0005\u0006\u0007\b\t\n\u000b��\u0000�\u0011\u0000\u0002\u0001\u0002\u0004\u0004\u0003\u0004\u0007\u0005\u0004\u0004\u0000\u0001\u0002w\u0000\u0001\u0002\u0003\u0011\u0004\u0005!1\u0006\u0012AQ\u0007aq\u0013\"2�\b\u0014B����\t#3R�\u0015br�\n\u0016$4�%�\u0017\u0018\u0019\u001a&'()*56789:CDEFGHIJSTUVWXYZcdefghijstuvwxyz��������������������������������������������������������������������������\u0000C\u0000\u0004\u0004\u0004\u0004\u0004\u0004\u0006\u0004\u0004\u0006\t\u0006\u0006\u0006\t\f\t\t\t\t\f\u000f\f\f\f\f\f\u000f\u0012\u000f\u000f\u000f\u000f\u000f\u000f\u0012\u0012\u0012\u0012\u0012\u0012\u0012\u0012\u0015\u0015\u0015\u0015\u0015\u0015\u0019\u0019\u0019\u0019\u0019\u001c\u001c\u001c\u001c\u001c\u001c\u001c\u001c\u001c\u001c��\u0000C\u0001\u0004\u0005\u0005\u0007\u0007\u0007\f\u0007\u0007\f\u001d\u0014\u0010\u0014\u001d\u001d\u001d\u001d\u001d\u001d\u001d\u001d\u001d\u001d\u001d\u001d\u001d\u001d\u001d\u001d\u001d\u001d\u001d\u001d\u001d\u001d\u001d\u001d\u001d\u001d\u001d\u001d\u001d\u001d\u001d\u001d\u001d\u001d\u001d\u001d\u001d\u001d\u001d\u001d\u001d\u001d\u001d\u001d\u001d\u001d\u001d\u001d\u001d\u001d��\u0000\u0004\u0000\u0002��\u0000\f\u0003\u0001\u0000\u0002\u0011\u0003\u0011\u0000?\u0000��#��ܯ\u001c�\n����r�?����#��ܯ\u001c�\n����r�?��\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "627e6757b00f3ad1551fa0496598b90d95c49d8b",
+          "00d883ac8b19dd3ac24d69cd55f952ff1c515096"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "627e6757b00f3ad1551fa0496598b90d95c49d8b blob 222\n00d883ac8b19dd3ac24d69cd55f952ff1c515096 blob 302\n",
+          "small" : "627e6757b00f3ad1551fa0496598b90d95c49d8b blob 222\nAda's mother left the island in 1998.\nShe wrote every month until the letters stopped.\n\nThe harbour has two piers: the old stone one\nand the ferry pier built in 1974.\n\nRemember: the key opens the boathouse,\nnot the house.\n\n00d883ac8b19dd3ac24d69cd55f952ff1c515096 blob 302\nAda's mother left the island in 1998.\nShe wrote every month until the letters stopped.\n\nThe harbour has two piers: the old stone one\nand the ferry pier rebuilt in 1981.\n\nRemember: the key opens the boathouse,\nnot the house.\n\nAsk the café owner about the lighthouse keeper\nand the winter of the storm.\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "627e6757b00f3ad1551fa0496598b90d95c49d8b"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "627e6757b00f3ad1551fa0496598b90d95c49d8b blob 222\n",
+          "small" : "627e6757b00f3ad1551fa0496598b90d95c49d8b blob 222\nAda's mother left the island in 1998.\nShe wrote every month until the letters stopped.\n\nThe harbour has two piers: the old stone one\nand the ferry pier built in 1974.\n\nRemember: the key opens the boathouse,\nnot the house.\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "679479752fe922cf9909d875bef5e5448004c042",
+          "362e7c4470085da233a45f05e01feae531b2cde1"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "679479752fe922cf9909d875bef5e5448004c042 blob 297\n362e7c4470085da233a45f05e01feae531b2cde1 blob 297\n",
+          "small" : "679479752fe922cf9909d875bef5e5448004c042 blob 297\n<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"120\" height=\"80\" viewBox=\"0 0 120 80\">\n  <rect width=\"120\" height=\"80\" fill=\"#dbeef7\"/>\n  <path d=\"M0 50 C 20 40, 40 60, 60 48 S 100 30, 120 42 L 120 80 L 0 80 Z\" fill=\"#c8b98a\" stroke=\"#7a6a3a\"/>\n  <circle cx=\"44\" cy=\"52\" r=\"4\" fill=\"#d22\"/>\n</svg>\n\n362e7c4470085da233a45f05e01feae531b2cde1 blob 297\n<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"120\" height=\"80\" viewBox=\"0 0 120 80\">\n  <rect width=\"120\" height=\"80\" fill=\"#dbeef7\"/>\n  <path d=\"M0 50 C 20 40, 40 60, 60 48 S 100 30, 120 42 L 120 80 L 0 80 Z\" fill=\"#c8b98a\" stroke=\"#7a6a3a\"/>\n  <circle cx=\"78\" cy=\"40\" r=\"4\" fill=\"#1a6\"/>\n</svg>\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "679479752fe922cf9909d875bef5e5448004c042"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "679479752fe922cf9909d875bef5e5448004c042 blob 297\n",
+          "small" : "679479752fe922cf9909d875bef5e5448004c042 blob 297\n<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"120\" height=\"80\" viewBox=\"0 0 120 80\">\n  <rect width=\"120\" height=\"80\" fill=\"#dbeef7\"/>\n  <path d=\"M0 50 C 20 40, 40 60, 60 48 S 100 30, 120 42 L 120 80 L 0 80 Z\" fill=\"#c8b98a\" stroke=\"#7a6a3a\"/>\n  <circle cx=\"44\" cy=\"52\" r=\"4\" fill=\"#d22\"/>\n</svg>\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "7fcb380c3f29019cb4e6babafd4415b0a3e3f43d",
+          "489faf65567ada5ab3beea01fc09b89beedfc2f8"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "7fcb380c3f29019cb4e6babafd4415b0a3e3f43d blob 133\n489faf65567ada5ab3beea01fc09b89beedfc2f8 blob 169\n",
+          "small" : "7fcb380c3f29019cb4e6babafd4415b0a3e3f43d blob 133\n�PNG\r\n\u001a\n\u0000\u0000\u0000\rIHDR\u0000\u0000\u00000\u0000\u0000\u0000@\b\u0002\u0000\u0000\u0000�Bc\u0011\u0000\u0000\u0000LIDATx���A\u0011\u00000\b\u0003A�T\u000eb�G5��͜�}%N֪\u0002\b\b\b\b\b\b\b\b\b\b\b\b\b\bh\u0004�e\u0003\u0002\u0002�\u000f䩁��������������\u0006]j��q��\n\u0000\u0000\u0000\u0000IEND�B`�\n489faf65567ada5ab3beea01fc09b89beedfc2f8 blob 169\n�PNG\r\n\u001a\n\u0000\u0000\u0000\rIHDR\u0000\u0000\u0000<\u0000\u0000\u0000P\b\u0006\u0000\u0000\u0000E�\u0016S\u0000\u0000\u0000pIDATx���A\r\u0000\u0000\b\u00031��_\u0000�@\u0004/H���.*��\u0015�\u0001\u0003\u0003\u0003\u0003\u0003\u0003\u0003\u0003\u0003\u0003\u0003\u0003\u0001��\u0002\u0006\u0006\u0006\u0006\u0006\u0006\u0006\u0006\u0006\u0006\u0006\u0006\u0006\u0006\u0006\u0006\u0006\u0006\u0006\u0006\u0006\u0006\u0006\u0006\u0006\u0006\u0006\u0006\u0006\u0006\u0006\u0006\u0006\u0006\u0006\u0006\u0006\u0006\u0006\u0006\u0006\u0006\u0006\u0006\u0006\u0006\u0006\u0006\u0006\u0006\u0006\u0006\u0006\u0006\u0006\u0006\u0006\u0006~�\u0000�\u0003�ph�{�\u0000\u0000\u0000\u0000IEND�B`�\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "7fcb380c3f29019cb4e6babafd4415b0a3e3f43d"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "7fcb380c3f29019cb4e6babafd4415b0a3e3f43d blob 133\n",
+          "small" : "7fcb380c3f29019cb4e6babafd4415b0a3e3f43d blob 133\n�PNG\r\n\u001a\n\u0000\u0000\u0000\rIHDR\u0000\u0000\u00000\u0000\u0000\u0000@\b\u0002\u0000\u0000\u0000�Bc\u0011\u0000\u0000\u0000LIDATx���A\u0011\u00000\b\u0003A�T\u000eb�G5��͜�}%N֪\u0002\b\b\b\b\b\b\b\b\b\b\b\b\b\bh\u0004�e\u0003\u0002\u0002�\u000f䩁��������������\u0006]j��q��\n\u0000\u0000\u0000\u0000IEND�B`�\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "8e1fff96a4715b7103b2ef37321aee0c09f4a4ce",
+          "51dbe31751ad7da59e1b5204a5d28e15ea8210ce"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "8e1fff96a4715b7103b2ef37321aee0c09f4a4ce blob 1164\n51dbe31751ad7da59e1b5204a5d28e15ea8210ce blob 1269\n",
+          "small" : ""
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "8e1fff96a4715b7103b2ef37321aee0c09f4a4ce"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "8e1fff96a4715b7103b2ef37321aee0c09f4a4ce blob 1164\n",
+          "small" : ""
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "ae5d931bb1079212e7753ce5a5792f47e4497d96",
+          "a740dd020717e139187d9e10654d27efc62c2997"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "ae5d931bb1079212e7753ce5a5792f47e4497d96 blob 8800\na740dd020717e139187d9e10654d27efc62c2997 blob 8801\n",
+          "small" : ""
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "ae5d931bb1079212e7753ce5a5792f47e4497d96"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "ae5d931bb1079212e7753ce5a5792f47e4497d96 blob 8800\n",
+          "small" : ""
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "c32b27786e09bed56a9520cafa17eca9cafae6d5",
+          "45270a8a7d1c69229edf71fbe987c474d51cc181"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "c32b27786e09bed56a9520cafa17eca9cafae6d5 blob 803\n45270a8a7d1c69229edf71fbe987c474d51cc181 blob 805\n",
+          "small" : "c32b27786e09bed56a9520cafa17eca9cafae6d5 blob 803\n# Arrival\n\nThe ferry came in under a low sky, and Ada stood at the rail with her one bag.\n\nThe town was smaller than her mother had described it, a row of grey houses\nleaning toward the water as if they were listening for something.\n\nShe had not been back in twenty years. The harbour master's hut was gone, and in its\nplace stood a café with blue shutters and a chalkboard promising soup.\n\nShe had brought three things, and she was *still* not sure about the last one:\n\n- a notebook with a green cover\n- her mother's letters, tied with string\n- a key she had never used\n\nA dog ran the length of the quay and back, barking at the gulls as if they owed it money.\n\n> The sea keeps what it is given, and returns it when it likes.\n\nShe walked up the hill with the wind at her back, and did not look round.\n\n45270a8a7d1c69229edf71fbe987c474d51cc181 blob 805\n# Arrival\n\nThe ferry came in under a low sky, and Ada stood at the rail with her one bag.\n\nThe town was smaller than her mother had promised, a row of slate-grey houses\nleaning toward the water as if they were listening for something.\n\nShe had not been back in twenty years. The harbour master's hut\nwas gone, and in its place stood a café with blue shutters and a\nchalkboard promising soup.\n\nShe had brought three things, and she was *still* not sure about the **last** one:\n\n- a notebook with a green cover\n- her mother's letters, tied with string\n- a brass key she had never once used\n\n> The sea keeps what it is given, and returns it when it likes.\n\nShe walked up the hill with the wind at her back, and did not look round.\n\nAt the top, the house was waiting, its windows dark and its door unlocked.\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "c32b27786e09bed56a9520cafa17eca9cafae6d5"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "c32b27786e09bed56a9520cafa17eca9cafae6d5 blob 803\n",
+          "small" : "c32b27786e09bed56a9520cafa17eca9cafae6d5 blob 803\n# Arrival\n\nThe ferry came in under a low sky, and Ada stood at the rail with her one bag.\n\nThe town was smaller than her mother had described it, a row of grey houses\nleaning toward the water as if they were listening for something.\n\nShe had not been back in twenty years. The harbour master's hut was gone, and in its\nplace stood a café with blue shutters and a chalkboard promising soup.\n\nShe had brought three things, and she was *still* not sure about the last one:\n\n- a notebook with a green cover\n- her mother's letters, tied with string\n- a key she had never used\n\nA dog ran the length of the quay and back, barking at the gulls as if they owed it money.\n\n> The sea keeps what it is given, and returns it when it likes.\n\nShe walked up the hill with the wind at her back, and did not look round.\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "c4a3b81bdf3c4c229589dc0c76fcb91e656ddd82",
+          "4deb840ae850abffd416f7f71dc6e390a145a834"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "c4a3b81bdf3c4c229589dc0c76fcb91e656ddd82 blob 113\n4deb840ae850abffd416f7f71dc6e390a145a834 blob 158\n",
+          "small" : "c4a3b81bdf3c4c229589dc0c76fcb91e656ddd82 blob 113\nconst fs = require('fs');\n\nfor (const file of fs.readdirSync('chapters')) {\n  console.log(`Building ${file}`);\n}\n\n4deb840ae850abffd416f7f71dc6e390a145a834 blob 158\nconst fs = require('fs');\n\nconst files = fs.readdirSync('chapters').filter((file) => file.endsWith('.md'));\nconsole.log(`Building ${files.length} chapters`);\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "c4a3b81bdf3c4c229589dc0c76fcb91e656ddd82"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "c4a3b81bdf3c4c229589dc0c76fcb91e656ddd82 blob 113\n",
+          "small" : "c4a3b81bdf3c4c229589dc0c76fcb91e656ddd82 blob 113\nconst fs = require('fs');\n\nfor (const file of fs.readdirSync('chapters')) {\n  console.log(`Building ${file}`);\n}\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "changes",
+      "params" : {
+        "hash" : "017e76e163671dd6748775be40968b8c7f0896f3",
+        "parent" : "38c258398f9bc5fabea50c73d66e0afae909cabb"
+      },
+      "reply" : {
+        "data" : {
+          "diffTree" : ":000000 100644 0000000000000000000000000000000000000000 ae5d931bb1079212e7753ce5a5792f47e4497d96 A\u0000appendix.md\u0000241\t0\tappendix.md\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "changes",
+      "params" : {
+        "hash" : "0ab85b8b5e9059d2a3f042e25ecc929ad5a0d3ae",
+        "parent" : "017e76e163671dd6748775be40968b8c7f0896f3"
+      },
+      "reply" : {
+        "data" : {
+          "diffTree" : ":100644 100644 ae5d931bb1079212e7753ce5a5792f47e4497d96 a740dd020717e139187d9e10654d27efc62c2997 M\u0000appendix.md\u00001\t1\tappendix.md\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "changes",
+      "params" : {
+        "hash" : "300be7d45f5af3e1db896c233eb8148f99b6366a",
+        "parent" : "0ab85b8b5e9059d2a3f042e25ecc929ad5a0d3ae"
+      },
+      "reply" : {
+        "data" : {
+          "diffTree" : ":100644 100644 c4a3b81bdf3c4c229589dc0c76fcb91e656ddd82 4deb840ae850abffd416f7f71dc6e390a145a834 M\u0000build.js\u0000:100644 100644 287ec6b3123428fc2c2464846b8ba02e3236f2c0 1834216c4c6c706a83649a317da2ef0290f4f1ff M\u0000fonts/serif.woff2\u00002\t3\tbuild.js\u0000-\t-\tfonts/serif.woff2\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "changes",
+      "params" : {
+        "hash" : "38c258398f9bc5fabea50c73d66e0afae909cabb",
+        "parent" : "98d350b9c007f16e049be8305000f8da77978f89"
+      },
+      "reply" : {
+        "data" : {
+          "diffTree" : ":100644 100644 51dbe31751ad7da59e1b5204a5d28e15ea8210ce 7f475dc46b85d1bf9877f79de2854ef5933c9bbd R099\u0000chapters/02-the-harbour.md\u0000chapters/02-harbour.md\u00001\t1\t\u0000chapters/02-the-harbour.md\u0000chapters/02-harbour.md\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "changes",
+      "params" : {
+        "hash" : "75eeac0cb661238dfe27aa97e8dabce03d9ed043",
+        "parent" : "ae557039c64cfd9c6be66e41e591fcac583f9aff"
+      },
+      "reply" : {
+        "data" : {
+          "diffTree" : ":100644 100644 7fcb380c3f29019cb4e6babafd4415b0a3e3f43d 489faf65567ada5ab3beea01fc09b89beedfc2f8 M\u0000images/cover.png\u0000:100644 100644 679479752fe922cf9909d875bef5e5448004c042 362e7c4470085da233a45f05e01feae531b2cde1 M\u0000images/map.svg\u0000:100644 000000 594a2b9c348dfc6c20b9d99fbe6f693ea43f8dc9 0000000000000000000000000000000000000000 D\u0000images/sketch.jpg\u0000-\t-\timages/cover.png\u00001\t1\timages/map.svg\u0000-\t-\timages/sketch.jpg\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "changes",
+      "params" : {
+        "hash" : "98d350b9c007f16e049be8305000f8da77978f89",
+        "parent" : "75eeac0cb661238dfe27aa97e8dabce03d9ed043"
+      },
+      "reply" : {
+        "data" : {
+          "diffTree" : ":100644 100644 8e1fff96a4715b7103b2ef37321aee0c09f4a4ce 51dbe31751ad7da59e1b5204a5d28e15ea8210ce M\u0000chapters/02-the-harbour.md\u00009\t7\tchapters/02-the-harbour.md\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "changes",
+      "params" : {
+        "hash" : "ae557039c64cfd9c6be66e41e591fcac583f9aff",
+        "parent" : "c2dd6a248726a7739444797b299e8a846557f8aa"
+      },
+      "reply" : {
+        "data" : {
+          "diffTree" : ":000000 100644 0000000000000000000000000000000000000000 8e1fff96a4715b7103b2ef37321aee0c09f4a4ce A\u0000chapters/02-the-harbour.md\u000053\t0\tchapters/02-the-harbour.md\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "changes",
+      "params" : {
+        "hash" : "c2dd6a248726a7739444797b299e8a846557f8aa",
+        "parent" : "f23dfbc3281e36e29a1e8f9d4038c5b00637c6dc"
+      },
+      "reply" : {
+        "data" : {
+          "diffTree" : ":100644 100644 c32b27786e09bed56a9520cafa17eca9cafae6d5 45270a8a7d1c69229edf71fbe987c474d51cc181 M\u0000chapters/01-arrival.md\u0000:100644 100644 627e6757b00f3ad1551fa0496598b90d95c49d8b 00d883ac8b19dd3ac24d69cd55f952ff1c515096 M\u0000notes.txt\u00008\t7\tchapters/01-arrival.md\u00004\t1\tnotes.txt\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "changes",
+      "params" : {
+        "hash" : "f23dfbc3281e36e29a1e8f9d4038c5b00637c6dc",
+        "parent" : "empty"
+      },
+      "reply" : {
+        "data" : {
+          "diffTree" : ":000000 100644 0000000000000000000000000000000000000000 c4a3b81bdf3c4c229589dc0c76fcb91e656ddd82 A\u0000build.js\u0000:000000 100644 0000000000000000000000000000000000000000 c32b27786e09bed56a9520cafa17eca9cafae6d5 A\u0000chapters/01-arrival.md\u0000:000000 100644 0000000000000000000000000000000000000000 287ec6b3123428fc2c2464846b8ba02e3236f2c0 A\u0000fonts/serif.woff2\u0000:000000 100644 0000000000000000000000000000000000000000 7fcb380c3f29019cb4e6babafd4415b0a3e3f43d A\u0000images/cover.png\u0000:000000 100644 0000000000000000000000000000000000000000 679479752fe922cf9909d875bef5e5448004c042 A\u0000images/map.svg\u0000:000000 100644 0000000000000000000000000000000000000000 594a2b9c348dfc6c20b9d99fbe6f693ea43f8dc9 A\u0000images/sketch.jpg\u0000:000000 100644 0000000000000000000000000000000000000000 627e6757b00f3ad1551fa0496598b90d95c49d8b A\u0000notes.txt\u00005\t0\tbuild.js\u000021\t0\tchapters/01-arrival.md\u0000-\t-\tfonts/serif.woff2\u0000-\t-\timages/cover.png\u00005\t0\timages/map.svg\u0000-\t-\timages/sketch.jpg\u00008\t0\tnotes.txt\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "commit",
+      "params" : {
+        "hash" : "017e76e163671dd6748775be40968b8c7f0896f3"
+      },
+      "reply" : {
+        "data" : {
+          "show" : "017e76e163671dd6748775be40968b8c7f0896f3\u000038c258398f9bc5fabea50c73d66e0afae909cabb\u0000Mira Okafor\u0000you@example.com\u00001700000420\u0000Test Committer\u0000committer@example.com\u00001700000420\u0000Add the appendix\n\nCo-Authored-By: Claude Sonnet 5 <noreply@anthropic.com>\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "commit",
+      "params" : {
+        "hash" : "0ab85b8b5e9059d2a3f042e25ecc929ad5a0d3ae"
+      },
+      "reply" : {
+        "data" : {
+          "show" : "0ab85b8b5e9059d2a3f042e25ecc929ad5a0d3ae\u0000017e76e163671dd6748775be40968b8c7f0896f3\u0000Mira Okafor\u0000you@example.com\u00001700000480\u0000Test Committer\u0000committer@example.com\u00001700000480\u0000Fix a date in the appendix\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "commit",
+      "params" : {
+        "hash" : "300be7d45f5af3e1db896c233eb8148f99b6366a"
+      },
+      "reply" : {
+        "data" : {
+          "show" : "300be7d45f5af3e1db896c233eb8148f99b6366a\u00000ab85b8b5e9059d2a3f042e25ecc929ad5a0d3ae\u0000Mira Okafor\u0000you@example.com\u00001700000540\u0000Test Committer\u0000committer@example.com\u00001700000540\u0000Speed up the build script\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "commit",
+      "params" : {
+        "hash" : "38c258398f9bc5fabea50c73d66e0afae909cabb"
+      },
+      "reply" : {
+        "data" : {
+          "show" : "38c258398f9bc5fabea50c73d66e0afae909cabb\u000098d350b9c007f16e049be8305000f8da77978f89\u0000Mira Okafor\u0000you@example.com\u00001700000360\u0000Test Committer\u0000committer@example.com\u00001700000360\u0000Rename chapter two\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "commit",
+      "params" : {
+        "hash" : "75eeac0cb661238dfe27aa97e8dabce03d9ed043"
+      },
+      "reply" : {
+        "data" : {
+          "show" : "75eeac0cb661238dfe27aa97e8dabce03d9ed043\u0000ae557039c64cfd9c6be66e41e591fcac583f9aff\u0000Mira Okafor\u0000you@example.com\u00001700000240\u0000Test Committer\u0000committer@example.com\u00001700000240\u0000New cover and map\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "commit",
+      "params" : {
+        "hash" : "98d350b9c007f16e049be8305000f8da77978f89"
+      },
+      "reply" : {
+        "data" : {
+          "show" : "98d350b9c007f16e049be8305000f8da77978f89\u000075eeac0cb661238dfe27aa97e8dabce03d9ed043\u0000Mira Okafor\u0000you@example.com\u00001700000300\u0000Test Committer\u0000committer@example.com\u00001700000300\u0000Revise chapter two\n\nCo-Authored-By: Claude Sonnet 5 <noreply@anthropic.com>\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "commit",
+      "params" : {
+        "hash" : "ae557039c64cfd9c6be66e41e591fcac583f9aff"
+      },
+      "reply" : {
+        "data" : {
+          "show" : "ae557039c64cfd9c6be66e41e591fcac583f9aff\u0000c2dd6a248726a7739444797b299e8a846557f8aa\u0000Mira Okafor\u0000you@example.com\u00001700000180\u0000Test Committer\u0000committer@example.com\u00001700000180\u0000Add chapter two\n\nCo-Authored-By: Claude Sonnet 5 <noreply@anthropic.com>\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "commit",
+      "params" : {
+        "hash" : "c2dd6a248726a7739444797b299e8a846557f8aa"
+      },
+      "reply" : {
+        "data" : {
+          "show" : "c2dd6a248726a7739444797b299e8a846557f8aa\u0000f23dfbc3281e36e29a1e8f9d4038c5b00637c6dc\u0000Mira Okafor\u0000you@example.com\u00001700000120\u0000Test Committer\u0000committer@example.com\u00001700000120\u0000Tighten the opening chapter\n\nCo-Authored-By: Claude Sonnet 5 <noreply@anthropic.com>\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "commit",
+      "params" : {
+        "hash" : "f23dfbc3281e36e29a1e8f9d4038c5b00637c6dc"
+      },
+      "reply" : {
+        "data" : {
+          "show" : "f23dfbc3281e36e29a1e8f9d4038c5b00637c6dc\u0000\u0000Mira Okafor\u0000you@example.com\u00001700000060\u0000Test Committer\u0000committer@example.com\u00001700000060\u0000Start the book\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "content",
+      "params" : {
+        "hash" : "017e76e163671dd6748775be40968b8c7f0896f3",
+        "path" : "images/cover.png"
+      },
+      "reply" : {
+        "data" : {
+          "content" : "iVBORw0KGgoAAAANSUhEUgAAADwAAABQCAYAAABFyhZTAAAAcElEQVR42u3QQQ0AAAgDMeTgXwDWQAQvSJecgC4qs68VmwEDAwMDAwMDAwMDAwN/Aa/OAgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgZ+0wDlA6hwaJJ7swAAAABJRU5ErkJggg==",
+          "entry" : "100644 blob 489faf65567ada5ab3beea01fc09b89beedfc2f8 169\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "content",
+      "params" : {
+        "hash" : "017e76e163671dd6748775be40968b8c7f0896f3",
+        "path" : "images/map.svg"
+      },
+      "reply" : {
+        "data" : {
+          "content" : "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMjAiIGhlaWdodD0iODAiIHZpZXdCb3g9IjAgMCAxMjAgODAiPgogIDxyZWN0IHdpZHRoPSIxMjAiIGhlaWdodD0iODAiIGZpbGw9IiNkYmVlZjciLz4KICA8cGF0aCBkPSJNMCA1MCBDIDIwIDQwLCA0MCA2MCwgNjAgNDggUyAxMDAgMzAsIDEyMCA0MiBMIDEyMCA4MCBMIDAgODAgWiIgZmlsbD0iI2M4Yjk4YSIgc3Ryb2tlPSIjN2E2YTNhIi8+CiAgPGNpcmNsZSBjeD0iNzgiIGN5PSI0MCIgcj0iNCIgZmlsbD0iIzFhNiIvPgo8L3N2Zz4K",
+          "entry" : "100644 blob 362e7c4470085da233a45f05e01feae531b2cde1 297\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "content",
+      "params" : {
+        "hash" : "0ab85b8b5e9059d2a3f042e25ecc929ad5a0d3ae",
+        "path" : "images/cover.png"
+      },
+      "reply" : {
+        "data" : {
+          "content" : "iVBORw0KGgoAAAANSUhEUgAAADwAAABQCAYAAABFyhZTAAAAcElEQVR42u3QQQ0AAAgDMeTgXwDWQAQvSJecgC4qs68VmwEDAwMDAwMDAwMDAwN/Aa/OAgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgZ+0wDlA6hwaJJ7swAAAABJRU5ErkJggg==",
+          "entry" : "100644 blob 489faf65567ada5ab3beea01fc09b89beedfc2f8 169\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "content",
+      "params" : {
+        "hash" : "0ab85b8b5e9059d2a3f042e25ecc929ad5a0d3ae",
+        "path" : "images/map.svg"
+      },
+      "reply" : {
+        "data" : {
+          "content" : "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMjAiIGhlaWdodD0iODAiIHZpZXdCb3g9IjAgMCAxMjAgODAiPgogIDxyZWN0IHdpZHRoPSIxMjAiIGhlaWdodD0iODAiIGZpbGw9IiNkYmVlZjciLz4KICA8cGF0aCBkPSJNMCA1MCBDIDIwIDQwLCA0MCA2MCwgNjAgNDggUyAxMDAgMzAsIDEyMCA0MiBMIDEyMCA4MCBMIDAgODAgWiIgZmlsbD0iI2M4Yjk4YSIgc3Ryb2tlPSIjN2E2YTNhIi8+CiAgPGNpcmNsZSBjeD0iNzgiIGN5PSI0MCIgcj0iNCIgZmlsbD0iIzFhNiIvPgo8L3N2Zz4K",
+          "entry" : "100644 blob 362e7c4470085da233a45f05e01feae531b2cde1 297\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "content",
+      "params" : {
+        "hash" : "300be7d45f5af3e1db896c233eb8148f99b6366a",
+        "path" : "images/cover.png"
+      },
+      "reply" : {
+        "data" : {
+          "content" : "iVBORw0KGgoAAAANSUhEUgAAADwAAABQCAYAAABFyhZTAAAAcElEQVR42u3QQQ0AAAgDMeTgXwDWQAQvSJecgC4qs68VmwEDAwMDAwMDAwMDAwN/Aa/OAgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgZ+0wDlA6hwaJJ7swAAAABJRU5ErkJggg==",
+          "entry" : "100644 blob 489faf65567ada5ab3beea01fc09b89beedfc2f8 169\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "content",
+      "params" : {
+        "hash" : "300be7d45f5af3e1db896c233eb8148f99b6366a",
+        "path" : "images/map.svg"
+      },
+      "reply" : {
+        "data" : {
+          "content" : "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMjAiIGhlaWdodD0iODAiIHZpZXdCb3g9IjAgMCAxMjAgODAiPgogIDxyZWN0IHdpZHRoPSIxMjAiIGhlaWdodD0iODAiIGZpbGw9IiNkYmVlZjciLz4KICA8cGF0aCBkPSJNMCA1MCBDIDIwIDQwLCA0MCA2MCwgNjAgNDggUyAxMDAgMzAsIDEyMCA0MiBMIDEyMCA4MCBMIDAgODAgWiIgZmlsbD0iI2M4Yjk4YSIgc3Ryb2tlPSIjN2E2YTNhIi8+CiAgPGNpcmNsZSBjeD0iNzgiIGN5PSI0MCIgcj0iNCIgZmlsbD0iIzFhNiIvPgo8L3N2Zz4K",
+          "entry" : "100644 blob 362e7c4470085da233a45f05e01feae531b2cde1 297\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "content",
+      "params" : {
+        "hash" : "38c258398f9bc5fabea50c73d66e0afae909cabb",
+        "path" : "images/cover.png"
+      },
+      "reply" : {
+        "data" : {
+          "content" : "iVBORw0KGgoAAAANSUhEUgAAADwAAABQCAYAAABFyhZTAAAAcElEQVR42u3QQQ0AAAgDMeTgXwDWQAQvSJecgC4qs68VmwEDAwMDAwMDAwMDAwN/Aa/OAgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgZ+0wDlA6hwaJJ7swAAAABJRU5ErkJggg==",
+          "entry" : "100644 blob 489faf65567ada5ab3beea01fc09b89beedfc2f8 169\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "content",
+      "params" : {
+        "hash" : "38c258398f9bc5fabea50c73d66e0afae909cabb",
+        "path" : "images/map.svg"
+      },
+      "reply" : {
+        "data" : {
+          "content" : "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMjAiIGhlaWdodD0iODAiIHZpZXdCb3g9IjAgMCAxMjAgODAiPgogIDxyZWN0IHdpZHRoPSIxMjAiIGhlaWdodD0iODAiIGZpbGw9IiNkYmVlZjciLz4KICA8cGF0aCBkPSJNMCA1MCBDIDIwIDQwLCA0MCA2MCwgNjAgNDggUyAxMDAgMzAsIDEyMCA0MiBMIDEyMCA4MCBMIDAgODAgWiIgZmlsbD0iI2M4Yjk4YSIgc3Ryb2tlPSIjN2E2YTNhIi8+CiAgPGNpcmNsZSBjeD0iNzgiIGN5PSI0MCIgcj0iNCIgZmlsbD0iIzFhNiIvPgo8L3N2Zz4K",
+          "entry" : "100644 blob 362e7c4470085da233a45f05e01feae531b2cde1 297\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "content",
+      "params" : {
+        "hash" : "75eeac0cb661238dfe27aa97e8dabce03d9ed043",
+        "path" : "images/cover.png"
+      },
+      "reply" : {
+        "data" : {
+          "content" : "iVBORw0KGgoAAAANSUhEUgAAADwAAABQCAYAAABFyhZTAAAAcElEQVR42u3QQQ0AAAgDMeTgXwDWQAQvSJecgC4qs68VmwEDAwMDAwMDAwMDAwN/Aa/OAgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgZ+0wDlA6hwaJJ7swAAAABJRU5ErkJggg==",
+          "entry" : "100644 blob 489faf65567ada5ab3beea01fc09b89beedfc2f8 169\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "content",
+      "params" : {
+        "hash" : "75eeac0cb661238dfe27aa97e8dabce03d9ed043",
+        "path" : "images/map.svg"
+      },
+      "reply" : {
+        "data" : {
+          "content" : "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMjAiIGhlaWdodD0iODAiIHZpZXdCb3g9IjAgMCAxMjAgODAiPgogIDxyZWN0IHdpZHRoPSIxMjAiIGhlaWdodD0iODAiIGZpbGw9IiNkYmVlZjciLz4KICA8cGF0aCBkPSJNMCA1MCBDIDIwIDQwLCA0MCA2MCwgNjAgNDggUyAxMDAgMzAsIDEyMCA0MiBMIDEyMCA4MCBMIDAgODAgWiIgZmlsbD0iI2M4Yjk4YSIgc3Ryb2tlPSIjN2E2YTNhIi8+CiAgPGNpcmNsZSBjeD0iNzgiIGN5PSI0MCIgcj0iNCIgZmlsbD0iIzFhNiIvPgo8L3N2Zz4K",
+          "entry" : "100644 blob 362e7c4470085da233a45f05e01feae531b2cde1 297\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "content",
+      "params" : {
+        "hash" : "98d350b9c007f16e049be8305000f8da77978f89",
+        "path" : "images/cover.png"
+      },
+      "reply" : {
+        "data" : {
+          "content" : "iVBORw0KGgoAAAANSUhEUgAAADwAAABQCAYAAABFyhZTAAAAcElEQVR42u3QQQ0AAAgDMeTgXwDWQAQvSJecgC4qs68VmwEDAwMDAwMDAwMDAwN/Aa/OAgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgZ+0wDlA6hwaJJ7swAAAABJRU5ErkJggg==",
+          "entry" : "100644 blob 489faf65567ada5ab3beea01fc09b89beedfc2f8 169\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "content",
+      "params" : {
+        "hash" : "98d350b9c007f16e049be8305000f8da77978f89",
+        "path" : "images/map.svg"
+      },
+      "reply" : {
+        "data" : {
+          "content" : "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMjAiIGhlaWdodD0iODAiIHZpZXdCb3g9IjAgMCAxMjAgODAiPgogIDxyZWN0IHdpZHRoPSIxMjAiIGhlaWdodD0iODAiIGZpbGw9IiNkYmVlZjciLz4KICA8cGF0aCBkPSJNMCA1MCBDIDIwIDQwLCA0MCA2MCwgNjAgNDggUyAxMDAgMzAsIDEyMCA0MiBMIDEyMCA4MCBMIDAgODAgWiIgZmlsbD0iI2M4Yjk4YSIgc3Ryb2tlPSIjN2E2YTNhIi8+CiAgPGNpcmNsZSBjeD0iNzgiIGN5PSI0MCIgcj0iNCIgZmlsbD0iIzFhNiIvPgo8L3N2Zz4K",
+          "entry" : "100644 blob 362e7c4470085da233a45f05e01feae531b2cde1 297\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "content",
+      "params" : {
+        "hash" : "ae557039c64cfd9c6be66e41e591fcac583f9aff",
+        "path" : "images/cover.png"
+      },
+      "reply" : {
+        "data" : {
+          "content" : "iVBORw0KGgoAAAANSUhEUgAAADAAAABACAIAAADTQmMRAAAATElEQVR42u3UQREAMAgDQeRUDmLxRzXwo9PNnIB9JU7WqgIICAgICAgICAgICAgICGgE6mUDAgL6D+SpgYCAgICAgICAgICAgICeBl1q8Mpx6JrLCgAAAABJRU5ErkJggg==",
+          "entry" : "100644 blob 7fcb380c3f29019cb4e6babafd4415b0a3e3f43d 133\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "content",
+      "params" : {
+        "hash" : "ae557039c64cfd9c6be66e41e591fcac583f9aff",
+        "path" : "images/map.svg"
+      },
+      "reply" : {
+        "data" : {
+          "content" : "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMjAiIGhlaWdodD0iODAiIHZpZXdCb3g9IjAgMCAxMjAgODAiPgogIDxyZWN0IHdpZHRoPSIxMjAiIGhlaWdodD0iODAiIGZpbGw9IiNkYmVlZjciLz4KICA8cGF0aCBkPSJNMCA1MCBDIDIwIDQwLCA0MCA2MCwgNjAgNDggUyAxMDAgMzAsIDEyMCA0MiBMIDEyMCA4MCBMIDAgODAgWiIgZmlsbD0iI2M4Yjk4YSIgc3Ryb2tlPSIjN2E2YTNhIi8+CiAgPGNpcmNsZSBjeD0iNDQiIGN5PSI1MiIgcj0iNCIgZmlsbD0iI2QyMiIvPgo8L3N2Zz4K",
+          "entry" : "100644 blob 679479752fe922cf9909d875bef5e5448004c042 297\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "content",
+      "params" : {
+        "hash" : "ae557039c64cfd9c6be66e41e591fcac583f9aff",
+        "path" : "images/sketch.jpg"
+      },
+      "reply" : {
+        "data" : {
+          "content" : "/9j/4AAQSkZJRgABAQAASABIAAD/wAARCAAgACADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9sAQwAEBAQEBAQGBAQGCQYGBgkMCQkJCQwPDAwMDAwPEg8PDw8PDxISEhISEhISFRUVFRUVGRkZGRkcHBwcHBwcHBwc/9sAQwEEBQUHBwcMBwcMHRQQFB0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0d/90ABAAC/9oADAMBAAIRAxEAPwD66r4jor7crxzuCviOivtygD//0PrqviOivtyvHO4K+I6K+3KAP//Z",
+          "entry" : "100644 blob 594a2b9c348dfc6c20b9d99fbe6f693ea43f8dc9 669\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "content",
+      "params" : {
+        "hash" : "c2dd6a248726a7739444797b299e8a846557f8aa",
+        "path" : "images/cover.png"
+      },
+      "reply" : {
+        "data" : {
+          "content" : "iVBORw0KGgoAAAANSUhEUgAAADAAAABACAIAAADTQmMRAAAATElEQVR42u3UQREAMAgDQeRUDmLxRzXwo9PNnIB9JU7WqgIICAgICAgICAgICAgICGgE6mUDAgL6D+SpgYCAgICAgICAgICAgICeBl1q8Mpx6JrLCgAAAABJRU5ErkJggg==",
+          "entry" : "100644 blob 7fcb380c3f29019cb4e6babafd4415b0a3e3f43d 133\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "content",
+      "params" : {
+        "hash" : "c2dd6a248726a7739444797b299e8a846557f8aa",
+        "path" : "images/map.svg"
+      },
+      "reply" : {
+        "data" : {
+          "content" : "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMjAiIGhlaWdodD0iODAiIHZpZXdCb3g9IjAgMCAxMjAgODAiPgogIDxyZWN0IHdpZHRoPSIxMjAiIGhlaWdodD0iODAiIGZpbGw9IiNkYmVlZjciLz4KICA8cGF0aCBkPSJNMCA1MCBDIDIwIDQwLCA0MCA2MCwgNjAgNDggUyAxMDAgMzAsIDEyMCA0MiBMIDEyMCA4MCBMIDAgODAgWiIgZmlsbD0iI2M4Yjk4YSIgc3Ryb2tlPSIjN2E2YTNhIi8+CiAgPGNpcmNsZSBjeD0iNDQiIGN5PSI1MiIgcj0iNCIgZmlsbD0iI2QyMiIvPgo8L3N2Zz4K",
+          "entry" : "100644 blob 679479752fe922cf9909d875bef5e5448004c042 297\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "content",
+      "params" : {
+        "hash" : "c2dd6a248726a7739444797b299e8a846557f8aa",
+        "path" : "images/sketch.jpg"
+      },
+      "reply" : {
+        "data" : {
+          "content" : "/9j/4AAQSkZJRgABAQAASABIAAD/wAARCAAgACADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9sAQwAEBAQEBAQGBAQGCQYGBgkMCQkJCQwPDAwMDAwPEg8PDw8PDxISEhISEhISFRUVFRUVGRkZGRkcHBwcHBwcHBwc/9sAQwEEBQUHBwcMBwcMHRQQFB0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0d/90ABAAC/9oADAMBAAIRAxEAPwD66r4jor7crxzuCviOivtygD//0PrqviOivtyvHO4K+I6K+3KAP//Z",
+          "entry" : "100644 blob 594a2b9c348dfc6c20b9d99fbe6f693ea43f8dc9 669\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "content",
+      "params" : {
+        "hash" : "f23dfbc3281e36e29a1e8f9d4038c5b00637c6dc",
+        "path" : "images/cover.png"
+      },
+      "reply" : {
+        "data" : {
+          "content" : "iVBORw0KGgoAAAANSUhEUgAAADAAAABACAIAAADTQmMRAAAATElEQVR42u3UQREAMAgDQeRUDmLxRzXwo9PNnIB9JU7WqgIICAgICAgICAgICAgICGgE6mUDAgL6D+SpgYCAgICAgICAgICAgICeBl1q8Mpx6JrLCgAAAABJRU5ErkJggg==",
+          "entry" : "100644 blob 7fcb380c3f29019cb4e6babafd4415b0a3e3f43d 133\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "content",
+      "params" : {
+        "hash" : "f23dfbc3281e36e29a1e8f9d4038c5b00637c6dc",
+        "path" : "images/map.svg"
+      },
+      "reply" : {
+        "data" : {
+          "content" : "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMjAiIGhlaWdodD0iODAiIHZpZXdCb3g9IjAgMCAxMjAgODAiPgogIDxyZWN0IHdpZHRoPSIxMjAiIGhlaWdodD0iODAiIGZpbGw9IiNkYmVlZjciLz4KICA8cGF0aCBkPSJNMCA1MCBDIDIwIDQwLCA0MCA2MCwgNjAgNDggUyAxMDAgMzAsIDEyMCA0MiBMIDEyMCA4MCBMIDAgODAgWiIgZmlsbD0iI2M4Yjk4YSIgc3Ryb2tlPSIjN2E2YTNhIi8+CiAgPGNpcmNsZSBjeD0iNDQiIGN5PSI1MiIgcj0iNCIgZmlsbD0iI2QyMiIvPgo8L3N2Zz4K",
+          "entry" : "100644 blob 679479752fe922cf9909d875bef5e5448004c042 297\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "content",
+      "params" : {
+        "hash" : "f23dfbc3281e36e29a1e8f9d4038c5b00637c6dc",
+        "path" : "images/sketch.jpg"
+      },
+      "reply" : {
+        "data" : {
+          "content" : "/9j/4AAQSkZJRgABAQAASABIAAD/wAARCAAgACADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9sAQwAEBAQEBAQGBAQGCQYGBgkMCQkJCQwPDAwMDAwPEg8PDw8PDxISEhISEhISFRUVFRUVGRkZGRkcHBwcHBwcHBwc/9sAQwEEBQUHBwcMBwcMHRQQFB0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0d/90ABAAC/9oADAMBAAIRAxEAPwD66r4jor7crxzuCviOivtygD//0PrqviOivtyvHO4K+I6K+3KAP//Z",
+          "entry" : "100644 blob 594a2b9c348dfc6c20b9d99fbe6f693ea43f8dc9 669\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "content",
+      "params" : {
+        "path" : "images/cover.png"
+      },
+      "reply" : {
+        "data" : {
+          "content" : "iVBORw0KGgoAAAANSUhEUgAAADwAAABQCAYAAABFyhZTAAAAcElEQVR42u3QQQ0AAAgDMeTgXwDWQAQvSJecgC4qs68VmwEDAwMDAwMDAwMDAwN/Aa/OAgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgZ+0wDlA6hwaJJ7swAAAABJRU5ErkJggg==",
+          "working" : "169\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "content",
+      "params" : {
+        "path" : "images/harbour.png"
+      },
+      "reply" : {
+        "data" : {
+          "content" : "iVBORw0KGgoAAAANSUhEUgAAACgAAAAeCAIAAADRv8uKAAAAK0lEQVR42u3NMQ0AAAgDsGlCBBLRiww4mvRvavpExGKxWCwWi8VisVj8N17ToPHd2TNYbgAAAABJRU5ErkJggg==",
+          "working" : "100\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "content",
+      "params" : {
+        "path" : "images/map.svg"
+      },
+      "reply" : {
+        "data" : {
+          "content" : "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMjAiIGhlaWdodD0iODAiIHZpZXdCb3g9IjAgMCAxMjAgODAiPgogIDxyZWN0IHdpZHRoPSIxMjAiIGhlaWdodD0iODAiIGZpbGw9IiNkYmVlZjciLz4KICA8cGF0aCBkPSJNMCA1MCBDIDIwIDQwLCA0MCA2MCwgNjAgNDggUyAxMDAgMzAsIDEyMCA0MiBMIDEyMCA4MCBMIDAgODAgWiIgZmlsbD0iI2M4Yjk4YSIgc3Ryb2tlPSIjN2E2YTNhIi8+CiAgPGNpcmNsZSBjeD0iNzgiIGN5PSI0MCIgcj0iNCIgZmlsbD0iIzFhNiIvPgo8L3N2Zz4K",
+          "working" : "297\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "full" : true,
+        "hash" : "017e76e163671dd6748775be40968b8c7f0896f3",
+        "parent" : "38c258398f9bc5fabea50c73d66e0afae909cabb",
+        "path" : "appendix.md"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/appendix.md b/appendix.md\nnew file mode 100644\nindex 0000000..ae5d931\n--- /dev/null\n+++ b/appendix.md\n@@ -0,0 +1,241 @@\n+# Appendix\n+\n+Entry 1: Logged on 8 March, wind from the north-east, the ferry late.\n+\n+Entry 2: Logged on 15 March, wind from the east, nets mended on the stone pier.\n+\n+Entry 3: Logged on 22 March, wind from the south, fog until noon.\n+\n+Entry 4: Logged on 1 March, wind from the west, a letter for Ada at the café.\n+\n+Entry 5: Logged on 8 March, wind from the north, two boats out.\n+\n+Entry 6: Logged on 15 March, wind from the north-east, the ferry late.\n+\n+Entry 7: Logged on 22 March, wind from the east, nets mended on the stone pier.\n+\n+Entry 8: Logged on 1 March, wind from the south, fog until noon.\n+\n+Entry 9: Logged on 8 March, wind from the west, a letter for Ada at the café.\n+\n+Entry 10: Logged on 15 March, wind from the north, two boats out.\n+\n+Entry 11: Logged on 22 March, wind from the north-east, the ferry late.\n+\n+Entry 12: Logged on 1 March, wind from the east, nets mended on the stone pier.\n+\n+Entry 13: Logged on 8 March, wind from the south, fog until noon.\n+\n+Entry 14: Logged on 15 March, wind from the west, a letter for Ada at the café.\n+\n+Entry 15: Logged on 22 March, wind from the north, two boats out.\n+\n+Entry 16: Logged on 1 March, wind from the north-east, the ferry late.\n+\n+Entry 17: Logged on 8 March, wind from the east, nets mended on the stone pier.\n+\n+Entry 18: Logged on 15 March, wind from the south, fog until noon.\n+\n+Entry 19: Logged on 22 March, wind from the west, a letter for Ada at the café.\n+\n+Entry 20: Logged on 1 March, wind from the north, two boats out.\n+\n+Entry 21: Logged on 8 March, wind from the north-east, the ferry late.\n+\n+Entry 22: Logged on 15 March, wind from the east, nets mended on the stone pier.\n+\n+Entry 23: Logged on 22 March, wind from the south, fog until noon.\n+\n+Entry 24: Logged on 1 March, wind from the west, a letter for Ada at the café.\n+\n+Entry 25: Logged on 8 March, wind from the north, two boats out.\n+\n+Entry 26: Logged on 15 March, wind from the north-east, the ferry late.\n+\n+Entry 27: Logged on 22 March, wind from the east, nets mended on the stone pier.\n+\n+Entry 28: Logged on 1 March, wind from the south, fog until noon.\n+\n+Entry 29: Logged on 8 March, wind from the west, a letter for Ada at the café.\n+\n+Entry 30: Logged on 15 April, wind from the north, two boats out.\n+\n+Entry 31: Logged on 22 April, wind from the north-east, the ferry late.\n+\n+Entry 32: Logged on 1 April, wind from the east, nets mended on the stone pier.\n+\n+Entry 33: Logged on 8 April, wind from the south, fog until noon.\n+\n+Entry 34: Logged on 15 April, wind from the west, a letter for Ada at the café.\n+\n+Entry 35: Logged on 22 April, wind from the north, two boats out.\n+\n+Entry 36: Logged on 1 April, wind from the north-east, the ferry late.\n+\n+Entry 37: Logged on 8 April, wind from the east, nets mended on the stone pier.\n+\n+Entry 38: Logged on 15 April, wind from the south, fog until noon.\n+\n+Entry 39: Logged on 22 April, wind from the west, a letter for Ada at the café.\n+\n+Entry 40: Logged on 1 April, wind from the north, two boats out.\n+\n+Entry 41: Logged on 8 April, wind from the north-east, the ferry late.\n+\n+Entry 42: Logged on 15 April, wind from the east, nets mended on the stone pier.\n+\n+Entry 43: Logged on 22 April, wind from the south, fog until noon.\n+\n+Entry 44: Logged on 1 April, wind from the west, a letter for Ada at the café.\n+\n+Entry 45: Logged on 8 April, wind from the north, two boats out.\n+\n+Entry 46: Logged on 15 April, wind from the north-east, the ferry late.\n+\n+Entry 47: Logged on 22 April, wind from the east, nets mended on the stone pier.\n+\n+Entry 48: Logged on 1 April, wind from the south, fog until noon.\n+\n+Entry 49: Logged on 8 April, wind from the west, a letter for Ada at the café.\n+\n+Entry 50: Logged on 15 April, wind from the north, two boats out.\n+\n+Entry 51: Logged on 22 April, wind from the north-east, the ferry late.\n+\n+Entry 52: Logged on 1 April, wind from the east, nets mended on the stone pier.\n+\n+Entry 53: Logged on 8 April, wind from the south, fog until noon.\n+\n+Entry 54: Logged on 15 April, wind from the west, a letter for Ada at the café.\n+\n+Entry 55: Logged on 22 April, wind from the north, two boats out.\n+\n+Entry 56: Logged on 1 April, wind from the north-east, the ferry late.\n+\n+Entry 57: Logged on 8 April, wind from the east, nets mended on the stone pier.\n+\n+Entry 58: Logged on 15 April, wind from the south, fog until noon.\n+\n+Entry 59: Logged on 22 April, wind from the west, a letter for Ada at the café.\n+\n+Entry 60: Logged on 1 May, wind from the north, two boats out.\n+\n+Entry 61: Logged on 8 May, wind from the north-east, the ferry late.\n+\n+Entry 62: Logged on 15 May, wind from the east, nets mended on the stone pier.\n+\n+Entry 63: Logged on 22 May, wind from the south, fog until noon.\n+\n+Entry 64: Logged on 1 May, wind from the west, a letter for Ada at the café.\n+\n+Entry 65: Logged on 8 May, wind from the north, two boats out.\n+\n+Entry 66: Logged on 15 May, wind from the north-east, the ferry late.\n+\n+Entry 67: Logged on 22 May, wind from the east, nets mended on the stone pier.\n+\n+Entry 68: Logged on 1 May, wind from the south, fog until noon.\n+\n+Entry 69: Logged on 8 May, wind from the west, a letter for Ada at the café.\n+\n+Entry 70: Logged on 15 May, wind from the north, two boats out.\n+\n+Entry 71: Logged on 22 May, wind from the north-east, the ferry late.\n+\n+Entry 72: Logged on 1 May, wind from the east, nets mended on the stone pier.\n+\n+Entry 73: Logged on 8 May, wind from the south, fog until noon.\n+\n+Entry 74: Logged on 15 May, wind from the west, a letter for Ada at the café.\n+\n+Entry 75: Logged on 22 May, wind from the north, two boats out.\n+\n+Entry 76: Logged on 1 May, wind from the north-east, the ferry late.\n+\n+Entry 77: Logged on 8 May, wind from the east, nets mended on the stone pier.\n+\n+Entry 78: Logged on 15 May, wind from the south, fog until noon.\n+\n+Entry 79: Logged on 22 May, wind from the west, a letter for Ada at the café.\n+\n+Entry 80: Logged on 1 May, wind from the north, two boats out.\n+\n+Entry 81: Logged on 8 May, wind from the north-east, the ferry late.\n+\n+Entry 82: Logged on 15 May, wind from the east, nets mended on the stone pier.\n+\n+Entry 83: Logged on 22 May, wind from the south, fog until noon.\n+\n+Entry 84: Logged on 1 May, wind from the west, a letter for Ada at the café.\n+\n+Entry 85: Logged on 8 May, wind from the north, two boats out.\n+\n+Entry 86: Logged on 15 May, wind from the north-east, the ferry late.\n+\n+Entry 87: Logged on 22 May, wind from the east, nets mended on the stone pier.\n+\n+Entry 88: Logged on 1 May, wind from the south, fog until noon.\n+\n+Entry 89: Logged on 8 May, wind from the west, a letter for Ada at the café.\n+\n+Entry 90: Logged on 15 June, wind from the north, two boats out.\n+\n+Entry 91: Logged on 22 June, wind from the north-east, the ferry late.\n+\n+Entry 92: Logged on 1 June, wind from the east, nets mended on the stone pier.\n+\n+Entry 93: Logged on 8 June, wind from the south, fog until noon.\n+\n+Entry 94: Logged on 15 June, wind from the west, a letter for Ada at the café.\n+\n+Entry 95: Logged on 22 June, wind from the north, two boats out.\n+\n+Entry 96: Logged on 1 June, wind from the north-east, the ferry late.\n+\n+Entry 97: Logged on 8 June, wind from the east, nets mended on the stone pier.\n+\n+Entry 98: Logged on 15 June, wind from the south, fog until noon.\n+\n+Entry 99: Logged on 22 June, wind from the west, a letter for Ada at the café.\n+\n+Entry 100: Logged on 1 June, wind from the north, two boats out.\n+\n+Entry 101: Logged on 8 June, wind from the north-east, the ferry late.\n+\n+Entry 102: Logged on 15 June, wind from the east, nets mended on the stone pier.\n+\n+Entry 103: Logged on 22 June, wind from the south, fog until noon.\n+\n+Entry 104: Logged on 1 June, wind from the west, a letter for Ada at the café.\n+\n+Entry 105: Logged on 8 June, wind from the north, two boats out.\n+\n+Entry 106: Logged on 15 June, wind from the north-east, the ferry late.\n+\n+Entry 107: Logged on 22 June, wind from the east, nets mended on the stone pier.\n+\n+Entry 108: Logged on 1 June, wind from the south, fog until noon.\n+\n+Entry 109: Logged on 8 June, wind from the west, a letter for Ada at the café.\n+\n+Entry 110: Logged on 15 June, wind from the north, two boats out.\n+\n+Entry 111: Logged on 22 June, wind from the north-east, the ferry late.\n+\n+Entry 112: Logged on 1 June, wind from the east, nets mended on the stone pier.\n+\n+Entry 113: Logged on 8 June, wind from the south, fog until noon.\n+\n+Entry 114: Logged on 15 June, wind from the west, a letter for Ada at the café.\n+\n+Entry 115: Logged on 22 June, wind from the north, two boats out.\n+\n+Entry 116: Logged on 1 June, wind from the north-east, the ferry late.\n+\n+Entry 117: Logged on 8 June, wind from the east, nets mended on the stone pier.\n+\n+Entry 118: Logged on 15 June, wind from the south, fog until noon.\n+\n+Entry 119: Logged on 22 June, wind from the west, a letter for Ada at the café.\n+\n+Entry 120: Logged on 1 June, wind from the north, two boats out.\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "full" : true,
+        "hash" : "0ab85b8b5e9059d2a3f042e25ecc929ad5a0d3ae",
+        "parent" : "017e76e163671dd6748775be40968b8c7f0896f3",
+        "path" : "appendix.md"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/appendix.md b/appendix.md\nindex ae5d931..a740dd0 100644\n--- a/appendix.md\n+++ b/appendix.md\n@@ -1,241 +1,241 @@\n # Appendix\n \n Entry 1: Logged on 8 March, wind from the north-east, the ferry late.\n \n Entry 2: Logged on 15 March, wind from the east, nets mended on the stone pier.\n \n Entry 3: Logged on 22 March, wind from the south, fog until noon.\n \n Entry 4: Logged on 1 March, wind from the west, a letter for Ada at the café.\n \n Entry 5: Logged on 8 March, wind from the north, two boats out.\n \n Entry 6: Logged on 15 March, wind from the north-east, the ferry late.\n \n Entry 7: Logged on 22 March, wind from the east, nets mended on the stone pier.\n \n Entry 8: Logged on 1 March, wind from the south, fog until noon.\n \n Entry 9: Logged on 8 March, wind from the west, a letter for Ada at the café.\n \n Entry 10: Logged on 15 March, wind from the north, two boats out.\n \n Entry 11: Logged on 22 March, wind from the north-east, the ferry late.\n \n Entry 12: Logged on 1 March, wind from the east, nets mended on the stone pier.\n \n Entry 13: Logged on 8 March, wind from the south, fog until noon.\n \n Entry 14: Logged on 15 March, wind from the west, a letter for Ada at the café.\n \n Entry 15: Logged on 22 March, wind from the north, two boats out.\n \n Entry 16: Logged on 1 March, wind from the north-east, the ferry late.\n \n Entry 17: Logged on 8 March, wind from the east, nets mended on the stone pier.\n \n Entry 18: Logged on 15 March, wind from the south, fog until noon.\n \n Entry 19: Logged on 22 March, wind from the west, a letter for Ada at the café.\n \n Entry 20: Logged on 1 March, wind from the north, two boats out.\n \n Entry 21: Logged on 8 March, wind from the north-east, the ferry late.\n \n Entry 22: Logged on 15 March, wind from the east, nets mended on the stone pier.\n \n Entry 23: Logged on 22 March, wind from the south, fog until noon.\n \n Entry 24: Logged on 1 March, wind from the west, a letter for Ada at the café.\n \n Entry 25: Logged on 8 March, wind from the north, two boats out.\n \n Entry 26: Logged on 15 March, wind from the north-east, the ferry late.\n \n Entry 27: Logged on 22 March, wind from the east, nets mended on the stone pier.\n \n Entry 28: Logged on 1 March, wind from the south, fog until noon.\n \n Entry 29: Logged on 8 March, wind from the west, a letter for Ada at the café.\n \n Entry 30: Logged on 15 April, wind from the north, two boats out.\n \n Entry 31: Logged on 22 April, wind from the north-east, the ferry late.\n \n Entry 32: Logged on 1 April, wind from the east, nets mended on the stone pier.\n \n Entry 33: Logged on 8 April, wind from the south, fog until noon.\n \n Entry 34: Logged on 15 April, wind from the west, a letter for Ada at the café.\n \n Entry 35: Logged on 22 April, wind from the north, two boats out.\n \n Entry 36: Logged on 1 April, wind from the north-east, the ferry late.\n \n Entry 37: Logged on 8 April, wind from the east, nets mended on the stone pier.\n \n Entry 38: Logged on 15 April, wind from the south, fog until noon.\n \n Entry 39: Logged on 22 April, wind from the west, a letter for Ada at the café.\n \n Entry 40: Logged on 1 April, wind from the north, two boats out.\n \n Entry 41: Logged on 8 April, wind from the north-east, the ferry late.\n \n Entry 42: Logged on 15 April, wind from the east, nets mended on the stone pier.\n \n Entry 43: Logged on 22 April, wind from the south, fog until noon.\n \n Entry 44: Logged on 1 April, wind from the west, a letter for Ada at the café.\n \n Entry 45: Logged on 8 April, wind from the north, two boats out.\n \n Entry 46: Logged on 15 April, wind from the north-east, the ferry late.\n \n Entry 47: Logged on 22 April, wind from the east, nets mended on the stone pier.\n \n Entry 48: Logged on 1 April, wind from the south, fog until noon.\n \n Entry 49: Logged on 8 April, wind from the west, a letter for Ada at the café.\n \n Entry 50: Logged on 15 April, wind from the north, two boats out.\n \n Entry 51: Logged on 22 April, wind from the north-east, the ferry late.\n \n Entry 52: Logged on 1 April, wind from the east, nets mended on the stone pier.\n \n Entry 53: Logged on 8 April, wind from the south, fog until noon.\n \n Entry 54: Logged on 15 April, wind from the west, a letter for Ada at the café.\n \n Entry 55: Logged on 22 April, wind from the north, two boats out.\n \n Entry 56: Logged on 1 April, wind from the north-east, the ferry late.\n \n Entry 57: Logged on 8 April, wind from the east, nets mended on the stone pier.\n \n Entry 58: Logged on 15 April, wind from the south, fog until noon.\n \n Entry 59: Logged on 22 April, wind from the west, a letter for Ada at the café.\n \n Entry 60: Logged on 1 May, wind from the north, two boats out.\n \n Entry 61: Logged on 8 May, wind from the north-east, the ferry late.\n \n Entry 62: Logged on 15 May, wind from the east, nets mended on the stone pier.\n \n Entry 63: Logged on 22 May, wind from the south, fog until noon.\n \n Entry 64: Logged on 1 May, wind from the west, a letter for Ada at the café.\n \n Entry 65: Logged on 8 May, wind from the north, two boats out.\n \n Entry 66: Logged on 15 May, wind from the north-east, the ferry late.\n \n Entry 67: Logged on 22 May, wind from the east, nets mended on the stone pier.\n \n Entry 68: Logged on 1 May, wind from the south, fog until noon.\n \n Entry 69: Logged on 8 May, wind from the west, a letter for Ada at the café.\n \n Entry 70: Logged on 15 May, wind from the north, two boats out.\n \n Entry 71: Logged on 22 May, wind from the north-east, the ferry late.\n \n Entry 72: Logged on 1 May, wind from the east, nets mended on the stone pier.\n \n Entry 73: Logged on 8 May, wind from the south, fog until noon.\n \n Entry 74: Logged on 15 May, wind from the west, a letter for Ada at the café.\n \n Entry 75: Logged on 22 May, wind from the north, two boats out.\n \n Entry 76: Logged on 1 May, wind from the north-east, the ferry late.\n \n Entry 77: Logged on 8 May, wind from the east, nets mended on the stone pier.\n \n Entry 78: Logged on 15 May, wind from the south, fog until noon.\n \n Entry 79: Logged on 22 May, wind from the west, a letter for Ada at the café.\n \n-Entry 80: Logged on 1 May, wind from the north, two boats out.\n+Entry 80: Logged on 11 May, wind from the north, two boats out.\n \n Entry 81: Logged on 8 May, wind from the north-east, the ferry late.\n \n Entry 82: Logged on 15 May, wind from the east, nets mended on the stone pier.\n \n Entry 83: Logged on 22 May, wind from the south, fog until noon.\n \n Entry 84: Logged on 1 May, wind from the west, a letter for Ada at the café.\n \n Entry 85: Logged on 8 May, wind from the north, two boats out.\n \n Entry 86: Logged on 15 May, wind from the north-east, the ferry late.\n \n Entry 87: Logged on 22 May, wind from the east, nets mended on the stone pier.\n \n Entry 88: Logged on 1 May, wind from the south, fog until noon.\n \n Entry 89: Logged on 8 May, wind from the west, a letter for Ada at the café.\n \n Entry 90: Logged on 15 June, wind from the north, two boats out.\n \n Entry 91: Logged on 22 June, wind from the north-east, the ferry late.\n \n Entry 92: Logged on 1 June, wind from the east, nets mended on the stone pier.\n \n Entry 93: Logged on 8 June, wind from the south, fog until noon.\n \n Entry 94: Logged on 15 June, wind from the west, a letter for Ada at the café.\n \n Entry 95: Logged on 22 June, wind from the north, two boats out.\n \n Entry 96: Logged on 1 June, wind from the north-east, the ferry late.\n \n Entry 97: Logged on 8 June, wind from the east, nets mended on the stone pier.\n \n Entry 98: Logged on 15 June, wind from the south, fog until noon.\n \n Entry 99: Logged on 22 June, wind from the west, a letter for Ada at the café.\n \n Entry 100: Logged on 1 June, wind from the north, two boats out.\n \n Entry 101: Logged on 8 June, wind from the north-east, the ferry late.\n \n Entry 102: Logged on 15 June, wind from the east, nets mended on the stone pier.\n \n Entry 103: Logged on 22 June, wind from the south, fog until noon.\n \n Entry 104: Logged on 1 June, wind from the west, a letter for Ada at the café.\n \n Entry 105: Logged on 8 June, wind from the north, two boats out.\n \n Entry 106: Logged on 15 June, wind from the north-east, the ferry late.\n \n Entry 107: Logged on 22 June, wind from the east, nets mended on the stone pier.\n \n Entry 108: Logged on 1 June, wind from the south, fog until noon.\n \n Entry 109: Logged on 8 June, wind from the west, a letter for Ada at the café.\n \n Entry 110: Logged on 15 June, wind from the north, two boats out.\n \n Entry 111: Logged on 22 June, wind from the north-east, the ferry late.\n \n Entry 112: Logged on 1 June, wind from the east, nets mended on the stone pier.\n \n Entry 113: Logged on 8 June, wind from the south, fog until noon.\n \n Entry 114: Logged on 15 June, wind from the west, a letter for Ada at the café.\n \n Entry 115: Logged on 22 June, wind from the north, two boats out.\n \n Entry 116: Logged on 1 June, wind from the north-east, the ferry late.\n \n Entry 117: Logged on 8 June, wind from the east, nets mended on the stone pier.\n \n Entry 118: Logged on 15 June, wind from the south, fog until noon.\n \n Entry 119: Logged on 22 June, wind from the west, a letter for Ada at the café.\n \n Entry 120: Logged on 1 June, wind from the north, two boats out.\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "full" : true,
+        "hash" : "38c258398f9bc5fabea50c73d66e0afae909cabb",
+        "oldPath" : "chapters/02-the-harbour.md",
+        "parent" : "98d350b9c007f16e049be8305000f8da77978f89",
+        "path" : "chapters/02-harbour.md"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/chapters/02-the-harbour.md b/chapters/02-harbour.md\nsimilarity index 99%\nrename from chapters/02-the-harbour.md\nrename to chapters/02-harbour.md\nindex 51dbe31..7f475dc 100644\n--- a/chapters/02-the-harbour.md\n+++ b/chapters/02-harbour.md\n@@ -1,55 +1,55 @@\n ---\n title: The Harbour\n draft: 2\n ---\n \n # The Harbour\n \n The harbour woke long before the town did. Boats knocked against the pier, and\n somewhere a radio was playing a song Ada only half remembered.\n \n She found the timetable pinned inside the café window:\n \n | Ship | Arrives | Berth |\n | --- | --- | --- |\n | Morning Star | 06:40 | North |\n | Gull's Rest | 11:45 | Stone pier |\n | Evening Ferry | 18:30 | Ferry pier |\n | Night Mail | 22:05 | North |\n \n ```text\n Tides, week 12\n High: 05:30, 17:58\n Low:  11:25, 23:51\n ```\n \n ## Things to ask about\n \n - the boathouse\n   - who has the other key\n   - when it was last opened\n   - whether the roof still leaks\n - the lighthouse\n \n-Errands:\n+Chores:\n \n - [x] post the letter to Ruth\n - [ ] buy bread before noon\n - [x] find the café\n \n The [harbour office](https://example.com/harbour) keeps the old ledgers, and\n the [museum][museum] has photographs from before the new pier.\n \n ![Map of the harbour](../images/map.svg)\n \n ![Gull](https://example.com/gull.jpg)\n \n The café owner called the storm <span class=\"name\">the Long Night</span>, and said nothing more.\n \n ---\n \n When the light went, Ada climbed onto the sea wall, unfolded the first letter, and found she already knew it by heart.\n \n The second letter she kept for the morning.\n \n [museum]: https://example.com/museum\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "full" : true,
+        "hash" : "98d350b9c007f16e049be8305000f8da77978f89",
+        "parent" : "75eeac0cb661238dfe27aa97e8dabce03d9ed043",
+        "path" : "chapters/02-the-harbour.md"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/chapters/02-the-harbour.md b/chapters/02-the-harbour.md\nindex 8e1fff9..51dbe31 100644\n--- a/chapters/02-the-harbour.md\n+++ b/chapters/02-the-harbour.md\n@@ -1,53 +1,55 @@\n ---\n title: The Harbour\n draft: 2\n ---\n \n # The Harbour\n \n-The harbour woke before the town did. Boats knocked against the pier, and\n-somewhere a radio was playing a song Ada half remembered.\n+The harbour woke long before the town did. Boats knocked against the pier, and\n+somewhere a radio was playing a song Ada only half remembered.\n \n She found the timetable pinned inside the café window:\n \n | Ship | Arrives | Berth |\n | --- | --- | --- |\n | Morning Star | 06:40 | North |\n-| Gull's Rest | 11:15 | Stone pier |\n+| Gull's Rest | 11:45 | Stone pier |\n | Evening Ferry | 18:30 | Ferry pier |\n+| Night Mail | 22:05 | North |\n \n ```text\n Tides, week 12\n-High: 05:12, 17:40\n+High: 05:30, 17:58\n Low:  11:25, 23:51\n ```\n \n-Things to ask about:\n+## Things to ask about\n \n - the boathouse\n   - who has the other key\n   - when it was last opened\n+  - whether the roof still leaks\n - the lighthouse\n \n Errands:\n \n-- [ ] post the letter to Ruth\n+- [x] post the letter to Ruth\n - [ ] buy bread before noon\n - [x] find the café\n \n The [harbour office](https://example.com/harbour) keeps the old ledgers, and\n the [museum][museum] has photographs from before the new pier.\n \n ![Map of the harbour](../images/map.svg)\n \n ![Gull](https://example.com/gull.jpg)\n \n The café owner called the storm <span class=\"name\">the Long Night</span>, and said nothing more.\n \n ---\n \n-By evening the wind had dropped. Ada sat on the sea wall and read the first letter again.\n+When the light went, Ada climbed onto the sea wall, unfolded the first letter, and found she already knew it by heart.\n \n The second letter she kept for the morning.\n \n [museum]: https://example.com/museum\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "full" : true,
+        "hash" : "ae557039c64cfd9c6be66e41e591fcac583f9aff",
+        "parent" : "c2dd6a248726a7739444797b299e8a846557f8aa",
+        "path" : "chapters/02-the-harbour.md"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/chapters/02-the-harbour.md b/chapters/02-the-harbour.md\nnew file mode 100644\nindex 0000000..8e1fff9\n--- /dev/null\n+++ b/chapters/02-the-harbour.md\n@@ -0,0 +1,53 @@\n+---\n+title: The Harbour\n+draft: 2\n+---\n+\n+# The Harbour\n+\n+The harbour woke before the town did. Boats knocked against the pier, and\n+somewhere a radio was playing a song Ada half remembered.\n+\n+She found the timetable pinned inside the café window:\n+\n+| Ship | Arrives | Berth |\n+| --- | --- | --- |\n+| Morning Star | 06:40 | North |\n+| Gull's Rest | 11:15 | Stone pier |\n+| Evening Ferry | 18:30 | Ferry pier |\n+\n+```text\n+Tides, week 12\n+High: 05:12, 17:40\n+Low:  11:25, 23:51\n+```\n+\n+Things to ask about:\n+\n+- the boathouse\n+  - who has the other key\n+  - when it was last opened\n+- the lighthouse\n+\n+Errands:\n+\n+- [ ] post the letter to Ruth\n+- [ ] buy bread before noon\n+- [x] find the café\n+\n+The [harbour office](https://example.com/harbour) keeps the old ledgers, and\n+the [museum][museum] has photographs from before the new pier.\n+\n+![Map of the harbour](../images/map.svg)\n+\n+![Gull](https://example.com/gull.jpg)\n+\n+The café owner called the storm <span class=\"name\">the Long Night</span>, and said nothing more.\n+\n+---\n+\n+By evening the wind had dropped. Ada sat on the sea wall and read the first letter again.\n+\n+The second letter she kept for the morning.\n+\n+[museum]: https://example.com/museum\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "full" : true,
+        "hash" : "c2dd6a248726a7739444797b299e8a846557f8aa",
+        "parent" : "f23dfbc3281e36e29a1e8f9d4038c5b00637c6dc",
+        "path" : "chapters/01-arrival.md"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/chapters/01-arrival.md b/chapters/01-arrival.md\nindex c32b277..45270a8 100644\n--- a/chapters/01-arrival.md\n+++ b/chapters/01-arrival.md\n@@ -1,21 +1,22 @@\n # Arrival\n \n The ferry came in under a low sky, and Ada stood at the rail with her one bag.\n \n-The town was smaller than her mother had described it, a row of grey houses\n+The town was smaller than her mother had promised, a row of slate-grey houses\n leaning toward the water as if they were listening for something.\n \n-She had not been back in twenty years. The harbour master's hut was gone, and in its\n-place stood a café with blue shutters and a chalkboard promising soup.\n+She had not been back in twenty years. The harbour master's hut\n+was gone, and in its place stood a café with blue shutters and a\n+chalkboard promising soup.\n \n-She had brought three things, and she was *still* not sure about the last one:\n+She had brought three things, and she was *still* not sure about the **last** one:\n \n - a notebook with a green cover\n - her mother's letters, tied with string\n-- a key she had never used\n-\n-A dog ran the length of the quay and back, barking at the gulls as if they owed it money.\n+- a brass key she had never once used\n \n > The sea keeps what it is given, and returns it when it likes.\n \n She walked up the hill with the wind at her back, and did not look round.\n+\n+At the top, the house was waiting, its windows dark and its door unlocked.\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "full" : true,
+        "hash" : "c2dd6a248726a7739444797b299e8a846557f8aa",
+        "parent" : "f23dfbc3281e36e29a1e8f9d4038c5b00637c6dc",
+        "path" : "notes.txt"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/notes.txt b/notes.txt\nindex 627e675..00d883a 100644\n--- a/notes.txt\n+++ b/notes.txt\n@@ -1,8 +1,11 @@\n Ada's mother left the island in 1998.\n She wrote every month until the letters stopped.\n \n The harbour has two piers: the old stone one\n-and the ferry pier built in 1974.\n+and the ferry pier rebuilt in 1981.\n \n Remember: the key opens the boathouse,\n not the house.\n+\n+Ask the café owner about the lighthouse keeper\n+and the winter of the storm.\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "full" : true,
+        "hash" : "f23dfbc3281e36e29a1e8f9d4038c5b00637c6dc",
+        "parent" : "empty",
+        "path" : "chapters/01-arrival.md"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/chapters/01-arrival.md b/chapters/01-arrival.md\nnew file mode 100644\nindex 0000000..c32b277\n--- /dev/null\n+++ b/chapters/01-arrival.md\n@@ -0,0 +1,21 @@\n+# Arrival\n+\n+The ferry came in under a low sky, and Ada stood at the rail with her one bag.\n+\n+The town was smaller than her mother had described it, a row of grey houses\n+leaning toward the water as if they were listening for something.\n+\n+She had not been back in twenty years. The harbour master's hut was gone, and in its\n+place stood a café with blue shutters and a chalkboard promising soup.\n+\n+She had brought three things, and she was *still* not sure about the last one:\n+\n+- a notebook with a green cover\n+- her mother's letters, tied with string\n+- a key she had never used\n+\n+A dog ran the length of the quay and back, barking at the gulls as if they owed it money.\n+\n+> The sea keeps what it is given, and returns it when it likes.\n+\n+She walked up the hill with the wind at her back, and did not look round.\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "full" : true,
+        "hash" : "f23dfbc3281e36e29a1e8f9d4038c5b00637c6dc",
+        "parent" : "empty",
+        "path" : "notes.txt"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/notes.txt b/notes.txt\nnew file mode 100644\nindex 0000000..627e675\n--- /dev/null\n+++ b/notes.txt\n@@ -0,0 +1,8 @@\n+Ada's mother left the island in 1998.\n+She wrote every month until the letters stopped.\n+\n+The harbour has two piers: the old stone one\n+and the ferry pier built in 1974.\n+\n+Remember: the key opens the boathouse,\n+not the house.\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "017e76e163671dd6748775be40968b8c7f0896f3",
+        "parent" : "38c258398f9bc5fabea50c73d66e0afae909cabb",
+        "path" : "appendix.md"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/appendix.md b/appendix.md\nnew file mode 100644\nindex 0000000..ae5d931\n--- /dev/null\n+++ b/appendix.md\n@@ -0,0 +1,241 @@\n+# Appendix\n+\n+Entry 1: Logged on 8 March, wind from the north-east, the ferry late.\n+\n+Entry 2: Logged on 15 March, wind from the east, nets mended on the stone pier.\n+\n+Entry 3: Logged on 22 March, wind from the south, fog until noon.\n+\n+Entry 4: Logged on 1 March, wind from the west, a letter for Ada at the café.\n+\n+Entry 5: Logged on 8 March, wind from the north, two boats out.\n+\n+Entry 6: Logged on 15 March, wind from the north-east, the ferry late.\n+\n+Entry 7: Logged on 22 March, wind from the east, nets mended on the stone pier.\n+\n+Entry 8: Logged on 1 March, wind from the south, fog until noon.\n+\n+Entry 9: Logged on 8 March, wind from the west, a letter for Ada at the café.\n+\n+Entry 10: Logged on 15 March, wind from the north, two boats out.\n+\n+Entry 11: Logged on 22 March, wind from the north-east, the ferry late.\n+\n+Entry 12: Logged on 1 March, wind from the east, nets mended on the stone pier.\n+\n+Entry 13: Logged on 8 March, wind from the south, fog until noon.\n+\n+Entry 14: Logged on 15 March, wind from the west, a letter for Ada at the café.\n+\n+Entry 15: Logged on 22 March, wind from the north, two boats out.\n+\n+Entry 16: Logged on 1 March, wind from the north-east, the ferry late.\n+\n+Entry 17: Logged on 8 March, wind from the east, nets mended on the stone pier.\n+\n+Entry 18: Logged on 15 March, wind from the south, fog until noon.\n+\n+Entry 19: Logged on 22 March, wind from the west, a letter for Ada at the café.\n+\n+Entry 20: Logged on 1 March, wind from the north, two boats out.\n+\n+Entry 21: Logged on 8 March, wind from the north-east, the ferry late.\n+\n+Entry 22: Logged on 15 March, wind from the east, nets mended on the stone pier.\n+\n+Entry 23: Logged on 22 March, wind from the south, fog until noon.\n+\n+Entry 24: Logged on 1 March, wind from the west, a letter for Ada at the café.\n+\n+Entry 25: Logged on 8 March, wind from the north, two boats out.\n+\n+Entry 26: Logged on 15 March, wind from the north-east, the ferry late.\n+\n+Entry 27: Logged on 22 March, wind from the east, nets mended on the stone pier.\n+\n+Entry 28: Logged on 1 March, wind from the south, fog until noon.\n+\n+Entry 29: Logged on 8 March, wind from the west, a letter for Ada at the café.\n+\n+Entry 30: Logged on 15 April, wind from the north, two boats out.\n+\n+Entry 31: Logged on 22 April, wind from the north-east, the ferry late.\n+\n+Entry 32: Logged on 1 April, wind from the east, nets mended on the stone pier.\n+\n+Entry 33: Logged on 8 April, wind from the south, fog until noon.\n+\n+Entry 34: Logged on 15 April, wind from the west, a letter for Ada at the café.\n+\n+Entry 35: Logged on 22 April, wind from the north, two boats out.\n+\n+Entry 36: Logged on 1 April, wind from the north-east, the ferry late.\n+\n+Entry 37: Logged on 8 April, wind from the east, nets mended on the stone pier.\n+\n+Entry 38: Logged on 15 April, wind from the south, fog until noon.\n+\n+Entry 39: Logged on 22 April, wind from the west, a letter for Ada at the café.\n+\n+Entry 40: Logged on 1 April, wind from the north, two boats out.\n+\n+Entry 41: Logged on 8 April, wind from the north-east, the ferry late.\n+\n+Entry 42: Logged on 15 April, wind from the east, nets mended on the stone pier.\n+\n+Entry 43: Logged on 22 April, wind from the south, fog until noon.\n+\n+Entry 44: Logged on 1 April, wind from the west, a letter for Ada at the café.\n+\n+Entry 45: Logged on 8 April, wind from the north, two boats out.\n+\n+Entry 46: Logged on 15 April, wind from the north-east, the ferry late.\n+\n+Entry 47: Logged on 22 April, wind from the east, nets mended on the stone pier.\n+\n+Entry 48: Logged on 1 April, wind from the south, fog until noon.\n+\n+Entry 49: Logged on 8 April, wind from the west, a letter for Ada at the café.\n+\n+Entry 50: Logged on 15 April, wind from the north, two boats out.\n+\n+Entry 51: Logged on 22 April, wind from the north-east, the ferry late.\n+\n+Entry 52: Logged on 1 April, wind from the east, nets mended on the stone pier.\n+\n+Entry 53: Logged on 8 April, wind from the south, fog until noon.\n+\n+Entry 54: Logged on 15 April, wind from the west, a letter for Ada at the café.\n+\n+Entry 55: Logged on 22 April, wind from the north, two boats out.\n+\n+Entry 56: Logged on 1 April, wind from the north-east, the ferry late.\n+\n+Entry 57: Logged on 8 April, wind from the east, nets mended on the stone pier.\n+\n+Entry 58: Logged on 15 April, wind from the south, fog until noon.\n+\n+Entry 59: Logged on 22 April, wind from the west, a letter for Ada at the café.\n+\n+Entry 60: Logged on 1 May, wind from the north, two boats out.\n+\n+Entry 61: Logged on 8 May, wind from the north-east, the ferry late.\n+\n+Entry 62: Logged on 15 May, wind from the east, nets mended on the stone pier.\n+\n+Entry 63: Logged on 22 May, wind from the south, fog until noon.\n+\n+Entry 64: Logged on 1 May, wind from the west, a letter for Ada at the café.\n+\n+Entry 65: Logged on 8 May, wind from the north, two boats out.\n+\n+Entry 66: Logged on 15 May, wind from the north-east, the ferry late.\n+\n+Entry 67: Logged on 22 May, wind from the east, nets mended on the stone pier.\n+\n+Entry 68: Logged on 1 May, wind from the south, fog until noon.\n+\n+Entry 69: Logged on 8 May, wind from the west, a letter for Ada at the café.\n+\n+Entry 70: Logged on 15 May, wind from the north, two boats out.\n+\n+Entry 71: Logged on 22 May, wind from the north-east, the ferry late.\n+\n+Entry 72: Logged on 1 May, wind from the east, nets mended on the stone pier.\n+\n+Entry 73: Logged on 8 May, wind from the south, fog until noon.\n+\n+Entry 74: Logged on 15 May, wind from the west, a letter for Ada at the café.\n+\n+Entry 75: Logged on 22 May, wind from the north, two boats out.\n+\n+Entry 76: Logged on 1 May, wind from the north-east, the ferry late.\n+\n+Entry 77: Logged on 8 May, wind from the east, nets mended on the stone pier.\n+\n+Entry 78: Logged on 15 May, wind from the south, fog until noon.\n+\n+Entry 79: Logged on 22 May, wind from the west, a letter for Ada at the café.\n+\n+Entry 80: Logged on 1 May, wind from the north, two boats out.\n+\n+Entry 81: Logged on 8 May, wind from the north-east, the ferry late.\n+\n+Entry 82: Logged on 15 May, wind from the east, nets mended on the stone pier.\n+\n+Entry 83: Logged on 22 May, wind from the south, fog until noon.\n+\n+Entry 84: Logged on 1 May, wind from the west, a letter for Ada at the café.\n+\n+Entry 85: Logged on 8 May, wind from the north, two boats out.\n+\n+Entry 86: Logged on 15 May, wind from the north-east, the ferry late.\n+\n+Entry 87: Logged on 22 May, wind from the east, nets mended on the stone pier.\n+\n+Entry 88: Logged on 1 May, wind from the south, fog until noon.\n+\n+Entry 89: Logged on 8 May, wind from the west, a letter for Ada at the café.\n+\n+Entry 90: Logged on 15 June, wind from the north, two boats out.\n+\n+Entry 91: Logged on 22 June, wind from the north-east, the ferry late.\n+\n+Entry 92: Logged on 1 June, wind from the east, nets mended on the stone pier.\n+\n+Entry 93: Logged on 8 June, wind from the south, fog until noon.\n+\n+Entry 94: Logged on 15 June, wind from the west, a letter for Ada at the café.\n+\n+Entry 95: Logged on 22 June, wind from the north, two boats out.\n+\n+Entry 96: Logged on 1 June, wind from the north-east, the ferry late.\n+\n+Entry 97: Logged on 8 June, wind from the east, nets mended on the stone pier.\n+\n+Entry 98: Logged on 15 June, wind from the south, fog until noon.\n+\n+Entry 99: Logged on 22 June, wind from the west, a letter for Ada at the café.\n+\n+Entry 100: Logged on 1 June, wind from the north, two boats out.\n+\n+Entry 101: Logged on 8 June, wind from the north-east, the ferry late.\n+\n+Entry 102: Logged on 15 June, wind from the east, nets mended on the stone pier.\n+\n+Entry 103: Logged on 22 June, wind from the south, fog until noon.\n+\n+Entry 104: Logged on 1 June, wind from the west, a letter for Ada at the café.\n+\n+Entry 105: Logged on 8 June, wind from the north, two boats out.\n+\n+Entry 106: Logged on 15 June, wind from the north-east, the ferry late.\n+\n+Entry 107: Logged on 22 June, wind from the east, nets mended on the stone pier.\n+\n+Entry 108: Logged on 1 June, wind from the south, fog until noon.\n+\n+Entry 109: Logged on 8 June, wind from the west, a letter for Ada at the café.\n+\n+Entry 110: Logged on 15 June, wind from the north, two boats out.\n+\n+Entry 111: Logged on 22 June, wind from the north-east, the ferry late.\n+\n+Entry 112: Logged on 1 June, wind from the east, nets mended on the stone pier.\n+\n+Entry 113: Logged on 8 June, wind from the south, fog until noon.\n+\n+Entry 114: Logged on 15 June, wind from the west, a letter for Ada at the café.\n+\n+Entry 115: Logged on 22 June, wind from the north, two boats out.\n+\n+Entry 116: Logged on 1 June, wind from the north-east, the ferry late.\n+\n+Entry 117: Logged on 8 June, wind from the east, nets mended on the stone pier.\n+\n+Entry 118: Logged on 15 June, wind from the south, fog until noon.\n+\n+Entry 119: Logged on 22 June, wind from the west, a letter for Ada at the café.\n+\n+Entry 120: Logged on 1 June, wind from the north, two boats out.\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "0ab85b8b5e9059d2a3f042e25ecc929ad5a0d3ae",
+        "parent" : "017e76e163671dd6748775be40968b8c7f0896f3",
+        "path" : "appendix.md"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/appendix.md b/appendix.md\nindex ae5d931..a740dd0 100644\n--- a/appendix.md\n+++ b/appendix.md\n@@ -158,7 +158,7 @@ Entry 78: Logged on 15 May, wind from the south, fog until noon.\n \n Entry 79: Logged on 22 May, wind from the west, a letter for Ada at the café.\n \n-Entry 80: Logged on 1 May, wind from the north, two boats out.\n+Entry 80: Logged on 11 May, wind from the north, two boats out.\n \n Entry 81: Logged on 8 May, wind from the north-east, the ferry late.\n \n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "300be7d45f5af3e1db896c233eb8148f99b6366a",
+        "parent" : "0ab85b8b5e9059d2a3f042e25ecc929ad5a0d3ae",
+        "path" : "build.js"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/build.js b/build.js\nindex c4a3b81..4deb840 100644\n--- a/build.js\n+++ b/build.js\n@@ -1,5 +1,4 @@\n const fs = require('fs');\n \n-for (const file of fs.readdirSync('chapters')) {\n-  console.log(`Building ${file}`);\n-}\n+const files = fs.readdirSync('chapters').filter((file) => file.endsWith('.md'));\n+console.log(`Building ${files.length} chapters`);\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "300be7d45f5af3e1db896c233eb8148f99b6366a",
+        "parent" : "0ab85b8b5e9059d2a3f042e25ecc929ad5a0d3ae",
+        "path" : "fonts/serif.woff2"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/fonts/serif.woff2 b/fonts/serif.woff2\nindex 287ec6b..1834216 100644\nBinary files a/fonts/serif.woff2 and b/fonts/serif.woff2 differ\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "38c258398f9bc5fabea50c73d66e0afae909cabb",
+        "oldPath" : "chapters/02-the-harbour.md",
+        "parent" : "98d350b9c007f16e049be8305000f8da77978f89",
+        "path" : "chapters/02-harbour.md"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/chapters/02-the-harbour.md b/chapters/02-harbour.md\nsimilarity index 99%\nrename from chapters/02-the-harbour.md\nrename to chapters/02-harbour.md\nindex 51dbe31..7f475dc 100644\n--- a/chapters/02-the-harbour.md\n+++ b/chapters/02-harbour.md\n@@ -31,7 +31,7 @@ Low:  11:25, 23:51\n   - whether the roof still leaks\n - the lighthouse\n \n-Errands:\n+Chores:\n \n - [x] post the letter to Ruth\n - [ ] buy bread before noon\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "75eeac0cb661238dfe27aa97e8dabce03d9ed043",
+        "parent" : "ae557039c64cfd9c6be66e41e591fcac583f9aff",
+        "path" : "images/cover.png"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/images/cover.png b/images/cover.png\nindex 7fcb380..489faf6 100644\nBinary files a/images/cover.png and b/images/cover.png differ\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "75eeac0cb661238dfe27aa97e8dabce03d9ed043",
+        "parent" : "ae557039c64cfd9c6be66e41e591fcac583f9aff",
+        "path" : "images/map.svg"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/images/map.svg b/images/map.svg\nindex 6794797..362e7c4 100644\n--- a/images/map.svg\n+++ b/images/map.svg\n@@ -1,5 +1,5 @@\n <svg xmlns=\"http://www.w3.org/2000/svg\" width=\"120\" height=\"80\" viewBox=\"0 0 120 80\">\n   <rect width=\"120\" height=\"80\" fill=\"#dbeef7\"/>\n   <path d=\"M0 50 C 20 40, 40 60, 60 48 S 100 30, 120 42 L 120 80 L 0 80 Z\" fill=\"#c8b98a\" stroke=\"#7a6a3a\"/>\n-  <circle cx=\"44\" cy=\"52\" r=\"4\" fill=\"#d22\"/>\n+  <circle cx=\"78\" cy=\"40\" r=\"4\" fill=\"#1a6\"/>\n </svg>\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "75eeac0cb661238dfe27aa97e8dabce03d9ed043",
+        "parent" : "ae557039c64cfd9c6be66e41e591fcac583f9aff",
+        "path" : "images/sketch.jpg"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/images/sketch.jpg b/images/sketch.jpg\ndeleted file mode 100644\nindex 594a2b9..0000000\nBinary files a/images/sketch.jpg and /dev/null differ\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "98d350b9c007f16e049be8305000f8da77978f89",
+        "parent" : "75eeac0cb661238dfe27aa97e8dabce03d9ed043",
+        "path" : "chapters/02-the-harbour.md"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/chapters/02-the-harbour.md b/chapters/02-the-harbour.md\nindex 8e1fff9..51dbe31 100644\n--- a/chapters/02-the-harbour.md\n+++ b/chapters/02-the-harbour.md\n@@ -5,33 +5,35 @@ draft: 2\n \n # The Harbour\n \n-The harbour woke before the town did. Boats knocked against the pier, and\n-somewhere a radio was playing a song Ada half remembered.\n+The harbour woke long before the town did. Boats knocked against the pier, and\n+somewhere a radio was playing a song Ada only half remembered.\n \n She found the timetable pinned inside the café window:\n \n | Ship | Arrives | Berth |\n | --- | --- | --- |\n | Morning Star | 06:40 | North |\n-| Gull's Rest | 11:15 | Stone pier |\n+| Gull's Rest | 11:45 | Stone pier |\n | Evening Ferry | 18:30 | Ferry pier |\n+| Night Mail | 22:05 | North |\n \n ```text\n Tides, week 12\n-High: 05:12, 17:40\n+High: 05:30, 17:58\n Low:  11:25, 23:51\n ```\n \n-Things to ask about:\n+## Things to ask about\n \n - the boathouse\n   - who has the other key\n   - when it was last opened\n+  - whether the roof still leaks\n - the lighthouse\n \n Errands:\n \n-- [ ] post the letter to Ruth\n+- [x] post the letter to Ruth\n - [ ] buy bread before noon\n - [x] find the café\n \n@@ -46,7 +48,7 @@ The café owner called the storm <span class=\"name\">the Long Night</span>, and s\n \n ---\n \n-By evening the wind had dropped. Ada sat on the sea wall and read the first letter again.\n+When the light went, Ada climbed onto the sea wall, unfolded the first letter, and found she already knew it by heart.\n \n The second letter she kept for the morning.\n \n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "ae557039c64cfd9c6be66e41e591fcac583f9aff",
+        "parent" : "c2dd6a248726a7739444797b299e8a846557f8aa",
+        "path" : "chapters/02-the-harbour.md"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/chapters/02-the-harbour.md b/chapters/02-the-harbour.md\nnew file mode 100644\nindex 0000000..8e1fff9\n--- /dev/null\n+++ b/chapters/02-the-harbour.md\n@@ -0,0 +1,53 @@\n+---\n+title: The Harbour\n+draft: 2\n+---\n+\n+# The Harbour\n+\n+The harbour woke before the town did. Boats knocked against the pier, and\n+somewhere a radio was playing a song Ada half remembered.\n+\n+She found the timetable pinned inside the café window:\n+\n+| Ship | Arrives | Berth |\n+| --- | --- | --- |\n+| Morning Star | 06:40 | North |\n+| Gull's Rest | 11:15 | Stone pier |\n+| Evening Ferry | 18:30 | Ferry pier |\n+\n+```text\n+Tides, week 12\n+High: 05:12, 17:40\n+Low:  11:25, 23:51\n+```\n+\n+Things to ask about:\n+\n+- the boathouse\n+  - who has the other key\n+  - when it was last opened\n+- the lighthouse\n+\n+Errands:\n+\n+- [ ] post the letter to Ruth\n+- [ ] buy bread before noon\n+- [x] find the café\n+\n+The [harbour office](https://example.com/harbour) keeps the old ledgers, and\n+the [museum][museum] has photographs from before the new pier.\n+\n+![Map of the harbour](../images/map.svg)\n+\n+![Gull](https://example.com/gull.jpg)\n+\n+The café owner called the storm <span class=\"name\">the Long Night</span>, and said nothing more.\n+\n+---\n+\n+By evening the wind had dropped. Ada sat on the sea wall and read the first letter again.\n+\n+The second letter she kept for the morning.\n+\n+[museum]: https://example.com/museum\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "c2dd6a248726a7739444797b299e8a846557f8aa",
+        "parent" : "f23dfbc3281e36e29a1e8f9d4038c5b00637c6dc",
+        "path" : "chapters/01-arrival.md"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/chapters/01-arrival.md b/chapters/01-arrival.md\nindex c32b277..45270a8 100644\n--- a/chapters/01-arrival.md\n+++ b/chapters/01-arrival.md\n@@ -2,20 +2,21 @@\n \n The ferry came in under a low sky, and Ada stood at the rail with her one bag.\n \n-The town was smaller than her mother had described it, a row of grey houses\n+The town was smaller than her mother had promised, a row of slate-grey houses\n leaning toward the water as if they were listening for something.\n \n-She had not been back in twenty years. The harbour master's hut was gone, and in its\n-place stood a café with blue shutters and a chalkboard promising soup.\n+She had not been back in twenty years. The harbour master's hut\n+was gone, and in its place stood a café with blue shutters and a\n+chalkboard promising soup.\n \n-She had brought three things, and she was *still* not sure about the last one:\n+She had brought three things, and she was *still* not sure about the **last** one:\n \n - a notebook with a green cover\n - her mother's letters, tied with string\n-- a key she had never used\n-\n-A dog ran the length of the quay and back, barking at the gulls as if they owed it money.\n+- a brass key she had never once used\n \n > The sea keeps what it is given, and returns it when it likes.\n \n She walked up the hill with the wind at her back, and did not look round.\n+\n+At the top, the house was waiting, its windows dark and its door unlocked.\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "c2dd6a248726a7739444797b299e8a846557f8aa",
+        "parent" : "f23dfbc3281e36e29a1e8f9d4038c5b00637c6dc",
+        "path" : "notes.txt"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/notes.txt b/notes.txt\nindex 627e675..00d883a 100644\n--- a/notes.txt\n+++ b/notes.txt\n@@ -2,7 +2,10 @@ Ada's mother left the island in 1998.\n She wrote every month until the letters stopped.\n \n The harbour has two piers: the old stone one\n-and the ferry pier built in 1974.\n+and the ferry pier rebuilt in 1981.\n \n Remember: the key opens the boathouse,\n not the house.\n+\n+Ask the café owner about the lighthouse keeper\n+and the winter of the storm.\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "f23dfbc3281e36e29a1e8f9d4038c5b00637c6dc",
+        "parent" : "empty",
+        "path" : "build.js"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/build.js b/build.js\nnew file mode 100644\nindex 0000000..c4a3b81\n--- /dev/null\n+++ b/build.js\n@@ -0,0 +1,5 @@\n+const fs = require('fs');\n+\n+for (const file of fs.readdirSync('chapters')) {\n+  console.log(`Building ${file}`);\n+}\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "f23dfbc3281e36e29a1e8f9d4038c5b00637c6dc",
+        "parent" : "empty",
+        "path" : "chapters/01-arrival.md"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/chapters/01-arrival.md b/chapters/01-arrival.md\nnew file mode 100644\nindex 0000000..c32b277\n--- /dev/null\n+++ b/chapters/01-arrival.md\n@@ -0,0 +1,21 @@\n+# Arrival\n+\n+The ferry came in under a low sky, and Ada stood at the rail with her one bag.\n+\n+The town was smaller than her mother had described it, a row of grey houses\n+leaning toward the water as if they were listening for something.\n+\n+She had not been back in twenty years. The harbour master's hut was gone, and in its\n+place stood a café with blue shutters and a chalkboard promising soup.\n+\n+She had brought three things, and she was *still* not sure about the last one:\n+\n+- a notebook with a green cover\n+- her mother's letters, tied with string\n+- a key she had never used\n+\n+A dog ran the length of the quay and back, barking at the gulls as if they owed it money.\n+\n+> The sea keeps what it is given, and returns it when it likes.\n+\n+She walked up the hill with the wind at her back, and did not look round.\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "f23dfbc3281e36e29a1e8f9d4038c5b00637c6dc",
+        "parent" : "empty",
+        "path" : "fonts/serif.woff2"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/fonts/serif.woff2 b/fonts/serif.woff2\nnew file mode 100644\nindex 0000000..287ec6b\nBinary files /dev/null and b/fonts/serif.woff2 differ\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "f23dfbc3281e36e29a1e8f9d4038c5b00637c6dc",
+        "parent" : "empty",
+        "path" : "images/cover.png"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/images/cover.png b/images/cover.png\nnew file mode 100644\nindex 0000000..7fcb380\nBinary files /dev/null and b/images/cover.png differ\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "f23dfbc3281e36e29a1e8f9d4038c5b00637c6dc",
+        "parent" : "empty",
+        "path" : "images/map.svg"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/images/map.svg b/images/map.svg\nnew file mode 100644\nindex 0000000..6794797\n--- /dev/null\n+++ b/images/map.svg\n@@ -0,0 +1,5 @@\n+<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"120\" height=\"80\" viewBox=\"0 0 120 80\">\n+  <rect width=\"120\" height=\"80\" fill=\"#dbeef7\"/>\n+  <path d=\"M0 50 C 20 40, 40 60, 60 48 S 100 30, 120 42 L 120 80 L 0 80 Z\" fill=\"#c8b98a\" stroke=\"#7a6a3a\"/>\n+  <circle cx=\"44\" cy=\"52\" r=\"4\" fill=\"#d22\"/>\n+</svg>\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "f23dfbc3281e36e29a1e8f9d4038c5b00637c6dc",
+        "parent" : "empty",
+        "path" : "images/sketch.jpg"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/images/sketch.jpg b/images/sketch.jpg\nnew file mode 100644\nindex 0000000..594a2b9\nBinary files /dev/null and b/images/sketch.jpg differ\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "f23dfbc3281e36e29a1e8f9d4038c5b00637c6dc",
+        "parent" : "empty",
+        "path" : "notes.txt"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/notes.txt b/notes.txt\nnew file mode 100644\nindex 0000000..627e675\n--- /dev/null\n+++ b/notes.txt\n@@ -0,0 +1,8 @@\n+Ada's mother left the island in 1998.\n+She wrote every month until the letters stopped.\n+\n+The harbour has two piers: the old stone one\n+and the ferry pier built in 1974.\n+\n+Remember: the key opens the boathouse,\n+not the house.\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "log",
+      "params" : {
+        "scope" : "all"
+      },
+      "reply" : {
+        "data" : {
+          "limit" : 50000,
+          "log" : "300be7d45f5af3e1db896c233eb8148f99b6366a\u00000ab85b8b5e9059d2a3f042e25ecc929ad5a0d3ae\u0000Mira Okafor\u0000you@example.com\u00001700000540\u0000Speed up the build script\u0000\u00000ab85b8b5e9059d2a3f042e25ecc929ad5a0d3ae\u0000017e76e163671dd6748775be40968b8c7f0896f3\u0000Mira Okafor\u0000you@example.com\u00001700000480\u0000Fix a date in the appendix\u0000\u0000017e76e163671dd6748775be40968b8c7f0896f3\u000038c258398f9bc5fabea50c73d66e0afae909cabb\u0000Mira Okafor\u0000you@example.com\u00001700000420\u0000Add the appendix\u0000Claude Sonnet 5 <noreply@anthropic.com>\u000038c258398f9bc5fabea50c73d66e0afae909cabb\u000098d350b9c007f16e049be8305000f8da77978f89\u0000Mira Okafor\u0000you@example.com\u00001700000360\u0000Rename chapter two\u0000\u000098d350b9c007f16e049be8305000f8da77978f89\u000075eeac0cb661238dfe27aa97e8dabce03d9ed043\u0000Mira Okafor\u0000you@example.com\u00001700000300\u0000Revise chapter two\u0000Claude Sonnet 5 <noreply@anthropic.com>\u000075eeac0cb661238dfe27aa97e8dabce03d9ed043\u0000ae557039c64cfd9c6be66e41e591fcac583f9aff\u0000Mira Okafor\u0000you@example.com\u00001700000240\u0000New cover and map\u0000\u0000ae557039c64cfd9c6be66e41e591fcac583f9aff\u0000c2dd6a248726a7739444797b299e8a846557f8aa\u0000Mira Okafor\u0000you@example.com\u00001700000180\u0000Add chapter two\u0000Claude Sonnet 5 <noreply@anthropic.com>\u0000c2dd6a248726a7739444797b299e8a846557f8aa\u0000f23dfbc3281e36e29a1e8f9d4038c5b00637c6dc\u0000Mira Okafor\u0000you@example.com\u00001700000120\u0000Tighten the opening chapter\u0000Claude Sonnet 5 <noreply@anthropic.com>\u0000f23dfbc3281e36e29a1e8f9d4038c5b00637c6dc\u0000\u0000Mira Okafor\u0000you@example.com\u00001700000060\u0000Start the book\u0000\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "refs",
+      "params" : {
+
+      },
+      "reply" : {
+        "data" : {
+          "agentPatterns" : "",
+          "forEachRef" : "300be7d45f5af3e1db896c233eb8148f99b6366a\u0000\u0000refs/heads/main\u0000\u0000*\n",
+          "head" : "300be7d45f5af3e1db896c233eb8148f99b6366a\n",
+          "remotes" : "",
+          "upstreams" : "refs/heads/main\u0000\n",
+          "userEmail" : "you@example.com\u0000",
+          "worktrees" : "worktree /fixtures/book\u0000HEAD 300be7d45f5af3e1db896c233eb8148f99b6366a\u0000branch refs/heads/main\u0000\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "repoInfo",
+      "params" : {
+
+      },
+      "reply" : {
+        "data" : {
+          "hasCommits" : true,
+          "isShallow" : false,
+          "name" : "repo",
+          "objectFormat" : "sha1",
+          "root" : "/fixtures/book"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "tracks",
+      "params" : {
+
+      },
+      "reply" : {
+        "data" : {
+          "tracks" : "refs/heads/main\u0000\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "uncommitted",
+      "params" : {
+
+      },
+      "reply" : {
+        "data" : {
+          "diffIndex" : ":100644 100644 45270a8a7d1c69229edf71fbe987c474d51cc181 0000000000000000000000000000000000000000 M\u0000chapters/01-arrival.md\u0000:100644 100644 00d883ac8b19dd3ac24d69cd55f952ff1c515096 0000000000000000000000000000000000000000 M\u0000notes.txt\u00001\t1\tchapters/01-arrival.md\u00001\t1\tnotes.txt\u0000",
+          "head" : "300be7d45f5af3e1db896c233eb8148f99b6366a\n",
+          "status" : "1 .M N... 100644 100644 100644 45270a8a7d1c69229edf71fbe987c474d51cc181 45270a8a7d1c69229edf71fbe987c474d51cc181 chapters/01-arrival.md\u00001 .M N... 100644 100644 100644 00d883ac8b19dd3ac24d69cd55f952ff1c515096 00d883ac8b19dd3ac24d69cd55f952ff1c515096 notes.txt\u0000? images/harbour.png\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "uncommittedDiff",
+      "params" : {
+        "full" : true,
+        "parent" : "300be7d45f5af3e1db896c233eb8148f99b6366a",
+        "path" : "chapters/01-arrival.md"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/chapters/01-arrival.md b/chapters/01-arrival.md\nindex 45270a8..45c40b9 100644\n--- a/chapters/01-arrival.md\n+++ b/chapters/01-arrival.md\n@@ -1,22 +1,22 @@\n # Arrival\n \n-The ferry came in under a low sky, and Ada stood at the rail with her one bag.\n+The ferry came in under a low, bruised sky, and Ada stood at the rail with her one bag and her mother's address.\n \n The town was smaller than her mother had promised, a row of slate-grey houses\n leaning toward the water as if they were listening for something.\n \n She had not been back in twenty years. The harbour master's hut\n was gone, and in its place stood a café with blue shutters and a\n chalkboard promising soup.\n \n She had brought three things, and she was *still* not sure about the **last** one:\n \n - a notebook with a green cover\n - her mother's letters, tied with string\n - a brass key she had never once used\n \n > The sea keeps what it is given, and returns it when it likes.\n \n She walked up the hill with the wind at her back, and did not look round.\n \n At the top, the house was waiting, its windows dark and its door unlocked.\n",
+          "working" : "839\n# Arrival\n\nThe ferry came in under a low, bruised sky, and Ada stood at the rail with her one bag and her mother's address.\n\nThe town was smaller than her mother had promised, a row of slate-grey houses\nleaning toward the water as if they were listening for something.\n\nShe had not been back in twenty years. The harbour master's hut\nwas gone, and in its place stood a café with blue shutters and a\nchalkboard promising soup.\n\nShe had brought three things, and she was *still* not sure about the **last** one:\n\n- a notebook with a green cover\n- her mother's letters, tied with string\n- a brass key she had never once used\n\n> The sea keeps what it is given, and returns it when it likes.\n\nShe walked up the hill with the wind at her back, and did not look round.\n\nAt the top, the house was waiting, its windows dark and its door unlocked.\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "uncommittedDiff",
+      "params" : {
+        "full" : true,
+        "parent" : "300be7d45f5af3e1db896c233eb8148f99b6366a",
+        "path" : "notes.txt"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/notes.txt b/notes.txt\nindex 00d883a..2caaaf8 100644\n--- a/notes.txt\n+++ b/notes.txt\n@@ -1,11 +1,11 @@\n Ada's mother left the island in 1998.\n-She wrote every month until the letters stopped.\n+She wrote every month until the spring the letters stopped.\n \n The harbour has two piers: the old stone one\n and the ferry pier rebuilt in 1981.\n \n Remember: the key opens the boathouse,\n not the house.\n \n Ask the café owner about the lighthouse keeper\n and the winter of the storm.\n",
+          "working" : "313\nAda's mother left the island in 1998.\nShe wrote every month until the spring the letters stopped.\n\nThe harbour has two piers: the old stone one\nand the ferry pier rebuilt in 1981.\n\nRemember: the key opens the boathouse,\nnot the house.\n\nAsk the café owner about the lighthouse keeper\nand the winter of the storm.\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "uncommittedDiff",
+      "params" : {
+        "parent" : "300be7d45f5af3e1db896c233eb8148f99b6366a",
+        "path" : "chapters/01-arrival.md"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/chapters/01-arrival.md b/chapters/01-arrival.md\nindex 45270a8..45c40b9 100644\n--- a/chapters/01-arrival.md\n+++ b/chapters/01-arrival.md\n@@ -1,6 +1,6 @@\n # Arrival\n \n-The ferry came in under a low sky, and Ada stood at the rail with her one bag.\n+The ferry came in under a low, bruised sky, and Ada stood at the rail with her one bag and her mother's address.\n \n The town was smaller than her mother had promised, a row of slate-grey houses\n leaning toward the water as if they were listening for something.\n",
+          "working" : "839\n# Arrival\n\nThe ferry came in under a low, bruised sky, and Ada stood at the rail with her one bag and her mother's address.\n\nThe town was smaller than her mother had promised, a row of slate-grey houses\nleaning toward the water as if they were listening for something.\n\nShe had not been back in twenty years. The harbour master's hut\nwas gone, and in its place stood a café with blue shutters and a\nchalkboard promising soup.\n\nShe had brought three things, and she was *still* not sure about the **last** one:\n\n- a notebook with a green cover\n- her mother's letters, tied with string\n- a brass key she had never once used\n\n> The sea keeps what it is given, and returns it when it likes.\n\nShe walked up the hill with the wind at her back, and did not look round.\n\nAt the top, the house was waiting, its windows dark and its door unlocked.\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "uncommittedDiff",
+      "params" : {
+        "parent" : "300be7d45f5af3e1db896c233eb8148f99b6366a",
+        "path" : "notes.txt"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/notes.txt b/notes.txt\nindex 00d883a..2caaaf8 100644\n--- a/notes.txt\n+++ b/notes.txt\n@@ -1,5 +1,5 @@\n Ada's mother left the island in 1998.\n-She wrote every month until the letters stopped.\n+She wrote every month until the spring the letters stopped.\n \n The harbour has two piers: the old stone one\n and the ferry pier rebuilt in 1981.\n",
+          "working" : "313\nAda's mother left the island in 1998.\nShe wrote every month until the spring the letters stopped.\n\nThe harbour has two piers: the old stone one\nand the ferry pier rebuilt in 1981.\n\nRemember: the key opens the boathouse,\nnot the house.\n\nAsk the café owner about the lighthouse keeper\nand the winter of the storm.\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "untrackedDiff",
+      "params" : {
+        "path" : "images/harbour.png"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/images/harbour.png b/images/harbour.png\nnew file mode 100644\nindex 0000000..2e17aea\nBinary files /dev/null and b/images/harbour.png differ\n",
+          "working" : "100\n�PNG\r\n\u001a\n\u0000\u0000\u0000\rIHDR\u0000\u0000\u0000(\u0000\u0000\u0000\u001e\b\u0002\u0000\u0000\u0000ѿˊ\u0000\u0000\u0000+IDATx���1\r\u0000\u0000\b\u0003�iB\u0004\u0012ы\f8��oj�D�b�X,\u0016��b�X�7^Ӡ���3Xn\u0000\u0000\u0000\u0000IEND�B`�"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "worktrees",
+      "params" : {
+        "full" : false
+      },
+      "reply" : {
+        "data" : {
+          "overview" : {
+            "base" : {
+              "commit" : "300be7d45f5af3e1db896c233eb8148f99b6366a",
+              "name" : "main",
+              "ref" : "refs/heads/main"
+            },
+            "commonDir" : "/fixtures/book/.git",
+            "worktrees" : [
+              {
+                "branch" : "refs/heads/main",
+                "comparison" : null,
+                "description" : null,
+                "error" : null,
+                "head" : "300be7d45f5af3e1db896c233eb8148f99b6366a",
+                "hints" : [
+
+                ],
+                "lastActivity" : null,
+                "locked" : null,
+                "main" : true,
+                "overlaps" : [
+
+                ],
+                "path" : "/fixtures/book",
+                "prunable" : false,
+                "uncommitted" : 3,
+                "upstreamGone" : false
+              }
+            ]
+          }
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "worktrees",
+      "params" : {
+        "full" : true
+      },
+      "reply" : {
+        "data" : {
+          "overview" : {
+            "base" : {
+              "commit" : "300be7d45f5af3e1db896c233eb8148f99b6366a",
+              "name" : "main",
+              "ref" : "refs/heads/main"
+            },
+            "commonDir" : "/fixtures/book/.git",
+            "worktrees" : [
+              {
+                "branch" : "refs/heads/main",
+                "comparison" : {
+                  "ahead" : 0,
+                  "behind" : 0,
+                  "files" : 3,
+                  "mergeBase" : "300be7d45f5af3e1db896c233eb8148f99b6366a",
+                  "merged" : {
+                    "by" : "ancestry"
+                  },
+                  "paths" : [
+                    "chapters/01-arrival.md",
+                    "images/harbour.png",
+                    "notes.txt"
+                  ]
+                },
+                "description" : null,
+                "error" : null,
+                "head" : "300be7d45f5af3e1db896c233eb8148f99b6366a",
+                "hints" : [
+
+                ],
+                "lastActivity" : 1796941607,
+                "locked" : null,
+                "main" : true,
+                "overlaps" : [
+
+                ],
+                "path" : "/fixtures/book",
+                "prunable" : false,
+                "uncommitted" : 3,
+                "upstreamGone" : false
+              }
+            ]
+          }
+        },
+        "ok" : true
+      }
+    }
+  ],
+  "version" : 1
+}

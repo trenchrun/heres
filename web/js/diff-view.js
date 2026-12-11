@@ -1,11 +1,16 @@
-/** The diff pane: the selected file's header with the layout toggle, and its diff rows or the state shown in their place. */
+/** The diff pane: the selected file's header with its view chooser and the layout toggle, and its diff rows, its file view or the state in their place. */
 
 import { splitRows, unifiedRows } from './diff-model.js';
+import { fileKind, viewTool } from './file-kinds.js';
 import { formatSize, shortHash } from './format.js';
+import { createImageView } from './image-view.js';
 import { noteLabel, placeNotes } from './notes.js';
 import { noteCard } from './notes-view.js';
+import { itemOfRow } from './prose-diff.js';
+import { createProseView } from './prose-view.js';
 import { commentLabel, placeComments } from './review.js';
 import { commentNode } from './review-view.js';
+import { TOOL_NAMES } from './tools.js';
 import { WORDS, fill } from './words.js';
 
 const LAYOUTS = [
@@ -18,11 +23,15 @@ const MODE_NAMES = { 100644: 'regular file', 100755: 'executable', 120000: 'symb
 const MIN_DIGITS = 2;
 const SELECTION_DELAY = 200;
 
-/** Creates the diff pane; its callbacks get the toggled layout, the selected lines' positions, a clicked note's number, comment actions and right-clicks. */
+/** Creates the diff pane, or an `embedded` file section; callbacks get toggled layouts, a chosen view, clicks, selected lines, notes, comments and menus. */
 export function createDiffView(
   root,
   {
+    embedded = false,
     onLayoutChange = () => {},
+    onImageLayoutChange = () => {},
+    onChooseView = () => {},
+    onActivate = () => {},
     onSelectLines = () => {},
     onSelectNote = () => {},
     onAddComment = () => {},
@@ -32,6 +41,7 @@ export function createDiffView(
 ) {
   root.replaceChildren();
   root.classList.add('diff');
+  root.classList.toggle('embedded', embedded);
   const header = element('div', 'diff-header');
   const title = element('div', 'diff-title');
   const toggle = element('div', 'diff-layout');
@@ -51,9 +61,21 @@ export function createDiffView(
   // takes no focus, so the selected lines stay selected
   commentButton.addEventListener('mousedown', (event) => event.preventDefault());
   commentButton.addEventListener('click', () => onAddComment());
-  header.append(title, commentButton, toggle);
+  const chooser = element('div', 'diff-chooser');
+  chooser.setAttribute('role', 'group');
+  chooser.hidden = true;
+  header.append(title, chooser, commentButton, toggle);
   const body = element('div', 'diff-body');
   root.append(header, body);
+  const proseRoot = element('div', 'prose-scroll');
+  const prose = createProseView(proseRoot, {
+    onToggleFold: (rows) => {
+      for (const row of rows) openRows.add(row);
+      redraw();
+    },
+  });
+  const imageRoot = element('div', 'image-scroll');
+  const images = createImageView(imageRoot, { onLayoutChange: onImageLayoutChange });
 
   let words = WORDS.gitTerms;
   let layout = 'unified';
@@ -73,12 +95,21 @@ export function createDiffView(
   let currentComment = null;
   let drawnEditor = null;
   let commenting = true;
+  // the chooser's state, whether its choice waits for the mode, and the prose view's opened folds' rows and highlighted target
+  let choice = null;
+  let choosing = false;
+  const openRows = new Set();
+  let proseTarget = null;
+  let revealTarget = false;
 
   // cards under rows take their scroller's visible width, which leaves out a scroll bar, and their heights follow it
   const fitting = new ResizeObserver((entries) => {
     if (entries.map(({ target }) => fitWidth(target)).includes(true)) alignNotes();
   });
-  const showsRows = () => current !== null && (current.result.state === 'text' || (current.result.state === 'large' && revealed));
+  const showsProse = () => current?.view.kind === 'prose';
+  const showsImage = () => current?.view.kind === 'image';
+  const showsRows = () =>
+    current?.view.kind === 'lines' && (current.result.state === 'text' || (current.result.state === 'large' && revealed));
   const card = ({ note, inDiff = true }, placement) =>
     noteCard(note, {
       label: noteLabel(note, { placement, inDiff }, words),
@@ -103,14 +134,38 @@ export function createDiffView(
   function showHeader(change) {
     headed = change;
     header.hidden = change === null;
-    title.replaceChildren(...(change === null ? [] : headerContent(change, words)));
+    title.replaceChildren(...(change === null ? [] : headerContent(change, words, embedded)));
+  }
+
+  function showChooser() {
+    chooser.hidden = choice === null;
+    chooser.title = choice?.title ?? '';
+    chooser.setAttribute('aria-label', words.views.chooser);
+    chooser.replaceChildren(
+      ...(choice?.options ?? []).map((option) => {
+        const button = element('button', '', option.label);
+        button.setAttribute('aria-pressed', String(option.on === choice.on));
+        button.disabled = choosing;
+        button.addEventListener('click', () => {
+          if (option.on === choice.on || choosing) return;
+          choosing = true;
+          showChooser();
+          onChooseView(choice.tool, option.on);
+        });
+        return button;
+      }),
+    );
   }
 
   function showMessage(change, text, error = false) {
     current = null;
     target = null;
+    proseTarget = null;
     loading = false;
+    choice = null;
+    showChooser();
     showHeader(change);
+    toggle.hidden = false;
     commentButton.hidden = true;
     body.replaceChildren(element('div', error ? 'pane-message error' : 'pane-message', text));
     resetLines();
@@ -120,6 +175,7 @@ export function createDiffView(
     const key = JSON.stringify(positions);
     if (key === reportedLines) return;
     reportedLines = key;
+    if (positions.length > 0) onActivate();
     onSelectLines(positions);
   }
 
@@ -128,13 +184,45 @@ export function createDiffView(
     reportLines([]);
   }
 
+  // cards under an item follow the rows they're under, notes before comments under the same row
+  function proseCards(items, placed, placedComments) {
+    const keys = [...new Set([...placed.under.keys(), ...placedComments.under.keys()])].sort((a, b) => Number(a.split(':')[1]) - Number(b.split(':')[1]));
+    const byItem = new Map();
+    for (const key of keys) {
+      const at = itemOfRow(items, Number(key.split(':')[1]));
+      const nodes = [
+        ...(placed.under.get(key) ?? []).map((entry) => card(entry, 'under')),
+        ...(placedComments.under.get(key) ?? []).map((entry) => commentItem(entry, 'under')),
+      ];
+      byItem.set(at, [...(byItem.get(at) ?? []), ...nodes]);
+    }
+    return byItem;
+  }
+
+  function renderProse(top, placed, placedComments) {
+    const { prose: model, docKind } = current.view;
+    const highlight = new Set((proseTarget ?? []).map(({ index }) => itemOfRow(model.items, index)));
+    const cards = proseCards(model.items, placed, placedComments);
+    const opened = [...openRows, ...(proseTarget ?? []).map(({ index }) => index)];
+    prose.show({ prose: model, docKind, words, top, cards, highlight, openRows: opened, loadImage: current.view.loadImage });
+    body.replaceChildren(proseRoot);
+  }
+
   function render() {
-    const { change, file, result } = current;
-    const rows = showsRows() && file.hunks.length > 0;
+    const { change, file, result, view } = current;
+    const rows = (showsRows() || showsProse()) && file.hunks.length > 0;
     const placed = placeNotes(file, notes, rows);
     const placedComments = placeComments(file, comments, rows);
     const top = [...placed.top.map((entry) => card(entry, 'top')), ...placedComments.top.map((entry) => commentItem(entry, 'top'))];
-    if (rows) {
+    const viewName = TOOL_NAMES[viewTool(fileKind(change))];
+    if (view.tooLong) top.unshift(element('div', 'diff-fallback', fill(words.views.tooLong, { view: viewName })));
+    if (view.reason) top.unshift(element('div', 'diff-fallback', fill(words.images[view.reason], { view: viewName })));
+    if (showsProse()) {
+      renderProse(top, placed, placedComments);
+    } else if (showsImage()) {
+      images.show({ compare: view.compare, words, top });
+      body.replaceChildren(imageRoot);
+    } else if (rows) {
       // notes come before comments under the same row
       const under = (position, side) => {
         const key = `${position.hunk}:${position.index}`;
@@ -178,6 +266,11 @@ export function createDiffView(
     }
   }
 
+  function revealProseTarget() {
+    if (revealTarget && showsProse()) prose.revealHighlight();
+    revealTarget = false;
+  }
+
   function clearSelection() {
     const selection = document.getSelection();
     if (selection !== null && body.contains(selection.anchorNode)) selection.removeAllRanges();
@@ -185,12 +278,13 @@ export function createDiffView(
 
   function redraw() {
     clearSelection();
-    const scrolled = () => [...body.querySelectorAll('.diff-scroll, .diff-side, .diff-stack')];
+    const scrolled = () => [...body.querySelectorAll('.diff-scroll, .diff-side, .diff-stack, .prose-scroll, .image-scroll')];
     const positions = scrolled().map((node) => [node.scrollTop, node.scrollLeft]);
     render();
     scrolled().forEach((node, at) => {
       if (at < positions.length) [node.scrollTop, node.scrollLeft] = positions[at];
     });
+    revealProseTarget();
   }
 
   // cards under a split row leave the same height in both columns, so the rows on both sides stay aligned
@@ -237,16 +331,19 @@ export function createDiffView(
     event.preventDefault();
     const selection = document.getSelection();
     const hasText = selection !== null && !selection.isCollapsed && root.contains(selection.anchorNode) && root.contains(selection.focusNode);
-    onContextMenu({ x: event.clientX, y: event.clientY, hasText });
+    onContextMenu({ x: event.clientX, y: event.clientY, hasText, header: header.contains(event.target) });
+  }
+
+  function selectionChanged() {
+    clearTimeout(selectionTimer);
+    selectionTimer = setTimeout(() => reportLines(selectedPositions(body)), SELECTION_DELAY);
   }
 
   setLayout(layout);
   toggle.setAttribute('aria-label', words.diff.layout);
   root.addEventListener('contextmenu', showMenu);
-  document.addEventListener('selectionchange', () => {
-    clearTimeout(selectionTimer);
-    selectionTimer = setTimeout(() => reportLines(selectedPositions(body)), SELECTION_DELAY);
-  });
+  root.addEventListener('mousedown', () => onActivate());
+  document.addEventListener('selectionchange', selectionChanged);
 
   return {
     /** Shows that no file is selected. */
@@ -259,25 +356,40 @@ export function createDiffView(
     showError(change, text) {
       showMessage(change, text, true);
     },
-    /** Shows a change's patch as its classification says, with the file's notes of a set of `count`, comments and editor; selects a target's rows. */
-    show(change, file, result, lineTarget = null, cards = {}) {
-      current = { change, file, result };
+    /** Shows a change as its classification says, by `view`, with the file's notes of a set of `count`, comments and editor; selects or highlights a target. */
+    show(change, file, result, lineTarget = null, cards = {}, view = { kind: 'lines' }) {
+      current = { change, file, result, view };
       revealed = false;
-      // a large diff keeps the target until the user reveals it
-      target = result.state === 'text' || result.state === 'large' ? lineTarget : null;
+      openRows.clear();
+      // a large diff keeps the target until the user reveals it; a prose view highlights its blocks until another target
+      const targeted = result.state === 'text' || result.state === 'large' ? lineTarget : null;
+      target = view.kind === 'lines' ? targeted : null;
+      proseTarget = view.kind === 'prose' ? (targeted?.positions ?? null) : null;
+      revealTarget = proseTarget !== null;
       setCards(cards);
       showHeader(change);
+      toggle.hidden = view.kind !== 'lines';
       commentButton.hidden = !commenting;
+      proseRoot.scrollTop = 0;
       render();
+      revealProseTarget();
     },
-    /** Redraws the shown file with a new patch and its cards, keeping the scroll position and a large diff the user showed, and dropping a text selection. */
-    update(change, file, result, cards = {}) {
-      current = { change, file, result };
+    /** Redraws the shown file with a new patch, its cards and `view`, keeping the scroll position, opened folds and a large diff the user showed. */
+    update(change, file, result, cards = {}, view = { kind: 'lines' }) {
+      current = { change, file, result, view };
       target = null;
+      proseTarget = null;
       setCards(cards);
       showHeader(change);
+      toggle.hidden = view.kind !== 'lines';
       commentButton.hidden = !commenting;
       redraw();
+    },
+    /** Shows a `chooserState` in the header, enabled again after a choice, or hides the chooser for null. */
+    setChooser(state) {
+      choice = state;
+      choosing = false;
+      showChooser();
     },
     /** Replaces the shown file's notes, of a set of `count`, and redraws in place as `update` does; does nothing when they are the same. */
     setNotes(fileNotes, count = 0) {
@@ -309,8 +421,9 @@ export function createDiffView(
       node?.scrollIntoView({ block: 'nearest' });
       return node !== undefined;
     },
-    /** Returns the selected diff lines' positions, and the split layout's column holding them all, `old` or `new`, else null. */
+    /** Returns the selected diff lines' positions, and the split layout's column holding them all, `old` or `new`, else null; none in a prose or image view. */
     selectedRows() {
+      if (showsProse() || showsImage()) return { positions: [], column: null };
       const rows = selectedRowNodes(body);
       const columns = [...body.querySelectorAll('.diff-split .diff-lines')];
       const sides = new Set(rows.map((row) => ['old', 'new'][columns.indexOf(row.parentElement)] ?? null));
@@ -322,8 +435,14 @@ export function createDiffView(
       currentNote = number;
       for (const node of noteCards()) node.classList.toggle('current', Number(node.dataset.note) === number);
     },
-    /** Selects a target's rows in the shown diff and scrolls to them, or keeps it until the user reveals a large diff; null clears the selection. */
+    /** Selects a target's rows in the shown diff, or highlights a prose view's blocks, and scrolls to them; keeps it for a large diff; null clears it. */
     select(lineTarget) {
+      if (showsProse()) {
+        proseTarget = lineTarget?.positions ?? null;
+        revealTarget = proseTarget !== null;
+        redraw();
+        return;
+      }
       target = lineTarget;
       if (target === null) clearSelection();
       if (target === null || !showsRows()) return;
@@ -338,6 +457,10 @@ export function createDiffView(
     },
     /** Shows diffs in a layout, `unified` or `split`, without reporting it to `onLayoutChange`. */
     setLayout,
+    /** Shows changed images in a layout, `sideBySide` or `blend`, without reporting it to `onImageLayoutChange`. */
+    setImageLayout(value) {
+      images.setLayout(value);
+    },
     /** Switches to the other layout and reports it to `onLayoutChange`. */
     toggleLayout,
     /** Redraws the pane's texts in the window's words, as `update` redraws the shown file. */
@@ -345,6 +468,7 @@ export function createDiffView(
       words = next;
       toggle.setAttribute('aria-label', words.diff.layout);
       showHeader(headed);
+      showChooser();
       if (current !== null) redraw();
       else if (loading) showLoading(headed);
     },
@@ -353,13 +477,32 @@ export function createDiffView(
       clearTimeout(selectionTimer);
       reportLines(selectedPositions(body));
     },
+    /** Stops following the document's selection and the view's sizes, for a view whose root leaves the page. */
+    dispose() {
+      document.removeEventListener('selectionchange', selectionChanged);
+      clearTimeout(selectionTimer);
+      fitting.disconnect();
+      growing.disconnect();
+    },
   };
 }
 
-function headerContent(change, words) {
+/** A section's header before its file loads: the path, with its folders dimmed, the status and the line counts. */
+export function sectionHeader(change, words) {
+  const header = element('div', 'diff-header');
+  const title = element('div', 'diff-title');
+  title.append(...headerContent(change, words, true));
+  header.append(title);
+  return header;
+}
+
+// a section's header dims the path's folders
+function headerContent(change, words, folders) {
   const path = element('span', 'diff-path');
   if (change.oldPath !== null) path.append(element('span', 'diff-old-path', `${change.oldPath} → `));
-  path.append(change.path);
+  const name = change.path.lastIndexOf('/') + 1;
+  if (folders && name > 0) path.append(element('span', 'diff-folder', change.path.slice(0, name)), change.path.slice(name));
+  else path.append(change.path);
   path.title = change.oldPath === null ? change.path : `${change.oldPath} → ${change.path}`;
   const status = element('span', `diff-status status-${change.conflicted ? 'U' : change.status}`, statusText(change, words));
   const counts = element('span', 'file-counts');

@@ -9,7 +9,7 @@ public enum BridgeRequest: Sendable, Equatable {
     case setSelection(SelectionReport), sendSelection(SelectionReport), action(RepoAction)
     case setReview(Review?, unsent: Int), sendReview(Review, sent: [Int], unsent: Int), takeReplies, agentStatus, takeAutoFetch
     case removeWorktree(WorktreeTarget, agentSession: Bool), cleanUp(CleanupRequest)
-    case switchBranch(SwitchRequest), createBranch(name: RefName, start: CommitHash), mode, turnOnTool(String)
+    case switchBranch(SwitchRequest), createBranch(name: RefName, start: CommitHash), mode, setTool(String, on: Bool)
 
     /// The largest `setPrefs` params, in bytes once encoded as JSON.
     public static let prefsLimit = 64 << 10
@@ -49,8 +49,9 @@ public enum BridgeRequest: Sendable, Equatable {
         case "fileDiff":
             return .git(.fileDiff(
                 commit: try params.hash("hash"), parent: try params.parent("parent"), path: try params.path("path"),
-                oldPath: try params.isPresent("oldPath") ? params.path("oldPath") : nil
+                oldPath: try params.isPresent("oldPath") ? params.path("oldPath") : nil, context: try params.context("full")
             ))
+        case "content": return .git(.content(at: try params.isPresent("hash") ? params.hash("hash") : nil, path: try params.path("path")))
         case "blobs": return .git(.blobs(try params.hashes("ids")))
         case "aheadBehind": return .git(.aheadBehind(try params.ref("upstream")))
         case "tracks": return .git(.tracks(params.isPresent("branch") ? try params.localBranch("branch") : nil))
@@ -58,7 +59,7 @@ public enum BridgeRequest: Sendable, Equatable {
         case "uncommittedDiff":
             return .git(.uncommittedDiff(
                 parent: try params.parent("parent"), path: try params.path("path"),
-                oldPath: try params.isPresent("oldPath") ? params.path("oldPath") : nil
+                oldPath: try params.isPresent("oldPath") ? params.path("oldPath") : nil, context: try params.context("full")
             ))
         case "untrackedDiff": return .git(.untrackedDiff(try params.path("path")))
         case "fetch": return .action(.fetch)
@@ -120,11 +121,11 @@ public enum BridgeRequest: Sendable, Equatable {
         case "mode":
             try params.rejectingUnknownKeys([])
             return .mode
-        case "turnOnTool":
-            try params.rejectingUnknownKeys(["tool"])
+        case "setTool":
+            try params.rejectingUnknownKeys(["tool", "on"])
             let tool = try params.string("tool")
             guard ToolCatalog.isSwitch(tool) else { throw .invalidRequest(field: "tool", reason: "expected a switch's id") }
-            return .turnOnTool(tool)
+            return .setTool(tool, on: try params.bool("on"))
         default: throw .invalidRequest(field: "kind", reason: "unknown kind \"\(kind)\"")
         }
     }
@@ -294,6 +295,12 @@ struct Params {
 
     func parent(_ name: String) throws(GitError) -> Parent {
         try string(name) == "empty" ? .emptyTree : .commit(hash(name))
+    }
+
+    /// A diff's context from a boolean asking for the whole file; absent means hunks.
+    func context(_ name: String) throws(GitError) -> DiffContext {
+        guard isPresent(name) else { return .hunks }
+        return try bool(name) ? .wholeFile : .hunks
     }
 
     func scope(_ name: String) throws(GitError) -> LogScope {

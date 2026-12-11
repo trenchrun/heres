@@ -130,6 +130,10 @@ test('modeRows gives Engineering a heading per region, a choice row per choice r
     ['history', 'choice', 'history', 'laneGraph'],
     ['details', 'choice', 'details', 'commitPane'],
     ['changes', 'choice', 'changes', 'lineDiff'],
+    ['fileViews', 'switch', 'renderedMarkdown', false],
+    ['fileViews', 'switch', 'readingView', false],
+    ['fileViews', 'switch', 'imageCompare', false],
+    ['fileViews', 'switch', 'svgCompare', false],
     ['workingState', 'switch', 'uncommitted', true],
     ['workingState', 'switch', 'unsaved', false],
     ['workingState', 'switch', 'worktrees', true],
@@ -151,7 +155,7 @@ test('modeRows gives Engineering a heading per region, a choice row per choice r
   ]);
 });
 
-test('modeRows gives Product its switches, with Uncommitted, Worktrees, Ranges, Status, Send Selection, Fetch, Pull, Switch, New Branch and Remove and Clean Up off', () => {
+test('modeRows gives Product its switches, with the tools Engineering needs off', () => {
   const off = modeRows(parseModesReply(reply()), 'product').filter((row) => row.kind === 'switch' && !row.value);
 
   assert.deepEqual(off.map((row) => row.label), [
@@ -184,7 +188,23 @@ test('modeRows gives each choice region with two tools its second option, descri
     [['plainWords', 'Plain words', 'Plain words: version, draft, combined, what changed, folder, and changes not saved as a version yet.']],
     [['timeline', 'Timeline', 'One card per version, with who made it, when and its summary, and drafts not yet combined as side tracks.']],
     [['timelineCard', 'Timeline card', "The selected version's details in its timeline card. With the lane graph, the commit pane shows."]],
-    [],
+    [['whatChanged', 'What changed', 'One scroll of every changed file, each shown by its file view, under a summary of what changed.']],
+  ]);
+});
+
+test('modeRows heads File views after Changes and describes its switches', () => {
+  const rows = modeRows(parseModesReply(reply()), 'engineering').filter((row) => row.region.id === 'fileViews');
+
+  assert.deepEqual([rows[0].region, ...rows.map((row) => [row.label, row.description])], [
+    {
+      id: 'fileViews',
+      label: 'File views',
+      description: "How each kind of file shows its changes, in the line diff's place and in What changed.",
+    },
+    ['Rendered Markdown', 'Markdown files as formatted documents, with their changes marked inline.'],
+    ['Reading view', 'Text files as documents to read, with their changes marked inline.'],
+    ['Image compare', 'Images side by side, or blended with a slider.'],
+    ['SVG compare', 'SVG files drawn side by side, or blended with a slider.'],
   ]);
 });
 

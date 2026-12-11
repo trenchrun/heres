@@ -1,0 +1,193 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { chooserState, fileKind, imageType, offersView, viewTool } from '../js/file-kinds.js';
+import { WORDS } from '../js/words.js';
+
+const change = (path, fields = {}) => ({ status: 'M', path, oldPath: null, ...fields });
+const tools = (mode, on = []) => ({ mode, own: false, choices: {}, on: new Set(on), error: null });
+const TEXT = { state: 'text' };
+
+test('each extension gives its kind, ignoring case', () => {
+  const kinds = {
+    markdown: ['md', 'markdown', 'mdown', 'mkd', 'mkdn', 'MD', 'Markdown'],
+    text: ['txt', 'text', 'TXT'],
+    image: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'ico', 'tif', 'tiff', 'avif', 'heic', 'heif', 'PNG', 'JpEg'],
+    svg: ['svg', 'SVG'],
+  };
+  for (const [kind, extensions] of Object.entries(kinds)) {
+    for (const extension of extensions) assert.equal(fileKind(change(`docs/file.${extension}`)), kind, extension);
+  }
+});
+
+test('other extensions, no extension and dotfiles are other', () => {
+  for (const path of ['build.js', 'fonts/serif.woff2', 'README', '.md', 'notes.md.orig', 'docs.md/file']) {
+    assert.equal(fileKind(change(path)), 'other', path);
+  }
+});
+
+test('a deletion takes its kind from its old path, and a rename from its new path', () => {
+  assert.equal(fileKind(change('images/sketch.jpg', { status: 'D' })), 'image');
+  assert.equal(fileKind(change('notes.txt', { status: 'R', oldPath: 'notes.md' })), 'text');
+});
+
+test('each kind has its view\'s switch, and other has none', () => {
+  assert.equal(viewTool('markdown'), 'renderedMarkdown');
+  assert.equal(viewTool('text'), 'readingView');
+  assert.equal(viewTool('image'), 'imageCompare');
+  assert.equal(viewTool('svg'), 'svgCompare');
+  assert.equal(viewTool('other'), null);
+});
+
+test('each image extension has its MIME type, ignoring case, and other paths none', () => {
+  const types = {
+    png: 'image/png',
+    jpg: 'image/jpeg',
+    jpeg: 'image/jpeg',
+    gif: 'image/gif',
+    webp: 'image/webp',
+    bmp: 'image/bmp',
+    ico: 'image/x-icon',
+    tif: 'image/tiff',
+    tiff: 'image/tiff',
+    avif: 'image/avif',
+    heic: 'image/heic',
+    heif: 'image/heic',
+    svg: 'image/svg+xml',
+    SVG: 'image/svg+xml',
+  };
+  for (const [extension, type] of Object.entries(types)) assert.equal(imageType(`images/a.${extension}`), type, extension);
+  for (const path of ['chapter.md', 'notes.txt', 'image', 'a.woff2']) assert.equal(imageType(path), null, path);
+});
+
+test('a header offers its kind\'s view for every diff state but submodules, LFS pointers and repositories', () => {
+  const offered = ['text', 'large', 'empty', 'modeOnly', 'unchangedRename'];
+  for (const kind of ['markdown', 'text', 'image', 'svg']) {
+    for (const state of offered) assert.equal(offersView(kind, { state }), true, `${kind} ${state}`);
+    for (const state of ['submodule', 'lfs', 'repository']) assert.equal(offersView(kind, { state }), false, `${kind} ${state}`);
+  }
+});
+
+test('a binary image or SVG offers its view, and binary Markdown or text doesn\'t', () => {
+  assert.equal(offersView('image', { state: 'binary' }), true);
+  assert.equal(offersView('svg', { state: 'binary' }), true);
+  assert.equal(offersView('markdown', { state: 'binary' }), false);
+  assert.equal(offersView('text', { state: 'binary' }), false);
+});
+
+test('other files never offer a view', () => {
+  for (const state of ['text', 'binary', 'large', 'empty']) assert.equal(offersView('other', { state }), false, state);
+});
+
+test('a Markdown file\'s chooser offers Diff and Rendered in git terms, its switch on or off', () => {
+  const options = [
+    { on: false, label: 'Diff' },
+    { on: true, label: 'Rendered' },
+  ];
+  const title = 'Markdown files show this way in Engineering mode.';
+
+  assert.deepEqual(chooserState(change('a.md'), TEXT, tools('engineering'), WORDS.gitTerms), { tool: 'renderedMarkdown', on: false, options, title });
+  assert.deepEqual(chooserState(change('a.md'), TEXT, tools('engineering', ['renderedMarkdown']), WORDS.gitTerms), {
+    tool: 'renderedMarkdown',
+    on: true,
+    options,
+    title,
+  });
+});
+
+test('a Markdown file\'s chooser offers Lines and Formatted in plain words, naming the window\'s mode', () => {
+  assert.deepEqual(chooserState(change('a.md'), TEXT, tools('product', ['renderedMarkdown']), WORDS.plainWords), {
+    tool: 'renderedMarkdown',
+    on: true,
+    options: [
+      { on: false, label: 'Lines' },
+      { on: true, label: 'Formatted' },
+    ],
+    title: 'Markdown files show this way in Product mode.',
+  });
+});
+
+test('a text file\'s chooser offers Diff or Lines, and Reading', () => {
+  assert.deepEqual(chooserState(change('notes.txt'), TEXT, tools('product'), WORDS.gitTerms), {
+    tool: 'readingView',
+    on: false,
+    options: [
+      { on: false, label: 'Diff' },
+      { on: true, label: 'Reading' },
+    ],
+    title: 'Text files show this way in Product mode.',
+  });
+  assert.deepEqual(chooserState(change('notes.txt'), TEXT, tools('engineering', ['readingView']), WORDS.plainWords), {
+    tool: 'readingView',
+    on: true,
+    options: [
+      { on: false, label: 'Lines' },
+      { on: true, label: 'Reading' },
+    ],
+    title: 'Text files show this way in Engineering mode.',
+  });
+});
+
+test('a deleted Markdown file and a large one have the chooser', () => {
+  assert.equal(chooserState(change('old.md', { status: 'D' }), TEXT, tools('engineering'), WORDS.gitTerms)?.tool, 'renderedMarkdown');
+  assert.equal(chooserState(change('big.txt'), { state: 'large' }, tools('engineering'), WORDS.gitTerms)?.tool, 'readingView');
+});
+
+test('the chooser doesn\'t show for other files, binary prose, submodules, LFS pointers or repositories', () => {
+  const on = tools('product', ['renderedMarkdown', 'readingView', 'imageCompare', 'svgCompare']);
+  assert.equal(chooserState(change('build.js'), TEXT, on, WORDS.gitTerms), null);
+  for (const state of ['binary', 'submodule', 'lfs', 'repository']) {
+    assert.equal(chooserState(change('a.md'), { state }, on, WORDS.gitTerms), null, `markdown ${state}`);
+    assert.equal(chooserState(change('a.txt'), { state }, on, WORDS.gitTerms), null, `text ${state}`);
+  }
+});
+
+test('an image\'s chooser offers Info and Compare in git terms, and Details and Compare in plain words', () => {
+  const binary = { state: 'binary' };
+  assert.deepEqual(chooserState(change('images/cover.png'), binary, tools('engineering'), WORDS.gitTerms), {
+    tool: 'imageCompare',
+    on: false,
+    options: [
+      { on: false, label: 'Info' },
+      { on: true, label: 'Compare' },
+    ],
+    title: 'Images show this way in Engineering mode.',
+  });
+  assert.deepEqual(chooserState(change('images/sketch.jpg', { status: 'D' }), binary, tools('product', ['imageCompare']), WORDS.plainWords), {
+    tool: 'imageCompare',
+    on: true,
+    options: [
+      { on: false, label: 'Details' },
+      { on: true, label: 'Compare' },
+    ],
+    title: 'Images show this way in Product mode.',
+  });
+});
+
+test('an SVG\'s chooser offers Diff and Compare in git terms, and Code and Compare in plain words', () => {
+  assert.deepEqual(chooserState(change('images/map.svg'), TEXT, tools('engineering', ['svgCompare']), WORDS.gitTerms), {
+    tool: 'svgCompare',
+    on: true,
+    options: [
+      { on: false, label: 'Diff' },
+      { on: true, label: 'Compare' },
+    ],
+    title: 'SVG files show this way in Engineering mode.',
+  });
+  assert.deepEqual(chooserState(change('images/map.svg'), { state: 'large' }, tools('product'), WORDS.plainWords), {
+    tool: 'svgCompare',
+    on: false,
+    options: [
+      { on: false, label: 'Code' },
+      { on: true, label: 'Compare' },
+    ],
+    title: 'SVG files show this way in Product mode.',
+  });
+});
+
+test('the chooser doesn\'t show for an image or SVG that is a Git LFS pointer, a submodule or a repository', () => {
+  const on = tools('product', ['imageCompare', 'svgCompare']);
+  for (const state of ['submodule', 'lfs', 'repository']) {
+    assert.equal(chooserState(change('cover.png'), { state }, on, WORDS.gitTerms), null, `image ${state}`);
+    assert.equal(chooserState(change('map.svg'), { state }, on, WORDS.gitTerms), null, `svg ${state}`);
+  }
+});

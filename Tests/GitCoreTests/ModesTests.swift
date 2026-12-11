@@ -15,22 +15,24 @@ private func stored(_ url: URL) throws -> [String: JSONValue] {
     try JSONDecoder().decode([String: JSONValue].self, from: Data(contentsOf: url))
 }
 
-private let switches = [
+private let fileViews = ["renderedMarkdown", "readingView", "imageCompare", "svgCompare"]
+private let switches = fileViews + [
     "uncommitted", "unsaved", "worktrees", "drafts", "ranges", "status", "plainStatus", "notes", "selection", "reviews", "taskCommits", "plainReplies",
     "fetch", "pull", "getLatest", "switch", "newBranch", "cleanUp",
 ]
 private let defaultChoices: [ToolRegion: String] = [.words: "gitTerms", .history: "laneGraph", .details: "commitPane", .changes: "lineDiff"]
-private let engineeringOff: Set = ["unsaved", "drafts", "plainStatus", "getLatest", "taskCommits", "plainReplies"]
+private let engineeringOff = Set(fileViews).union(["unsaved", "drafts", "plainStatus", "getLatest", "taskCommits", "plainReplies"])
 private let engineeringOn = Set(switches).subtracting(engineeringOff)
-private let productOff = engineeringOff.subtracting(["unsaved", "drafts", "plainStatus", "getLatest", "taskCommits", "plainReplies"])
-    .union(["uncommitted", "worktrees", "ranges", "status", "selection", "fetch", "pull", "switch", "newBranch", "cleanUp"])
-private let productChoices: [ToolRegion: String] = [.words: "plainWords", .history: "timeline", .details: "timelineCard", .changes: "lineDiff"]
+private let productOff: Set = ["uncommitted", "worktrees", "ranges", "status", "selection", "fetch", "pull", "switch", "newBranch", "cleanUp"]
+private let productChoices: [ToolRegion: String] = [.words: "plainWords", .history: "timeline", .details: "timelineCard", .changes: "whatChanged"]
 
 @Suite struct ToolCatalogTests {
     @Test func theToolsAreTheCatalogsInDisplayOrder() {
-        #expect(ToolCatalog.tools.map(\.id) == ["gitTerms", "plainWords", "laneGraph", "timeline", "commitPane", "timelineCard", "lineDiff"] + switches)
+        #expect(ToolCatalog.tools.map(\.id) == [
+            "gitTerms", "plainWords", "laneGraph", "timeline", "commitPane", "timelineCard", "lineDiff", "whatChanged",
+        ] + switches)
         #expect(ToolCatalog.tools.map(\.region) == [
-            .words, .words, .history, .history, .details, .details, .changes,
+            .words, .words, .history, .history, .details, .details, .changes, .changes, .fileViews, .fileViews, .fileViews, .fileViews,
             .workingState, .workingState, .workingState, .workingState, .workingState, .agent, .agent, .agent, .agent, .agent, .agent, .agent,
             .actions, .actions, .actions, .actions, .actions, .actions,
         ])
@@ -47,10 +49,10 @@ private let productChoices: [ToolRegion: String] = [.words: "plainWords", .histo
     }
 
     @Test func theFirstFourRegionsAreChoicesAndTheRestSwitches() {
-        #expect(ToolRegion.allCases.map { ToolCatalog.kind(of: $0) } == [.choice, .choice, .choice, .choice, .switches, .switches, .switches])
+        #expect(ToolRegion.allCases.map { ToolCatalog.kind(of: $0) } == [.choice, .choice, .choice, .choice, .switches, .switches, .switches, .switches])
     }
 
-    @Test func engineeringHasEverySwitchOnButUnsavedDraftsPlainStatusGetLatestTaskCommitsAndPlainReplies() {
+    @Test func engineeringHasEverySwitchOnButTheFileViewsUnsavedDraftsPlainStatusGetLatestTaskCommitsAndPlainReplies() {
         #expect(ToolCatalog.defaults(.engineering).on == engineeringOn)
     }
 
@@ -62,7 +64,7 @@ private let productChoices: [ToolRegion: String] = [.words: "plainWords", .histo
         #expect(ToolCatalog.defaults(.engineering).choices == defaultChoices)
     }
 
-    @Test func productChoosesPlainWordsTheTimelineAndTheTimelineCard() {
+    @Test func productChoosesPlainWordsTheTimelineTheTimelineCardAndWhatChanged() {
         #expect(ToolCatalog.defaults(.product).choices == productChoices)
     }
 
@@ -77,7 +79,13 @@ private let productChoices: [ToolRegion: String] = [.words: "plainWords", .histo
     }
 
     @Test func validateAcceptsEachChoiceRegionsSecondTool() throws {
-        try ToolCatalog.validate(["history": .string("timeline"), "details": .string("timelineCard"), "words": .string("plainWords")])
+        try ToolCatalog.validate([
+            "history": .string("timeline"), "details": .string("timelineCard"), "words": .string("plainWords"), "changes": .string("whatChanged"),
+        ])
+    }
+
+    @Test func validateAcceptsTheFileViews() throws {
+        try ToolCatalog.validate(["renderedMarkdown": .bool(true), "readingView": .bool(false), "imageCompare": .bool(true), "svgCompare": .bool(true)])
     }
 
     @Test func validateAcceptsTheNewSwitches() throws {
@@ -96,7 +104,9 @@ private let productChoices: [ToolRegion: String] = [.words: "plainWords", .histo
         (["history": .string("filmstrip")], "history", "expected laneGraph or timeline"),
         (["history": .bool(true)], "history", "expected laneGraph or timeline"),
         (["details": .string("timeline")], "details", "expected commitPane or timelineCard"),
-        (["changes": .string("timeline")], "changes", "expected lineDiff"),
+        (["changes": .string("timeline")], "changes", "expected lineDiff or whatChanged"),
+        (["fileViews": .bool(true)], "fileViews", "isn't a tool Heres knows"),
+        (["renderedMarkdown": .string("on")], "renderedMarkdown", "expected true or false"),
         (["fetch": .bool(true), "cleanUp": .number(1)], "cleanUp", "expected true or false"),
     ] as [([String: JSONValue], String, String)])
     func validateRefusesNamingTheFirstKeyAtFault(changes: [String: JSONValue], key: String, reason: String) {
@@ -377,9 +387,14 @@ private let productChoices: [ToolRegion: String] = [.words: "plainWords", .histo
             #expect(reply == [
                 "mode": .string("product"), "own": .bool(true),
                 "choices": .object([
-                    "words": .string("plainWords"), "history": .string("timeline"), "details": .string("timelineCard"), "changes": .string("lineDiff"),
+                    "words": .string("plainWords"), "history": .string("timeline"), "details": .string("timelineCard"), "changes": .string("whatChanged"),
                 ]),
-                "on": .array(["drafts", "getLatest", "plainReplies", "plainStatus", "reviews", "taskCommits", "unsaved"].map(JSONValue.string)),
+                "on": .array(
+                    [
+                        "drafts", "getLatest", "imageCompare", "plainReplies", "plainStatus", "readingView", "renderedMarkdown", "reviews", "svgCompare",
+                        "taskCommits", "unsaved",
+                    ].map(JSONValue.string)
+                ),
                 "error": .null,
             ])
         }
@@ -427,7 +442,8 @@ private let productChoices: [ToolRegion: String] = [.words: "plainWords", .histo
                 func tools(_ ids: [String]) -> [(String, Bool, Bool)] { ids.map { ($0, !off.contains($0), changed.contains($0)) } }
                 return .object(["id": .string(id), "customized": .bool(customized), "regions": .array([
                     choice("words", ["gitTerms", "plainWords"], choices[.words]!), choice("history", ["laneGraph", "timeline"], choices[.history]!),
-                    choice("details", ["commitPane", "timelineCard"], choices[.details]!), choice("changes", ["lineDiff"], choices[.changes]!),
+                    choice("details", ["commitPane", "timelineCard"], choices[.details]!), choice("changes", ["lineDiff", "whatChanged"], choices[.changes]!),
+                    region("fileViews", tools(fileViews)),
                     region("workingState", tools(["uncommitted", "unsaved", "worktrees", "drafts", "ranges"])),
                     region("agent", tools(["status", "plainStatus", "notes", "selection", "reviews", "taskCommits", "plainReplies"])),
                     region("actions", tools(["fetch", "pull", "getLatest", "switch", "newBranch", "cleanUp"])),
