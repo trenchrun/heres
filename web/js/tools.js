@@ -70,6 +70,7 @@ const COMMAND_TOOLS = {
   toggleUncommitted: ['uncommitted'],
   focusSearch: ['laneGraph'],
   toggleDiffLayout: ['lineDiff', 'whatChanged'],
+  toggleWebsite: ['sitePreview'],
   fetch: ['fetch'],
   pull: ['pull'],
   getLatest: ['getLatest'],
@@ -131,6 +132,7 @@ export function shownControls(tools) {
     reviewWork: on('ranges'),
     removeWorktree: on('cleanUp'),
     filesPane: !on('whatChanged'),
+    websiteToggle: on('sitePreview'),
   };
 }
 

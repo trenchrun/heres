@@ -2,16 +2,23 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   SITE_FOLDERS,
+  SITE_WIDTHS,
   addressPath,
   affectedPages,
+  chosenRoot,
   detectRoot,
   entriesPaths,
   firstNames,
+  folderMenu,
+  framesRequest,
   pageAddress,
   parseEntries,
   parseMentions,
+  pickerEntries,
+  previewLayout,
   previewSides,
   previewURL,
+  previewWidth,
   secondNames,
   siteHost,
   startAddress,
@@ -317,4 +324,169 @@ test('startAddress falls back to the last page viewed', () => {
 test('startAddress ignores a last page viewed that is not an address, and opens /', () => {
   assert.equal(startAddress([], { current: null, lastViewed: 'c.html' }), '/');
   assert.equal(startAddress([], { current: null, lastViewed: null }), '/');
+});
+
+test('detectRoot takes a chosen folder whose index.html is a file', () => {
+  assert.equal(detectRoot(new Map([['index.html', 1], ['website/index.html', 2]]), 'website'), 'website');
+  assert.equal(detectRoot(new Map([['index.html', 1]]), ''), '');
+});
+
+test('detectRoot gives null for a chosen folder without index.html, whatever else is found', () => {
+  assert.equal(detectRoot(new Map([['index.html', 1]]), 'docs'), null);
+});
+
+const rect = (x, width) => ({ x, y: 40, width, height: 300 });
+const commitSides = { before: { hash: parent }, after: { hash: sha1 } };
+const frames = (fields) =>
+  framesRequest({
+    sides: commitSides,
+    root: '',
+    addresses: { before: '/', after: '/' },
+    generation: 0,
+    layout: 'sideBySide',
+    shownSide: 'after',
+    boxes: { before: rect(0, 400), after: rect(410, 400) },
+    covered: false,
+    width: 'desktop',
+    ...fields,
+  });
+
+test('side by side shows both sides, each at its box', () => {
+  assert.deepEqual(frames({}), {
+    frames: [
+      { side: 'before', url: `heres-site://${parent}.r/`, x: 0, y: 40, width: 400, height: 300, visible: true },
+      { side: 'after', url: `heres-site://${sha1}.r/`, x: 410, y: 40, width: 400, height: 300, visible: true },
+    ],
+    siteWidth: 1280,
+  });
+});
+
+test('one at a time places both sides at the shown box, the other not visible', () => {
+  const request = frames({ layout: 'single', shownSide: 'before', boxes: { before: rect(0, 810), after: null } });
+
+  assert.deepEqual(
+    request.frames.map(({ side, x, width, visible }) => [side, x, width, visible]),
+    [
+      ['before', 0, 810, true],
+      ['after', 0, 810, false],
+    ],
+  );
+});
+
+test('a covered view keeps both sides loaded, neither visible', () => {
+  assert.deepEqual(frames({ covered: true }).frames.map(({ side, visible }) => [side, visible]), [['before', false], ['after', false]]);
+});
+
+test('with no Before side, only After is reported, at its box', () => {
+  const sides = { before: null, after: { hash: sha1 } };
+  const request = frames({ sides, layout: 'single', shownSide: 'before', boxes: { before: null, after: rect(0, 810) } });
+
+  assert.deepEqual(request.frames, [{ side: 'after', url: `heres-site://${sha1}.r/`, x: 0, y: 40, width: 810, height: 300, visible: true }]);
+});
+
+test('each side loads its own address, the working tree at its generation, in the site\'s folder', () => {
+  const sides = { before: { hash: parent }, after: { hash: null } };
+  const request = frames({ sides, root: 'docs', addresses: { before: '/a.html', after: '/b.html' }, generation: 3 });
+
+  assert.deepEqual(request.frames.map(({ url }) => url), [`heres-site://${parent}.r646f6373/a.html`, 'heres-site://w3.r646f6373/b.html']);
+});
+
+test('a closed view, or one without a site, reports no frames', () => {
+  assert.deepEqual(frames({ sides: null }), { frames: [], siteWidth: 1280 });
+  assert.deepEqual(frames({ root: null }), { frames: [], siteWidth: 1280 });
+});
+
+test('a box with no area reports its side as not visible, at least 1 px wide and high', () => {
+  const request = frames({ boxes: { before: { x: 5, y: 6, width: 0, height: 0 }, after: null } });
+
+  assert.deepEqual(
+    request.frames.map(({ side, x, y, width, height, visible }) => [side, x, y, width, height, visible]),
+    [
+      ['before', 5, 6, 1, 1, false],
+      ['after', 0, 0, 1, 1, false],
+    ],
+  );
+});
+
+test('the phone width lays pages out at 390 CSS px', () => {
+  assert.equal(frames({ width: 'phone' }).siteWidth, 390);
+  assert.deepEqual(SITE_WIDTHS, { desktop: 1280, phone: 390 });
+});
+
+test('previewWidth keeps desktop and phone, and reads anything else as desktop', () => {
+  assert.deepEqual(['desktop', 'phone', 'tablet', undefined, 390].map(previewWidth), ['desktop', 'phone', 'desktop', 'desktop', 'desktop']);
+});
+
+test('previewLayout keeps side by side and one at a time, and reads anything else as side by side', () => {
+  assert.deepEqual(['sideBySide', 'single', 'blend', null].map(previewLayout), ['sideBySide', 'single', 'sideBySide', 'sideBySide']);
+});
+
+test('chosenRoot keeps a folder path and the top level, and reads null or a number as automatic', () => {
+  assert.deepEqual(['docs', 'site/www', '', null, 4].map(chosenRoot), ['docs', 'site/www', '', null, null]);
+});
+
+test('chosenRoot reads a path that isn\'t a relative folder path as automatic', () => {
+  assert.deepEqual(['/docs', 'docs/', '../docs', 'a/./b', 'a//b', 'a\0b'].map(chosenRoot), [null, null, null, null, null, null]);
+});
+
+const listed = [
+  { path: 'index.html', address: '/', reason: 'uses' },
+  { path: 'plans.html', address: '/plans.html', reason: 'changed' },
+];
+
+test('pickerEntries lists the affected pages, marking the current one, the folder\'s index.html as /', () => {
+  assert.deepEqual(pickerEntries(listed, '/plans.html', ''), [
+    { address: '/', label: '/', reason: 'uses', current: false },
+    { address: '/plans.html', label: 'plans.html', reason: 'changed', current: true },
+  ]);
+});
+
+test('pickerEntries puts a current address that isn\'t listed first, decoded, without a reason', () => {
+  assert.deepEqual(pickerEntries(listed, '/caf%C3%A9/', '').map(({ address, label, reason, current }) => [address, label, reason, current]), [
+    ['/caf%C3%A9/', 'café/', null, true],
+    ['/', '/', 'uses', false],
+    ['/plans.html', 'plans.html', 'changed', false],
+  ]);
+});
+
+test('pickerEntries takes a current address with a query as the listed page it names', () => {
+  assert.deepEqual(pickerEntries(listed, '/plans.html?tab=2#top', '').map(({ address, current }) => [address, current]), [
+    ['/', false],
+    ['/plans.html', true],
+  ]);
+});
+
+test('pickerEntries labels pages in a folder by their path in it, and a current address with its query', () => {
+  const pages = [{ path: 'docs/b/index.html', address: '/b/', reason: 'new' }];
+
+  assert.deepEqual(pickerEntries(pages, '/x.html?q=1', 'docs').map(({ label }) => label), ['x.html?q=1', 'b/']);
+});
+
+test('pickerEntries marks nothing current without an address', () => {
+  assert.deepEqual(pickerEntries(listed, null, '').map(({ current }) => current), [false, false]);
+});
+
+test('folderMenu with no folder found offers Automatic and Other Folder…', () => {
+  assert.deepEqual(folderMenu(new Map(), null), [
+    { kind: 'automatic', folder: null, checked: true },
+    { kind: 'other', folder: null, checked: false },
+  ]);
+});
+
+test('folderMenu lists the folders found, Automatic naming the one it picks', () => {
+  assert.deepEqual(folderMenu(new Map([['docs/index.html', 1], ['index.html', 2]]), 'docs'), [
+    { kind: 'automatic', folder: '', checked: false },
+    { kind: 'folder', folder: '', checked: false },
+    { kind: 'folder', folder: 'docs', checked: true },
+    { kind: 'other', folder: null, checked: false },
+  ]);
+});
+
+test('folderMenu lists a chosen folder that wasn\'t found after the found ones', () => {
+  assert.deepEqual(folderMenu(new Map([['docs/index.html', 1]]), 'website'), [
+    { kind: 'automatic', folder: 'docs', checked: false },
+    { kind: 'folder', folder: 'docs', checked: false },
+    { kind: 'folder', folder: 'website', checked: true },
+    { kind: 'other', folder: null, checked: false },
+  ]);
 });

@@ -71,6 +71,22 @@ import {
   updateDraft,
 } from './review.js';
 import { createReviewBar } from './review-view.js';
+import {
+  affectedPages,
+  chosenRoot,
+  detectRoot,
+  entriesPaths,
+  firstNames,
+  folderMenu,
+  parseEntries,
+  parseMentions,
+  previewLayout,
+  previewSides,
+  previewWidth,
+  secondNames,
+  startAddress,
+} from './site-preview.js';
+import { createSiteView } from './site-view.js';
 import { actionStates, autoFetchNotice, fetchNotice, getLatestNotice, pullBlocker, pullNotice, pullsAfterFetch, trackingState } from './sync.js';
 import { createSyncView } from './sync-view.js';
 import { layoutTimeline, mainBranch } from './timeline.js';
@@ -102,6 +118,8 @@ const TARGET_ARRIVALS = { notes: 'notes', ranges: 'range', uncommitted: 'uncommi
 // the prefixes of an unsaved card's key and of an expanded combined draft's track id
 const UNSAVED = 'unsaved:';
 const COMBINED = 'combined:';
+// the most places whose site reads are kept
+const SITE_CACHE_SIZE = 50;
 const bridge = createBridge(window.location);
 const worktreeButton = document.querySelector('#worktree');
 const worktreeLabel = worktreeButton.querySelector('.worktree-label');
@@ -124,6 +142,7 @@ const rangeLabel = rangeButton.querySelector('.range-label');
 const rangeBadge = rangeButton.querySelector('.range-badge');
 const rangeClose = document.querySelector('#range-close');
 const agentsToggle = document.querySelector('#agents');
+const websiteToggle = document.querySelector('#website');
 const search = document.querySelector('#search');
 const notice = document.querySelector('#notice');
 const cleanupOpen = document.querySelector('#cleanup-open');
@@ -195,6 +214,27 @@ const reviewBar = createReviewBar(document.querySelector('#review'), {
     state.confirmingClose = false;
     showReviewBar();
   },
+});
+const site = createSiteView(document.querySelector('#site'), {
+  onFrames: sendFrames,
+  onAddress: loadSiteAddress,
+  onCommand: sendPreviewCommand,
+  onWidth: (width) => {
+    state.site.width = width;
+    showSite();
+    saveSitePrefs({ global: { previewWidth: width } }, 'widthNotSaved');
+  },
+  onLayout: (layout) => {
+    state.site.layout = layout;
+    showSite();
+    saveSitePrefs({ global: { previewLayout: layout } }, 'layoutNotSaved');
+  },
+  onShownSide: (side) => {
+    state.site.shownSide = side;
+    showSite();
+  },
+  onFolder: chooseSiteFolder,
+  onClose: closeSite,
 });
 const offerBar = createOfferBar(document.querySelector('#offer'), { onTurnOn: turnOnOffered, onDismiss: dismissOffer });
 const files = createFilesView(document.querySelector('#files'), {
@@ -317,8 +357,9 @@ const state = {
   options: [],
   selected: null,
   details: null,
-  // the selected commit's changes against the compared parent, null while they load
+  // the selected commit's changes against the compared parent, null while they load, and why they failed to
   changes: null,
+  changesError: null,
   target: null,
   uncommittedTarget: null,
   lineTarget: null,
@@ -358,7 +399,27 @@ const state = {
   // the last setReview params tried, so each change reaches the app once
   reviewReported: JSON.stringify({ review: null, drafts: 0 }),
   reviewShareFailure: null,
+  // the Website view: whether it shows, the place and changes its reads are for and what they found, each side's address to load and its
+  // latest known one, the working tree's generation, the side One at a time shows, and the preferences it keeps
+  site: {
+    open: false,
+    place: null,
+    changesKey: null,
+    read: null,
+    addresses: { before: '/', after: '/' },
+    current: { before: null, after: null },
+    title: null,
+    generation: 0,
+    shownSide: 'after',
+    width: 'desktop',
+    layout: 'sideBySide',
+    chosen: null,
+    lastPage: null,
+  },
 };
+// each place's site read at a commit, by place and chosen folder; the working tree's are read each time
+const siteCache = new Map();
+let siteReads = 0;
 let shareTimer;
 let statusTimer = null;
 let fileLoads = 0;
@@ -538,6 +599,7 @@ async function start() {
     scroll.setImageLayout(imageLayout(prefs.global.imageLayout));
     panes.set(storedSplits(prefs));
     log.setColumns(prefs.global.logColumns);
+    applySitePrefs(prefs);
   } catch (error) {
     log.showError(error.message, start);
     return;
@@ -564,6 +626,8 @@ function applyTools(tools) {
   showModeNotice(tools.error);
   const shown = shownControls(tools);
   uncommittedToggle.hidden = !shown.uncommittedToggle;
+  if (!shown.websiteToggle) closeSite();
+  showWebsiteToggle();
   timeline.setOpenFolders(shown.openFolders);
   followHeadToggle.hidden = !shown.laneGraphControls;
   search.hidden = !shown.laneGraphControls;
@@ -646,6 +710,8 @@ function showWords() {
   relabelCleanup();
   cleanup.setWords(words);
   showToggles();
+  showWebsiteToggle();
+  showSite();
   if (state.refs !== null) showScopes(scopeOptions(state.refs.refs, words));
   if (!state.ready) return;
   // the commit's labels come from the log, which has redrawn them
@@ -1029,6 +1095,7 @@ function showNavigation(reply) {
 // a target with a base opens its range, and one without closes an open range first
 function applyTarget(target) {
   if (target.commit === undefined && target.uncommitted !== true) return false;
+  if (target.file != null) closeSite();
   showNotice('');
   if (target.base !== undefined) {
     openRange(target);
@@ -1065,6 +1132,7 @@ function showNote(number) {
   showNotice('');
   showNotes();
   const note = state.notes.notes[number - 1];
+  if (note.file != null) closeSite();
   if (isShowing(note, shownPlace(), shownFileOf(note.file))) {
     if (!active('whatChanged')) {
       diff.select(note.lines === undefined ? null : lineSelection(state.diffShown, note.lines));
@@ -1313,6 +1381,7 @@ function showComment(key) {
   showNotice('');
   showReview();
   const comment = state.review.comments.find((candidate) => candidate.key === key);
+  if (comment.file != null) closeSite();
   if (isShowing(comment, shownPlace(), shownFileOf(comment.file))) return false;
   // the comment's place and file apply as a target; its lines are selected where its card is, once the diff shows it
   const target = { commit: comment.commit, uncommitted: comment.uncommitted, base: comment.base, file: comment.file };
@@ -2216,11 +2285,12 @@ function agentsOf(hash) {
 }
 
 async function loadChanges(commit, index, preferred = null) {
-  state.changes = null;
+  Object.assign(state, { changes: null, changesError: null });
   updateReport({ commit: commit?.hash ?? null, parent: commit === null ? null : (commit.parents[index] ?? 'empty'), uncommitted: false, range: false });
   reportSection({ type: 'changes' });
   showChangesSummary();
   placeNotes();
+  followSite();
   if (active('whatChanged') && commit === null) scroll.clear();
   else if (active('whatChanged')) scroll.showLoading(scrollPlace());
   try {
@@ -2235,9 +2305,11 @@ async function loadChanges(commit, index, preferred = null) {
     if (changes !== null) scrollChanges(changes, state.words.scroll.none, preferred);
     showChangesSummary();
     placeNotes();
+    followSite();
   } catch (error) {
     if (state.view !== 'commit') return;
-    state.lineTarget = null;
+    Object.assign(state, { lineTarget: null, changesError: error });
+    followSite();
     if (error.code === 'contentsNotDownloaded') {
       showNotDownloaded({ commit, index, preferred }, error.message);
     } else {
@@ -2511,6 +2583,7 @@ function showUncommitted(preferred = null) {
   reportSection({ type: 'changes' });
   showSummary();
   placeNotes();
+  followSite();
   return listChanges(loaded, state.uncommittedError, base, state.words.uncommitted.none, preferred);
 }
 
@@ -2602,6 +2675,7 @@ function showRangeChanges() {
   reportSection({ type: 'changes' });
   showRangeSummary();
   placeNotes();
+  followSite();
   if (loaded === null && error === null) {
     files.setCommit(range.head === null ? null : { hash: range.head, parents: [range.base] });
     if (active('whatChanged')) scroll.showLoading(scrollPlace());
@@ -2757,6 +2831,253 @@ async function sendNarrowed(scope) {
   if (state.shareFailure === null) showNotice(SENT_NOTICE);
 }
 
+// the Website toggle shows while Website preview is on, pressed while the view shows
+function showWebsiteToggle() {
+  websiteToggle.hidden = !active('sitePreview');
+  websiteToggle.setAttribute('aria-pressed', String(state.site.open));
+  websiteToggle.textContent = state.words.site.toggle;
+  websiteToggle.title = state.words.site.toggleTitle;
+}
+
+function toggleSite() {
+  if (state.site.open) closeSite();
+  else openSite();
+}
+
+// the view takes the place of the files and diff panes or the one scroll, and reads the site of what the window shows
+function openSite() {
+  if (state.site.open || !active('sitePreview')) return;
+  Object.assign(state.site, { open: true, place: null, changesKey: null, read: null });
+  panes.setWebsite(true);
+  showWebsiteToggle();
+  showSite();
+  followSite();
+}
+
+// its pages close, and its reads still running are dropped
+function closeSite() {
+  if (!state.site.open) return;
+  siteReads += 1;
+  Object.assign(state.site, { open: false, place: null, changesKey: null, read: null, current: { before: null, after: null }, title: null });
+  panes.setWebsite(false);
+  site.hide();
+  showWebsiteToggle();
+}
+
+// the stored width, layout, chosen folder and last page; a folder chosen in another page of the window reads the site again
+function applySitePrefs(prefs) {
+  const chosen = chosenRoot(prefs.window.siteRoot);
+  const changed = chosen !== state.site.chosen;
+  Object.assign(state.site, {
+    width: previewWidth(prefs.global.previewWidth),
+    layout: previewLayout(prefs.global.previewLayout),
+    chosen,
+    lastPage: prefs.window.sitePage ?? null,
+  });
+  if (changed && state.site.open) {
+    state.site.place = null;
+    followSite();
+  } else {
+    showSite();
+  }
+}
+
+// what the window shows, as previewSides takes it
+function previewShown() {
+  const { commit, parent } = state.report;
+  if (state.view === 'uncommitted') return { view: 'uncommitted', base: parent };
+  if (state.view === 'range') return { view: 'range', base: state.range.base, head: state.range.head };
+  return { view: 'commit', commit, parent };
+}
+
+// why the changes of what the window shows failed to load, or null
+function shownError() {
+  if (state.view === 'uncommitted') return state.uncommittedError;
+  if (state.view === 'range') return state.rangeError;
+  return state.changesError;
+}
+
+// while the view shows, a new place reads its site once its changes load; the working tree's affected pages are read again when its changes
+// change, keeping the address
+function followSite() {
+  const view = state.site;
+  if (!view.open) return;
+  const place = scrollPlace();
+  const fresh = place !== view.place;
+  const changes = shownChanges();
+  const error = shownError();
+  view.place = place;
+  if ((state.view === 'commit' && state.report.commit === null) || error !== null || changes === null) {
+    if (!fresh && changes === null && error === null) return;
+    siteReads += 1;
+    view.changesKey = null;
+    if (state.view === 'commit' && state.report.commit === null) view.read = { state: 'none' };
+    else view.read = error === null ? { state: 'loading', phase: 'root' } : { state: 'error', message: error.message };
+    showSite();
+    return;
+  }
+  const key = JSON.stringify(changes);
+  if (!fresh && key === view.changesKey) return;
+  const sides = previewSides(previewShown());
+  const keep = !fresh && view.read?.state === 'shown' && sides.after.hash === null;
+  view.changesKey = key;
+  readSite({ place, sides, changes, keep });
+}
+
+// reads where the After side's site is and the pages the changes affect, then opens the first page unless `keep` keeps the addresses
+async function readSite({ place, sides, changes, keep }) {
+  const read = ++siteReads;
+  const view = state.site;
+  const { chosen } = view;
+  const cacheKey = JSON.stringify([place, chosen]);
+  const phase = (name) => {
+    if (read !== siteReads || keep) return;
+    view.read = { state: 'loading', phase: name };
+    showSite();
+  };
+  let found = siteCache.get(cacheKey);
+  try {
+    found ??= await siteFacts(sides.after.hash, chosen, changes, phase);
+  } catch (error) {
+    if (read !== siteReads) return;
+    view.read = { state: 'error', message: error.message };
+    showSite();
+    return;
+  }
+  if (sides.after.hash !== null) cacheSite(cacheKey, found);
+  if (read !== siteReads) return;
+  if (found.root === null) {
+    view.read = { state: 'noSite', sizes: found.sizes };
+    showSite();
+    return;
+  }
+  view.read = { state: 'shown', sides, ...found };
+  if (!keep) {
+    const start = startAddress(found.pages, { current: view.current.after, lastViewed: view.lastPage });
+    Object.assign(view, { addresses: { before: start, after: start }, current: { before: start, after: start }, title: null, shownSide: 'after' });
+  }
+  showSite();
+}
+
+// the site's folder at a version, null for the working tree, the sizes of the index.html files found, and the pages the changes affect
+async function siteFacts(hash, chosen, changes, phase) {
+  const at = hash === null ? {} : { hash };
+  phase('root');
+  const sizes = parseEntries(await bridge.request('entries', { ...at, paths: entriesPaths(chosen) }));
+  const root = detectRoot(sizes, chosen);
+  if (root === null) return { root, sizes, pages: [] };
+  phase('pages');
+  const mentions = async (names) =>
+    names.length === 0 ? null : parseMentions(await bridge.request('mentions', { ...at, root: root === '' ? undefined : root, names }), hash);
+  const names = firstNames(changes, root);
+  const first = await mentions(names);
+  const second = first === null ? null : await mentions(secondNames(first, names));
+  return { root, sizes, pages: affectedPages(changes, root, { first, second }) };
+}
+
+function cacheSite(key, found) {
+  siteCache.delete(key);
+  siteCache.set(key, found);
+  if (siteCache.size > SITE_CACHE_SIZE) siteCache.delete(siteCache.keys().next().value);
+}
+
+function showSite() {
+  const view = state.site;
+  if (!view.open) return;
+  const read = view.read ?? { state: 'loading', phase: 'root' };
+  site.show({
+    ...read,
+    chosen: view.chosen,
+    folders: read.sizes === undefined ? [] : folderMenu(read.sizes, view.chosen),
+    addresses: view.addresses,
+    generation: view.generation,
+    current: view.current.after ?? view.current.before ?? view.addresses.after,
+    title: view.title,
+    width: view.width,
+    layout: view.layout,
+    shownSide: view.shownSide,
+    words: state.words,
+  });
+}
+
+// whether a popover or dialog is open over the page
+function covered() {
+  return document.querySelector(':popover-open, dialog[open]') !== null;
+}
+
+// a picked page loads on both sides
+function loadSiteAddress(address) {
+  Object.assign(state.site, { addresses: { before: address, after: address }, current: { before: address, after: address }, title: null });
+  showSite();
+}
+
+// each working-tree change reloads the sides at their current addresses, the working side at a new origin
+function reloadWorkingSite() {
+  const view = state.site;
+  if (!view.open || view.read?.state !== 'shown' || view.read.sides.after.hash !== null) return;
+  view.generation += 1;
+  view.addresses = { before: view.current.before ?? view.addresses.before, after: view.current.after ?? view.addresses.after };
+  showSite();
+}
+
+// a side's state shows in its box; a loaded side's address is its current one, and After's is the last page viewed
+function previewEvent({ side, state: sideState, address, title, message }) {
+  const view = state.site;
+  if (!view.open || (side !== 'before' && side !== 'after')) return;
+  site.setSideState(side, { state: sideState, message });
+  if (sideState !== 'loaded' || typeof address !== 'string') return;
+  view.current = { ...view.current, [side]: address };
+  if (side === 'after') view.title = title ?? null;
+  showSite();
+  if (side === 'after' && address !== view.lastPage) {
+    view.lastPage = address;
+    saveSitePrefs({ window: { sitePage: address } }, 'pageNotSaved');
+  }
+}
+
+async function sendFrames(params) {
+  try {
+    await bridge.request('preview', params);
+  } catch (error) {
+    showNotice(fill(state.words.site.previewFailed, { error: error.message }), { failure: true });
+  }
+}
+
+async function sendPreviewCommand(command) {
+  try {
+    await bridge.request('previewCommand', { command });
+  } catch (error) {
+    showNotice(fill(state.words.site.commandFailed, { command: state.words.site[command], error: error.message }), { failure: true });
+  }
+}
+
+// Automatic clears the chosen folder, a folder sets it, and Other Folder… asks the app for one; the site is read again in it
+async function chooseSiteFolder(item) {
+  let chosen = item.kind === 'folder' ? item.folder : null;
+  if (item.kind === 'other') {
+    try {
+      ({ path: chosen } = await bridge.request('chooseSiteFolder'));
+    } catch (error) {
+      showNotice(fill(state.words.site.folderFailed, { error: error.message }), { failure: true });
+      return;
+    }
+    if (chosen === null) return;
+  }
+  state.site.chosen = chosen;
+  saveSitePrefs({ window: { siteRoot: chosen } }, 'folderNotSaved');
+  if (!state.site.open) return;
+  state.site.place = null;
+  followSite();
+}
+
+async function saveSitePrefs(prefs, failure) {
+  try {
+    await bridge.request('setPrefs', prefs);
+  } catch (error) {
+    showNotice(fill(state.words.site[failure], { error: error.message }), { failure: true });
+  }
+}
+
 async function saveLayout(diffLayout) {
   try {
     await bridge.request('setPrefs', { global: { diffLayout } });
@@ -2819,6 +3140,7 @@ async function showAgain() {
     const prefs = await bridge.request('prefs');
     panes.set(storedSplits(prefs));
     log.setColumns(prefs.global.logColumns);
+    applySitePrefs(prefs);
   } catch (error) {
     showNotice(`The pane sizes and column widths couldn't be read: ${error.message}`, { failure: true });
   }
@@ -2851,8 +3173,11 @@ followHead.addEventListener('change', async () => {
 });
 
 // the toggles and the range's close button take no focus, so the log keeps it
-for (const button of [uncommittedToggle, rangeButton, rangeClose, agentsToggle]) button.addEventListener('mousedown', (event) => event.preventDefault());
+for (const button of [uncommittedToggle, rangeButton, rangeClose, agentsToggle, websiteToggle]) {
+  button.addEventListener('mousedown', (event) => event.preventDefault());
+}
 uncommittedToggle.addEventListener('click', toggleMode);
+websiteToggle.addEventListener('click', toggleSite);
 agentsToggle.addEventListener('click', toggleAgents);
 rangeButton.addEventListener('click', toggleRange);
 rangeClose.addEventListener('click', () => {
@@ -2894,6 +3219,14 @@ document.addEventListener('keydown', (event) => {
   else sendToAgent();
 });
 
+// Esc closes the Website view, unless a field, popover or dialog takes it
+document.addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape' || event.defaultPrevented || !state.site.open || covered()) return;
+  if (event.target.matches?.('input, textarea, select')) return;
+  event.preventDefault();
+  closeSite();
+});
+
 // WebKit's menu stays only in the text fields; the views that show Heres' menus have already prevented it
 document.addEventListener('contextmenu', (event) => {
   if (!event.target.matches?.('textarea, input[type="search"]')) event.preventDefault();
@@ -2904,11 +3237,17 @@ bridge.onEvent((event) => {
   if (event.type === 'command' && !(commandTools(event.name)?.some(active) ?? true)) return;
   if (event.type === 'modeChanged') reloadMode();
   if (event.type === 'refresh' && state.ready) reload();
-  if (event.type === 'shown' && state.ready) showAgain();
+  if (event.type === 'shown' && state.ready) {
+    site.report();
+    showAgain();
+  }
   if (event.type === 'workingTree' && state.ready) {
     loadUncommitted();
     refreshRange();
+    reloadWorkingSite();
   }
+  if (event.type === 'preview') previewEvent(event);
+  if (event.type === 'command' && event.name === 'toggleWebsite') toggleSite();
   if (event.type === 'command' && event.name === 'toggleUncommitted') toggleMode();
   if (event.type === 'navigate' && state.ready) navigateToPending();
   if (event.type === 'command' && event.name === 'focusSearch') focusSearch();

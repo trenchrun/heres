@@ -15,7 +15,7 @@ const engineeringReply = recorded(modes, 'mode', { mode: 'engineering' });
 const productReply = recorded(modes, 'mode', { mode: 'product' });
 const engineering = parseModeReply(engineeringReply);
 const product = parseModeReply(productReply);
-const everySwitch = { ...engineering, on: new Set([...engineering.on, 'plainStatus', 'drafts', 'getLatest', 'taskCommits', 'plainReplies']) };
+const everySwitch = { ...engineering, on: new Set([...engineering.on, 'plainStatus', 'drafts', 'getLatest', 'taskCommits', 'plainReplies', 'sitePreview']) };
 const without = (...off) => ({ ...everySwitch, on: new Set([...everySwitch.on].filter((tool) => !off.includes(tool))) });
 const hidden = (tools) => Object.entries(shownControls(tools)).filter(([, shown]) => !shown).map(([control]) => control);
 const titles = (menu) => menu.items.map((item) => (item.separator ? '—' : item.copy ? '[Copy]' : item.title));
@@ -108,8 +108,8 @@ for (const [id, history, active] of [
   });
 }
 
-test('Engineering\'s defaults show every control but the drafts switcher, the plain status and Get Latest, whose tools it has off', () => {
-  assert.deepEqual(hidden(engineering), ['draftSwitcher', 'plainStatus', 'getLatest']);
+test('Engineering\'s defaults show every control but the drafts switcher, the plain status, Get Latest and the Website toggle, whose tools it has off', () => {
+  assert.deepEqual(hidden(engineering), ['draftSwitcher', 'plainStatus', 'getLatest', 'websiteToggle']);
 });
 
 test('Status and Plain status both on show the status badge and the plain status', () => {
@@ -134,6 +134,7 @@ for (const [tool, controls] of [
   ['switch', ['switching']],
   ['newBranch', ['newBranch']],
   ['cleanUp', ['cleanUp', 'removeWorktree']],
+  ['sitePreview', ['websiteToggle']],
 ]) {
   test(`${tool} off hides exactly ${controls.length === 0 ? 'no control' : controls.join(' and ')}`, () => {
     assert.deepEqual(hidden(without(tool)), controls);
@@ -164,6 +165,7 @@ test('Product\'s defaults hide the controls of the tools it has off, and the fil
     'reviewWork',
     'removeWorktree',
     'filesPane',
+    'websiteToggle',
   ]);
 });
 
@@ -199,6 +201,7 @@ for (const [name, tools] of [
   ['sendReview', ['reviews']],
   ['nextComment', ['reviews']],
   ['previousComment', ['reviews']],
+  ['toggleWebsite', ['sitePreview']],
 ]) {
   test(`commandTools gives ${name} its one tool`, () => {
     assert.deepEqual(commandTools(name), tools);

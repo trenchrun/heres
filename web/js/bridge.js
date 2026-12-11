@@ -90,6 +90,9 @@ const SESSION_WORKTREES = {
 const SESSIONS_TASK = 'agent-status step 3/4: Statuses and their settings on the page';
 const SESSION_CASES = ['working', 'needsYou', 'done', 'idle', 'others', 'squashed'];
 const MINUTE_MS = 60_000;
+// ?previewState=<side>:failed's message
+const PREVIEW_FAILED = "The page couldn't load";
+const PREVIEW_STATES = new Set(['failed', 'stopped']);
 // the mock agent's replies, alternating over a Send Review's comments
 const AGENT_REPLIES = [
   { text: 'Done: changed as asked.', addressed: true },
@@ -171,6 +174,7 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay, now }) {
   const mode = mockMode(location, fetch, query);
   const modes = mockModes(location, fetch, query);
   const agentStatus = mockAgentStatus(query, SESSION_WORKTREES[set] ?? SESSION_WORKTREES.scripted, { agentDelay, now });
+  const preview = mockPreview(query);
   // ?notDownloaded fails every changes request until a download of its hash and parent succeeds
   const downloaded = query.has('notDownloaded') ? new Set() : null;
   let navigation = () => mockNavigation(location, set, fetch);
@@ -218,6 +222,9 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay, now }) {
     if (MODES_KINDS.has(kind)) return modes(kind, params);
     if (kind === 'mode' || kind === 'setTool') return mode(kind, params);
     if (kind === 'agentStatus') return agentStatus();
+    if (kind === 'preview') return preview(params);
+    if (kind === 'previewCommand') return { ok: true, data: {} };
+    if (kind === 'chooseSiteFolder') return { ok: true, data: { path: query.get('siteFolder') } };
     if (kind === 'changes' && downloaded?.has(`${params.hash} ${params.parent}`) === false) {
       return failure('contentsNotDownloaded', NOT_DOWNLOADED);
     }
@@ -502,6 +509,26 @@ function mockAgentStatus(query, worktrees, { agentDelay, now }) {
     ];
     if (name === 'squashed') sessions.push(session(squashed, 'working', 10 * MINUTE_MS));
     return { ok: true, data: { sessions } };
+  };
+}
+
+// each frame whose URL differs from its side's last loads one tick later at the URL's path, query and fragment, or reaches the state
+// ?previewState=<side>:failed or stopped names for its side; a side left out of the frames closes
+function mockPreview(query) {
+  const [stateSide, stateName] = query.get('previewState')?.split(':') ?? [];
+  const last = new Map();
+  return ({ frames }) => {
+    if (stateName !== undefined && !PREVIEW_STATES.has(stateName)) return failure('invalidRequest', 'Invalid previewState: expected <side>:failed or stopped.');
+    for (const side of [...last.keys()]) if (!frames.some((frame) => frame.side === side)) last.delete(side);
+    for (const { side, url } of frames) {
+      if (last.get(side) === url) continue;
+      last.set(side, url);
+      const { pathname, search, hash } = new URL(url);
+      const loaded = { state: 'loaded', address: `${pathname}${search}${hash}`, title: null, message: null };
+      const reached = side === stateSide ? { state: stateName, address: null, title: null, message: stateName === 'failed' ? PREVIEW_FAILED : null } : loaded;
+      setTimeout(() => globalThis.heres.onEvent({ type: 'preview', side, ...reached }));
+    }
+    return { ok: true, data: {} };
   };
 }
 

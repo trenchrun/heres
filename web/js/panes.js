@@ -21,8 +21,9 @@ export function createPanes(root, { onChange = () => {} } = {}) {
     const top = clamp(splits.top, height, MIN_TOP, MIN_DIFF);
     root.style.gridTemplateColumns = `minmax(0, ${log}fr) minmax(0, ${1 - log}fr)`;
     root.style.gridTemplateRows = `minmax(0, ${top * DETAILS_SHARE}fr) minmax(0, ${top * (1 - DETAILS_SHARE)}fr) minmax(0, ${1 - top}fr)`;
-    // the one scroll beside the history leaves the top and bottom split unused
-    const sideBySide = root.classList.contains('what-changed') && root.classList.contains('without-details');
+    // the one scroll or the Website view beside the history leaves the top and bottom split unused
+    const fullHeight = root.classList.contains('what-changed') || root.classList.contains('website');
+    const sideBySide = fullHeight && root.classList.contains('without-details');
     vertical.style.left = `${log * 100}%`;
     vertical.style.height = sideBySide ? '100%' : `${top * 100}%`;
     horizontal.style.top = `${top * 100}%`;
@@ -77,6 +78,11 @@ export function createPanes(root, { onChange = () => {} } = {}) {
     /** Lays out the files and diff panes for `lineDiff`, or the one scroll in their place for `whatChanged`. */
     setChanges(tool) {
       root.classList.toggle('what-changed', tool === 'whatChanged');
+      layout();
+    },
+    /** Lays out the Website view in the place of the files and diff panes or the one scroll, or takes it away. */
+    setWebsite(shown) {
+      root.classList.toggle('website', shown);
       layout();
     },
   };

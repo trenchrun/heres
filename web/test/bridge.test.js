@@ -1188,3 +1188,79 @@ test('latest() settles a call that nothing superseded', async () => {
 
   assert.equal(await load('only'), 'only');
 });
+
+function previewEvents(bridge) {
+  const events = [];
+  bridge.onEvent((event) => {
+    if (event.type === 'preview') events.push(event);
+  });
+  return events;
+}
+
+const after = (url) => ({ side: 'after', url, x: 0, y: 0, width: 400, height: 300, visible: true });
+const before = (url) => ({ ...after(url), side: 'before' });
+
+test('mock preview answers {}, then loads each frame at its URL\'s path, query and fragment', async () => {
+  const bridge = mockBridge('?mock=website');
+  const events = previewEvents(bridge);
+
+  const reply = await bridge.request('preview', { frames: [before('heres-site://a.r/'), after('heres-site://b.r/plans.html?x=1#top')], siteWidth: 1280 });
+  await new Promise((done) => setTimeout(done));
+
+  assert.deepEqual([reply, events], [
+    {},
+    [
+      { type: 'preview', side: 'before', state: 'loaded', address: '/', title: null, message: null },
+      { type: 'preview', side: 'after', state: 'loaded', address: '/plans.html?x=1#top', title: null, message: null },
+    ],
+  ]);
+});
+
+test('mock preview loads a side again only when its URL changes, or after it closed', async () => {
+  const bridge = mockBridge('?mock=website');
+  const events = previewEvents(bridge);
+  const tick = () => new Promise((done) => setTimeout(done));
+
+  await bridge.request('preview', { frames: [after('heres-site://b.r/')], siteWidth: 1280 });
+  await tick();
+  await bridge.request('preview', { frames: [{ ...after('heres-site://b.r/'), width: 200 }], siteWidth: 390 });
+  await tick();
+  await bridge.request('preview', { frames: [], siteWidth: 1280 });
+  await bridge.request('preview', { frames: [after('heres-site://b.r/')], siteWidth: 1280 });
+  await tick();
+
+  assert.equal(events.length, 2);
+});
+
+for (const [name, events] of [
+  ['before:failed', [['before', 'failed', null, "The page couldn't load"], ['after', 'loaded', '/', null]]],
+  ['after:stopped', [['before', 'loaded', '/', null], ['after', 'stopped', null, null]]],
+]) {
+  test(`mock previewState=${name} reaches that state on its side, and loads the other`, async () => {
+    const bridge = mockBridge(`?mock=website&previewState=${name}`);
+    const sent = previewEvents(bridge);
+
+    await bridge.request('preview', { frames: [before('heres-site://a.r/'), after('heres-site://b.r/')], siteWidth: 1280 });
+    await new Promise((done) => setTimeout(done));
+
+    assert.deepEqual(sent.map(({ side, state, address, message }) => [side, state, address, message]), events);
+  });
+}
+
+test('mock previewState fails preview with invalidRequest for a state other than failed or stopped', async () => {
+  await assert.rejects(mockBridge('?mock=website&previewState=after:loaded').request('preview', { frames: [], siteWidth: 1280 }), {
+    code: 'invalidRequest',
+    message: 'Invalid previewState: expected <side>:failed or stopped.',
+  });
+});
+
+test('mock previewCommand answers {}', async () => {
+  assert.deepEqual(await mockBridge('?mock=website').request('previewCommand', { command: 'back' }), {});
+});
+
+test('mock chooseSiteFolder answers siteFolder\'s path, else null as a cancel', async () => {
+  assert.deepEqual(
+    [await mockBridge('?mock=website&siteFolder=docs').request('chooseSiteFolder'), await mockBridge('?mock=website').request('chooseSiteFolder')],
+    [{ path: 'docs' }, { path: null }],
+  );
+});

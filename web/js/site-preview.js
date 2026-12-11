@@ -7,9 +7,16 @@ import { sections } from './changes-scroll.js';
 /** @typedef {{ before: Side|null, after: Side }} Sides */
 /** @typedef {'changed'|'new'|'removed'|'uses'} Reason */
 /** @typedef {{ path: string, address: string, reason: Reason }} Page   path: the repository path; address: as the preview loads it */
+/** @typedef {{ x: number, y: number, width: number, height: number }} Box   CSS px of the page's viewport */
+/** @typedef {{ side: 'before'|'after', url: string, x: number, y: number, width: number, height: number, visible: boolean }} Frame */
+/** @typedef {{ address: string, label: string, reason: Reason|null, current: boolean }} PickerEntry   label: '/' for the folder's index.html */
+/** @typedef {{ kind: 'automatic'|'folder'|'other', folder: string|null, checked: boolean }} FolderItem   automatic's folder: the one detected */
 
 /** The folders Heres looks for a site in, in order, by their index.html; '' is the top level. */
 export const SITE_FOLDERS = ['', 'docs', 'public', 'site'];
+
+/** The site widths in CSS px, by preference value. */
+export const SITE_WIDTHS = { desktop: 1280, phone: 390 };
 
 const SCHEME = 'heres-site';
 const INDEX = 'index.html';
@@ -99,8 +106,9 @@ export function parseEntries(reply) {
   return sizes;
 }
 
-/** The first folder whose index.html is a file, or null. */
-export function detectRoot(sizes) {
+/** The site's folder: the chosen one, else the first of SITE_FOLDERS, when its index.html is a file; else null. */
+export function detectRoot(sizes, chosen = null) {
+  if (chosen !== null) return sizes.has(indexPath(chosen)) ? chosen : null;
   return SITE_FOLDERS.find((folder) => sizes.has(indexPath(folder))) ?? null;
 }
 
@@ -144,6 +152,85 @@ export function startAddress(pages, { current, lastViewed }) {
   if (pages.length > 0) return pages[0].address;
   if (current !== null) return current;
   return typeof lastViewed === 'string' && lastViewed.startsWith('/') ? lastViewed : '/';
+}
+
+/** A stored width, with unknown values as 'desktop'. */
+export function previewWidth(value) {
+  return Object.hasOwn(SITE_WIDTHS, value) ? value : 'desktop';
+}
+
+/** A stored layout, 'sideBySide' or 'single', with unknown values as 'sideBySide'. */
+export function previewLayout(value) {
+  return value === 'single' ? 'single' : 'sideBySide';
+}
+
+/** The repository's chosen folder from `prefs.window.siteRoot`: a relative folder path, '' for the top level, or null for automatic. */
+export function chosenRoot(value) {
+  if (value === '') return '';
+  if (typeof value !== 'string' || value.includes('\0')) return null;
+  return value.split('/').every((segment) => segment !== '' && segment !== '.' && segment !== '..') ? value : null;
+}
+
+/** The `preview` request's params: the sides' URLs, rectangles and visibility, and the width; none without sides or a folder, none visible while covered. */
+export function framesRequest({ sides, root, addresses, generation, layout, shownSide, boxes, covered, width }) {
+  const siteWidth = SITE_WIDTHS[previewWidth(width)];
+  if (sides === null || root === null) return { frames: [], siteWidth };
+  const single = previewLayout(layout) === 'single' && sides.before !== null;
+  const shown = single ? shownSide : null;
+  const names = sides.before === null ? ['after'] : ['before', 'after'];
+  const frames = names.map((side) => {
+    const box = boxes[shown ?? side];
+    const empty = box == null || box.width <= 0 || box.height <= 0;
+    const { x = 0, y = 0 } = box ?? {};
+    return {
+      side,
+      url: previewURL(sides[side], root, addresses[side], generation),
+      x,
+      y,
+      width: empty ? Math.max(box?.width ?? 0, 1) : box.width,
+      height: empty ? Math.max(box?.height ?? 0, 1) : box.height,
+      visible: !covered && !empty && (shown === null || shown === side),
+    };
+  });
+  return { frames, siteWidth };
+}
+
+/** The picker's entries: the affected pages, and the current address first when it names none of them. */
+export function pickerEntries(pages, current, root) {
+  const path = current === null ? null : addressPath(current, root);
+  const entries = pages.map(({ path: pagePath, address, reason }) => ({
+    address,
+    label: addressLabel(address),
+    reason,
+    current: path !== null && pagePath === path,
+  }));
+  if (current === null || entries.some((entry) => entry.current)) return entries;
+  return [{ address: current, label: addressLabel(current), reason: null, current: true }, ...entries];
+}
+
+/** The folder menu: Automatic with the folder it detects, each folder found, the chosen one when it wasn't found, and Other Folder…. */
+export function folderMenu(sizes, chosen) {
+  const found = SITE_FOLDERS.filter((folder) => sizes.has(indexPath(folder)));
+  const folders = chosen === null || found.includes(chosen) ? found : [...found, chosen];
+  return [
+    { kind: 'automatic', folder: detectRoot(sizes), checked: chosen === null },
+    ...folders.map((folder) => ({ kind: 'folder', folder, checked: folder === chosen })),
+    { kind: 'other', folder: null, checked: false },
+  ];
+}
+
+// an address as the picker shows it: its path decoded where it can be, without the leading slash, then its query and fragment
+function addressLabel(address) {
+  const at = address.search(/[?#]/);
+  const [path, rest] = at === -1 ? [address, ''] : [address.slice(0, at), address.slice(at)];
+  if (path === '/') return `/${rest}`;
+  let decoded;
+  try {
+    decoded = decodeURIComponent(path);
+  } catch {
+    decoded = path;
+  }
+  return decoded.slice(1) + rest;
 }
 
 function indexPath(folder) {
