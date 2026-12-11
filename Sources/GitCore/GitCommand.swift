@@ -5,7 +5,7 @@ public struct GitCommand: Sendable, Hashable {
     public enum Subcommand: String, Sendable {
         case revParse = "rev-parse", revList = "rev-list", forEachRef = "for-each-ref", log, diffTree = "diff-tree", diffIndex = "diff-index", diff
         case catFile = "cat-file", remote, fetch, merge, status, mergeBase = "merge-base", worktree, config, branch, `switch`, stash
-        case lsTree = "ls-tree"
+        case lsTree = "ls-tree", grep
     }
 
     /// Options before every subcommand, overriding the user config that changes output; `stashPush` leaves out `--literal-pathspecs`.
@@ -170,6 +170,22 @@ public struct GitCommand: Sendable, Hashable {
         GitCommand(.lsTree, [
             "-z", "--format=%(objectmode) %(objecttype) %(objectname) %(objectsize)", "--end-of-options", commit.value, "--", path.value,
         ])
+    }
+
+    /// Prints each path's entry at a commit that exists, as mode, type, object id and size, a tab and the path, each ending in NUL.
+    public static func treeEntries(_ commit: CommitHash, paths: [RepoPath]) -> GitCommand {
+        GitCommand(.lsTree, [
+            "-z", "--format=%(objectmode) %(objecttype) %(objectname) %(objectsize)%x09%(path)", "--end-of-options", commit.value, "--",
+        ] + paths.map(\.value))
+    }
+
+    /// Lists the files under a folder holding any of the names, at a commit as `<commit>:<path>` or in the working tree with untracked files, NUL-ended.
+    public static func mentions(at commit: CommitHash?, root: RepoPath?, names: [String]) -> GitCommand {
+        GitCommand(
+            .grep, ["-l", "-z", "-I", "-F", "--no-color", "--no-line-number", "--no-column"] + (commit == nil ? ["--untracked"] : [])
+                + names.flatMap { ["-e", $0] } + [commit?.value, "--", root?.value].compactMap { $0 },
+            allowedExitCodes: [0, 1]
+        )
     }
 
     /// Prints a blob's bytes.

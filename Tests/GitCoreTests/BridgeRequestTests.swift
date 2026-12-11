@@ -20,6 +20,10 @@ private let selectionParams: [String: JSONValue] = [
     "commit": .string(hashA), "parent": .string(hashB), "file": .object(["path": .string("a.txt")]), "lines": .array([line()]), "truncated": .bool(false),
 ]
 
+private func strings(_ items: [String] = []) -> JSONValue {
+    .array(items.map(JSONValue.string))
+}
+
 private let reviewID = "8F0C2D4E-1B2A-4C3D-9E8F-0A1B2C3D4E5F"
 
 private func codedComment(_ number: Int, file: JSONValue = .string("a.txt")) -> JSONValue {
@@ -207,6 +211,55 @@ private func switchParams(
 
     @Test func untrackedDiffDecodes() throws {
         #expect(try BridgeRequest.decode(kind: "untrackedDiff", params: ["path": "notes/todo.txt"]) == .git(.untrackedDiff(RepoPath("notes/todo.txt"))))
+    }
+
+    @Test func entriesDecodeAtACommit() throws {
+        #expect(try BridgeRequest.decode(kind: "entries", params: ["hash": hashA, "paths": ["index.html", "docs/index.html"]])
+            == .git(.entries(at: CommitHash(hashA), paths: [RepoPath("index.html"), RepoPath("docs/index.html")])))
+    }
+
+    @Test func entriesWithoutAHashDecodeForTheWorkingTree() throws {
+        #expect(try BridgeRequest.decode(kind: "entries", params: ["hash": NSNull(), "paths": ["index.html"]])
+            == .git(.entries(at: nil, paths: [RepoPath("index.html")])))
+    }
+
+    @Test func mentionsDecodeAtACommitUnderAFolder() throws {
+        #expect(try BridgeRequest.decode(kind: "mentions", params: ["hash": hashA, "root": "docs", "names": ["styles.css", "logo.png"]])
+            == .git(.mentions(at: CommitHash(hashA), root: RepoPath("docs"), names: ["styles.css", "logo.png"])))
+    }
+
+    @Test func mentionsWithoutAHashOrAFolderDecodeForTheWorkingTreesTopLevel() throws {
+        #expect(try BridgeRequest.decode(kind: "mentions", params: ["root": NSNull(), "names": ["styles.css"]])
+            == .git(.mentions(at: nil, root: nil, names: ["styles.css"])))
+    }
+
+    @Test func entriesTakeEightPathsAndMentionsAHundredNamesOf255Bytes() throws {
+        let paths = (1...8).map { "p\($0).html" }, names = (0..<100).map { "x\($0 / 10)\($0 % 10)" + String(repeating: "é", count: 126) }
+
+        #expect(try BridgeRequest.decode(kind: "entries", params: ["paths": paths]) == .git(.entries(at: nil, paths: try paths.map(RepoPath.init))))
+        #expect(try BridgeRequest.decode(kind: "mentions", params: ["names": names]) == .git(.mentions(at: nil, root: nil, names: names)))
+    }
+
+    @Test(arguments: [
+        ([:], "paths"), (["paths": .string("index.html")], "paths"), (["paths": strings()], "paths"),
+        (["paths": strings((1...9).map { "p\($0)" })], "paths"), (["paths": .array([.number(7)])], "paths[0]"),
+        (["paths": strings(["index.html", "../x.html"])], "paths[1]"), (["paths": strings(["/etc/passwd"])], "paths[0]"),
+        (["paths": strings(["a"]), "hash": .string("HEAD")], "hash"), (["paths": strings(["a"]), "root": .string("docs")], "root"),
+    ] as [([String: JSONValue], String)])
+    func entriesRefusalsNameTheField(params: [String: JSONValue], field: String) {
+        #expect { try BridgeRequest.decode(kind: "entries", params: params) } throws: { invalidField($0) == field }
+    }
+
+    @Test(arguments: [
+        ([:], "names"), (["names": .string("a.css")], "names"), (["names": strings()], "names"),
+        (["names": strings((1...101).map { "n\($0)" })], "names"), (["names": .array([.number(7)])], "names[0]"),
+        (["names": strings(["a.css", ""])], "names[1]"), (["names": strings([String(repeating: "é", count: 128)])], "names[0]"),
+        (["names": strings(["a\u{0}b"])], "names[0]"), (["names": strings(["a\nb"])], "names[0]"), (["names": strings(["css/a.css"])], "names[0]"),
+        (["names": strings(["a"]), "root": .string("../docs")], "root"), (["names": strings(["a"]), "hash": .string("main")], "hash"),
+        (["names": strings(["a"]), "paths": strings(["a"])], "paths"),
+    ] as [([String: JSONValue], String)])
+    func mentionsRefusalsNameTheField(params: [String: JSONValue], field: String) {
+        #expect { try BridgeRequest.decode(kind: "mentions", params: params) } throws: { invalidField($0) == field }
     }
 
     @Test func blobsDecode() throws {

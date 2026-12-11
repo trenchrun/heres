@@ -674,6 +674,97 @@ import RepoBuilder
         #expect(outputs == Array(repeating: ["working": "", "content": ""], count: 3))
     }
 
+    @Test func entriesAtACommitListThePathsThatExistInTreeOrderWithTheirModeTypeIdAndSize() async throws {
+        let (builder, commit) = try siteRepo()
+        defer { try? builder.remove() }
+        let client = try await GitClient.open(builder.root, runner: makeRunner(home: builder.directory))
+        let paths = try ["link.html", "public/index.html", "index.html", "docs"].map(RepoPath.init)
+
+        let outputs = try await client.run(.entries(at: commit, paths: paths)).outputs
+
+        #expect(outputs == ["entries": [
+            "040000 tree \(try builder.revParse("HEAD:docs")) -\tdocs", "100644 blob \(try builder.revParse("HEAD:index.html")) 42\tindex.html",
+            "120000 blob \(try builder.revParse("HEAD:link.html")) 10\tlink.html",
+        ].map { $0 + "\u{0}" }.joined()])
+    }
+
+    @Test func entriesAtACommitOfAFolderAndAFileInItListOnlyTheFile() async throws {
+        let (builder, commit) = try siteRepo()
+        defer { try? builder.remove() }
+        let client = try await GitClient.open(builder.root, runner: makeRunner(home: builder.directory))
+
+        let outputs = try await client.run(.entries(at: commit, paths: [try RepoPath("docs"), try RepoPath("docs/index.html")])).outputs
+
+        #expect(outputs == ["entries": "100644 blob \(try builder.revParse("HEAD:docs/index.html")) 22\tdocs/index.html\u{0}"])
+    }
+
+    @Test func entriesInTheWorkingTreeListTheSizeOfEachRegularFileReachedThroughFolders() async throws {
+        let (builder, _) = try siteRepo()
+        defer { try? builder.remove() }
+        try builder.symlink("linked", to: "docs")
+        try builder.write("public/index.html", "<p>Public</p>\n")
+        let client = try await GitClient.open(builder.root, runner: makeRunner(home: builder.directory))
+        let paths = try ["link.html", "public/index.html", "linked/index.html", "index.html", "docs", "site/index.html"].map(RepoPath.init)
+
+        let outputs = try await client.run(.entries(at: nil, paths: paths)).outputs
+
+        #expect(outputs == ["working": "14\tpublic/index.html\u{0}42\tindex.html\u{0}"])
+    }
+
+    @Test func mentionsAtACommitListTheFilesNamingAnyNameAsCommitAndPath() async throws {
+        let (builder, commit) = try siteRepo()
+        defer { try? builder.remove() }
+        let client = try await GitClient.open(builder.root, runner: makeRunner(home: builder.directory))
+
+        let outputs = try await client.run(.mentions(at: commit, root: nil, names: ["styles.css", "logo.png"])).outputs
+
+        #expect(outputs == ["files": "\(commit.value):docs/index.html\u{0}\(commit.value):index.html\u{0}"])
+    }
+
+    @Test func mentionsUnderAFolderListOnlyItsFiles() async throws {
+        let (builder, commit) = try siteRepo()
+        defer { try? builder.remove() }
+        let client = try await GitClient.open(builder.root, runner: makeRunner(home: builder.directory))
+
+        let outputs = try await client.run(.mentions(at: commit, root: try RepoPath("docs"), names: ["styles.css"])).outputs
+
+        #expect(outputs == ["files": "\(commit.value):docs/index.html\u{0}"])
+    }
+
+    @Test func mentionsOfANameNoFileHoldsAreEmpty() async throws {
+        let (builder, commit) = try siteRepo()
+        defer { try? builder.remove() }
+        let client = try await GitClient.open(builder.root, runner: makeRunner(home: builder.directory))
+
+        let outputs = try await client.run(.mentions(at: commit, root: nil, names: ["missing.css"])).outputs
+
+        #expect(outputs == ["files": ""])
+    }
+
+    @Test func mentionsInTheWorkingTreeSearchItsFilesAndUntrackedOnesAsPaths() async throws {
+        let (builder, _) = try siteRepo()
+        defer { try? builder.remove() }
+        try builder.write("index.html", "<p>No styles</p>\n")
+        try builder.write("draft.html", "<img src=\"logo.png\">\n")
+        let client = try await GitClient.open(builder.root, runner: makeRunner(home: builder.directory))
+
+        let outputs = try await client.run(.mentions(at: nil, root: nil, names: ["styles.css", "logo.png"])).outputs
+
+        #expect(outputs == ["files": "docs/index.html\u{0}draft.html\u{0}"])
+    }
+
+    @Test func mentionsIgnoreTheRepositorysLineNumberAndColumnSettings() async throws {
+        let (builder, commit) = try siteRepo()
+        defer { try? builder.remove() }
+        try builder.config("grep.lineNumber", "true")
+        try builder.config("grep.column", "true")
+        let client = try await GitClient.open(builder.root, runner: makeRunner(home: builder.directory))
+
+        let outputs = try await client.run(.mentions(at: commit, root: try RepoPath("docs"), names: ["styles.css"])).outputs
+
+        #expect(outputs == ["files": "\(commit.value):docs/index.html\u{0}"])
+    }
+
     @Test func fileDiffWithWholeFileContextIsOneHunkHoldingEveryLine() async throws {
         let builder = try RepoBuilder()
         defer { try? builder.remove() }
@@ -852,6 +943,20 @@ private func contentRepo() throws -> (RepoBuilder, commit: CommitHash) {
         try vendor.write("lib.txt", "lib\n")
         try vendor.commit("Start the library")
         return (builder, try CommitHash(builder.commit("Add the cover")))
+    } catch {
+        try? builder.remove()
+        throw error
+    }
+}
+
+private func siteRepo() throws -> (RepoBuilder, commit: CommitHash) {
+    let builder = try RepoBuilder()
+    do {
+        try builder.write("index.html", "<link rel=\"stylesheet\" href=\"styles.css\">\n")
+        try builder.write("docs/index.html", "<p>See styles.css</p>\n")
+        try builder.write("styles.css", "body {}\n")
+        try builder.symlink("link.html", to: "index.html")
+        return (builder, try CommitHash(builder.commit("Add the site")))
     } catch {
         try? builder.remove()
         throw error

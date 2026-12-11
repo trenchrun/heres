@@ -25,6 +25,12 @@ public enum BridgeRequest: Sendable, Equatable {
     public static let cleanUpWorktreesLimit = 100
     /// The most branches a `cleanUp` request deletes.
     public static let cleanUpBranchesLimit = 1_000
+    /// The most paths an `entries` request reads.
+    public static let entriesPathsLimit = 8
+    /// The most names a `mentions` request searches for.
+    public static let mentionsNamesLimit = 100
+    /// The most UTF-8 bytes a `mentions` name has.
+    public static let mentionNameLimit = 255
 
     /// Decodes a payload's kind and params, as WebKit delivers them; throws `invalidRequest` naming the field at fault.
     public static func decode(kind: String, params: [String: Any]) throws(GitError) -> BridgeRequest {
@@ -52,6 +58,15 @@ public enum BridgeRequest: Sendable, Equatable {
                 oldPath: try params.isPresent("oldPath") ? params.path("oldPath") : nil, context: try params.context("full")
             ))
         case "content": return .git(.content(at: try params.isPresent("hash") ? params.hash("hash") : nil, path: try params.path("path")))
+        case "entries":
+            try params.rejectingUnknownKeys(["hash", "paths"])
+            return .git(.entries(at: try params.isPresent("hash") ? params.hash("hash") : nil, paths: try params.paths("paths")))
+        case "mentions":
+            try params.rejectingUnknownKeys(["hash", "root", "names"])
+            return .git(.mentions(
+                at: try params.isPresent("hash") ? params.hash("hash") : nil, root: try params.isPresent("root") ? params.path("root") : nil,
+                names: try params.names("names")
+            ))
         case "blobs": return .git(.blobs(try params.hashes("ids")))
         case "aheadBehind": return .git(.aheadBehind(try params.ref("upstream")))
         case "tracks": return .git(.tracks(params.isPresent("branch") ? try params.localBranch("branch") : nil))
@@ -356,6 +371,41 @@ struct Params {
             hashes.append(try Self.naming(field(name)) { () throws(GitError) in try CommitHash(raw) })
         }
         return hashes
+    }
+
+    /// 1 to 8 repository paths, a bad one named by its index.
+    func paths(_ name: String) throws(GitError) -> [RepoPath] {
+        var paths: [RepoPath] = []
+        for (field, raw) in try strings(name, limit: BridgeRequest.entriesPathsLimit, of: "repository paths") {
+            paths.append(try Self.naming(field) { () throws(GitError) in try RepoPath(raw) })
+        }
+        return paths
+    }
+
+    /// 1 to 100 file names to search for, a bad one named by its index.
+    func names(_ name: String) throws(GitError) -> [String] {
+        try strings(name, limit: BridgeRequest.mentionsNamesLimit, of: "names").map { (field, value) throws(GitError) in
+            if value.isEmpty { throw .invalidRequest(field: field, reason: "is empty") }
+            if value.utf8.count > BridgeRequest.mentionNameLimit { throw .invalidRequest(field: field, reason: "is longer than 255 bytes") }
+            if value.unicodeScalars.contains("\u{0}") { throw .invalidRequest(field: field, reason: "contains NUL") }
+            if value.unicodeScalars.contains("\n") { throw .invalidRequest(field: field, reason: "contains a newline") }
+            if value.unicodeScalars.contains("/") { throw .invalidRequest(field: field, reason: "contains \"/\"") }
+            return value
+        }
+    }
+
+    // an array of 1 to `limit` strings, each with its indexed field
+    private func strings(_ name: String, limit: Int, of noun: String) throws(GitError) -> [(field: String, value: String)] {
+        guard isPresent(name) else { throw .invalidRequest(field: field(name), reason: "is missing") }
+        guard case .array(let values) = values[name] else { throw .invalidRequest(field: field(name), reason: "expected an array of \(noun)") }
+        guard (1...limit).contains(values.count) else { throw .invalidRequest(field: field(name), reason: "expected 1 to \(limit) \(noun)") }
+        var items: [(field: String, value: String)] = []
+        for (index, value) in values.enumerated() {
+            let itemField = field("\(name)[\(index)]")
+            guard case .string(let string) = value else { throw .invalidRequest(field: itemField, reason: "expected a string") }
+            items.append((itemField, string))
+        }
+        return items
     }
 
     func menuItems(_ name: String) throws(GitError) -> [MenuItem] {
