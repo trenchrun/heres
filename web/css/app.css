@@ -2448,12 +2448,19 @@ select {
 
 .card-layout .details-meta + .details-body,
 .card-layout .details-body + .details-meta,
-.card-layout .details-meta + .details-meta {
+.card-layout .details-meta + .details-meta,
+.card-layout .details-changes + .details-meta {
   margin-top: 8px;
 }
 
 .card-layout .details-summary {
   margin-top: 0;
+}
+
+.card-layout .details-changes {
+  margin-top: 8px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
 .card-layout .details-notes {
@@ -3310,6 +3317,7 @@ tr.prose-highlight {
 }
 
 .changes-scroller {
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow-x: hidden;
@@ -3321,8 +3329,11 @@ tr.prose-highlight {
   display: none;
 }
 
-.changes-list {
-  position: relative;
+.changes-summary {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
 .changes-section {

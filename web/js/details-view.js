@@ -32,6 +32,7 @@ export function createDetailsView(
   let cleared = false;
   let layout = 'pane';
   let redraw = null;
+  const changesLine = element('div', 'details-changes');
 
   // the content alone is replaced, so an editor among the cards keeps its focus
   function show(shown, shownSummary = null, isContent = true) {
@@ -41,6 +42,16 @@ export function createDetailsView(
     if (content?.parentNode === root) content.replaceWith(shown);
     else root.prepend(shown);
     content = shown;
+    placeChangesLine();
+  }
+
+  // a card's line goes under its description, or under its first block without one
+  function placeChangesLine() {
+    if (layout !== 'card' || !showing || changesLine.textContent === '') {
+      changesLine.remove();
+      return;
+    }
+    (content.querySelector(':scope > .details-body') ?? content.firstChild).after(changesLine);
   }
 
   function editing(entries, editor) {
@@ -260,6 +271,11 @@ export function createDetailsView(
     /** Shows the range heading, a card's without it, and `rangeSummary`'s two lines, leaving them as they are when they're the same. */
     setRange({ ends, counts }) {
       showSummary('Range', ends, counts);
+    },
+    /** Shows the changes' summary line in a card, or nothing for ''; the commit pane shows none. */
+    setChangesSummary(text) {
+      changesLine.textContent = text;
+      placeChangesLine();
     },
     /** Draws a card for each `{ note, unchanged }` of a set of `count` below the pane's content, labelled for what `kind` shows; none for an empty list. */
     setNotes(entries, kind, count = 0) {

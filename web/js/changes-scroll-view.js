@@ -29,10 +29,12 @@ export function createChangesScroll(
   root.replaceChildren();
   root.classList.add('changes-scroll');
   const scroller = element('div', 'changes-scroller');
+  const summary = element('div', 'changes-summary');
   const list = element('div', 'changes-list');
   const moreButton = element('button', 'changes-more');
   const message = element('div', 'pane-message');
-  scroller.append(list, moreButton);
+  summary.hidden = true;
+  scroller.append(summary, list, moreButton);
   root.append(scroller, message);
 
   let words = WORDS.gitTerms;
@@ -406,6 +408,21 @@ export function createChangesScroll(
     /** Reports each section's selection change to `onSelectLines` now instead of after the selection delay. */
     flushSelection() {
       for (const view of views()) view.flushSelection();
+    },
+    /** Shows the changes' summary line above the first section, or none for ''. */
+    setSummary(text) {
+      if (text === summary.textContent) return;
+      const change = () => {
+        summary.textContent = text;
+        summary.hidden = text === '';
+      };
+      // at the top the line shows; further down the sections in view stay in place
+      if (scroller.scrollTop > 0) {
+        anchored(change);
+        return;
+      }
+      change();
+      updateAnchor();
     },
     /** Shows the Comment button in the loaded sections' headers while `on`. */
     setCommenting(on) {

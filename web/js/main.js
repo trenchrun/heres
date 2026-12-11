@@ -5,6 +5,7 @@ import { createBranchesView } from './branches-view.js';
 import { createBridge, latest } from './bridge.js';
 import { reportedKey, sectionKey } from './changes-scroll.js';
 import { createChangesScroll } from './changes-scroll-view.js';
+import { changesSummary } from './changes-summary.js';
 import { cleanupButton, cleanupItems, cleanupRequest, cleanupResults, toggleItem } from './cleanup.js';
 import { createCleanupView } from './cleanup-view.js';
 import { createDetailsView } from './details-view.js';
@@ -638,6 +639,7 @@ function showWords() {
   files.setWords(words);
   diff.setWords(words);
   scroll.setWords(words);
+  showChangesSummary();
   sync.setWords(words);
   branches.setWords(words);
   newBranch.setWords(words);
@@ -2217,6 +2219,7 @@ async function loadChanges(commit, index, preferred = null) {
   state.changes = null;
   updateReport({ commit: commit?.hash ?? null, parent: commit === null ? null : (commit.parents[index] ?? 'empty'), uncommitted: false, range: false });
   reportSection({ type: 'changes' });
+  showChangesSummary();
   placeNotes();
   if (active('whatChanged') && commit === null) scroll.clear();
   else if (active('whatChanged')) scroll.showLoading(scrollPlace());
@@ -2230,6 +2233,7 @@ async function loadChanges(commit, index, preferred = null) {
       showNotice(fill(state.words.notices.fileUnchanged, { file: preferred, version: shortHash(commit.hash) }));
     }
     if (changes !== null) scrollChanges(changes, state.words.scroll.none, preferred);
+    showChangesSummary();
     placeNotes();
   } catch (error) {
     if (state.view !== 'commit') return;
@@ -2623,6 +2627,7 @@ function showRangeChanges() {
 
 function showRangeSummary() {
   details.setRange(rangeSummary({ ...rangeFacts(), changes: state.rangeLoad?.changes ?? null }, state.words));
+  showChangesSummary();
 }
 
 // the open range's ends, the refs, and its commit count once the log lists it, as range.js takes them
@@ -2639,6 +2644,14 @@ function showSummary() {
   if (loaded !== null) details.setUncommitted(uncommittedSummary({ head: loaded.head, branch, changes: loaded.changes }, state.words));
   else if (state.uncommittedError !== null) details.showError(state.uncommittedError.message);
   else details.showLoading();
+  showChangesSummary();
+}
+
+// the one scroll's and the selected card's summary line of the changes shown, none while they load or after they failed
+function showChangesSummary() {
+  const text = changesSummary(shownChanges() ?? [], state.words);
+  scroll.setSummary(text);
+  details.setChangesSummary(text);
 }
 
 // consumes the pending line target with the first diff shown after it, and returns its diff view's target as pendingSelection does
