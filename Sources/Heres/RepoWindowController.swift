@@ -165,6 +165,10 @@ final class RepoWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
         shown.send(.toggleUncommitted)
     }
 
+    @objc func toggleWebsite(_ sender: Any?) {
+        shown.send(.toggleWebsite)
+    }
+
     @objc func previousNote(_ sender: Any?) {
         shown.send(.previousNote)
     }

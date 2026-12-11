@@ -60,6 +60,7 @@
             "readingView",
             "renderedMarkdown",
             "reviews",
+            "sitePreview",
             "svgCompare",
             "taskCommits",
             "unsaved"
@@ -339,7 +340,7 @@
                     {
                       "customized" : false,
                       "id" : "sitePreview",
-                      "on" : false
+                      "on" : true
                     }
                   ]
                 },

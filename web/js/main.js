@@ -78,11 +78,14 @@ import {
   entriesPaths,
   firstNames,
   folderMenu,
+  offersPreview,
+  pageAddress,
   parseEntries,
   parseMentions,
   previewLayout,
   previewSides,
   previewWidth,
+  scrollLine,
   secondNames,
   startAddress,
 } from './site-preview.js';
@@ -168,6 +171,8 @@ const diff = createDiffView(document.querySelector('#diff'), {
     saveImageLayout(value);
   },
   onChooseView: chooseView,
+  previewOffer: offersPreview,
+  onPreview: previewChange,
   onSelectLines: selectLines,
   onSelectNote: pickNote,
   onAddComment: addComment,
@@ -179,6 +184,8 @@ const scroll = createChangesScroll(document.querySelector('#changes'), {
   sectionView,
   chooser: (change, result) => chooserState(change, result, state.tools, state.words),
   onChooseView: chooseView,
+  previewOffer: offersPreview,
+  onPreview: previewChange,
   onLayoutChange: (value) => {
     diff.setLayout(value);
     saveLayout(value);
@@ -400,9 +407,12 @@ const state = {
   reviewReported: JSON.stringify({ review: null, drafts: 0 }),
   reviewShareFailure: null,
   // the Website view: whether it shows, the place and changes its reads are for and what they found, each side's address to load and its
-  // latest known one, the working tree's generation, the side One at a time shows, and the preferences it keeps
+  // latest known one, the working tree's generation, the side One at a time shows, and the preferences it keeps; a Preview's path and place
+  // until the view opens at it, and its path while Website preview is turned on for it
   site: {
     open: false,
+    request: null,
+    pending: null,
     place: null,
     changesKey: null,
     read: null,
@@ -628,6 +638,7 @@ function applyTools(tools) {
   uncommittedToggle.hidden = !shown.uncommittedToggle;
   if (!shown.websiteToggle) closeSite();
   showWebsiteToggle();
+  if (isActive(before, 'sitePreview') !== active('sitePreview')) followSiteTool();
   timeline.setOpenFolders(shown.openFolders);
   followHeadToggle.hidden = !shown.laneGraphControls;
   search.hidden = !shown.laneGraphControls;
@@ -2844,24 +2855,74 @@ function toggleSite() {
   else openSite();
 }
 
-// the view takes the place of the files and diff panes or the one scroll, and reads the site of what the window shows
-function openSite() {
-  if (state.site.open || !active('sitePreview')) return;
-  Object.assign(state.site, { open: true, place: null, changesKey: null, read: null });
-  panes.setWebsite(true);
-  showWebsiteToggle();
+// the view takes the place of the files and diff panes or the one scroll, at a repository path's page when given, else at the start page; a
+// site that wasn't found, or whose read failed, is read again, and the working tree loads at a new origin, past the changes made while closed
+function openSite(path = null) {
+  const view = state.site;
+  if (!active('sitePreview')) return;
+  view.request = path === null ? null : { path, place: scrollPlace() };
+  if (!view.open) {
+    view.open = true;
+    view.generation += 1;
+    panes.setWebsite(true);
+    showWebsiteToggle();
+  }
+  if (view.read?.state === 'shown') openAt(view.read);
+  else if (view.read?.state !== 'loading' && view.read?.state !== 'none') view.place = null;
   showSite();
   followSite();
 }
 
-// its pages close, and its reads still running are dropped
+// its pages close; its reads go on while Website preview is on, for the one scroll's line
 function closeSite() {
   if (!state.site.open) return;
-  siteReads += 1;
-  Object.assign(state.site, { open: false, place: null, changesKey: null, read: null, current: { before: null, after: null }, title: null });
+  Object.assign(state.site, { open: false, request: null, current: { before: null, after: null }, title: null });
   panes.setWebsite(false);
   site.hide();
   showWebsiteToggle();
+}
+
+// Website preview turned on reads the site of what the window shows, opening the view for a Preview that turned it on; turned off, its
+// reads still running are dropped
+function followSiteTool() {
+  const view = state.site;
+  if (active('sitePreview')) {
+    const { pending } = view;
+    view.pending = null;
+    if (pending !== null) openSite(pending);
+    else followSite();
+    return;
+  }
+  siteReads += 1;
+  Object.assign(view, { place: null, changesKey: null, read: null });
+  showWebsiteLine();
+}
+
+// Preview in a file's header opens the view at its page, turning Website preview on first, as choosers do
+async function previewChange(change) {
+  if (active('sitePreview')) {
+    openSite(change.path);
+    return;
+  }
+  state.site.pending = change.path;
+  try {
+    await bridge.request('setTool', { tool: 'sitePreview', on: true });
+  } catch (error) {
+    state.site.pending = null;
+    showNotice(`${TOOL_NAMES.sitePreview} couldn't be turned on: ${error.message}`, { failure: true });
+  }
+}
+
+// a Preview's page when it's in the site's folder, else the start page, with a notice for a page outside the folder
+function openAt(found) {
+  const view = state.site;
+  const { request } = view;
+  view.request = null;
+  const asked = request !== null && request.place === view.place ? request.path : null;
+  let start = asked === null ? null : pageAddress(asked, found.root);
+  if (asked !== null && start === null) showNotice(fill(state.words.site.notInFolder, { file: asked, folder: found.root }));
+  start ??= startAddress(found.pages, { current: view.current.after, lastViewed: view.lastPage });
+  Object.assign(view, { addresses: { before: start, after: start }, current: { before: start, after: start }, title: null, shownSide: 'after' });
 }
 
 // the stored width, layout, chosen folder and last page; a folder chosen in another page of the window reads the site again
@@ -2874,7 +2935,7 @@ function applySitePrefs(prefs) {
     chosen,
     lastPage: prefs.window.sitePage ?? null,
   });
-  if (changed && state.site.open) {
+  if (changed && active('sitePreview')) {
     state.site.place = null;
     followSite();
   } else {
@@ -2897,11 +2958,11 @@ function shownError() {
   return state.changesError;
 }
 
-// while the view shows, a new place reads its site once its changes load; the working tree's affected pages are read again when its changes
-// change, keeping the address
+// while Website preview is on, a new place reads its site once its changes load; the working tree's affected pages are read again when its
+// changes change, keeping the address
 function followSite() {
   const view = state.site;
-  if (!view.open) return;
+  if (!active('sitePreview')) return;
   const place = scrollPlace();
   const fresh = place !== view.place;
   const changes = shownChanges();
@@ -2924,7 +2985,8 @@ function followSite() {
   readSite({ place, sides, changes, keep });
 }
 
-// reads where the After side's site is and the pages the changes affect, then opens the first page unless `keep` keeps the addresses
+// reads where the After side's site is and the pages the changes affect, then the open view opens its start page unless `keep` keeps the
+// addresses
 async function readSite({ place, sides, changes, keep }) {
   const read = ++siteReads;
   const view = state.site;
@@ -2952,10 +3014,7 @@ async function readSite({ place, sides, changes, keep }) {
     return;
   }
   view.read = { state: 'shown', sides, ...found };
-  if (!keep) {
-    const start = startAddress(found.pages, { current: view.current.after, lastViewed: view.lastPage });
-    Object.assign(view, { addresses: { before: start, after: start }, current: { before: start, after: start }, title: null, shownSide: 'after' });
-  }
+  if (!keep && view.open) openAt(found);
   showSite();
 }
 
@@ -2981,8 +3040,10 @@ function cacheSite(key, found) {
   if (siteCache.size > SITE_CACHE_SIZE) siteCache.delete(siteCache.keys().next().value);
 }
 
+// the view's state, and the one scroll's line, which shows whether or not the view does
 function showSite() {
   const view = state.site;
+  showWebsiteLine();
   if (!view.open) return;
   const read = view.read ?? { state: 'loading', phase: 'root' };
   site.show({
@@ -2998,6 +3059,13 @@ function showSite() {
     shownSide: view.shownSide,
     words: state.words,
   });
+}
+
+// the one scroll's Website line names the pages the selection affects while Website preview is on
+function showWebsiteLine() {
+  const { read } = state.site;
+  const text = active('sitePreview') && read?.state === 'shown' ? scrollLine(read.pages, state.words) : null;
+  scroll.setWebsite(text === null ? null : { text, onPreview: () => openSite() });
 }
 
 // whether a popover or dialog is open over the page
@@ -3065,7 +3133,7 @@ async function chooseSiteFolder(item) {
   }
   state.site.chosen = chosen;
   saveSitePrefs({ window: { siteRoot: chosen } }, 'folderNotSaved');
-  if (!state.site.open) return;
+  if (!active('sitePreview')) return;
   state.site.place = null;
   followSite();
 }

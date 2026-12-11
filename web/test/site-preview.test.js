@@ -11,6 +11,7 @@ import {
   firstNames,
   folderMenu,
   framesRequest,
+  offersPreview,
   pageAddress,
   parseEntries,
   parseMentions,
@@ -19,12 +20,14 @@ import {
   previewSides,
   previewURL,
   previewWidth,
+  scrollLine,
   secondNames,
   siteHost,
   startAddress,
 } from '../js/site-preview.js';
 import { parseChanges, parseLog, parseUncommitted } from '../js/parse.js';
 import { loadFixtures, recorded } from './helpers.js';
+import { WORDS } from '../js/words.js';
 
 const sha1 = '3f786850e387550fdab836ed7e6dc881de23001e';
 const sha256 = '6ef19b41225c5369f1c104d45d8d85efa9b057b53b14b4b9b939dd74decc5321';
@@ -489,4 +492,47 @@ test('folderMenu lists a chosen folder that wasn\'t found after the found ones',
     { kind: 'folder', folder: 'website', checked: true },
     { kind: 'other', folder: null, checked: false },
   ]);
+});
+
+for (const [name, fields, offered] of [
+  ['an .html page', { path: 'plans.html' }, true],
+  ['an .HTM page, ignoring case', { path: 'docs/OLD.HTM' }, true],
+  ['a deleted page', { status: 'D', path: 'about.html' }, true],
+  ['a page renamed to another page', { status: 'R', path: 'pricing.html', oldPath: 'plans.htm' }, true],
+  ['a page renamed to a Markdown file', { status: 'R', path: 'plans.md', oldPath: 'plans.html' }, false],
+  ['a Markdown file', { path: 'README.md' }, false],
+  ['an extensionless file', { path: 'html' }, false],
+  ['a file ending in html without a dot', { path: 'xhtml' }, false],
+]) {
+  test(`offersPreview ${offered ? 'offers' : 'doesn\'t offer'} Preview for ${name}`, () => {
+    assert.equal(offersPreview(change(fields.path, fields)), offered);
+  });
+}
+
+const page = (path, address, reason = 'changed') => ({ path, address, reason });
+
+test('scrollLine names a single page by its picker label', () => {
+  const pages = [page('plans.html', '/plans.html')];
+
+  assert.equal(scrollLine(pages, WORDS.gitTerms), 'Site: plans.html');
+  assert.equal(scrollLine(pages, WORDS.plainWords), 'Website: plans.html');
+});
+
+test('scrollLine names the first page and counts the others', () => {
+  const pages = [page('plans.html', '/plans.html'), page('about.html', '/about.html', 'uses'), page('b/index.html', '/b/', 'uses')];
+
+  assert.equal(scrollLine(pages, WORDS.gitTerms), 'Site: plans.html and 2 other pages');
+  assert.equal(scrollLine(pages, WORDS.plainWords), 'Website: plans.html and 2 other pages');
+});
+
+test('scrollLine counts one other page in the singular, and names the folder\'s index.html Home', () => {
+  const pages = [page('index.html', '/', 'uses'), page('plans.html', '/plans.html', 'uses')];
+
+  assert.equal(scrollLine(pages, WORDS.gitTerms), 'Site: Home and 1 other page');
+  assert.equal(scrollLine(pages, WORDS.plainWords), 'Website: Home and 1 other page');
+});
+
+test('scrollLine gives null with no page affected, in either words', () => {
+  assert.equal(scrollLine([], WORDS.gitTerms), null);
+  assert.equal(scrollLine([], WORDS.plainWords), null);
 });

@@ -60,8 +60,8 @@ test('parseModeReply reads the fixture\'s Product reply', () => {
     own: true,
     choices: { changes: 'whatChanged', details: 'timelineCard', history: 'timeline', words: 'plainWords' },
     on: new Set([
-      'drafts', 'getLatest', 'imageCompare', 'notes', 'plainReplies', 'plainStatus', 'readingView', 'renderedMarkdown', 'reviews', 'svgCompare',
-      'taskCommits', 'unsaved',
+      'drafts', 'getLatest', 'imageCompare', 'notes', 'plainReplies', 'plainStatus', 'readingView', 'renderedMarkdown', 'reviews', 'sitePreview',
+      'svgCompare', 'taskCommits', 'unsaved',
     ]),
     error: null,
   });
@@ -165,7 +165,6 @@ test('Product\'s defaults hide the controls of the tools it has off, and the fil
     'reviewWork',
     'removeWorktree',
     'filesPane',
-    'websiteToggle',
   ]);
 });
 

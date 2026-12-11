@@ -60,7 +60,7 @@ public enum ToolCatalog {
     private static let productSwitches = engineeringSwitches
         .subtracting(["uncommitted", "worktrees", "ranges", "status", "selection", "fetch", "pull", "switch", "newBranch", "cleanUp"])
         .union(["unsaved", "drafts", "plainStatus", "getLatest", "taskCommits", "plainReplies"])
-        .union(ids(in: .fileViews)).subtracting(["sitePreview"])
+        .union(ids(in: .fileViews))
 
     public static func defaults(_ mode: Mode) -> ResolvedTools {
         switch mode {

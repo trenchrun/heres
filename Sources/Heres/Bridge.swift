@@ -10,8 +10,8 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
 
     /// An event for the page's `window.heres.onEvent`.
     enum Event {
-        case refresh, shown, workingTree, focusSearch, toggleDiffLayout, toggleUncommitted, fetch, pull, getLatest, navigate, sendSelection, previousNote, nextNote
-        case replies, addComment, sendReview, previousComment, nextComment, agentStatus, cleanUp, switchBranch, newBranch, modeChanged
+        case refresh, shown, workingTree, focusSearch, toggleDiffLayout, toggleUncommitted, toggleWebsite, fetch, pull, getLatest, navigate, sendSelection
+        case previousNote, nextNote, replies, addComment, sendReview, previousComment, nextComment, agentStatus, cleanUp, switchBranch, newBranch, modeChanged
         case preview(PreviewEvent)
     }
 
@@ -79,6 +79,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         case .focusSearch: ["type": "command", "name": "focusSearch"]
         case .toggleDiffLayout: ["type": "command", "name": "toggleDiffLayout"]
         case .toggleUncommitted: ["type": "command", "name": "toggleUncommitted"]
+        case .toggleWebsite: ["type": "command", "name": "toggleWebsite"]
         case .fetch: ["type": "command", "name": "fetch"]
         case .pull: ["type": "command", "name": "pull"]
         case .getLatest: ["type": "command", "name": "getLatest"]

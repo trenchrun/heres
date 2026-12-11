@@ -1,6 +1,7 @@
 /** The website preview's model: each side's version, its URLs and page addresses, where the site is, and the pages a selection affects. */
 
 import { sections } from './changes-scroll.js';
+import { fill } from './words.js';
 
 /** @typedef {import('./parse.js').Change} Change */
 /** @typedef {{ hash: string|null }} Side   null hash: the working tree */
@@ -206,6 +207,20 @@ export function pickerEntries(pages, current, root) {
   }));
   if (current === null || entries.some((entry) => entry.current)) return entries;
   return [{ address: current, label: addressLabel(current), reason: null, current: true }, ...entries];
+}
+
+/** Whether a change's header offers Preview: an .html or .htm file, ignoring case, at its new path, or its old one when deleted. */
+export function offersPreview(change) {
+  return isPage(change.path);
+}
+
+/** The one scroll's Website line for the affected pages in the window's words, or null for none. */
+export function scrollLine(pages, words) {
+  if (pages.length === 0) return null;
+  const label = addressLabel(pages[0].address);
+  const page = label.startsWith('/') ? words.site.home + label.slice(1) : label;
+  const others = pages.length - 1;
+  return others === 0 ? fill(words.site.line, { page }) : fill(words.site.lineMore, { page, count: others });
 }
 
 /** The folder menu: Automatic with the folder it detects, each folder found, the chosen one when it wasn't found, and Other Folder…. */
