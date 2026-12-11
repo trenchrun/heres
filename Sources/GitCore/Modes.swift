@@ -56,7 +56,7 @@ public enum ToolCatalog {
 
     private static let engineeringSwitches = switches.subtracting(ids(in: .fileViews))
         .subtracting(["unsaved", "drafts", "plainStatus", "getLatest", "taskCommits", "plainReplies"])
-    private static let productChoices = firstChoices.merging([.words: "plainWords", .history: "timeline", .details: "timelineCard"]) { $1 }
+    private static let productChoices = firstChoices.merging([.words: "plainWords", .history: "timeline", .details: "timelineCard", .changes: "whatChanged"]) { $1 }
     private static let productSwitches = engineeringSwitches
         .subtracting(["uncommitted", "worktrees", "ranges", "status", "selection", "fetch", "pull", "switch", "newBranch", "cleanUp"])
         .union(["unsaved", "drafts", "plainStatus", "getLatest", "taskCommits", "plainReplies"])

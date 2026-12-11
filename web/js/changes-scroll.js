@@ -1,4 +1,4 @@
-/** The one scroll of changed files: its sections in the files pane's order, which of them load next, and what a working-tree change reloads. */
+/** The one scroll of changed files: its sections in the files pane's order, which load next, what a working-tree change reloads, and the reported one. */
 
 import { buildTree } from './file-tree.js';
 
@@ -16,6 +16,14 @@ const PROSE_LINE = 28;
 const STATE = 120;
 const IMAGE = 360;
 const MIN_HEIGHT = 60;
+// the events that make their section the reported one, and those that keep it; while the changes load, `keys` is null
+const MOVES = ['click', 'select', 'comment', 'target', 'reveal', 'editor'];
+const KEEPS = ['scroll', 'changes'];
+
+/** The key of a change's section. */
+export function sectionKey(change) {
+  return JSON.stringify([change.path, change.oldPath]);
+}
 
 /** The sections of a list of changes, in the files pane's order (folders first), the first 300 unless `showAll`, and the count of the rest. */
 export function sections(changes, { showAll = false } = {}) {
@@ -23,7 +31,7 @@ export function sections(changes, { showAll = false } = {}) {
   const walk = (nodes) => {
     for (const node of nodes) {
       if (node.type === 'dir') walk(node.children);
-      else ordered.push({ key: JSON.stringify([node.change.path, node.change.oldPath]), change: node.change });
+      else ordered.push({ key: sectionKey(node.change), change: node.change });
     }
   };
   walk(buildTree(changes));
@@ -71,6 +79,16 @@ export function reloadPlan({ sections: shown, loaded }, after, inWindow) {
     removed: shown.filter(({ key }) => !afterKeys.has(key)).map(({ key }) => key),
     added: after.filter(({ key }) => !beforeKeys.has(key)),
   };
+}
+
+/** The key of the section reported after an event: clicks, selections, editors, targets and reveals move it; a new place or a key not listed clears it. */
+export function reportedKey(current, { type, key = null }, keys) {
+  if (type === 'place') return null;
+  if (!MOVES.includes(type) && !KEEPS.includes(type)) {
+    throw new Error(`Unknown event ${JSON.stringify(type)}: expected one of ${[...MOVES, ...KEEPS, 'place'].join(', ')}`);
+  }
+  const next = MOVES.includes(type) ? key : current;
+  return next === null || keys === null || keys.includes(next) ? next : null;
 }
 
 function inWindow(boxes, { top, height }) {

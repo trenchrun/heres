@@ -24,7 +24,7 @@ private let defaultChoices: [ToolRegion: String] = [.words: "gitTerms", .history
 private let engineeringOff = Set(fileViews).union(["unsaved", "drafts", "plainStatus", "getLatest", "taskCommits", "plainReplies"])
 private let engineeringOn = Set(switches).subtracting(engineeringOff)
 private let productOff: Set = ["uncommitted", "worktrees", "ranges", "status", "selection", "fetch", "pull", "switch", "newBranch", "cleanUp"]
-private let productChoices: [ToolRegion: String] = [.words: "plainWords", .history: "timeline", .details: "timelineCard", .changes: "lineDiff"]
+private let productChoices: [ToolRegion: String] = [.words: "plainWords", .history: "timeline", .details: "timelineCard", .changes: "whatChanged"]
 
 @Suite struct ToolCatalogTests {
     @Test func theToolsAreTheCatalogsInDisplayOrder() {
@@ -64,7 +64,7 @@ private let productChoices: [ToolRegion: String] = [.words: "plainWords", .histo
         #expect(ToolCatalog.defaults(.engineering).choices == defaultChoices)
     }
 
-    @Test func productChoosesPlainWordsTheTimelineAndTheTimelineCard() {
+    @Test func productChoosesPlainWordsTheTimelineTheTimelineCardAndWhatChanged() {
         #expect(ToolCatalog.defaults(.product).choices == productChoices)
     }
 
@@ -387,7 +387,7 @@ private let productChoices: [ToolRegion: String] = [.words: "plainWords", .histo
             #expect(reply == [
                 "mode": .string("product"), "own": .bool(true),
                 "choices": .object([
-                    "words": .string("plainWords"), "history": .string("timeline"), "details": .string("timelineCard"), "changes": .string("lineDiff"),
+                    "words": .string("plainWords"), "history": .string("timeline"), "details": .string("timelineCard"), "changes": .string("whatChanged"),
                 ]),
                 "on": .array(
                     [

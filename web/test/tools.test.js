@@ -58,7 +58,7 @@ test('parseModeReply reads the fixture\'s Product reply', () => {
   assert.deepEqual(product, {
     mode: 'product',
     own: true,
-    choices: { changes: 'lineDiff', details: 'timelineCard', history: 'timeline', words: 'plainWords' },
+    choices: { changes: 'whatChanged', details: 'timelineCard', history: 'timeline', words: 'plainWords' },
     on: new Set([
       'drafts', 'getLatest', 'imageCompare', 'notes', 'plainReplies', 'plainStatus', 'readingView', 'renderedMarkdown', 'reviews', 'svgCompare',
       'taskCommits', 'unsaved',
@@ -92,7 +92,7 @@ for (const [name, data, message] of [
 }
 
 test('isActive is true for a switch that is on and a chosen choice tool, and false for a switch that is off', () => {
-  assert.deepEqual([isActive(product, 'notes'), isActive(product, 'lineDiff'), isActive(product, 'ranges')], [true, true, false]);
+  assert.deepEqual([isActive(product, 'notes'), isActive(product, 'whatChanged'), isActive(product, 'ranges')], [true, true, false]);
 });
 
 for (const [id, history, active] of [
@@ -148,7 +148,7 @@ test('Switch and New Branch both off leave the branch name without its popover',
   assert.deepEqual(hidden(without('switch', 'newBranch')), ['switching', 'newBranch', 'branchPopover']);
 });
 
-test('Product\'s defaults hide the controls of the tools it has off', () => {
+test('Product\'s defaults hide the controls of the tools it has off, and the files pane What changed replaces', () => {
   assert.deepEqual(hidden(product), [
     'laneGraphControls',
     'worktreeSwitcher',
@@ -163,6 +163,7 @@ test('Product\'s defaults hide the controls of the tools it has off', () => {
     'cleanUp',
     'reviewWork',
     'removeWorktree',
+    'filesPane',
   ]);
 });
 

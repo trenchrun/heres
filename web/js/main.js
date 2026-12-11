@@ -3,6 +3,7 @@ import { ignoredPatternsNotice, logAgents, parseAgentPatterns } from './agents.j
 import { branchRows, labelRow, newBranchStart, switchNotice } from './branches.js';
 import { createBranchesView } from './branches-view.js';
 import { createBridge, latest } from './bridge.js';
+import { reportedKey, sectionKey } from './changes-scroll.js';
 import { createChangesScroll } from './changes-scroll-view.js';
 import { cleanupButton, cleanupItems, cleanupRequest, cleanupResults, toggleItem } from './cleanup.js';
 import { createCleanupView } from './cleanup-view.js';
@@ -14,6 +15,7 @@ import { createDiffView } from './diff-view.js';
 import { chooserState, fileKind, viewTool } from './file-kinds.js';
 import { draftRows, folderPlace } from './drafts.js';
 import { createDraftsView } from './drafts-view.js';
+import { findChange } from './file-tree.js';
 import { createFilesView } from './files-view.js';
 import { filterCommits, scopeOptions } from './filter.js';
 import { shortHash } from './format.js';
@@ -166,6 +168,15 @@ const scroll = createChangesScroll(document.querySelector('#changes'), {
     saveImageLayout(value);
   },
   onSelectNote: pickNote,
+  onActivate: (key) => reportSection({ type: 'click', key }),
+  onSelectLines: (key) => {
+    if (key === state.reported.key) reportSection({ type: 'select', key });
+  },
+  onAddComment: (key) => {
+    reportSection({ type: 'comment', key });
+    addComment();
+  },
+  onContextMenu: showSectionMenu,
   commentActions,
 });
 const notesBar = createNotesBar(document.querySelector('#notes'), {
@@ -312,6 +323,8 @@ const state = {
   lineTarget: null,
   // the change, patch, classification and view the diff pane shows, null while it loads
   diffShown: null,
+  // while What changed is chosen, the one scroll's reported section's key, null for none, and the place it was reported in
+  reported: { place: null, key: null },
   // the change selectFile loads, what it's compared with and its kind while its view's switch is on, null for none
   fileLoad: null,
   // the shown Markdown file's images by version and path, and the file they belong to
@@ -556,6 +569,7 @@ function applyTools(tools) {
   showAgentsToggle();
   showRangeControl();
   diff.setCommenting(shown.comments);
+  scroll.setCommenting(shown.comments);
   panes.setChanges(shown.filesPane ? 'lineDiff' : 'whatChanged');
   const historyChanged = showHistoryPane();
   if (wordsChanged) showWords();
@@ -674,7 +688,7 @@ function showSectionViews() {
 
 // the files and diff panes, or the one scroll, show what the window shows afresh when the Changes tool changes; the files pane lists it either way
 function showChangesTool() {
-  Object.assign(state, { listed: null, shown: null, diffShown: null, fileLoad: null, file: null, lineTarget: null });
+  Object.assign(state, { listed: null, shown: null, diffShown: null, fileLoad: null, file: null, lineTarget: null, reported: { place: null, key: null } });
   updateReport({ file: null, lines: [] });
   diff.clear();
   scroll.clear();
@@ -1049,9 +1063,15 @@ function showNote(number) {
   showNotice('');
   showNotes();
   const note = state.notes.notes[number - 1];
-  if (isShowing(note, shownPlace(), state.diffShown?.change ?? null)) {
-    diff.select(note.lines === undefined ? null : lineSelection(state.diffShown, note.lines));
-    revealNote(number);
+  if (isShowing(note, shownPlace(), shownFileOf(note.file))) {
+    if (!active('whatChanged')) {
+      diff.select(note.lines === undefined ? null : lineSelection(state.diffShown, note.lines));
+      revealNote(number);
+    } else if (note.file == null) {
+      details.revealNote(number);
+    } else {
+      revealSectionNote(note, (shown) => (note.lines === undefined ? null : lineSelection(shown, note.lines)));
+    }
     return false;
   }
   state.noteReveal = number;
@@ -1138,11 +1158,28 @@ function noteCount() {
   return state.notes?.notes.length ?? 0;
 }
 
+// while What changed is chosen, a note on a listed file shows in its section, which loads first
 function revealNote(number) {
-  return diff.revealNote(number) || details.revealNote(number);
+  if (!active('whatChanged')) return diff.revealNote(number) || details.revealNote(number);
+  const note = state.notes.notes[number - 1];
+  if (note.file == null || !isShowing(note, shownPlace(), shownFileOf(note.file))) return details.revealNote(number);
+  revealSectionNote(note, null);
+  return true;
 }
 
-// a note shown as a target has its card revealed once its diff or the details pane shows it
+// reports the section of a note on a listed file and reveals its card there, after selecting what `toTarget` gives unless it's null
+async function revealSectionNote(note, toTarget) {
+  reportSection({ type: 'reveal', key: sectionKey(shownFileOf(note.file)) });
+  if (toTarget === null || (await scroll.selectLines(note.file, toTarget))) scroll.revealNote(note.number, note.file);
+}
+
+// the change a note's or comment's file names, as isShowing takes it: the diff pane's file, or one the one scroll lists while What changed is chosen
+function shownFileOf(path) {
+  if (!active('whatChanged')) return state.diffShown?.change ?? null;
+  return path == null ? null : scroll.changeOf(path);
+}
+
+// a note shown as a target has its card revealed once its diff, its section or the details pane shows it
 function revealPendingNote() {
   if (state.noteReveal !== null && revealNote(state.noteReveal)) state.noteReveal = null;
 }
@@ -1155,15 +1192,16 @@ function commentPlacement() {
   return { kind: shown?.kind ?? null, ...commentsByPane(shown === null ? [] : notesOn(items, shown), shownChanges()) };
 }
 
-// opens the editor on the shown file's selected lines, or on the file without them
+// opens the editor on the selected lines of the diff pane's file or the reported section's, or on the file without them
 function addComment() {
-  diff.flushSelection();
+  flushSelection();
   const refusal = addRefusal(state.review, state.editor);
   if (refusal !== null) {
     showNotice(refusal);
     return;
   }
-  const result = commentFromSelection(shownPlace(), state.diffShown?.change ?? null, state.diffShown?.file, diff.selectedRows(), state.words);
+  const { change, file, rows } = actedSelection();
+  const result = commentFromSelection(shownPlace(), change, file, rows, state.words);
   if (result.refused !== undefined) {
     showNotice(result.refused);
     return;
@@ -1188,12 +1226,17 @@ function commentOnFile(path) {
   openEditor(result.fields);
 }
 
+// while What changed is chosen, the editor's file's section is the reported one, and loads to show it
 function openEditor(fields) {
   showNotice('');
   // the editor's place stands in for the card of the comment it writes
   const place = { key: null, number: null, ...fields, text: '', reply: null };
   state.editor = { key: null, place, text: '', caret: { start: 0, end: 0 }, focused: true };
   showReview();
+  const change = active('whatChanged') ? shownFileOf(fields.file) : null;
+  if (change === null) return;
+  reportSection({ type: 'editor', key: sectionKey(change) });
+  scroll.revealComment(null, fields.file);
 }
 
 function editComment(key) {
@@ -1268,7 +1311,7 @@ function showComment(key) {
   showNotice('');
   showReview();
   const comment = state.review.comments.find((candidate) => candidate.key === key);
-  if (isShowing(comment, shownPlace(), state.diffShown?.change ?? null)) return false;
+  if (isShowing(comment, shownPlace(), shownFileOf(comment.file))) return false;
   // the comment's place and file apply as a target; its lines are selected where its card is, once the diff shows it
   const target = { commit: comment.commit, uncommitted: comment.uncommitted, base: comment.base, file: comment.file };
   if (keepsRange(target, { range: state.range, isLoaded: (hash) => state.byHash.has(hash) })) {
@@ -1285,14 +1328,27 @@ function revealPendingComment() {
   else if (revealComment(comment)) state.commentReveal = null;
 }
 
-// selects the lines where a comment's card sits in the shown diff, in place or moved, and scrolls to the card; false when no pane shows it
+// selects the lines where a comment's card sits in the shown diff or its section, in place or moved, and scrolls to the card; false when no pane shows it
 function revealComment(comment) {
-  if (!isShowing(comment, shownPlace(), state.diffShown?.change ?? null)) return details.revealComment(comment.key);
-  const { file, result } = state.diffShown;
+  const change = shownFileOf(comment.file);
+  if (!isShowing(comment, shownPlace(), change)) return details.revealComment(comment.key);
+  if (!active('whatChanged')) {
+    diff.select(commentSelection(comment, state.diffShown));
+    return diff.revealComment(comment.key);
+  }
+  reportSection({ type: 'reveal', key: sectionKey(change) });
+  scroll.selectLines(comment.file, (shown) => commentSelection(comment, shown)).then((shows) => {
+    if (shows) scroll.revealComment(comment.key, comment.file);
+  });
+  return true;
+}
+
+// the diff view's target for a comment's lines where its card sits in a shown diff, in place or moved, else null
+function commentSelection(comment, shown) {
+  const { file, result } = shown;
   const located = comment.lines !== undefined && (result.state === 'text' || result.state === 'large') ? locateComment(file, comment) : null;
   const lines = located?.state === 'inPlace' || located?.state === 'moved' ? located.lines : null;
-  diff.select(lines === null ? null : lineSelection(state.diffShown, lines));
-  return diff.revealComment(comment.key);
+  return lines === null ? null : lineSelection(shown, lines);
 }
 
 // Send Review numbers the drafts after the sent comments; drafts written or deleted while it is sent keep their state
@@ -1874,6 +1930,21 @@ function showDiffMenu({ x, y, hasText }) {
   showMenu(diffMenu({ place: shownPlace(), file: change, lines, column, hasText, drafts }), x, y);
 }
 
+// a right-click in a section reports it, then opens the file's menu on its header, else the diff's on its selected rows
+function showSectionMenu(key, { x, y, hasText, header }) {
+  reportSection({ type: 'click', key });
+  if (state.reported.key !== key) return;
+  scroll.flushSelection();
+  const { change, file, rows } = actedSelection();
+  if (header) {
+    showFileMenu({ change, x, y });
+    return;
+  }
+  const { lines } = selectedLines(file, rows.positions);
+  const drafts = state.review === null ? 0 : reviewCounts(state.review).drafts;
+  showMenu(diffMenu({ place: shownPlace(), file: change, lines, column: rows.column, hasText, drafts }), x, y);
+}
+
 function showFileMenu({ change, x, y }) {
   const drafts = state.review === null ? 0 : reviewCounts(state.review).drafts;
   showMenu(fileMenu(change, { place: shownPlace(), drafts }), x, y);
@@ -2145,6 +2216,7 @@ function agentsOf(hash) {
 async function loadChanges(commit, index, preferred = null) {
   state.changes = null;
   updateReport({ commit: commit?.hash ?? null, parent: commit === null ? null : (commit.parents[index] ?? 'empty'), uncommitted: false, range: false });
+  reportSection({ type: 'changes' });
   placeNotes();
   if (active('whatChanged') && commit === null) scroll.clear();
   else if (active('whatChanged')) scroll.showLoading(scrollPlace());
@@ -2178,13 +2250,48 @@ function scrollPlace() {
   return JSON.stringify(['commit', state.report.commit, state.report.parent]);
 }
 
-// while What changed is chosen, the one scroll shows the listed changes, reloading those in the working tree, and scrolls to a target's file;
-// the target's lines wait for the section's line selection
+// while What changed is chosen, the one scroll shows the listed changes, reloading those in the working tree, and scrolls to a target's file,
+// which it reports, selecting the pending line target's rows or highlighting its blocks once the section loads; a pending card shows then
 function scrollChanges(changes, emptyText, preferred) {
   if (!active('whatChanged')) return;
   scroll.show(changes, scrollPlace(), { live: state.report.uncommitted, emptyText });
-  if (preferred !== null) scroll.revealFile(preferred);
+  reportSection({ type: 'changes' });
+  const pending = state.lineTarget;
   state.lineTarget = null;
+  if (preferred !== null && scroll.revealFile(preferred)) {
+    reportSection({ type: 'target', key: sectionKey(findChange(changes, preferred)) });
+    const at = targetPlace();
+    if (pending !== null) scroll.selectLines(preferred, (shown) => pendingSelection(pending, at, shown));
+  }
+  revealPendingNote();
+  revealPendingComment();
+}
+
+// while What changed is chosen, the reported section follows `event`, a new place clearing it, and the report names its file and selected lines
+function reportSection(event) {
+  if (!active('whatChanged')) return;
+  const place = scrollPlace();
+  const changes = shownChanges();
+  const current = place === state.reported.place ? state.reported.key : reportedKey(state.reported.key, { type: 'place' }, null);
+  const key = reportedKey(current, event, changes === null ? null : changes.map(sectionKey));
+  state.reported = { place, key };
+  const { change, file, rows } = actedSelection();
+  updateReport({ file: change && { path: change.path, oldPath: change.oldPath }, ...selectedLines(file, rows.positions) });
+}
+
+// the file the window acts on, its patch and its selected rows: the diff pane's, or the reported section's while What changed is chosen
+function actedSelection() {
+  if (!active('whatChanged')) return { change: state.diffShown?.change ?? null, file: state.diffShown?.file, rows: diff.selectedRows() };
+  const { key } = state.reported;
+  const shown = key === null ? null : scroll.shown(key);
+  const change = shown?.change ?? (shownChanges() ?? []).find((candidate) => sectionKey(candidate) === key) ?? null;
+  return { change, file: shown?.file, rows: key === null ? { positions: [], column: null } : scroll.selectedRows(key) };
+}
+
+// reports the diff pane's and the sections' selection changes now instead of after the selection delay
+function flushSelection() {
+  diff.flushSelection();
+  scroll.flushSelection();
 }
 
 // a commit and parent selected again while they download show Downloading…; a range's target holds the range and compares its head with its base
@@ -2259,9 +2366,7 @@ async function selectFile(change, parent, fresh = false) {
     if (change === null) diff.clear();
     else diff.showLoading(change);
   }
-  let at = { hash: state.selected?.hash ?? null, base: null };
-  if (view === 'uncommitted') at = { hash: null, base: null };
-  if (view === 'range') at = { hash: range.head, base: range.base };
+  const at = targetPlace();
   try {
     const shown = await fetchDiff(change, { uncommitted: live, hash: at.hash, parent, kind });
     // a reply that settled before a later file's request started still resumes here after it
@@ -2282,6 +2387,13 @@ async function selectFile(change, parent, fresh = false) {
     Object.assign(state, { lineTarget: null, shown: null, diffShown: null });
     diff.showError(change, error.message);
   }
+}
+
+// where the window's diffs point, as line targets name it: the selected commit, both null in the mode, or the range's head and base
+function targetPlace() {
+  if (state.view === 'uncommitted') return { hash: null, base: null };
+  if (state.view === 'range') return { hash: state.range.head, base: state.range.base };
+  return { hash: state.selected?.hash ?? null, base: null };
 }
 
 function sameFile(a, b) {
@@ -2392,6 +2504,7 @@ function showUncommitted(preferred = null) {
   const loaded = state.uncommitted;
   const base = loaded === null ? null : (loaded.head ?? 'empty');
   updateReport({ commit: null, parent: base, uncommitted: true, range: false });
+  reportSection({ type: 'changes' });
   showSummary();
   placeNotes();
   return listChanges(loaded, state.uncommittedError, base, state.words.uncommitted.none, preferred);
@@ -2482,6 +2595,7 @@ function refreshRange() {
 function showRangeChanges() {
   const { range, rangeLoad: loaded, rangeError: error, rangeTarget: target } = state;
   updateReport({ commit: range.head, parent: range.base, uncommitted: range.head === null, range: true });
+  reportSection({ type: 'changes' });
   showRangeSummary();
   placeNotes();
   if (loaded === null && error === null) {
@@ -2527,11 +2641,16 @@ function showSummary() {
   else details.showLoading();
 }
 
-// consumes the pending line target with the first diff shown after it, and returns the diff view's target when that diff is the target's file
-// where the target points: its commit and base, both null in the mode and the base set in a range
+// consumes the pending line target with the first diff shown after it, and returns its diff view's target as pendingSelection does
 function takeLineTarget(at, shown) {
   const pending = state.lineTarget;
   state.lineTarget = null;
+  return pendingSelection(pending, at, shown);
+}
+
+// the diff view's target for a pending line target when the shown diff is its file where it points, `at`: its commit and base, both null in
+// the mode and the base set in a range
+function pendingSelection(pending, at, shown) {
   if (pending === null || at.hash !== pending.commit || at.base !== pending.base) return null;
   if (shown.change.path !== pending.file && shown.change.oldPath !== pending.file) return null;
   return lineSelection(shown, pending.lines);
@@ -2561,7 +2680,7 @@ function lineSelection({ change, file, result, view }, lines) {
 }
 
 function selectLines(positions) {
-  updateReport(selectedLines(state.diffShown?.file, positions));
+  if (!active('whatChanged')) updateReport(selectedLines(state.diffShown?.file, positions));
 }
 
 // the report's note follows what the window shows
@@ -2591,7 +2710,7 @@ async function shareSelection() {
 
 // sends the report as shown, lines selected within the selection and share delays included, so the debounced share has nothing left to send
 async function sendToAgent() {
-  diff.flushSelection();
+  flushSelection();
   if (state.report.commit === null && !state.report.uncommitted) {
     showNotice(fill(state.words.notices.selectToSend, { tool: TOOL_NAMES.uncommitted }));
     return;

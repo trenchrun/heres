@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { estimatedHeight, reloadPlan, sections, toLoad, windowKeys } from '../js/changes-scroll.js';
+import { estimatedHeight, reloadPlan, reportedKey, sectionKey, sections, toLoad, windowKeys } from '../js/changes-scroll.js';
 import { parseChanges, parseLog } from '../js/parse.js';
 import { loadFixtures, recorded } from './helpers.js';
 
@@ -174,4 +174,52 @@ test('reloadPlan adds the sections of newly changed files, in or out of the wind
   const plan = reloadPlan({ sections: before, loaded: new Set(keys('a.md')) }, after, new Set(keys('a.md', 'new.md')));
 
   assert.deepEqual([plan.reload, plan.stale, plan.added.map(({ key }) => key)], [keys('a.md'), [], keys('new.md', 'far.md')]);
+});
+
+test('sectionKey is the key of a change\'s section', () => {
+  const copy = change('src/app/copy.txt', { oldPath: 'src/app/main.txt' });
+
+  assert.equal(sectionKey(copy), sections([copy]).sections[0].key);
+});
+
+test('a click, a line selection or Comment in a section reports that section', () => {
+  const listed = keys('a.md', 'b.md');
+
+  for (const type of ['click', 'select', 'comment']) {
+    assert.equal(reportedKey(keys('a.md')[0], { type, key: keys('b.md')[0] }, listed), keys('b.md')[0], type);
+    assert.equal(reportedKey(null, { type, key: keys('a.md')[0] }, listed), keys('a.md')[0], type);
+  }
+});
+
+test('a target with a file, a note\'s or a comment\'s reveal, and the editor opening on a file report that file\'s section', () => {
+  const listed = keys('a.md', 'b.md');
+
+  for (const type of ['target', 'reveal', 'editor']) assert.equal(reportedKey(keys('a.md')[0], { type, key: keys('b.md')[0] }, listed), keys('b.md')[0], type);
+});
+
+test('another version, the uncommitted changes or another range shown reports no section', () => {
+  assert.equal(reportedKey(keys('a.md')[0], { type: 'place' }, keys('a.md')), null);
+});
+
+test('scrolling keeps the reported section, and none stays none', () => {
+  assert.equal(reportedKey(keys('a.md')[0], { type: 'scroll' }, keys('a.md', 'b.md')), keys('a.md')[0]);
+  assert.equal(reportedKey(null, { type: 'scroll' }, keys('a.md')), null);
+});
+
+test('the reported file leaving the changes reports no section', () => {
+  assert.equal(reportedKey(keys('gone.md')[0], { type: 'changes' }, keys('kept.md')), null);
+  assert.equal(reportedKey(keys('kept.md')[0], { type: 'changes' }, keys('kept.md')), keys('kept.md')[0]);
+});
+
+test('a section that isn\'t listed doesn\'t become the reported one', () => {
+  assert.equal(reportedKey(keys('a.md')[0], { type: 'click', key: keys('gone.md')[0] }, keys('a.md')), null);
+});
+
+test('while the changes load, the reported section stays and an event still moves it', () => {
+  assert.equal(reportedKey(keys('a.md')[0], { type: 'changes' }, null), keys('a.md')[0]);
+  assert.equal(reportedKey(keys('a.md')[0], { type: 'target', key: keys('b.md')[0] }, null), keys('b.md')[0]);
+});
+
+test('an unknown event is refused, naming the expected ones', () => {
+  assert.throws(() => reportedKey(null, { type: 'hover', key: keys('a.md')[0] }, keys('a.md')), /expected one of click, select/);
 });

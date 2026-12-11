@@ -23,7 +23,7 @@ const MODE_NAMES = { 100644: 'regular file', 100755: 'executable', 120000: 'symb
 const MIN_DIGITS = 2;
 const SELECTION_DELAY = 200;
 
-/** Creates the diff pane, or an `embedded` file section; callbacks get toggled layouts, a chosen view, selected lines, a note, comments and right-clicks. */
+/** Creates the diff pane, or an `embedded` file section; callbacks get toggled layouts, a chosen view, clicks, selected lines, notes, comments and menus. */
 export function createDiffView(
   root,
   {
@@ -31,6 +31,7 @@ export function createDiffView(
     onLayoutChange = () => {},
     onImageLayoutChange = () => {},
     onChooseView = () => {},
+    onActivate = () => {},
     onSelectLines = () => {},
     onSelectNote = () => {},
     onAddComment = () => {},
@@ -174,6 +175,7 @@ export function createDiffView(
     const key = JSON.stringify(positions);
     if (key === reportedLines) return;
     reportedLines = key;
+    if (positions.length > 0) onActivate();
     onSelectLines(positions);
   }
 
@@ -329,7 +331,7 @@ export function createDiffView(
     event.preventDefault();
     const selection = document.getSelection();
     const hasText = selection !== null && !selection.isCollapsed && root.contains(selection.anchorNode) && root.contains(selection.focusNode);
-    onContextMenu({ x: event.clientX, y: event.clientY, hasText });
+    onContextMenu({ x: event.clientX, y: event.clientY, hasText, header: header.contains(event.target) });
   }
 
   function selectionChanged() {
@@ -340,6 +342,7 @@ export function createDiffView(
   setLayout(layout);
   toggle.setAttribute('aria-label', words.diff.layout);
   root.addEventListener('contextmenu', showMenu);
+  root.addEventListener('mousedown', () => onActivate());
   document.addEventListener('selectionchange', selectionChanged);
 
   return {

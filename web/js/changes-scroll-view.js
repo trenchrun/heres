@@ -1,6 +1,6 @@
 /** The one scroll: every changed file of what's selected as a section under a sticky header, each hosting an embedded diff view once it loads. */
 
-import { estimatedHeight, reloadPlan, sections as sectionsOf, toLoad, windowKeys } from './changes-scroll.js';
+import { estimatedHeight, reloadPlan, sectionKey, sections as sectionsOf, toLoad, windowKeys } from './changes-scroll.js';
 import { createDiffView, sectionHeader } from './diff-view.js';
 import { findChange } from './file-tree.js';
 import { WORDS, fill } from './words.js';
@@ -19,6 +19,10 @@ export function createChangesScroll(
     onLayoutChange = () => {},
     onImageLayoutChange = () => {},
     onSelectNote = () => {},
+    onActivate = () => {},
+    onSelectLines = () => {},
+    onAddComment = () => {},
+    onContextMenu = () => {},
     commentActions = {},
   },
 ) {
@@ -47,6 +51,7 @@ export function createChangesScroll(
   let cards = { byFile: new Map(), count: 0, editor: null };
   let currentNote = null;
   let currentComment = null;
+  let commenting = false;
   // the section at the top of the visible area and its offset from it, kept in place when sections above change height
   let anchor = null;
   let checking = false;
@@ -100,13 +105,23 @@ export function createChangesScroll(
     for (const key of toLoad(boxes(), viewport(), { loaded, loading })) start(entries.get(key));
   }
 
+  // a section without its diff view yet reports clicks and right-clicks itself
   function createEntry({ key, change }) {
     const node = element('div', 'changes-section');
     node.append(sectionHeader(change, words));
     const screen = scroller.clientHeight || window.innerHeight;
     node.style.minHeight = `${HEADER_HEIGHT + estimatedHeight(change, sectionView(change), screen)}px`;
     resizes.observe(node);
-    return { key, change, node, view: null, state: 'idle', reply: null, stale: false, load: 0 };
+    const entry = { key, change, node, view: null, state: 'idle', reply: null, stale: false, load: 0, pending: null };
+    node.addEventListener('mousedown', () => {
+      if (entry.view === null) onActivate(key);
+    });
+    node.addEventListener('contextmenu', (event) => {
+      if (entry.view !== null) return;
+      event.preventDefault();
+      onContextMenu(key, { x: event.clientX, y: event.clientY, hasText: false, header: node.firstChild.contains(event.target) });
+    });
+    return entry;
   }
 
   function removeEntry(entry) {
@@ -131,13 +146,17 @@ export function createChangesScroll(
         onImageLayoutChange(value);
       },
       onChooseView,
+      onActivate: () => onActivate(entry.key),
+      onSelectLines: (positions) => onSelectLines(entry.key, positions),
       onSelectNote,
+      onAddComment: () => onAddComment(entry.key),
+      onContextMenu: (menu) => onContextMenu(entry.key, menu),
       commentActions,
     });
     view.setWords(words);
     view.setLayout(layout);
     view.setImageLayout(imageLayout);
-    view.setCommenting(false);
+    view.setCommenting(commenting);
     view.setCurrentNote(currentNote);
     view.setCurrentComment(currentComment);
     view.showLoading(entry.change);
@@ -145,8 +164,13 @@ export function createChangesScroll(
     entry.view = view;
   }
 
+  function start(entry) {
+    entry.pending = load(entry);
+    return entry.pending;
+  }
+
   // a reload keeps the section's content until its reply, which redraws it only when its key changed
-  async function start(entry) {
+  async function load(entry) {
     if (entry.view === null) createView(entry);
     const load = ++entry.load;
     const current = generation;
@@ -168,6 +192,38 @@ export function createChangesScroll(
     }
     entry.node.style.minHeight = '';
     schedule();
+  }
+
+  // waits for a section's current content, loading it first; false when it failed, or left before it loaded
+  async function loaded(entry) {
+    const current = generation;
+    while (current === generation && entries.get(entry.key) === entry) {
+      if (entry.state === 'loaded' && !entry.stale) return entry.reply !== null;
+      await (entry.state === 'loading' ? entry.pending : start(entry));
+    }
+    return false;
+  }
+
+  // the section of a file by its new or old path, showing every section first when it's past the cap; null when not listed
+  function entryOf(path) {
+    const change = findChange(changes, path);
+    if (change === null || messageState !== null) return null;
+    const key = sectionKey(change);
+    if (!entries.has(key)) {
+      showAll = true;
+      const { sections: next, more } = sectionsOf(changes, { showAll });
+      anchored(() => showSections(next, more));
+    }
+    return entries.get(key);
+  }
+
+  // runs `act` on the diff view of a file's section once its content shows, keeping the section then at the top in place; false when none shows
+  async function inSection(path, act) {
+    const entry = entryOf(path);
+    if (entry === null || !(await loaded(entry))) return false;
+    const done = act(entry.view, entry.reply);
+    updateAnchor();
+    return done;
   }
 
   // shows `next` in order, keeping the entries of the keys it still holds with their content
@@ -312,18 +368,49 @@ export function createChangesScroll(
     },
     /** Scrolls a file's section, by its new or old path, to the top, showing every section first when it's past the cap; false when not listed. */
     revealFile(path) {
-      const change = findChange(changes, path);
-      if (change === null || messageState !== null) return false;
-      const key = JSON.stringify([change.path, change.oldPath]);
-      if (!entries.has(key)) {
-        showAll = true;
-        const { sections: next, more } = sectionsOf(changes, { showAll });
-        showSections(next, more);
-      }
-      scroller.scrollTop = entries.get(key).node.offsetTop;
+      const entry = entryOf(path);
+      if (entry === null) return false;
+      scroller.scrollTop = entry.node.offsetTop;
       updateAnchor();
       schedule();
       return true;
+    },
+    /** Selects the rows, or highlights the blocks, of the target `toTarget(reply)` gives in the section of `file`, loading it first; false when none shows. */
+    selectLines(file, toTarget) {
+      return inSection(file, (view, reply) => {
+        view.select(toTarget(reply));
+        return true;
+      });
+    },
+    /** Scrolls note `number`'s card into view in the section of `file`, loading it first; resolves false when no section shows it. */
+    revealNote(number, file) {
+      return inSection(file, (view) => view.revealNote(number));
+    },
+    /** Scrolls comment `key`'s card, or the editor of a new comment for null, into view in the section of `file`, loading it first, as `revealNote`. */
+    revealComment(key, file) {
+      return inSection(file, (view) => view.revealComment(key));
+    },
+    /** The listed change of `path`, by its new or old path, or null when the scroll shows no sections. */
+    changeOf(path) {
+      return messageState === null ? findChange(changes, path) : null;
+    },
+    /** The loaded content of section `key`, `loadSection`'s reply, or null while it isn't loaded or after it failed. */
+    shown(key) {
+      const entry = entries.get(key);
+      return entry === undefined || entry.state !== 'loaded' ? null : entry.reply;
+    },
+    /** Section `key`'s selected rows and column, as the diff view's `selectedRows`; none while it isn't loaded. */
+    selectedRows(key) {
+      return entries.get(key)?.view?.selectedRows() ?? { positions: [], column: null };
+    },
+    /** Reports each section's selection change to `onSelectLines` now instead of after the selection delay. */
+    flushSelection() {
+      for (const view of views()) view.flushSelection();
+    },
+    /** Shows the Comment button in the loaded sections' headers while `on`. */
+    setCommenting(on) {
+      commenting = on;
+      for (const view of views()) view.setCommenting(on);
     },
     /** Refreshes the loaded sections' choosers, enabled again after a choice. */
     refreshChoosers() {

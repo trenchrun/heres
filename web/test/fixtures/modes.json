@@ -43,7 +43,7 @@
       "reply" : {
         "data" : {
           "choices" : {
-            "changes" : "lineDiff",
+            "changes" : "whatChanged",
             "details" : "timelineCard",
             "history" : "timeline",
             "words" : "plainWords"
@@ -305,7 +305,7 @@
                     "lineDiff",
                     "whatChanged"
                   ],
-                  "value" : "lineDiff"
+                  "value" : "whatChanged"
                 },
                 {
                   "id" : "fileViews",
