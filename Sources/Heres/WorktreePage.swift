@@ -31,7 +31,10 @@ final class WorktreePage {
         self.selections = selections
         webView = WebView.make(webRoot: Bundle.main.resourceURL!.appendingPathComponent("web", isDirectory: true), page: "index.html", handler: bridge)
         bridge.webView = webView
-        preview = SitePreview(client: client, page: webView, onEvent: { [weak bridge] event in bridge?.send(.preview(event)) })
+        preview = SitePreview(
+            client: client, page: webView, onEvent: { [weak bridge] event in bridge?.send(.preview(event)) },
+            onMark: { [weak bridge] side, message in bridge?.send(.previewMark(side, message)) }
+        )
         bridge.preview = preview
         view = NSView()
         for subview in [webView, preview.view] {

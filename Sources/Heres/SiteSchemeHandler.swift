@@ -6,6 +6,8 @@ import WebKit
 final class SiteSchemeHandler: NSObject, WKURLSchemeHandler {
     private let client: GitClient
     private var ledger = TaskLedger()
+    /// The file served for each recent main page.
+    private(set) var served = ServedFiles()
 
     init(client: GitClient) {
         self.client = client
@@ -19,6 +21,7 @@ final class SiteSchemeHandler: NSObject, WKURLSchemeHandler {
             return
         }
         let method = urlSchemeTask.request.httpMethod ?? "GET", address = PreviewAddress.of(url)
+        let isPage = ServedFiles.isPage(url, mainDocument: urlSchemeTask.request.mainDocumentURL)
         let location = try? SiteLocation(host: url.host ?? "")
         let client = client
         Task {
@@ -29,6 +32,10 @@ final class SiteSchemeHandler: NSObject, WKURLSchemeHandler {
                 } catch {
                     result = .failure(error)
                 }
+            }
+            if isPage, method == "GET" {
+                let file = if case .success(let site)? = result { ServedFiles.path(of: site, root: location?.root) } else { String?.none }
+                served.record(url, file: file)
             }
             // WebKit raises an exception when a stopped or finished task is answered
             guard ledger.finish(id) else { return }

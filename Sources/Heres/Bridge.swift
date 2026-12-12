@@ -12,7 +12,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     enum Event {
         case refresh, shown, workingTree, focusSearch, toggleDiffLayout, toggleUncommitted, toggleWebsite, fetch, pull, getLatest, navigate, sendSelection
         case previousNote, nextNote, replies, addComment, sendReview, previousComment, nextComment, agentStatus, cleanUp, switchBranch, newBranch, modeChanged
-        case preview(PreviewEvent)
+        case preview(PreviewEvent), previewMark(PreviewSide, PreviewMessage)
     }
 
     private enum Navigation {
@@ -104,8 +104,10 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         case .preview(let event):
             [
                 "type": "preview", "side": event.side.rawValue, "state": event.state.rawValue, "address": event.address ?? NSNull(),
-                "title": event.title ?? NSNull(), "message": event.message ?? NSNull(),
+                "title": event.title ?? NSNull(), "message": event.message ?? NSNull(), "file": event.file ?? NSNull(),
             ]
+        case .previewMark(let side, let message):
+            (message.markFields ?? [:]).merging(["type": "previewMark", "side": side.rawValue]) { $1 }
         }
         webView?.callAsyncJavaScript("window.heres?.onEvent(event)", arguments: ["event": payload], in: nil, in: .page, completionHandler: nil)
     }
@@ -272,6 +274,14 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             return .success([:])
         case .chooseSiteFolder:
             return await chooseSiteFolder()
+        case .previewPinMode(let on):
+            guard let preview else { return Self.windowClosed }
+            preview.setPinMode(on)
+            return .success([:])
+        case .previewPins(let request):
+            guard let preview else { return Self.windowClosed }
+            preview.setPins(request)
+            return .success([:])
         case .screenshot(let request):
             return await screenshot(request)
         case .discardScreenshots(let paths):

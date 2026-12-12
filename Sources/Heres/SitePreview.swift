@@ -7,13 +7,15 @@ enum PreviewState: String {
     case loading, loaded, failed, stopped
 }
 
-/// A preview side's state for the page, with the address and title it loaded or the failure's message.
+/// A preview side's state for the page, with the address, title and served file it loaded or the failure's message.
 struct PreviewEvent: Equatable {
     let side: PreviewSide
     let state: PreviewState
     let address: String?
     let title: String?
     let message: String?
+    /// The repository path of the file served for the loaded page, nil when none was.
+    var file: String? = nil
 }
 
 /// A worktree page's website preview: two web views over the page, which follow each other.
@@ -28,17 +30,25 @@ final class SitePreview {
     private let client: GitClient
     private weak var page: WKWebView?
     private let onEvent: @MainActor (PreviewEvent) -> Void
+    private let onMark: @MainActor (PreviewSide, PreviewMessage) -> Void
+    private var handler: SiteSchemeHandler?
     private var panes: [PreviewSide: PreviewPane] = [:]
+    private var marks: [PreviewSide: SideMarks] = [.before: SideMarks(), .after: SideMarks()]
     private var sync = PreviewSync()
     // the sides the latest request gave a frame
     private var framed: Set<PreviewSide> = []
     private var scriptFailure: String?
     private var isClosed = false
 
-    init(client: GitClient, page: WKWebView, onEvent: @escaping @MainActor (PreviewEvent) -> Void) {
+    /// Builds the preview of a page; `onEvent` gets the sides' states, and `onMark` what the user marks on a side and the pins it finds.
+    init(
+        client: GitClient, page: WKWebView, onEvent: @escaping @MainActor (PreviewEvent) -> Void,
+        onMark: @escaping @MainActor (PreviewSide, PreviewMessage) -> Void
+    ) {
         self.client = client
         self.page = page
         self.onEvent = onEvent
+        self.onMark = onMark
         view = PassThroughView()
     }
 
@@ -86,6 +96,7 @@ final class SitePreview {
                 // the side's host is that of the URL it's asked to load, before the load starts
                 pane.host = item.url.host?.lowercased()
                 pane.isDown = false
+                pane.isLoadingPage = true
                 sync.requested(side, address: PreviewAddress.of(item.url))
                 webView.go(to: item)
                 onEvent(PreviewEvent(side: side, state: .loading, address: PreviewAddress.of(item.url), title: nil, message: nil))
@@ -97,11 +108,28 @@ final class SitePreview {
                     load(url, in: pane)
                 } else if let url = webView.url {
                     pane.isDown = false
+                    pane.isLoadingPage = true
                     webView.reload()
                     onEvent(PreviewEvent(side: side, state: .loading, address: PreviewAddress.of(url), title: nil, message: nil))
                 }
             }
         }
+    }
+
+    /// Turns pin mode on in the framed sides, or off in both.
+    func setPinMode(_ on: Bool) {
+        for side in PreviewSide.allCases {
+            marks[side]?.pinMode = on && framed.contains(side)
+            sendPinMode(side)
+        }
+    }
+
+    /// Keeps a side's pins and shows them; the pin to reveal is scrolled to once the side's page has loaded.
+    func setPins(_ request: PreviewPinsRequest) {
+        marks[request.side]?.pins = request.pins
+        marks[request.side]?.reveal = request.reveal
+        sendPins(request.side)
+        if panes[request.side]?.isLoadingPage == false { sendReveal(request.side) }
     }
 
     /// The side's web view while it shows a page: framed by the latest request, shown, and not down.
@@ -132,6 +160,7 @@ final class SitePreview {
             return
         }
         let store = WKWebsiteDataStore.nonPersistent(), handler = SiteSchemeHandler(client: client)
+        self.handler = handler
         for side in PreviewSide.allCases {
             let configuration = WKWebViewConfiguration()
             configuration.websiteDataStore = store
@@ -163,22 +192,51 @@ final class SitePreview {
         let address = PreviewAddress.of(url)
         pane.host = url.host?.lowercased()
         pane.isDown = false
+        pane.isLoadingPage = true
         sync.requested(pane.side, address: address)
         pane.webView.load(URLRequest(url: url))
         onEvent(PreviewEvent(side: pane.side, state: .loading, address: address, title: nil, message: nil))
     }
 
     private func scroll(_ side: PreviewSide, to point: CGPoint) {
+        call("scrollTo(x, y)", ["x": Double(point.x), "y": Double(point.y)], in: side)
+    }
+
+    private func sendPinMode(_ side: PreviewSide) {
+        call("setPinMode(on)", ["on": marks[side]?.pinMode ?? false], in: side)
+    }
+
+    private func sendPins(_ side: PreviewSide) {
+        call("showPins(pins)", ["pins": (marks[side]?.pins ?? []).map(Self.argument)], in: side)
+    }
+
+    // a pin is revealed once, on the page loaded when it was asked for or on the next
+    private func sendReveal(_ side: PreviewSide) {
+        guard let key = marks[side]?.reveal else { return }
+        marks[side]?.reveal = nil
+        call("revealPin(key)", ["key": key], in: side)
+    }
+
+    // calls a function of the side's script, which a page that hasn't run it yet lacks
+    private func call(_ function: String, _ arguments: [String: Any], in side: PreviewSide) {
         panes[side]?.webView.callAsyncJavaScript(
-            "globalThis.heresPreview?.scrollTo(x, y)", arguments: ["x": Double(point.x), "y": Double(point.y)], in: nil, in: Self.world, completionHandler: nil
+            "globalThis.heresPreview?.\(function)", arguments: arguments, in: nil, in: Self.world, completionHandler: nil
         )
+    }
+
+    private static func argument(_ pin: PreviewPin) -> [String: Any] {
+        var object: [String: Any] = ["key": pin.key ?? NSNull(), "number": pin.number ?? NSNull(), "current": pin.current]
+        if let quote = pin.quote { object["quote"] = quote }
+        if let element = pin.element { object["element"] = ["path": element.path, "html": element.html] }
+        return object
     }
 
     fileprivate func received(_ message: PreviewMessage, from pane: PreviewPane) {
         let side = pane.side
         switch message {
         case .location(let address, let title):
-            onEvent(PreviewEvent(side: side, state: .loaded, address: address, title: title, message: nil))
+            let file = pane.webView.url.flatMap { handler?.served.file(for: $0) }
+            onEvent(PreviewEvent(side: side, state: .loaded, address: address, title: title, message: nil, file: file))
             if let follow = sync.reported(side, address: address), framed.contains(side.other), let other = panes[side.other],
                let host = other.host, let url = URL(string: SiteLocation.scheme + "://" + host + follow) {
                 load(url, in: other)
@@ -187,23 +245,41 @@ final class SitePreview {
             if !pane.webView.isLoading { finished(pane) }
         case .scroll(let point):
             if let target = sync.scrolled(side, to: point) { scroll(side.other, to: target) }
+        case .pin, .pinModeEnded:
+            setPinMode(false)
+            onMark(side, message)
+        case .selection, .pins, .pinClicked:
+            onMark(side, message)
         }
     }
 
     fileprivate func finished(_ pane: PreviewPane) {
         guard let url = pane.webView.url, url.scheme == SiteLocation.scheme, let host = url.host else { return }
+        pane.isLoadingPage = false
         if let point = sync.loaded(pane.side, address: PreviewAddress.of(url), host: host.lowercased()) { scroll(pane.side, to: point) }
+        sendPinMode(pane.side)
+        sendPins(pane.side)
+        sendReveal(pane.side)
     }
 
     fileprivate func failed(_ pane: PreviewPane, message: String) {
+        pane.isLoadingPage = false
         pane.isDown = true
         onEvent(PreviewEvent(side: pane.side, state: .failed, address: nil, title: nil, message: message))
     }
 
     fileprivate func stopped(_ pane: PreviewPane) {
+        pane.isLoadingPage = false
         pane.isDown = true
         onEvent(PreviewEvent(side: pane.side, state: .stopped, address: nil, title: nil, message: nil))
     }
+}
+
+// a side's pin mode, pins, and the key of a pin to reveal once its page has loaded
+private struct SideMarks {
+    var pinMode = false
+    var pins: [PreviewPin] = []
+    var reveal: Int?
 }
 
 // passes clicks outside the sides to the views below
@@ -232,6 +308,8 @@ private final class PreviewPane: NSObject, WKNavigationDelegate, WKUIDelegate, W
     var host: String?
     var started: URL?
     var lastURL: URL?
+    // whether a navigation started and hasn't finished, failed or stopped
+    var isLoadingPage = false
     // whether the request shows the side, and whether its load failed or its process stopped, which the page's box then says under it
     var isVisible = false {
         didSet { webView.isHidden = !isVisible || isDown }
@@ -283,7 +361,10 @@ private final class PreviewPane: NSObject, WKNavigationDelegate, WKUIDelegate, W
         case false?: .childFrame
         }
         let allowed = decide(url, target: target, clicked: navigationAction.navigationType == .linkActivated)
-        if allowed, target == .mainFrame { started = url }
+        if allowed, target == .mainFrame {
+            started = url
+            isLoadingPage = true
+        }
         decisionHandler(allowed ? .allow : .cancel)
     }
 

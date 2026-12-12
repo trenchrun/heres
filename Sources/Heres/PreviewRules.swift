@@ -134,26 +134,189 @@ enum PreviewAddress {
     }
 }
 
-/// A message from the agent a preview page runs; anything but these shapes is ignored.
+/// An element a preview page reported: its tag name, its index among the document's elements of that tag, its `id` and `class`, CSS path and HTML start.
+struct PreviewElement: Equatable {
+    let tag: String
+    let index: Int
+    let id: String?
+    let classes: String?
+    let path: String
+    let html: String
+}
+
+/// What the user marked on a preview page: its text, nil for an element without any; its rectangle in the viewport in CSS px; and its element.
+struct PreviewMark: Equatable {
+    let quote: String?
+    let rect: CGRect
+    let element: PreviewElement
+}
+
+/// A comment's pin as a preview page found it: the comment's key, nil for an editor's pending pin, and the pin's top in the document in CSS px.
+struct PinReport: Equatable {
+    let key: Int?
+    let found: Bool
+    let top: Double
+}
+
+/// A message from the agent a preview page runs; anything but these shapes, within their limits, is ignored.
 enum PreviewMessage: Equatable {
-    case location(address: String, title: String?)
-    case scroll(CGPoint)
+    case location(address: String, title: String?), scroll(CGPoint)
+    /// The text the user selected, or nil once a reported selection is gone.
+    case selection(PreviewMark?)
+    case pin(PreviewMark), pins([PinReport]), pinClicked(key: Int?), pinModeEnded
 
     /// The most characters a location's title keeps.
     static let titleLimit = 1_024
+    /// The most UTF-16 code units a mark's quote has.
+    static let quoteLimit = 4_000
+    /// The most UTF-16 code units an element's `id`, `class`, path and HTML each have.
+    static let elementFieldLimit = 500
+    /// The most pins a `pins` message reports.
+    static let pinsLimit = 101
+    /// The highest index of an element among those of its tag.
+    static let elementIndexLimit = 1_000_000
+
+    private struct Malformed: Error {}
 
     init?(_ body: Any) {
-        guard let body = body as? [String: Any] else { return nil }
+        guard let body = body as? [String: Any], let message = try? Self.parse(body) else { return nil }
+        self = message
+    }
+
+    /// The fields of the page's `previewMark` event for a mark; nil for a location or a scroll.
+    var markFields: [String: Any]? {
+        switch self {
+        case .location, .scroll: nil
+        case .selection(let mark?): Self.fields(of: mark).merging(["kind": "selection"]) { $1 }
+        case .selection(nil): ["kind": "selection", "quote": NSNull()]
+        case .pin(let mark): Self.fields(of: mark).merging(["kind": "pin"]) { $1 }
+        case .pins(let reports): ["kind": "pins", "pins": reports.map { ["key": $0.key ?? NSNull(), "found": $0.found, "top": $0.top] as [String: Any] }]
+        case .pinClicked(let key): ["kind": "pinClicked", "key": key ?? NSNull()]
+        case .pinModeEnded: ["kind": "pinModeEnded"]
+        }
+    }
+
+    private static func fields(of mark: PreviewMark) -> [String: Any] {
+        let element = mark.element
+        return [
+            "quote": mark.quote ?? NSNull(),
+            "rect": ["x": Double(mark.rect.minX), "y": Double(mark.rect.minY), "width": Double(mark.rect.width), "height": Double(mark.rect.height)],
+            "element": [
+                "tag": element.tag, "index": element.index, "id": element.id ?? NSNull(), "classes": element.classes ?? NSNull(), "path": element.path,
+                "html": element.html,
+            ] as [String: Any],
+        ]
+    }
+
+    private static func parse(_ body: [String: Any]) throws(Malformed) -> PreviewMessage {
         switch body["kind"] as? String {
         case "location":
-            guard let address = body["address"] as? String, address.hasPrefix("/"), address.count <= BridgeRequest.previewAddressLimit else { return nil }
-            self = .location(address: address, title: (body["title"] as? String).map { String($0.prefix(Self.titleLimit)) })
+            guard let address = body["address"] as? String, address.hasPrefix("/"), address.count <= BridgeRequest.previewAddressLimit else {
+                throw Malformed()
+            }
+            return .location(address: address, title: (body["title"] as? String).map { String($0.prefix(Self.titleLimit)) })
         case "scroll":
-            guard let x = (body["x"] as? NSNumber)?.doubleValue, let y = (body["y"] as? NSNumber)?.doubleValue, x.isFinite, y.isFinite else { return nil }
-            self = .scroll(CGPoint(x: x, y: y))
+            return .scroll(CGPoint(x: try finite(body["x"]), y: try finite(body["y"])))
+        case "selection":
+            guard !isNull(body["quote"]) else { return .selection(nil) }
+            return .selection(try mark(body, quote: try text(body["quote"], limit: quoteLimit)))
+        case "pin":
+            return .pin(try mark(body, quote: isNull(body["quote"]) ? nil : try text(body["quote"], limit: quoteLimit)))
+        case "pins":
+            guard let items = body["pins"] as? [Any], items.count <= pinsLimit else { throw Malformed() }
+            return .pins(try items.map { (item) throws(Malformed) in
+                guard let item = item as? [String: Any], let found = item["found"] as? Bool else { throw Malformed() }
+                return PinReport(key: try key(item["key"]), found: found, top: try finite(item["top"]))
+            })
+        case "pinClicked":
+            return .pinClicked(key: try key(body["key"]))
+        case "pinModeEnded":
+            return .pinModeEnded
         default:
-            return nil
+            throw Malformed()
         }
+    }
+
+    private static func mark(_ body: [String: Any], quote: String?) throws(Malformed) -> PreviewMark {
+        guard let rect = body["rect"] as? [String: Any], let element = body["element"] as? [String: Any] else { throw Malformed() }
+        let width = try finite(rect["width"]), height = try finite(rect["height"])
+        guard width >= 0, height >= 0 else { throw Malformed() }
+        let tag = try text(element["tag"], limit: 64)
+        guard let first = tag.unicodeScalars.first, ("a"..."z").contains(first),
+              tag.unicodeScalars.allSatisfy({ ("a"..."z").contains($0) || ("0"..."9").contains($0) || $0 == "-" })
+        else { throw Malformed() }
+        let index = try finite(element["index"])
+        guard let index = Int(exactly: index), (0...elementIndexLimit).contains(index) else { throw Malformed() }
+        let path = try text(element["path"], limit: elementFieldLimit)
+        guard !path.isEmpty else { throw Malformed() }
+        let described = PreviewElement(
+            tag: tag, index: index, id: isNull(element["id"]) ? nil : try text(element["id"], limit: elementFieldLimit),
+            classes: isNull(element["classes"]) ? nil : try text(element["classes"], limit: elementFieldLimit), path: path,
+            html: try text(element["html"], limit: elementFieldLimit)
+        )
+        return PreviewMark(quote: quote, rect: CGRect(x: try finite(rect["x"]), y: try finite(rect["y"]), width: width, height: height), element: described)
+    }
+
+    private static func key(_ value: Any?) throws(Malformed) -> Int? {
+        if isNull(value) { return nil }
+        guard let key = Int(exactly: try finite(value)), (1...Int(Int32.max)).contains(key) else { throw Malformed() }
+        return key
+    }
+
+    private static func text(_ value: Any?, limit: Int) throws(Malformed) -> String {
+        guard let text = value as? String, text.utf16.count <= limit else { throw Malformed() }
+        return text
+    }
+
+    private static func finite(_ value: Any?) throws(Malformed) -> Double {
+        guard let number = (value as? NSNumber)?.doubleValue, number.isFinite else { throw Malformed() }
+        return number
+    }
+
+    private static func isNull(_ value: Any?) -> Bool {
+        value == nil || value is NSNull
+    }
+}
+
+/// The repository file served for each recent address of the preview's sites, newest 64 kept.
+struct ServedFiles {
+    /// How many addresses are kept.
+    static let limit = 64
+    // oldest first
+    private var entries: [(key: String, file: String?)] = []
+
+    /// Records the file served for a URL, nil when it served none.
+    mutating func record(_ url: URL, file: String?) {
+        let key = Self.key(url)
+        entries.removeAll { $0.key == key }
+        entries.append((key, file))
+        if entries.count > Self.limit { entries.removeFirst(entries.count - Self.limit) }
+    }
+
+    /// The file last served for a URL's host, path and query; nil when none was or it's no longer kept.
+    func file(for url: URL) -> String? {
+        let key = Self.key(url)
+        return entries.last { $0.key == key }?.file
+    }
+
+    /// The repository path of what a site served: a file's path, or the site folder's 404.html for a missing page it served.
+    static func path(of served: SiteFile, root: RepoPath?) -> String? {
+        switch served {
+        case .file(let path, _): path
+        case .notFound(page: _?): root.map { $0.value + "/404.html" } ?? "404.html"
+        case .notFound(page: nil), .redirect, .tooLarge: nil
+        }
+    }
+
+    /// Whether a request is for a main page: its URL is its main document's, fragments aside, or it names no main document.
+    static func isPage(_ url: URL, mainDocument: URL?) -> Bool {
+        mainDocument.map { key($0) == key(url) } ?? true
+    }
+
+    private static func key(_ url: URL) -> String {
+        guard let parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url.absoluteString }
+        let path = parts.percentEncodedPath.isEmpty ? "/" : parts.percentEncodedPath
+        return (parts.host?.lowercased() ?? "") + path + (parts.percentEncodedQuery.map { "?" + $0 } ?? "")
     }
 }
 
