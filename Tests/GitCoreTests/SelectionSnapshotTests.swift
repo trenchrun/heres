@@ -72,6 +72,23 @@ private func sampleReview() throws -> Review {
     return try Review(id: sentID, comments: [comment], sent: SentReview(id: sentID, at: sentAt, comments: [1]))
 }
 
+private func renderedReview() throws -> Review {
+    let prose = try ReviewComment(
+        number: 1, anchor: NoteAnchor(commit: CommitHash(hashA), uncommitted: false, base: nil, file: RepoPath("README.md"), lines: LineRange("3", side: .old)),
+        diffLines: SelectionReport(params: [
+            "lines": .array([.object(["kind": .string("-"), "old": .number(3), "new": .null, "text": .string("Care for every pet")])]),
+            "truncated": .bool(false),
+        ]).lines,
+        text: "Keep this change.", reply: nil, quote: "Care for every pet", side: .old, screenshot: "/tmp/heres/screenshots/a.png"
+    )
+    let page = try ReviewComment(
+        number: 2, anchor: NoteAnchor(commit: nil, uncommitted: true, base: nil, file: RepoPath("index.html"), lines: LineRange("12-14", side: .new)),
+        diffLines: [], text: "Make this friendlier.", reply: nil, quote: "Care for every paw", side: .new, page: "/",
+        element: ReviewElement(path: "main > h1", html: "<h1>Care for every paw</h1>")
+    )
+    return try Review(id: sentID, comments: [prose, page], sent: SentReview(id: sentID, at: sentAt, comments: [1, 2]))
+}
+
 private func json(_ value: some Encodable) throws -> JSONValue {
     try JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(value))
 }
@@ -328,6 +345,14 @@ private func snapshot(_ text: String) throws -> SelectionSnapshot {
                 repo: "/tmp/one", commonDir: "/tmp/one/.git", report: report, sent: SentSelection(id: sentID, at: sentAt, report: report),
                 review: try sampleReview()
             ),
+        ])
+
+        #expect(try JSONDecoder().decode(SelectionSnapshot.self, from: JSONEncoder().encode(written)) == written)
+    }
+
+    @Test func aWindowWithAReviewOfAProseAndAPageCommentRoundTrips() throws {
+        let written = SelectionSnapshot(windows: [
+            WindowSelection(repo: "/tmp/one", commonDir: "/tmp/one/.git", report: try SelectionReport(params: emptyParams), review: try renderedReview()),
         ])
 
         #expect(try JSONDecoder().decode(SelectionSnapshot.self, from: JSONEncoder().encode(written)) == written)

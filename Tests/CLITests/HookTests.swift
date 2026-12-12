@@ -387,6 +387,28 @@ import Testing
             + "Run `heres review` in /tmp/one to read it, then fix what each comment asks, as the heres skill describes.")
     }
 
+    @Test func renderedCommentsAtTheirLimitsThatFitOnlyCompactAreAddedWithoutTheirElementsHTMLWithin9000Characters() async throws {
+        let review = try sentReview((1...3).map { try renderedComment($0) }, carrying: [1, 2, 3], at: sentA.at)
+
+        let context = try await reviewContext(review)
+
+        #expect(try (reviewIntroduction + "\n" + CLI.reviewsJSON([entry(review)])).utf16.count > 9_000)
+        #expect(context.utf16.count <= 9_000)
+        #expect(try context == reviewIntroduction + "\n" + CLI.reviewsJSON([entry(review)], quotingLines: false))
+    }
+
+    @Test func tenRenderedCommentsAtEveryLimitAreAddedAsAPointerToHeresReview() async throws {
+        let comments = try (1...10).map { number in
+            try renderedComment(number, page: "/" + String(repeating: "p", count: 4_095), text: String(repeating: "x", count: 2_000))
+        }
+        let review = try sentReview(comments, carrying: Array(1...10), at: sentA.at)
+
+        let context = try await reviewContext(review)
+
+        #expect(context == "The user sent a review from Heres with 10 comments, too long to include here. "
+            + "Run `heres review` in /tmp/one to read it, then fix what each comment asks, as the heres skill describes.")
+    }
+
     @Test func aReviewBesideASendComesFirstAndTheSendDropsLinesToFit() async throws {
         let review = try sentReview([reviewComment(1, quoting: 3)], carrying: [1], at: sentA.at)
 
@@ -815,6 +837,15 @@ private let largeSend = SentSelection(id: UUID(), at: sentA.at, report: try! Sel
 
 private func lineReview(length: Int) throws -> Review {
     try sentReview([reviewComment(1, quoting: 1, lineText: String(repeating: "x", count: length))], carrying: [1], at: sentA.at)
+}
+
+private func renderedComment(_ number: Int, page: String = "/", text: String = "Make this friendlier.") throws -> ReviewComment {
+    try ReviewComment(
+        number: number, anchor: NoteAnchor(commit: nil, uncommitted: true, base: nil, file: RepoPath("index.html"), lines: nil), diffLines: [],
+        text: text, reply: nil, quote: String(repeating: "q", count: ReviewComment.maxQuote), side: .new, page: page,
+        element: ReviewElement(path: String(repeating: "p", count: ReviewComment.maxElementField), html: String(repeating: "h", count: ReviewComment.maxElementField)),
+        screenshot: "/" + String(repeating: "s", count: ReviewComment.maxScreenshotPath - 5) + ".png"
+    )
 }
 
 private func entry(_ review: Review) -> ReviewEntry {

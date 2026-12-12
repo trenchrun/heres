@@ -27,6 +27,19 @@ private func comment(
     try ReviewComment(number: number, anchor: place.anchor(), diffLines: diffLines, text: text, reply: reply)
 }
 
+private let screenshotPath = "/Users/me/Library/Application Support/Heres/screenshots/1C0F2D4E-5A6B-4C7D-8E9F-A0B1C2D3E4F5.png"
+private let pinned = try! ReviewElement(path: "main > h1", html: #"<h1 class="title">Care for every paw…"#)
+
+private func rendered(
+    place: AnchorPlace = onFile, diffLines: [SelectionReport.Line] = [], quote: String? = "Care for every paw", side: LineRange.Side? = .new,
+    page: String? = nil, element: ReviewElement? = nil, screenshot: String? = nil
+) throws -> ReviewComment {
+    try ReviewComment(
+        number: 1, anchor: place.anchor(), diffLines: diffLines, text: "Make this friendlier.", reply: nil, quote: quote, side: side, page: page,
+        element: element, screenshot: screenshot
+    )
+}
+
 private func comments(_ count: Int) throws -> [ReviewComment] {
     try (0..<count).map { index in try comment(index + 1) }
 }
@@ -178,6 +191,104 @@ private func reply(_ comment: Int, _ text: String = "Done.") throws -> ReviewRep
 
         #expect(throws: GitError.invalidRequest(field: "replies[2].comment", reason: "repeats comment 3")) {
             try ReviewReplies(review: reviewID, replies: replies)
+        }
+    }
+}
+
+@Suite struct RenderedCommentLimitsTests {
+    @Test(arguments: ["a", String(repeating: "a", count: 998) + "😀"])
+    func aQuoteOf1To1000UTF16CodeUnitsIsAccepted(quote: String) throws {
+        #expect(try rendered(quote: quote).quote == quote)
+    }
+
+    @Test(arguments: [("", "is blank"), (" \n", "is blank"), (String(repeating: "a", count: 999) + "😀", "is longer than 1000 UTF-16 code units")])
+    func aQuoteThatIsBlankOrLongIsRejected(quote: String, reason: String) {
+        #expect(throws: GitError.invalidRequest(field: "quote", reason: reason)) { try rendered(quote: quote) }
+    }
+
+    @Test func anElementsPathAndHTMLOf500UTF16CodeUnitsAreAccepted() throws {
+        let path = String(repeating: "p", count: 500), html = String(repeating: "h", count: 498) + "😀"
+
+        #expect(try ReviewElement(path: path, html: html) == ReviewElement(path: path, html: html))
+    }
+
+    @Test(arguments: [
+        ("path", "", "is blank"), ("path", " ", "is blank"), ("path", String(repeating: "p", count: 501), "is longer than 500 UTF-16 code units"),
+        ("html", "", "is blank"), ("html", "\n", "is blank"), ("html", String(repeating: "h", count: 499) + "😀", "is longer than 500 UTF-16 code units"),
+    ])
+    func anElementFieldThatIsBlankOrLongIsRejectedNamingIt(field: String, value: String, reason: String) {
+        #expect(throws: GitError.invalidRequest(field: field, reason: reason)) {
+            try ReviewElement(path: field == "path" ? value : "main > h1", html: field == "html" ? value : "<h1>")
+        }
+    }
+
+    @Test func aScreenshotPathOf1024CharactersIsAccepted() throws {
+        let path = "/" + String(repeating: "s", count: 1_019) + ".png"
+
+        #expect(try rendered(screenshot: path).screenshot == path)
+    }
+
+    @Test(arguments: [
+        ("screenshots/a.png", "expected an absolute path"), ("/tmp/a.jpg", "expected a path ending in .png"), ("/tmp/png", "expected a path ending in .png"),
+        ("/" + String(repeating: "s", count: 1_020) + ".png", "is longer than 1024 characters"),
+    ])
+    func aScreenshotPathThatIsRelativeNotAPNGOrLongIsRejected(path: String, reason: String) {
+        #expect(throws: GitError.invalidRequest(field: "screenshot", reason: reason)) { try rendered(screenshot: path) }
+    }
+
+    @Test(arguments: ["/", "/" + String(repeating: "p", count: 4_095), "/about/?tab=team"])
+    func aPageStartingWithASlashOfUpTo4096CharactersIsAccepted(page: String) throws {
+        #expect(try rendered(page: page).page == page)
+    }
+
+    @Test(arguments: [("about.html", "expected an address starting with /"), ("/" + String(repeating: "p", count: 4_096), "is longer than 4096 characters")])
+    func aPageNotStartingWithASlashOrLongIsRejected(page: String, reason: String) {
+        #expect(throws: GitError.invalidRequest(field: "page", reason: reason)) { try rendered(page: page) }
+    }
+
+    @Test(arguments: [
+        ("Care for every paw", nil, nil), (nil, "/", nil), (nil, "/", pinned),
+    ] as [(String?, String?, ReviewElement?)])
+    func aQuoteElementOrPageWithoutASideIsRejected(quote: String?, page: String?, element: ReviewElement?) {
+        #expect(throws: GitError.invalidRequest(field: "side", reason: "is required with a quote, an element or a page")) {
+            try rendered(quote: quote, side: nil, page: page, element: element)
+        }
+    }
+
+    @Test func aSideWithoutAQuoteElementOrPageIsRejected() {
+        #expect(throws: GitError.invalidRequest(field: "side", reason: "requires a quote, an element or a page")) {
+            try rendered(quote: nil, side: .old)
+        }
+    }
+
+    @Test func aSideDifferingFromItsLinesSideIsRejected() throws {
+        let quoted = try diffLines(1)
+
+        #expect(throws: GitError.invalidRequest(field: "side", reason: "differs from the side of lines")) {
+            try rendered(place: AnchorPlace(commit: hashA, file: "a.txt", lines: "1"), diffLines: quoted, side: .old)
+        }
+    }
+
+    @Test func aSideEqualToItsLinesSideIsAccepted() throws {
+        let quoted = try diffLines(1)
+
+        #expect(try rendered(place: AnchorPlace(commit: hashA, file: "a.txt", lines: "1", side: .old), diffLines: quoted, side: .old).side == .old)
+    }
+
+    @Test func anElementWithoutAPageIsRejected() {
+        #expect(throws: GitError.invalidRequest(field: "element", reason: "requires a page")) { try rendered(element: pinned) }
+    }
+
+    @Test func aPageCommentOnLinesWithoutDiffLinesIsAccepted() throws {
+        let comment = try rendered(place: AnchorPlace(commit: hashA, file: "index.html", lines: "12-14"), page: "/", element: pinned)
+
+        #expect(comment.anchor.lines?.text == "12-14")
+        #expect(comment.diffLines.isEmpty)
+    }
+
+    @Test func aProseCommentOnLinesWithoutDiffLinesIsRejected() {
+        #expect(throws: GitError.invalidRequest(field: "diffLines", reason: "is required with lines")) {
+            try rendered(place: AnchorPlace(commit: hashA, file: "README.md", lines: "3"))
         }
     }
 }
@@ -397,6 +508,18 @@ private func reviewWith(sent: String) -> String {
             "Invalid sent.comments: expected an array of comment numbers."
         ),
         (reviewWith(sent: #""x""#), "Invalid sent: expected an object."),
+        (renderedWith(#""page":"/","side":"new","element":{"path":" ","html":"<h1>"}"#), "Invalid comments[0].element.path: is blank."),
+        (
+            renderedWith(#""page":"/","side":"new","element":{"path":"h1","html":"<h1>","tag":"h1"}"#),
+            "Invalid comments[0].element.tag: isn't a field Heres knows."
+        ),
+        (renderedWith(#""page":"/","side":"new","element":{"path":"h1"}"#), "Invalid comments[0].element.html: is missing."),
+        (renderedWith(#""page":"/","side":"new","element":"h1""#), "Invalid comments[0].element: expected an object."),
+        (renderedWith(#""side":"new","element":{"path":"h1","html":"<h1>"}"#), "Invalid comments[0].element: requires a page."),
+        (renderedWith(#""quote":"Paw","side":"both""#), "Invalid comments[0].side: expected old or new."),
+        (renderedWith(#""quote":1,"side":"new""#), "Invalid comments[0].quote: expected a string."),
+        (renderedWith(#""screenshot":"shot.png""#), "Invalid comments[0].screenshot: expected an absolute path."),
+        (renderedWith(#""page":"about","side":"new""#), "Invalid comments[0].page: expected an address starting with /."),
     ])
     func decodingAReviewRejectsABrokenRuleNamingTheField(text: String, message: String) {
         #expect(decodingMessage(Review.self, text) == message)
@@ -405,6 +528,52 @@ private func reviewWith(sent: String) -> String {
     @Test func aValidReviewDecodes() {
         #expect(decodingMessage(Review.self, validReview) == nil)
     }
+
+    @Test func aReviewWithEachShapeOfRenderedCommentRoundTrips() throws {
+        let review = try renderedReview()
+
+        #expect(try JSONDecoder().decode(Review.self, from: JSONEncoder().encode(review)) == review)
+    }
+
+    @Test func aCommentWithoutRenderedKeysDecodesWithoutThem() throws {
+        let comment = try JSONDecoder().decode(Review.self, from: Data(validReview.utf8)).comments[0]
+
+        #expect([comment.quote, comment.side?.rawValue, comment.page, comment.element?.path, comment.screenshot] == [nil, nil, nil, nil, nil])
+    }
+
+    @Test func aRenderedCommentCodesItsQuoteSidePageElementAndScreenshot() throws {
+        let comment = try rendered(
+            place: AnchorPlace(commit: hashA, file: "index.html", lines: "12-14"), page: "/about/", element: pinned, screenshot: screenshotPath
+        )
+
+        #expect(try json(comment) == .object([
+            "number": .number(1), "commit": .string(hashA), "file": .string("index.html"),
+            "lines": .object(["side": .string("new"), "start": .number(12), "end": .number(14)]),
+            "quote": .string("Care for every paw"), "side": .string("new"), "page": .string("/about/"),
+            "element": .object(["path": .string("main > h1"), "html": .string(#"<h1 class="title">Care for every paw…"#)]),
+            "screenshot": .string(screenshotPath), "text": .string("Make this friendlier."),
+        ]))
+    }
+}
+
+private func renderedWith(_ fields: String) -> String {
+    reviewWith(comment: #"{"number":1,"commit":"\#(hashA)","file":"index.html",\#(fields),"text":"x"}"#)
+}
+
+private func renderedReview() throws -> Review {
+    let listed = try [
+        rendered(place: AnchorPlace(commit: hashA, file: "README.md", lines: "3-4"), diffLines: diffLines(2), screenshot: screenshotPath),
+        rendered(place: AnchorPlace(commit: nil, uncommitted: true, file: "docs/a.md", lines: "2", side: .old), diffLines: diffLines(1), side: .old),
+        rendered(place: AnchorPlace(commit: hashA, file: "about/index.html"), quote: nil, page: "/about/", screenshot: screenshotPath),
+        rendered(place: AnchorPlace(commit: hashA, base: hashB, file: "index.html", lines: "12-14", side: .old), side: .old, page: "/", element: pinned),
+        rendered(place: AnchorPlace(commit: hashA, file: "index.html"), page: "/?tab=team", element: pinned),
+    ].enumerated().map { index, comment in
+        try ReviewComment(
+            number: index + 1, anchor: comment.anchor, diffLines: comment.diffLines, text: comment.text, reply: nil, quote: comment.quote,
+            side: comment.side, page: comment.page, element: comment.element, screenshot: comment.screenshot
+        )
+    }
+    return try Review(id: reviewID, comments: listed, sent: nil)
 }
 
 private let validReply = #"{"comment":3,"text":"Renamed it.","addressed":true}"#

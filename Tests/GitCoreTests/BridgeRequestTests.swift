@@ -41,6 +41,14 @@ private func codedComment(_ number: Int, file: JSONValue = .string("a.txt")) -> 
     .object(["number": .number(Double(number)), "uncommitted": .bool(true), "file": file, "text": .string("Comment \(number).")])
 }
 
+private func renderedComment(path: String = "main > h1") -> JSONValue {
+    .object([
+        "number": .number(1), "uncommitted": .bool(true), "file": .string("index.html"), "quote": .string("Care for every paw"), "side": .string("new"),
+        "page": .string("/"), "element": .object(["path": .string(path), "html": .string("<h1>")]), "screenshot": .string("/tmp/heres/screenshots/a.png"),
+        "text": .string("Make this friendlier."),
+    ])
+}
+
 private func codedReview(_ count: Int) -> JSONValue {
     .object(["id": .string(reviewID), "comments": .array((1...count).map { codedComment($0) })])
 }
@@ -561,6 +569,30 @@ private func switchParams(
         let review = JSONValue.object(["id": .string(reviewID), "comments": .array([codedComment(1, file: .null)])])
 
         #expect(throws: GitError.invalidRequest(field: "review.comments[0].file", reason: "is required for a comment")) {
+            try BridgeRequest.decode(kind: kind, params: ["review": review, "sent": .array([.number(1)]), "drafts": .number(0)])
+        }
+    }
+
+    @Test(arguments: ["setReview", "sendReview"])
+    func aReviewOfRenderedCommentsDecodesTheirFields(kind: String) throws {
+        let request = try BridgeRequest.decode(kind: kind, params: [
+            "review": .object(["id": .string(reviewID), "comments": .array([renderedComment()])]), "sent": .array([.number(1)]), "drafts": .number(0),
+        ])
+        let anchor = try NoteAnchor(commit: nil, uncommitted: true, base: nil, file: RepoPath("index.html"), lines: nil)
+        let comment = try ReviewComment(
+            number: 1, anchor: anchor, diffLines: [], text: "Make this friendlier.", reply: nil, quote: "Care for every paw", side: .new, page: "/",
+            element: ReviewElement(path: "main > h1", html: "<h1>"), screenshot: "/tmp/heres/screenshots/a.png"
+        )
+        let review = try Review(id: UUID(uuidString: reviewID)!, comments: [comment], sent: nil)
+
+        #expect(request == (kind == "setReview" ? .setReview(review, unsent: 0) : .sendReview(review, sent: [1], unsent: 0)))
+    }
+
+    @Test(arguments: ["setReview", "sendReview"])
+    func aBadElementPathNamesItsFieldUnderReview(kind: String) {
+        let review = JSONValue.object(["id": .string(reviewID), "comments": .array([renderedComment(path: " ")])])
+
+        #expect(throws: GitError.invalidRequest(field: "review.comments[0].element.path", reason: "is blank")) {
             try BridgeRequest.decode(kind: kind, params: ["review": review, "sent": .array([.number(1)]), "drafts": .number(0)])
         }
     }

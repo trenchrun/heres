@@ -293,7 +293,10 @@ extension MCPTool {
             each returned review's latest Send, so that Send doesn't arrive again with a prompt. Each review has repo, review (its id) and \
             comments, each with number, from 1; commit, uncommitted and base, what it is on; file, relative to the top level; lines, with side, \
             start and end, absent on a whole-file comment; diffLines, the lines commented on as the user saw them, absent to fit the size limit \
-            or when the user turned quoted lines off; text, in Markdown; and reply, with text and addressed, once given.
+            or when the user turned quoted lines off; quote, the text the user selected or pinned in a rendered view, to find by its words; \
+            side, old or new, the version they saw; page, the website address that file serves; element, the pinned or selected element, \
+            with path, a CSS selector, and html, its start, absent as diffLines are; screenshot, the path of a PNG of what they saw, to read \
+            before fixing; text, in Markdown; and reply, with text and addressed, once given.
             """,
         inputSchema: schema(["repo": repoProperty, "all": boolean("true lists every sent comment, with its reply.")]),
         annotations: ["readOnlyHint": .bool(false), "destructiveHint": .bool(false), "openWorldHint": .bool(false)],
@@ -631,7 +634,7 @@ extension CLI {
                 """
                 - When the user will review in Heres, tell them to press ⇧⌘↩ to send a review, then call `wait_for_review`. Fix what each comment \
                 asks and reply with `reply_to_review` as each is done. Find working-tree lines by `diffLines`' text, since their numbers are as of \
-                the comment. Don't commit work under review unless asked.
+                the comment. Find rendered comments by `quote`'s text, and read each `screenshot`. Don't commit work under review unless asked.
                 """
             case .worktrees:
                 """

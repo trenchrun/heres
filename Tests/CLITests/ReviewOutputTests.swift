@@ -57,6 +57,28 @@ import Testing
             + #""review":"8F0C2D4E-1B2A-4C3D-9E8F-0A1B2C3D4E5F"}],"version":1}"#)
     }
 
+    @Test func renderedCommentsPrintTheirQuoteSidePageElementAndScreenshot() throws {
+        let entry = ReviewEntry(repo: "/tmp/one", review: reviewID, sentID: nil, comments: try renderedReview().comments)
+
+        #expect(try CLI.reviewsJSON([entry]) == #"{"reviews":[{"comments":[{"diffLines":[{"kind":"-","new":null,"old":3,"text":"Care for every pet"}],"#
+            + #""file":"README.md","lines":{"end":3,"side":"old","start":3},"number":1,"quote":"Care for every pet","#
+            + #""screenshot":"/tmp/heres/screenshots/a.png","side":"old","text":"Undo this change.","uncommitted":true},"#
+            + #"{"element":{"html":"<h1 class=\"title\">","path":"main > h1"},"file":"index.html","lines":{"end":14,"side":"new","start":12},"#
+            + #""number":2,"page":"/about/","quote":"Care for every paw","side":"new","text":"Make this friendlier.","uncommitted":true}],"#
+            + #""repo":"/tmp/one","review":"8F0C2D4E-1B2A-4C3D-9E8F-0A1B2C3D4E5F"}],"version":1}"#)
+    }
+
+    @Test func withoutQuotedLinesRenderedCommentsLeaveOutTheirDiffLinesAndElementHTMLAndKeepTheRest() throws {
+        let entry = ReviewEntry(repo: "/tmp/one", review: reviewID, sentID: nil, comments: try renderedReview().comments)
+
+        #expect(try CLI.reviewsJSON([entry], quotingLines: false) == #"{"reviews":[{"comments":[{"#
+            + #""file":"README.md","lines":{"end":3,"side":"old","start":3},"number":1,"quote":"Care for every pet","#
+            + #""screenshot":"/tmp/heres/screenshots/a.png","side":"old","text":"Undo this change.","uncommitted":true},"#
+            + #"{"element":{"path":"main > h1"},"file":"index.html","lines":{"end":14,"side":"new","start":12},"#
+            + #""number":2,"page":"/about/","quote":"Care for every paw","side":"new","text":"Make this friendlier.","uncommitted":true}],"#
+            + #""repo":"/tmp/one","review":"8F0C2D4E-1B2A-4C3D-9E8F-0A1B2C3D4E5F"}],"version":1}"#)
+    }
+
     @Test func theUnrepliedCommentsLeaveOutRepliedOnesAddressedOrNotAndKeepThoseOfAnEarlierSend() throws {
         let review = try sentReview([
             reviewComment(1), reviewComment(2, reply: ReviewReply(text: "Done.", addressed: true)),
@@ -194,6 +216,16 @@ private func printedReview() throws -> Review {
         + #"{"number":1,"uncommitted":true,"file":"src/a.txt","lines":{"side":"new","start":4,"end":4},"#
         + #""diffLines":[{"kind":"+","old":null,"new":4,"text":"let total = 0"}],"text":"Rename this.","reply":{"text":"Renamed it.","addressed":true}},"#
         + #"{"number":2,"uncommitted":true,"file":"src/a.txt","text":"Add a test."}]}"#
+    return try JSONDecoder().decode(Review.self, from: Data(json.utf8))
+}
+
+private func renderedReview() throws -> Review {
+    let json = #"{"id":"8F0C2D4E-1B2A-4C3D-9E8F-0A1B2C3D4E5F","comments":["#
+        + #"{"number":1,"uncommitted":true,"file":"README.md","lines":{"side":"old","start":3,"end":3},"#
+        + #""diffLines":[{"kind":"-","old":3,"new":null,"text":"Care for every pet"}],"quote":"Care for every pet","side":"old","#
+        + #""screenshot":"/tmp/heres/screenshots/a.png","text":"Undo this change."},"#
+        + #"{"number":2,"uncommitted":true,"file":"index.html","lines":{"side":"new","start":12,"end":14},"quote":"Care for every paw","side":"new","#
+        + #""page":"/about/","element":{"path":"main > h1","html":"<h1 class=\"title\">"},"text":"Make this friendlier."}]}"#
     return try JSONDecoder().decode(Review.self, from: Data(json.utf8))
 }
 
