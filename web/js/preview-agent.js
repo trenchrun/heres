@@ -61,6 +61,7 @@
   addEventListener(
     'scroll',
     () => {
+      if (selectionShown) scheduleSelection();
       if (scheduled) return;
       scheduled = true;
       requestAnimationFrame(() => {
@@ -75,10 +76,16 @@
     { passive: true },
   );
 
-  document.addEventListener('selectionchange', () => {
+  document.addEventListener('selectionchange', scheduleSelection);
+  // a selection shown moves with the page, so its box is reported again once the page has scrolled or resized
+  addEventListener('resize', () => {
+    if (selectionShown) scheduleSelection();
+  });
+
+  function scheduleSelection() {
     clearTimeout(selectionTimer);
     selectionTimer = setTimeout(reportSelection, SELECTION_MS);
-  });
+  }
 
   function reportSelection() {
     const selection = getSelection();
@@ -210,18 +217,26 @@
     return null;
   }
 
+  // quotes and texts are compared without their spaces: a selection's text has one between blocks and cells where the page may have none
   function matches(text, quote) {
-    return quote.endsWith(ELLIPSIS) ? text.startsWith(searched(quote)) : text === quote;
+    return quote.endsWith(ELLIPSIS) ? compact(text).startsWith(searched(quote)) : compact(text) === searched(quote);
   }
 
   function searched(quote) {
-    return quote.endsWith(ELLIPSIS) ? quote.slice(0, -1) : quote;
+    return compact(quote.endsWith(ELLIPSIS) ? quote.slice(0, -1) : quote);
+  }
+
+  function compact(text) {
+    return text.replaceAll(' ', '');
   }
 
   function quoteBox({ text, nodes, offsets }, quote) {
     const needle = searched(quote);
-    const at = needle === '' ? -1 : text.indexOf(needle);
-    if (at === -1) return null;
+    const found = needle === '' ? -1 : compact(text).indexOf(needle);
+    if (found === -1) return null;
+    // the text's index of the found-th character that isn't a space
+    let at = -1;
+    for (let kept = -1; kept < found; ) if (text[++at] !== ' ') kept++;
     const range = document.createRange();
     range.setStart(nodes[at], offsets[at]);
     range.setEnd(nodes[at], Math.min(offsets[at] + 1, nodes[at].data.length));

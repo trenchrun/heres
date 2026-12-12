@@ -94,7 +94,7 @@ import {
   secondNames,
   startAddress,
 } from './site-preview.js';
-import { commentMark, commentsOnSide, marginOrder, pageCommentFields, pageSource, pinsParams } from './site-comments.js';
+import { commentMark, commentsOnSide, keepEditor, marginOrder, pageCommentFields, pageSource, pinsParams, reportedSelection } from './site-comments.js';
 import { createSiteView } from './site-view.js';
 import { actionStates, autoFetchNotice, fetchNotice, getLatestNotice, pullBlocker, pullNotice, pullsAfterFetch, trackingState } from './sync.js';
 import { createSyncView } from './sync-view.js';
@@ -1410,14 +1410,15 @@ function commentOnSite() {
 }
 
 // opens the editor in a side's margin on a mark, with its element's lines when the side's file reads, and its screenshot; no mark comments on the page
-// the margin stays while the comment is made, so the sides keep their layout for the screenshot
-async function siteComment(mark, previewSide) {
+// the margin stays while the comment is made, so the sides keep their layout for the screenshot; a pin the page drew itself is replaced by the side's pins
+async function siteComment(mark, previewSide, { pinned = false } = {}) {
   const view = state.site;
   view.commenting = true;
   try {
     await makeSiteComment(mark, previewSide);
   } finally {
     view.commenting = false;
+    if (pinned) view.pinsSent[previewSide] = null;
     showSite();
   }
 }
@@ -3322,9 +3323,10 @@ function siteMargin() {
   const sideBySide = view.layout !== 'single' || view.read?.sides?.before == null;
   const from = new Map(olderOnShown().map((comment) => [comment, commentFrom(comment)]));
   const older = [...from.keys()];
-  const entries = Object.fromEntries(
+  const ordered = Object.fromEntries(
     SITE_SIDES.map((side) => [side, marginOrder(commentsOnSide(items, { shown, previewSide: side, file: view.files[side], older }), view.pins[side])]),
   );
+  const entries = keepEditor(ordered, state.editor?.place ?? null, sideBySide ? null : view.shownSide);
   const fromKeys = [...from].map(([comment, text]) => [comment.key, text]);
   const key = JSON.stringify({ entries, fromKeys, sideBySide, current: state.currentComment, editor: state.editor === null ? false : state.editor.key });
   if (view.margin?.key === key && view.margin.words === state.words) return view.margin.comments;
@@ -3390,7 +3392,7 @@ async function setPinMode(on) {
 function previewMark({ side, kind, ...mark }) {
   const view = state.site;
   if (!view.open || !SITE_SIDES.includes(side)) return;
-  if (kind === 'selection') view.selections[side] = mark.quote === null ? null : { ...markOf(mark), order: ++view.marked };
+  if (kind === 'selection') view.selections[side] = reportedSelection(view.selections[side], markOf(mark), ++view.marked);
   if (kind === 'pins') {
     view.pins[side] = new Map(mark.pins.map(({ key, found, top }) => [key, { found, top }]));
     showSite();
@@ -3399,7 +3401,7 @@ function previewMark({ side, kind, ...mark }) {
     view.pinMode = false;
     showSite();
   }
-  if (kind === 'pin') siteComment(markOf(mark), side);
+  if (kind === 'pin') siteComment(markOf(mark), side, { pinned: true });
   if (kind === 'pinClicked' && state.review?.comments.some((comment) => comment.key === mark.key)) {
     Object.assign(state, { currentComment: mark.key, commentReveal: null });
     showReview();

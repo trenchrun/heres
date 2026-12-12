@@ -308,6 +308,11 @@ struct ServedFiles {
         }
     }
 
+    /// The file of a side's document: the one served for its last committed load, whose URL a same-document navigation changes without a load.
+    func file(committed: URL?, shown: URL?) -> String? {
+        (committed ?? shown).flatMap { file(for: $0) }
+    }
+
     /// Whether a request is for a main page: its URL is its main document's, fragments aside, or it names no main document.
     static func isPage(_ url: URL, mainDocument: URL?) -> Bool {
         mainDocument.map { key($0) == key(url) } ?? true

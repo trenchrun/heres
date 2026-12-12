@@ -235,7 +235,7 @@ final class SitePreview {
         let side = pane.side
         switch message {
         case .location(let address, let title):
-            let file = pane.webView.url.flatMap { handler?.served.file(for: $0) }
+            let file = handler?.served.file(committed: pane.lastURL, shown: pane.webView.url)
             onEvent(PreviewEvent(side: side, state: .loaded, address: address, title: title, message: nil, file: file))
             if let follow = sync.reported(side, address: address), framed.contains(side.other), let other = panes[side.other],
                let host = other.host, let url = URL(string: SiteLocation.scheme + "://" + host + follow) {

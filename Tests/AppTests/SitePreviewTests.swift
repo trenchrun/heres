@@ -395,6 +395,14 @@ private func encoded(_ fields: [String: Any]) throws -> String {
             #expect(served.file(for: url("\(site)/p64")) == "p64.html")
         }
 
+        @Test func aDocumentsFileIsItsCommittedLoadsAfterTheAddressChangesWithoutALoad() {
+            var served = ServedFiles()
+            served.record(url("\(site)/"), file: "index.html")
+
+            #expect(served.file(committed: url("\(site)/"), shown: url("\(site)/about")) == "index.html")
+            #expect(served.file(committed: nil, shown: url("\(site)/")) == "index.html")
+        }
+
         @Test func aRequestIsForAMainPageWhenItIsItsMainDocumentOrNamesNone() {
             #expect(ServedFiles.isPage(url("\(site)/about/"), mainDocument: url("\(site)/about/#team")))
             #expect(ServedFiles.isPage(url("\(site)/about/"), mainDocument: nil))

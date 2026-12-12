@@ -1,7 +1,18 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseLog } from '../js/parse.js';
-import { commentMark, commentsOnSide, elementLines, htmlTags, marginOrder, pageCommentFields, pageSource, pinsParams } from '../js/site-comments.js';
+import {
+  commentMark,
+  commentsOnSide,
+  elementLines,
+  htmlTags,
+  keepEditor,
+  marginOrder,
+  pageCommentFields,
+  pageSource,
+  pinsParams,
+  reportedSelection,
+} from '../js/site-comments.js';
 import { WORDS } from '../js/words.js';
 import { loadFixtures, recorded } from './helpers.js';
 
@@ -105,6 +116,25 @@ test('no tag is the element\'s when its index doesn\'t match and two tags share 
 
 test('an element made by a script has no tag', () => {
   assert.equal(elementLines('<div id="app"></div>', element('section', 0, { id: 'made' })), null);
+});
+
+test('an element whose index a script shifted is the tag holding its quote among those sharing its attributes', () => {
+  const source = '<div>Header</div>\n<div>\n  Our <b>plans</b> &amp; prices\n</div>\n<div>Footer</div>';
+
+  assert.deepEqual(elementLines(source, element('div', 2), 'Our plans & prices'), { start: 2, end: 4 });
+  assert.deepEqual(elementLines(source, element('div', 3), 'plans &…'), { start: 2, end: 4 });
+});
+
+test('no tag is the element\'s when its index is shifted and two tags sharing its attributes hold its quote', () => {
+  const source = '<div>\n<div>Plans</div>\n</div>\n<div>Prices</div>';
+
+  assert.equal(elementLines(source, element('div', 2), 'Plans'), null);
+});
+
+test('the tag at an element\'s index stays its own when no tag holds its quote, as when a script wrote the text', () => {
+  const source = '<span class="year"></span>\n<span class="year"></span>';
+
+  assert.deepEqual(elementLines(source, element('span', 1, { classes: 'year' }), '2026'), { start: 2, end: 2 });
 });
 
 test('a nested element of the same name ends at the end tag closing it', () => {
@@ -260,6 +290,39 @@ test('a comment the side hasn\'t reported a pin for isn\'t found', () => {
   assert.deepEqual(marginOrder([comment(1, { quote: 'Text' })], new Map()).map(({ located }) => located), [{ state: 'changedSince' }]);
 });
 
+const entry = (place, state = 'found') => ({ comment: place, located: { state } });
+const keys = (entries) => ({ before: entries.before.map(({ comment: { key } }) => key), after: entries.after.map(({ comment: { key } }) => key) });
+
+test('an open editor stays last in its side\'s margin once its side shows another page', () => {
+  const place = comment(null, { side: 'old', quote: 'Basic' });
+  const entries = { before: [entry(comment(1, { side: 'old' }))], after: [entry(comment(2))] };
+
+  assert.deepEqual(keys(keepEditor(entries, place, null)), { before: [1, null], after: [2] });
+  assert.deepEqual(keepEditor(entries, place, null).before.at(-1), { comment: place, located: { state: 'page' } });
+});
+
+test('in One at a time, an open editor on the side not shown moves to the shown side\'s margin', () => {
+  const place = comment(null, { side: 'old', quote: 'Basic' });
+  const entries = { before: [entry(place)], after: [entry(comment(2))] };
+
+  assert.deepEqual(keys(keepEditor(entries, place, 'after')), { before: [], after: [2, null] });
+});
+
+test('an editor already in a drawn margin, on a new comment or a draft, stays where it is', () => {
+  const draft = comment(3, { quote: 'Basic' });
+  const entries = { before: [], after: [entry(draft), entry(comment(2))] };
+
+  assert.equal(keepEditor(entries, draft, null), entries);
+  assert.equal(keepEditor(entries, draft, 'after'), entries);
+});
+
+test('no editor, or one on a comment without a page, leaves the margin as it is', () => {
+  const entries = { before: [], after: [entry(comment(2))] };
+
+  assert.equal(keepEditor(entries, null, null), entries);
+  assert.equal(keepEditor(entries, comment(null, { page: undefined, lines: { side: 'new', start: 1, end: 1 } }), null), entries);
+});
+
 test('the pins leave out page comments, number sent comments and mark the current one', () => {
   const element = { path: 'body > h1', html: '<h1>Our plans</h1>' };
   const comments = [comment(1, { number: 1, quote: 'Our plans', element }), comment(2), comment(3, { quote: 'Dogs' })];
@@ -293,6 +356,28 @@ const selection = (quote, order) => ({
   element: { tag: 'p', index: 0, id: null, classes: null, path: 'body > p', html: '<p>' },
   rect: { x: 1, y: 2, width: 3, height: 4 },
   order,
+});
+
+test('a selection reported again where it was keeps its order, with its new box', () => {
+  const { quote, element } = selection('Basic', 2);
+  const rect = { x: 1, y: -298, width: 3, height: 4 };
+
+  assert.deepEqual(reportedSelection(selection('Basic', 2), { quote, element, rect }, 7), { quote, element, rect, order: 2 });
+});
+
+test('a selection of other text, or of the same text in another element, takes the new order', () => {
+  const { element, rect } = selection('Basic', 2);
+  const moved = { ...element, path: 'body > main > p' };
+
+  const other = reportedSelection(selection('Basic', 2), { quote: 'Care', element, rect }, 7);
+  const elsewhere = reportedSelection(selection('Basic', 2), { quote: 'Basic', element: moved, rect }, 8);
+
+  assert.deepEqual([other.order, elsewhere.order], [7, 8]);
+  assert.equal(reportedSelection(null, { quote: 'Basic', element, rect }, 3).order, 3);
+});
+
+test('a selection that empties leaves none', () => {
+  assert.equal(reportedSelection(selection('Basic', 2), { quote: null }, 7), null);
 });
 
 test('with no selection, Comment comments on the shown side\'s page', () => {

@@ -294,6 +294,35 @@ test('a selection is posted 150 ms after it settles, with its text, box and elem
   ]);
 });
 
+test('a selection shown is posted again with its new box once the page has scrolled or resized', () => {
+  const paragraph = h('p', {}, 'Care for every paw');
+  const { posted, fire, context, advance } = runAgent('/', h('body', {}, paragraph));
+  let box = { left: 10, top: 20, width: 30, height: 40 };
+  context.getSelection = () => selectionOf('every paw', paragraph.childNodes[0], box);
+  fire('selectionchange');
+  advance(150);
+  box = { ...box, top: -280 };
+  fire('scroll');
+  advance(150);
+  box = { ...box, left: 5 };
+  fire('resize');
+  advance(150);
+
+  assert.deepEqual(
+    kinds(posted, 'selection').map((message) => message.rect),
+    [{ x: 10, y: 20, width: 30, height: 40 }, { x: 10, y: -280, width: 30, height: 40 }, { x: 5, y: -280, width: 30, height: 40 }],
+  );
+});
+
+test('a page without a selection posts none as it scrolls', () => {
+  const { posted, fire, advance } = runAgent('/', h('body', {}, h('p', {}, 'Care for every paw')));
+  fire('scroll');
+  fire('resize');
+  advance(150);
+
+  assert.deepEqual(kinds(posted, 'selection'), []);
+});
+
 test('a selection that empties is posted as null once', () => {
   const paragraph = h('p', {}, 'Care for every paw');
   const { posted, fire, context, advance } = runAgent('/', h('body', {}, paragraph));
@@ -443,6 +472,27 @@ test('a selected text whose element is gone is found elsewhere on the page', () 
   agent().showPins([{ key: 6, number: 1, quote: 'cats and…', element, current: false }]);
 
   assert.deepEqual(kinds(posted, 'pins').at(-1).pins, [{ key: 6, found: true, top: 400 + 'We look after '.length }]);
+});
+
+test('a selected text across blocks is found where the page has no space between them', () => {
+  const first = h('p', {}, 'One').at(200);
+  const block = h('div', {}, h('p', {}, 'Intro').at(170), first, h('p', {}, 'Two').at(230));
+  const { posted, fire, agent } = runAgent('/', h('body', {}, block));
+  fire('DOMContentLoaded');
+  const element = { path: 'body:nth-of-type(1) > div:nth-of-type(1)', html: '<div><p>Intro</p><p>One</p><p>Old</p></div>' };
+  agent().showPins([{ key: 8, number: 1, quote: 'One Two', element, current: false }]);
+
+  assert.deepEqual(kinds(posted, 'pins').at(-1).pins, [{ key: 8, found: true, top: 200 }]);
+});
+
+test('a pin whose HTML changed is found by its tag and text where the page has no space between its blocks', () => {
+  const card = h('section', {}, h('h2', {}, 'Cats'), h('p', {}, 'and dogs')).at(250);
+  const { posted, fire, agent } = runAgent('/', h('body', {}, card));
+  fire('DOMContentLoaded');
+  const element = { path: 'body:nth-of-type(1) > section:nth-of-type(2)', html: '<section class="old"><h2>Cats</h2> <p>and dogs</p></section>' };
+  agent().showPins([{ key: 9, number: 1, quote: 'Cats and dogs', element, current: false }]);
+
+  assert.deepEqual(kinds(posted, 'pins').at(-1).pins, [{ key: 9, found: true, top: 250 }]);
 });
 
 test('a selected text found nowhere is not found', () => {
