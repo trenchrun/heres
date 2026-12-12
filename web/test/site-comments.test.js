@@ -225,6 +225,18 @@ test('a side shows the comments on what\'s shown, on its file and its side', () 
   assert.deepEqual(commentsOnSide(comments, { shown: shownCommit, previewSide: 'after', file: null }), []);
 });
 
+test('After adds the older comments on pages of its file, whatever their side; Before shows none of them', () => {
+  const older = [
+    comment(1, { commit: 'c'.repeat(40), quote: 'Our plans' }),
+    comment(2, { commit: 'c'.repeat(40), side: 'old', element: { path: 'body > h1', html: '<h1>' } }),
+    comment(3, { commit: 'c'.repeat(40), file: 'index.html', page: '/', quote: 'Welcome' }),
+    comment(4, { commit: 'c'.repeat(40), page: undefined, quote: 'Our plans' }),
+  ];
+  const onSide = (previewSide) => commentsOnSide([comment(5)], { shown: shownCommit, previewSide, file: 'plans.html', older }).map(({ key }) => key);
+
+  assert.deepEqual([onSide('after'), onSide('before')], [[5, 1, 2], []]);
+});
+
 test('the margin puts page comments first, found ones by their pin\'s top, then those not found, ties in step order', () => {
   const comments = [
     comment(1, { quote: 'Low' }),

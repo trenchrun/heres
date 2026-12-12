@@ -83,8 +83,8 @@ export function locateQuote(items, file, comment, { elsewhere = false } = {}) {
   return best === null ? CHANGED_SINCE : found(spans, best.at, quote.length);
 }
 
-/** A prose file's comments: those at the top, and those beside items, with their highlight ranges. */
-export function placeProseComments(items, file, comments, rows) {
+/** A prose file's comments, then those from older versions found on new: those at the top, and those beside items, with their highlight ranges. */
+export function placeProseComments(items, file, comments, rows, older = []) {
   const quoting = (comment) => comment.quote != null && comment.page == null;
   const placed = placeComments(file, comments.filter((comment) => !quoting(comment)), rows);
   const top = new Map(placed.top.map(({ comment, located }) => [comment, located]));
@@ -99,6 +99,11 @@ export function placeProseComments(items, file, comments, rows) {
     if (located?.state === 'found') result.beside.push({ comment, located, item: located.ranges[0].item, ranges: located.ranges });
     else if (located !== undefined) result.top.push({ comment, located });
     else result.beside.push(under.get(comment));
+  }
+  for (const comment of older) {
+    const located = locateQuote(items, file, comment, { elsewhere: true });
+    if (located.state === 'found') result.beside.push({ comment, located, item: located.ranges[0].item, ranges: located.ranges, elsewhere: true });
+    else result.top.push({ comment, located, elsewhere: true });
   }
   return result;
 }

@@ -485,6 +485,12 @@ test('reviewParams gives the sent comments in number order, leaving out drafts, 
   });
 });
 
+test('reviewParams leaves out the HEAD an uncommitted comment was written on', () => {
+  const params = reviewParams(review(sent(1, 1, { head: edit.hash })));
+
+  assert.deepEqual(params.comments, [{ number: 1, uncommitted: true, file: 'src/app/main.txt', text: 'Fix this.' }]);
+});
+
 test('reviewParams is null while nothing is sent', () => {
   assert.deepEqual([reviewParams(null), reviewParams(review(draft(1)))], [null, null]);
 });

@@ -8,7 +8,8 @@ import { fill } from './words.js';
 /** @typedef {{ side: 'old' | 'new', start: number, end: number }} Lines */
 /** @typedef {{ key: number, number: number | null, commit?: string, uncommitted?: true, base?: string, file: string,
                lines?: Lines, diffLines?: Line[], quote?: string, side?: 'old' | 'new', page?: string, element?: { path: string, html: string },
-               screenshot?: string, text: string, reply: { text: string, addressed: boolean } | null }} Comment */
+               screenshot?: string, head?: string, text: string, reply: { text: string, addressed: boolean } | null }} Comment
+             head: the HEAD an uncommitted comment was written on, kept by the page only */
 /** @typedef {{ id: string, comments: Comment[], nextKey: number }} Review */
 /** @typedef {{ state: 'inPlace' | 'moved', lines: Lines } | { state: 'outdated' } | { state: 'file' } | { state: 'page' } | { state: 'unknown' }} Located */
 /** @typedef {{ key: number | null, text: string }} Editor */
@@ -242,7 +243,7 @@ export function applyReplies(review, batch) {
 export function reviewParams(review) {
   const sent = review === null ? [] : sentComments(review);
   if (sent.length === 0) return null;
-  const coded = ({ key, ...fields }) => Object.fromEntries(Object.entries(fields).filter(([, value]) => value != null));
+  const coded = ({ key, head, ...fields }) => Object.fromEntries(Object.entries(fields).filter(([, value]) => value != null));
   return { id: review.id, comments: sent.map(coded) };
 }
 

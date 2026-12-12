@@ -102,6 +102,8 @@ export const WORDS = {
       keepThis: 'Keep this',
       changedSince: 'Outdated',
       screenshot: 'Screenshot',
+      fromVersion: 'From your review of {version}',
+      fromUncommitted: 'From your review of the uncommitted changes',
       screenshotFailed: "The screenshot couldn't be taken, so the comment has none: {error}",
     },
     offers: {
@@ -520,6 +522,8 @@ export const WORDS = {
       keepThis: 'Keep this',
       changedSince: 'Changed since',
       screenshot: 'Screenshot',
+      fromVersion: 'From your review of “{version}”',
+      fromUncommitted: 'From your review of your changes not saved as a version yet',
       screenshotFailed: "The screenshot couldn't be taken, so the comment has none: {error}",
     },
     offers: {

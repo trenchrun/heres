@@ -101,6 +101,8 @@ export function createDiffView(
   let noteCount = 0;
   let currentNote = null;
   let comments = [];
+  // comments from older versions, each with its card's line naming that version; only prose views show them
+  let older = [];
   let editor = null;
   let currentComment = null;
   let drawnEditor = null;
@@ -131,9 +133,10 @@ export function createDiffView(
   // an editor taller or shorter after typing or resizing changes its row's height in its column
   const growing = new ResizeObserver(() => alignNotes());
   const editing = (items, state) => (state !== null && items.some((comment) => comment.key === state.key) ? state : null);
-  const commentItem = ({ comment, located }, placement) =>
+  const commentItem = ({ comment, located }, placement, from = null) =>
     commentNode(comment, {
       label: commentLabel(comment, { placement, located }, words),
+      from,
       located,
       current: comment.key === currentComment,
       quoted: placement !== 'under',
@@ -214,13 +217,14 @@ export function createDiffView(
   function renderProse(top, placed, rows) {
     const { prose: model, docKind } = current.view;
     const highlight = new Set((proseTarget ?? []).map(({ index }) => itemOfRow(model.items, index)));
-    const placedComments = placeProseComments(model.items, current.file, comments, rows);
-    const beside = placedComments.beside.map(({ comment, located, item, ranges }) => ({
-      key: comment.key,
-      item,
-      node: commentItem({ comment, located }, located.state === 'found' ? 'beside' : 'under'),
-      ranges,
-      side: comment.side,
+    const placedComments = placeProseComments(model.items, current.file, comments, rows, older.map(({ comment }) => comment));
+    const from = ({ comment, elsewhere }) => (elsewhere ? older.find((entry) => entry.comment === comment).from : null);
+    const beside = placedComments.beside.map((entry) => ({
+      key: entry.comment.key,
+      item: entry.item,
+      node: commentItem(entry, entry.located.state === 'found' ? 'beside' : 'under', from(entry)),
+      ranges: entry.ranges,
+      side: entry.elsewhere ? 'new' : entry.comment.side,
     }));
     const opened = [...openRows, ...(proseTarget ?? []).map(({ index }) => index)];
     prose.show({
@@ -232,7 +236,7 @@ export function createDiffView(
       highlight,
       openRows: opened,
       loadImage: current.view.loadImage,
-      comments: { top: placedComments.top.map((entry) => commentItem(entry, 'top')), beside },
+      comments: { top: placedComments.top.map((entry) => commentItem(entry, 'top', from(entry))), beside },
       current: currentComment,
       changes: commenting && !holdsText(editor) && model.status === 'changed',
     });
@@ -348,8 +352,8 @@ export function createDiffView(
     loading = true;
   }
 
-  function setCards({ notes: fileNotes = [], count = 0, comments: fileComments = [], editor: editorState = null }) {
-    [notes, noteCount, comments, editor] = [fileNotes, count, fileComments, editorState];
+  function setCards({ notes: fileNotes = [], count = 0, comments: fileComments = [], older: fileOlder = [], editor: editorState = null }) {
+    [notes, noteCount, comments, older, editor] = [fileNotes, count, fileComments, fileOlder, editorState];
   }
 
   // a right-click on a line row outside the selection selects that whole row; buttons, cards and the editor report nothing
@@ -430,11 +434,16 @@ export function createDiffView(
       [notes, noteCount] = [fileNotes, count];
       if (current !== null) redraw();
     },
-    /** Replaces the shown file's comments and the editor, and redraws in place as `update` does; does nothing when neither changed what is drawn. */
-    setComments(fileComments, editorState) {
-      const same = fileComments.length === comments.length && fileComments.every((comment, at) => comment === comments[at]);
-      const [before, after] = [editing(comments, editor), editing(fileComments, editorState)];
-      [comments, editor] = [fileComments, editorState];
+    /** Replaces the shown file's comments, older ones as `{ comment, from }`, and the editor, redrawing as `update` does when what's drawn changed. */
+    setComments(fileComments, editorState, fileOlder = []) {
+      const same =
+        fileComments.length === comments.length &&
+        fileComments.every((comment, at) => comment === comments[at]) &&
+        fileOlder.length === older.length &&
+        fileOlder.every((entry, at) => entry.comment === older[at].comment && entry.from === older[at].from);
+      const all = (own, earlier) => [...own, ...earlier.map(({ comment }) => comment)];
+      const [before, after] = [editing(all(comments, older), editor), editing(all(fileComments, fileOlder), editorState)];
+      [comments, older, editor] = [fileComments, fileOlder, editorState];
       if (same && before?.key === after?.key && before?.place === after?.place) return;
       if (current !== null) redraw();
     },

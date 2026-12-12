@@ -1127,6 +1127,13 @@ select {
   font-size: 10px;
 }
 
+/* the version a comment from an earlier review was written on */
+.comment-from {
+  margin-top: 2px;
+  color: var(--fg-dim);
+  font-size: 11px;
+}
+
 .comment-side {
   font-size: 10px;
   font-weight: 600;

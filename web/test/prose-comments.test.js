@@ -303,6 +303,19 @@ test('a prose file\'s comments go beside the item holding their quote or lines, 
   ]);
 });
 
+test('a comment from an older version goes beside the item holding its quote on new, after the file\'s own, or at the top changed since', () => {
+  const own = quoted('end.', { key: 1, ...onNew(6, 'The end.') });
+  const older = quoted('was tiny', { key: 2, side: 'old', commit: 'b'.repeat(40), ...onNew(9, 'Gone.') });
+  const rewritten = quoted('was small', { key: 3, commit: 'b'.repeat(40), ...onNew(3, 'The town was small and') });
+  const placed = placeProseComments(townItems, town, [own], true, [older, rewritten]);
+
+  assert.deepEqual(placed.top, [{ comment: rewritten, located: { state: 'changedSince' }, elsewhere: true }]);
+  assert.deepEqual(placed.beside, [
+    { comment: own, located: found([2, 4, 8]), item: 2, ranges: [{ item: 2, start: 4, end: 8 }] },
+    { comment: older, located: found([1, 9, 17]), item: 1, ranges: [{ item: 1, start: 9, end: 17 }], elsewhere: true },
+  ]);
+});
+
 test('a quote over two items goes beside the first', () => {
   const { beside } = placeProseComments(bellItems, bells, [quoted('fell. Rain', onNew(5, 'Night fell.'))], true);
 

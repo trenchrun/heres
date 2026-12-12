@@ -7,6 +7,7 @@ import { reportedKey, sectionKey } from './changes-scroll.js';
 import { createChangesScroll } from './changes-scroll-view.js';
 import { changesSummary } from './changes-summary.js';
 import { cleanupButton, cleanupItems, cleanupRequest, cleanupResults, toggleItem } from './cleanup.js';
+import { fromText, olderComments } from './comment-versions.js';
 import { createCleanupView } from './cleanup-view.js';
 import { createDetailsView } from './details-view.js';
 import { blobIds, classify, uncommittedBlobIds } from './diff-model.js';
@@ -1245,17 +1246,21 @@ function placeNotes() {
   diff.setNotes(state.diffShown === null ? [] : (byFile.get(state.diffShown.change.path) ?? []), noteCount());
   const comments = commentPlacement();
   details.setComments(comments.details, comments.kind, state.editor);
-  diff.setComments(state.diffShown === null ? [] : (comments.byFile.get(state.diffShown.change.path) ?? []), state.editor);
-  if (active('whatChanged')) scroll.setCards(cardsByFile(byFile, comments.byFile), noteCount(), state.editor);
+  const shownPath = state.diffShown?.change.path;
+  diff.setComments(comments.byFile.get(shownPath) ?? [], state.editor, comments.older.get(shownPath) ?? []);
+  if (active('whatChanged')) scroll.setCards(cardsByFile(byFile, comments), noteCount(), state.editor);
   updateReport({});
   revealPendingNote();
   revealPendingComment();
 }
 
-// each file's notes and comments, by path, as the one scroll takes them
-function cardsByFile(notes, comments) {
-  const byFile = new Map([...notes].map(([path, fileNotes]) => [path, { notes: fileNotes, comments: [] }]));
-  for (const [path, fileComments] of comments) byFile.set(path, { notes: byFile.get(path)?.notes ?? [], comments: fileComments });
+// each file's notes, comments and older comments, by path, as the one scroll takes them
+function cardsByFile(notes, { byFile: comments, older }) {
+  const byFile = new Map();
+  const entry = (path) => byFile.get(path) ?? byFile.set(path, { notes: [], comments: [], older: [] }).get(path);
+  for (const [path, fileNotes] of notes) entry(path).notes = fileNotes;
+  for (const [path, fileComments] of comments) entry(path).comments = fileComments;
+  for (const [path, fileOlder] of older) entry(path).older = fileOlder;
   return byFile;
 }
 
@@ -1295,13 +1300,30 @@ function revealPendingNote() {
   if (state.noteReveal !== null && revealNote(state.noteReveal)) state.noteReveal = null;
 }
 
-// the review's comments on what the window shows, and a new comment's editor in the place of its card; the Website view's margin holds page comments
+// the review's comments on what the window shows, and a new comment's editor in the place of its card; the Website view's margin holds page comments;
+// `older` holds the listed files' comments from older versions, without page comments, as `{ comment, from }`
 function commentPlacement() {
   const shown = shownPlace();
   const inMargin = (comment) => state.site.open && comment.page != null;
   const comments = active('reviews') ? (state.review?.comments ?? []).filter((comment) => !inMargin(comment)) : [];
   const items = state.editor?.key === null && active('reviews') && !inMargin(state.editor.place) ? [...comments, state.editor.place] : comments;
-  return { kind: shown?.kind ?? null, ...commentsByPane(shown === null ? [] : notesOn(items, shown), shownChanges()) };
+  const earlier = commentsByPane(olderOnShown().filter((comment) => comment.page == null), shownChanges()).byFile;
+  const older = new Map([...earlier].map(([path, fileOlder]) => [path, fileOlder.map((comment) => ({ comment, from: commentFrom(comment) }))]));
+  return { kind: shown?.kind ?? null, ...commentsByPane(shown === null ? [] : notesOn(items, shown), shownChanges()), older };
+}
+
+function olderOnShown() {
+  if (!active('reviews') || state.review === null) return [];
+  return olderComments(state.review.comments, shownPlace(), { head: state.head, parentsOf: (hash) => state.byHash.get(hash)?.parents });
+}
+
+function commentFrom(comment) {
+  return fromText(comment, (hash) => state.byHash.get(hash)?.subject, state.words);
+}
+
+// a comment written on the working tree keeps the HEAD it was written on, which tells the versions made after it
+function withHead(fields) {
+  return fields.uncommitted === true && state.head !== null ? { ...fields, head: state.head } : fields;
 }
 
 // opens the editor on the selected text of the acted prose view, with its screenshot, else on the selected lines of the diff pane's file or the reported
@@ -1353,7 +1375,7 @@ async function addChangeDraft({ at, change, action, rect }, shown) {
   }
   const shot = await takeScreenshot('page', rect);
   if (refusedLate(shot)) return;
-  state.review = addDraft(state.review, { ...result.fields, ...draft.fields, ...shot.fields }, draft.text, newId);
+  state.review = addDraft(state.review, withHead({ ...result.fields, ...draft.fields, ...shot.fields }), draft.text, newId);
   state.currentComment = state.review.comments.at(-1).key;
   showNotice(shot.failure, { failure: shot.failure !== '' });
   showReview();
@@ -1471,7 +1493,7 @@ function openEditor(fields, failure = '') {
   showNotice(failure, { failure: failure !== '' });
   discardNewEditor();
   // the editor's place stands in for the card of the comment it writes
-  const place = { key: null, number: null, ...fields, text: '', reply: null };
+  const place = { key: null, number: null, ...withHead(fields), text: '', reply: null };
   state.editor = { key: null, place, text: '', caret: { start: 0, end: 0 }, focused: true };
   showReview();
   const change = active('whatChanged') && !(state.site.open && fields.page != null) ? shownFileOf(fields.file) : null;
@@ -2656,9 +2678,10 @@ async function selectFile(change, parent, fresh = false) {
     if (shown === null || state.view !== view || load !== fileLoads) return;
     if (reload && shown.key === state.shown.key) return;
     state.diffShown = shown;
-    const notes = notePlacement().byFile.get(shown.change.path) ?? [];
-    const comments = commentPlacement().byFile.get(shown.change.path) ?? [];
-    const cards = { notes, count: noteCount(), comments, editor: state.editor };
+    const path = shown.change.path;
+    const notes = notePlacement().byFile.get(path) ?? [];
+    const placed = commentPlacement();
+    const cards = { notes, count: noteCount(), comments: placed.byFile.get(path) ?? [], older: placed.older.get(path) ?? [], editor: state.editor };
     if (reload) diff.update(shown.change, shown.file, shown.result, cards, shown.view);
     else diff.show(shown.change, shown.file, shown.result, takeLineTarget(at, shown), cards, shown.view);
     diff.setChooser(chooserState(shown.change, shown.result, state.tools, state.words));
@@ -3297,15 +3320,19 @@ function siteMargin() {
   const shown = shownPlace();
   const items = [...(state.review?.comments ?? []), ...(state.editor?.key === null ? [state.editor.place] : [])];
   const sideBySide = view.layout !== 'single' || view.read?.sides?.before == null;
+  const from = new Map(olderOnShown().map((comment) => [comment, commentFrom(comment)]));
+  const older = [...from.keys()];
   const entries = Object.fromEntries(
-    SITE_SIDES.map((side) => [side, marginOrder(commentsOnSide(items, { shown, previewSide: side, file: view.files[side] }), view.pins[side])]),
+    SITE_SIDES.map((side) => [side, marginOrder(commentsOnSide(items, { shown, previewSide: side, file: view.files[side], older }), view.pins[side])]),
   );
-  const key = JSON.stringify({ entries, sideBySide, current: state.currentComment, editor: state.editor === null ? false : state.editor.key });
+  const fromKeys = [...from].map(([comment, text]) => [comment.key, text]);
+  const key = JSON.stringify({ entries, fromKeys, sideBySide, current: state.currentComment, editor: state.editor === null ? false : state.editor.key });
   if (view.margin?.key === key && view.margin.words === state.words) return view.margin.comments;
   const node = (side) => ({ comment, located }) =>
     commentNode(comment, {
       label: commentLabel(comment, { placement: 'margin', kind: shown?.kind ?? null, located }, state.words),
       side: sideBySide ? state.words.site[side] : null,
+      from: from.get(comment) ?? null,
       located,
       current: comment.key === state.currentComment,
       quoted: false,
@@ -3324,11 +3351,12 @@ function sendPins() {
   if (!view.open) return;
   const shown = shownPlace();
   const comments = active('reviews') ? (state.review?.comments ?? []) : [];
+  const older = olderOnShown();
   for (const side of SITE_SIDES) {
     const file = view.files[side];
     if (file === null) continue;
-    const onSide = (items) => commentsOnSide(items, { shown, previewSide: side, file });
-    const listed = onSide(comments);
+    const onSide = (items, earlier = []) => commentsOnSide(items, { shown, previewSide: side, file, older: earlier });
+    const listed = onSide(comments, older);
     const editor = active('reviews') && state.editor !== null && onSide([state.editor.place]).length > 0 ? state.editor : null;
     const params = pinsParams(side, listed, { current: state.currentComment, editor });
     let reveal = null;

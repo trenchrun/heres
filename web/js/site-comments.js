@@ -108,10 +108,11 @@ export function commentMark(selections, shownSide) {
   return { previewSide, mark: { quote, element, rect } };
 }
 
-/** The comments a preview side shows: on what's shown, on the side's file, on its side. */
-export function commentsOnSide(comments, { shown, previewSide, file }) {
+/** The comments a preview side shows: on what's shown, on the side's file, on its side; After adds the `older` ones on its file's pages. */
+export function commentsOnSide(comments, { shown, previewSide, file, older = [] }) {
   if (file === null) return [];
-  return notesOn(comments, shown).filter((comment) => comment.page != null && comment.file === file && comment.side === SIDES[previewSide]);
+  const own = notesOn(comments, shown).filter((comment) => comment.page != null && comment.file === file && comment.side === SIDES[previewSide]);
+  return previewSide === 'after' ? [...own, ...older.filter((comment) => comment.page != null && comment.file === file)] : own;
 }
 
 /** A side's margin order: page comments first, then found ones by their pin's top, then those not found; ties keep step order. */
