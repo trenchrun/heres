@@ -238,8 +238,8 @@ A step is **To do** until its plan is written, **Planned** from then until every
 | 2.1 | [`timeline`](../feature-plans/timeline/summary.md) | The timeline, plain words, the status in plain words, drafts, Get latest | Done ([#28](https://github.com/trenchrun/heres/pull/28)) |
 | 2.2 | [`agent-commits`](../feature-plans/agent-commits/summary.md) | The instructions asking agents to commit with plain-language messages and to reply to comments without code terms, which the hook and the MCP server follow by the repository's mode | Done ([#29](https://github.com/trenchrun/heres/pull/29)) |
 | 2.3 | [`rendered-changes`](../feature-plans/rendered-changes/summary.md) | The one scroll of what changed, the prose, Markdown and image renderers, and each file type's choice of renderer, offered in place | Done ([#30](https://github.com/trenchrun/heres/pull/30)) |
-| 2.4 | [`site-previews`](../feature-plans/site-previews/summary.md) | Static website previews | Planned |
-| 2.5 | `rendered-comments` | Comments with text, element pins and screenshots | To do |
+| 2.4 | [`site-previews`](../feature-plans/site-previews/summary.md) | Static website previews | Done ([#31](https://github.com/trenchrun/heres/pull/31)) |
+| 2.5 | [`rendered-comments`](../feature-plans/rendered-comments/summary.md) | Comments with text, element pins and screenshots | Planned |
 | 2.6 | `version-actions` | Save a copy of this version, Get this version back | To do |
 | 2.7 | `setup-without-terminal` | The first-run check for git, Connect to Claude, updates in the app | To do |
 | 3 | `heres-versions` | Heres' own versions, history for folders without git, and Start tracking this folder, once [Open](#open) settles how files settle and how long versions are kept | To do |
