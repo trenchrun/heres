@@ -98,6 +98,11 @@ export const WORDS = {
       undoChange: 'Undo this change.',
       keepChange: 'Keep this change.',
       onPage: 'Page {page}',
+      undoThis: 'Undo this',
+      keepThis: 'Keep this',
+      changedSince: 'Outdated',
+      screenshot: 'Screenshot',
+      screenshotFailed: "The screenshot couldn't be taken, so the comment has none: {error}",
     },
     offers: {
       notes: 'Notes from your agent',
@@ -501,6 +506,11 @@ export const WORDS = {
       undoChange: 'Undo this change.',
       keepChange: 'Keep this change.',
       onPage: 'Page {page}',
+      undoThis: 'Undo this',
+      keepThis: 'Keep this',
+      changedSince: 'Changed since',
+      screenshot: 'Screenshot',
+      screenshotFailed: "The screenshot couldn't be taken, so the comment has none: {error}",
     },
     offers: {
       notes: 'Notes from your agent',

@@ -60,6 +60,7 @@
             "readingView",
             "renderedMarkdown",
             "reviews",
+            "screenshots",
             "sitePreview",
             "svgCompare",
             "taskCommits",
@@ -413,7 +414,7 @@
                     {
                       "customized" : false,
                       "id" : "screenshots",
-                      "on" : false
+                      "on" : true
                     },
                     {
                       "customized" : false,

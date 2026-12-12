@@ -60,8 +60,8 @@ export function createReviewBar(root, { onStep, onShowCurrent, onSend, onClose, 
   };
 }
 
-/** Builds a comment's card, its lines quoted when `quoted`; `onSelect`, `onEdit` and `onDelete` get the comment's key. */
-export function commentCard(comment, { label, located, current, quoted, onSelect, onEdit, onDelete }) {
+/** Builds a comment's card, its quote or, when `quoted`, its lines quoted; `onSelect`, `onEdit` and `onDelete` get the comment's key. */
+export function commentCard(comment, { label, located, current, quoted, words, onSelect, onEdit, onDelete }) {
   const card = element('div', current ? 'comment-card current' : 'comment-card');
   card.dataset.comment = String(comment.key);
   const header = element('div', 'comment-header');
@@ -71,14 +71,21 @@ export function commentCard(comment, { label, located, current, quoted, onSelect
     element('span', 'comment-label', label),
     element('span', `comment-badge badge-${state}`, stateText),
   );
+  if (comment.screenshot != null) {
+    const screenshot = element('span', 'comment-screenshot', words.review.screenshot);
+    screenshot.title = comment.screenshot;
+    header.append(screenshot);
+  }
   if (located.state === 'outdated') header.append(element('span', 'comment-badge badge-outdated', 'Outdated'));
+  if (located.state === 'changedSince') header.append(element('span', 'comment-badge badge-outdated', words.review.changedSince));
   if (comment.number === null) {
     const actions = element('span', 'comment-actions');
     actions.append(action('Edit', () => onEdit(comment.key)), action('Delete', () => onDelete(comment.key)));
     header.append(actions);
   }
   card.append(header);
-  if (quoted && comment.diffLines !== undefined) card.append(quotedLines(comment.diffLines));
+  if (comment.quote != null) card.append(element('div', comment.side === 'old' ? 'comment-quoted removed' : 'comment-quoted', `“${comment.quote}”`));
+  else if (quoted && comment.diffLines !== undefined) card.append(quotedLines(comment.diffLines));
   const text = element('div', 'comment-text');
   text.append(...markdownNodes(comment.text));
   card.append(text);
@@ -92,8 +99,8 @@ export function commentCard(comment, { label, located, current, quoted, onSelect
 }
 
 /** Builds a comment's card, or the editor when `editor` edits it; `actions` holds both's callbacks, and its `onInput` also gets the editor. */
-export function commentNode(comment, { label, located, current, quoted, editor, actions }) {
-  if (editor === null || comment.key !== editor.key) return commentCard(comment, { label, located, current, quoted, ...actions });
+export function commentNode(comment, { label, located, current, quoted, editor, actions, words }) {
+  if (editor === null || comment.key !== editor.key) return commentCard(comment, { label, located, current, quoted, words, ...actions });
   const { text, caret, focused } = editor;
   const onInput = (change) => actions.onInput(change, editor);
   const node = commentEditor({ label, text, original: comment.text, caret, focused, ...actions, onInput });

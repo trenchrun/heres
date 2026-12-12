@@ -21,6 +21,7 @@ import {
   repliesNotice,
   reviewCounts,
   reviewParams,
+  screenshotPaths,
   sendRefusal,
   stepOrder,
   unsentCount,
@@ -586,4 +587,19 @@ test('cutText keeps a text within the limit and cuts a longer one to the limit, 
 
 test('cutText never splits an emoji\'s two code units', () => {
   assert.equal(cutText('abc😀def', 5), 'abc…');
+});
+
+test('screenshotPaths lists the comments\' screenshots in order, leaving out comments without one', () => {
+  const comments = [
+    { key: 1, screenshot: '/s/a.png' },
+    { key: 2 },
+    { key: 3, screenshot: null },
+    { key: 4, screenshot: '/s/b.png' },
+  ];
+
+  assert.deepEqual(screenshotPaths(comments), ['/s/a.png', '/s/b.png']);
+});
+
+test('screenshotPaths of no comments is empty', () => {
+  assert.deepEqual(screenshotPaths([]), []);
 });

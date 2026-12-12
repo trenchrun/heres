@@ -25,7 +25,7 @@ From Latin *hērēs*, heir: every commit inherits from the ones before it.
 
 - **Product mode:** for anyone who lets an AI agent work on their files: a timeline of versions with the drafts not yet combined beside it, plain words instead of git terms, a switcher for the drafts' folders, the agent's status as a sentence, and Get latest. What changed shows every changed file of a version in one scroll, each as its kind of file reads best: Markdown as a formatted document and text in a reading layout, with changes marked inline like tracked changes, and images and SVGs side by side or blended with a slider. A website's pages show before and after, side by side at a desktop or phone width. In either mode, a file's header switches between its view and its line diff for every file of its kind. Agents commit each task with a summary in plain words. [Settings](docs/settings.md#modes) picks a mode and its tools.
 - **Agent commits:** the commits an AI coding agent authored or co-authored carry an agent icon, and the log filters to them.
-- **Notes and reviews:** an agent walks you through its changes with notes in Heres, and takes your review comments on its diffs, replying to each.
+- **Notes and reviews:** an agent walks you through its changes with notes in Heres, and takes your review comments on its diffs, replying to each. In a formatted document, you comment on the text you select, or ask to undo or keep a change in one click, with cards in a margin beside the text and a screenshot of what you saw.
 
   <picture><source media="(prefers-color-scheme: dark)" srcset="branding/screenshots/notes-dark.png"><img src="branding/screenshots/notes-light.png" alt="An agent's note on a diff, the second of a set walking through a range"></picture>
 

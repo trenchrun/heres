@@ -171,7 +171,6 @@ test('modeRows gives Product its switches, with the tools Engineering needs off'
     'Ranges',
     'Status',
     'Send Selection',
-    'Screenshots',
     'Fetch',
     'Pull',
     'Switch',

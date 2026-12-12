@@ -32,6 +32,7 @@ import { createNotesBar } from './notes-view.js';
 import { createOfferBar } from './offer-view.js';
 import { overviewRows } from './overview.js';
 import { createPanes } from './panes.js';
+import { changeDraft, selectionFields } from './prose-comments.js';
 import { proseDiff } from './prose-diff.js';
 import {
   parseAheadBehind,
@@ -65,6 +66,7 @@ import {
   repliesNotice,
   reviewCounts,
   reviewParams,
+  screenshotPaths,
   sendRefusal,
   stepOrder,
   unsentCount,
@@ -112,6 +114,7 @@ const SENT_NOTICE = 'Selection sent to your agent.';
 const NO_RANGE_CHANGES = 'No changes in this range';
 const NO_NOTES = 'There are no notes from your agent.';
 const NO_COMMENTS = 'There are no comments in your review.';
+const NO_ROWS = { positions: [], column: null };
 // the tools before the mode is read: none is active
 const NO_TOOLS = { mode: 'engineering', own: false, choices: {}, on: new Set(), error: null };
 // the panes whose labels take the window's words, by their words' keys
@@ -176,6 +179,8 @@ const diff = createDiffView(document.querySelector('#diff'), {
   onSelectLines: selectLines,
   onSelectNote: pickNote,
   onAddComment: addComment,
+  onPickComment: pickComment,
+  onChangeAction: addChangeDraft,
   onContextMenu: showDiffMenu,
   commentActions,
 });
@@ -202,6 +207,11 @@ const scroll = createChangesScroll(document.querySelector('#changes'), {
   onAddComment: (key) => {
     reportSection({ type: 'comment', key });
     addComment();
+  },
+  onPickComment: pickComment,
+  onChangeAction: (key, action, shown) => {
+    reportSection({ type: 'comment', key });
+    addChangeDraft(action, shown);
   },
   onContextMenu: showSectionMenu,
   commentActions,
@@ -1274,8 +1284,9 @@ function commentPlacement() {
   return { kind: shown?.kind ?? null, ...commentsByPane(shown === null ? [] : notesOn(items, shown), shownChanges()) };
 }
 
-// opens the editor on the selected lines of the diff pane's file or the reported section's, or on the file without them
-function addComment() {
+// opens the editor on the selected text of the acted prose view, with its screenshot, else on the selected lines of the diff pane's file or the reported
+// section's, or on the file without them
+async function addComment() {
   flushSelection();
   const refusal = addRefusal(state.review, state.editor);
   if (refusal !== null) {
@@ -1283,12 +1294,77 @@ function addComment() {
     return;
   }
   const { change, file, rows } = actedSelection();
-  const result = commentFromSelection(shownPlace(), change, file, rows, state.words);
+  const prose = actedProse();
+  const result = commentFromSelection(shownPlace(), change, file, prose === null ? rows : NO_ROWS, state.words);
   if (result.refused !== undefined) {
     showNotice(result.refused);
     return;
   }
-  openEditor(result.fields);
+  if (prose === null) {
+    openEditor(result.fields);
+    return;
+  }
+  const selected = selectionFields(prose.items, file, prose.runs, state.words);
+  if (selected.refused !== undefined) {
+    showNotice(selected.refused);
+    return;
+  }
+  const shot = await pageScreenshot(prose.rect);
+  if (refusedLate(shot)) return;
+  openEditor({ ...result.fields, ...selected.fields, ...shot.fields }, shot.failure);
+}
+
+// adds a change's Undo this or Keep this draft at once, with its screenshot, as the current comment
+async function addChangeDraft({ at, change, action, rect }, shown) {
+  const refusal = addRefusal(state.review, state.editor);
+  if (refusal !== null) {
+    showNotice(refusal);
+    return;
+  }
+  const result = commentFromSelection(shownPlace(), shown.change, null, NO_ROWS, state.words);
+  const draft = result.refused === undefined ? changeDraft(shown.view.prose.items, shown.file, at, change, action, state.words) : result;
+  if (draft.refused !== undefined) {
+    showNotice(draft.refused);
+    return;
+  }
+  const shot = await pageScreenshot(rect);
+  if (refusedLate(shot)) return;
+  state.review = addDraft(state.review, { ...result.fields, ...draft.fields, ...shot.fields }, draft.text, newId);
+  state.currentComment = state.review.comments.at(-1).key;
+  showNotice(shot.failure, { failure: shot.failure !== '' });
+  showReview();
+}
+
+// a screenshot of the page around `rect` while Screenshots is on: the comment's field, or the notice that it failed
+async function pageScreenshot(rect) {
+  if (!active('screenshots')) return { fields: {}, failure: '' };
+  try {
+    const { path } = await bridge.request('screenshot', { view: 'page', rect });
+    return { fields: { screenshot: path }, failure: '' };
+  } catch (error) {
+    return { fields: {}, failure: fill(state.words.review.screenshotFailed, { error: error.message }) };
+  }
+}
+
+// an editor opened while the screenshot was taken refuses the comment, whose screenshot goes
+function refusedLate(shot) {
+  const refusal = addRefusal(state.review, state.editor);
+  if (refusal === null) return false;
+  discardScreenshots([shot.fields]);
+  showNotice(refusal);
+  return true;
+}
+
+// deletes the screenshots of comments that go; a failure is only logged, since the window's close deletes what's left
+function discardScreenshots(comments) {
+  const paths = screenshotPaths(comments);
+  if (paths.length === 0) return;
+  bridge.request('discardScreenshots', { paths }).catch((error) => console.error(`Screenshots weren't deleted: ${error.message}`));
+}
+
+// a new comment's editor that another replaces or closes takes its screenshot with it
+function discardNewEditor() {
+  if (state.editor?.key === null) discardScreenshots([state.editor.place]);
 }
 
 // opens the editor on a changed file, which the files pane selects as a click does
@@ -1308,9 +1384,10 @@ function commentOnFile(path) {
   openEditor(result.fields);
 }
 
-// while What changed is chosen, the editor's file's section is the reported one, and loads to show it
-function openEditor(fields) {
-  showNotice('');
+// while What changed is chosen, the editor's file's section is the reported one, and loads to show it; `failure` is a notice of what went wrong
+function openEditor(fields, failure = '') {
+  showNotice(failure, { failure: failure !== '' });
+  discardNewEditor();
   // the editor's place stands in for the card of the comment it writes
   const place = { key: null, number: null, ...fields, text: '', reply: null };
   state.editor = { key: null, place, text: '', caret: { start: 0, end: 0 }, focused: true };
@@ -1329,6 +1406,7 @@ function editComment(key) {
   }
   const draft = state.review.comments.find((comment) => comment.key === key);
   const end = draft.text.length;
+  discardNewEditor();
   Object.assign(state, { currentComment: key, editor: { key, place: draft, text: draft.text, caret: { start: end, end }, focused: true } });
   showReview();
 }
@@ -1342,6 +1420,7 @@ function saveComment(text) {
 }
 
 function closeEditor() {
+  discardNewEditor();
   state.editor = null;
   showReview();
 }
@@ -1358,6 +1437,7 @@ function editorInput(change, editor) {
 function deleteComment(key) {
   const order = stepOrder(state.review);
   const next = order[order.indexOf(key) + 1] ?? null;
+  discardScreenshots(state.review.comments.filter((comment) => comment.key === key));
   state.review = deleteDraft(state.review, key);
   if (state.currentComment === key) state.currentComment = next;
   showReview();
@@ -1426,9 +1506,10 @@ function revealComment(comment) {
   return true;
 }
 
-// the diff view's target for a comment's lines where its card sits in a shown diff, in place or moved, else null
+// the diff view's target for a comment's lines where its card sits in a shown diff, in place or moved, else null; a prose view marks a quote instead
 function commentSelection(comment, shown) {
   const { file, result } = shown;
+  if (shown.view?.kind === 'prose' && comment.quote != null) return null;
   const located = comment.lines !== undefined && (result.state === 'text' || result.state === 'large') ? locateComment(file, comment) : null;
   const lines = located?.state === 'inPlace' || located?.state === 'moved' ? located.lines : null;
   return lines === null ? null : lineSelection(shown, lines);
@@ -1470,6 +1551,8 @@ function closeReview() {
 }
 
 function endReview() {
+  discardScreenshots(state.review?.comments ?? []);
+  discardNewEditor();
   Object.assign(state, { review: null, editor: null });
   showReview();
 }
@@ -2374,6 +2457,17 @@ function actedSelection() {
   const shown = key === null ? null : scroll.shown(key);
   const change = shown?.change ?? (shownChanges() ?? []).find((candidate) => sectionKey(candidate) === key) ?? null;
   return { change, file: shown?.file, rows: key === null ? { positions: [], column: null } : scroll.selectedRows(key) };
+}
+
+// the selected text of the prose view the window acts on: its runs, their rectangle and the view's items; null when it shows none
+function actedProse() {
+  const { key } = state.reported;
+  const scrolled = active('whatChanged');
+  if (scrolled && key === null) return null;
+  const shown = scrolled ? scroll.shown(key) : state.diffShown;
+  const selected = scrolled ? scroll.selectedRuns(key) : diff.selectedRuns();
+  if (selected === null || shown?.view.kind !== 'prose') return null;
+  return { ...selected, items: shown.view.prose.items };
 }
 
 // reports the diff pane's and the sections' selection changes now instead of after the selection delay

@@ -235,6 +235,11 @@ export function reviewParams(review) {
   return { id: review.id, comments: sent.map(coded) };
 }
 
+/** The screenshot paths of comments, for discarding them. */
+export function screenshotPaths(comments) {
+  return comments.flatMap((comment) => (comment.screenshot == null ? [] : [comment.screenshot]));
+}
+
 /** The comments closing would lose: the drafts, and a new comment while the editor holds text. */
 export function unsentCount(review, editor) {
   const count = review === null ? 0 : drafts(review).length;

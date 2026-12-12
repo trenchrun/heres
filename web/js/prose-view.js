@@ -1,49 +1,133 @@
-/** Rendered Markdown and Reading view: draws a prose model as a document with its changes marked inline, its folds and the cards under its blocks. */
+/** Rendered Markdown and Reading view: draws a prose model as a document with its changes marked inline, its folds, and its cards under or beside blocks. */
 
 import { placeholderReason } from './image-compare.js';
+import { changesOf, stackCards } from './prose-comments.js';
 import { foldItems } from './prose-diff.js';
 import { fill } from './words.js';
 
 const KIND_CLASSES = { changed: 'prose-changed', removed: 'prose-removed', added: 'prose-added' };
 const FRONT_MATTER = 'Front matter';
+// the narrowest view, in CSS px, whose cards sit in a margin beside the document
+const MARGIN_MIN_WIDTH = 760;
+// what holds no text of the document: marks, images, code blocks' info, change actions and checkboxes
+const NOT_TEXT = '.prose-mark, .prose-image, .prose-code-info, .prose-change-actions, input';
+// the words a side leaves out of a changed block
+const OTHER_SIDE = { new: 'del.prose-delete', old: 'ins.prose-insert' };
+const NO_COMMENTS = { top: [], beside: [] };
 
-/** Draws a prose model in `root`: items, folds, marks and cards under items; returns the view's controls. `onToggleFold` gets an opened fold's rows. */
-export function createProseView(root, { onToggleFold = () => {} } = {}) {
+/** Draws a prose model in `root` and returns the view's controls; callbacks get an opened fold's rows, a clicked quote's key and a change's action. */
+export function createProseView(root, { onToggleFold = () => {}, onPickComment = () => {}, onChangeAction = () => {} } = {}) {
   root.classList.add('prose');
+  // the drawn document, its margin and their holder, the cards beside items, and each item's cards block with the node it hides when empty
+  let drawn = null;
+  const resized = new ResizeObserver(() => layout());
+
+  // cards beside items sit in the margin when the view is wide enough, else in their items' cards blocks after the notes
+  function layout() {
+    if (drawn === null || !root.isConnected) return;
+    const { holder, doc, margin, beside, blocks } = drawn;
+    const wide = beside.length > 0 && root.clientWidth >= MARGIN_MIN_WIDTH;
+    holder.classList.toggle('with-margin', wide);
+    for (const { item, node } of beside) {
+      const parent = wide ? margin : blocks.get(item).block;
+      if (node.parentNode !== parent) moveNode(node, parent);
+    }
+    for (const { block, hidden } of blocks.values()) hidden.hidden = block.childElementCount === 0;
+    if (!wide) {
+      holder.style.minHeight = '';
+      return;
+    }
+    const origin = holder.getBoundingClientRect().top;
+    const entries = beside.map(({ item, node }, at) => ({
+      key: at,
+      anchor: doc.querySelector(`[data-item="${item}"]`).getBoundingClientRect().top - origin,
+      height: node.offsetHeight,
+    }));
+    const tops = stackCards(entries);
+    beside.forEach(({ node }, at) => {
+      node.style.top = `${tops.get(at)}px`;
+    });
+    holder.style.minHeight = `${Math.max(...entries.map(({ key, height }) => tops.get(key) + height))}px`;
+  }
 
   return {
-    /** Draws a `proseDiff` result of a `markdown` or `text` document: top and items' cards, highlights, opened folds' rows, images from `loadImage`. */
-    show({ prose, docKind, words, top = [], cards = new Map(), highlight = new Set(), openRows = [], loadImage = null }) {
+    /** Draws a `proseDiff` result of a `markdown` or `text` document with its cards, highlights, marked quotes, opened folds, images and change actions. */
+    show({
+      prose,
+      docKind,
+      words,
+      top = [],
+      cards = new Map(),
+      highlight = new Set(),
+      openRows = [],
+      loadImage = null,
+      comments = NO_COMMENTS,
+      current = null,
+      changes = false,
+    }) {
       const { items } = prose;
       const indices = new Map(items.map((item, at) => [item, at]));
-      const kept = [...cards.keys(), ...highlight].flatMap((at) => items[at]?.rows.slice(0, 1) ?? []);
+      const besideItems = comments.beside.flatMap(({ item, ranges }) => [item, ...ranges.map((range) => range.item)]);
+      const kept = [...cards.keys(), ...highlight, ...besideItems].flatMap((at) => items[at]?.rows.slice(0, 1) ?? []);
       const doc = element('div', `prose-document prose-${docKind}`);
-      if (top.length > 0) doc.append(cardsBlock(top, 'diff-notes-top'));
+      const topCards = [...top, ...comments.top];
+      if (topCards.length > 0) doc.append(cardsBlock(topCards, 'diff-notes-top'));
+      const act = (at) => (change, action, target) => onChangeAction({ at, change, action, rect: plainRect(target.getBoundingClientRect()) });
       const builder = documentBuilder(doc, {
         words,
         plain: prose.status === 'added',
         cards,
+        beside: new Set(comments.beside.map(({ item }) => item)),
         highlight,
         onToggleFold,
         loadImage,
+        changes: changes ? (item, at) => ({ list: changesOf(item, prose.status), act: act(at) }) : null,
       });
       for (const item of foldItems(items, [...openRows, ...kept])) {
         if (item.kind === 'fold') builder.fold(item);
         else builder.leaf(item, indices.get(item));
       }
-      root.replaceChildren(doc);
+      for (const entry of comments.beside) markQuote(doc, entry, current, onPickComment);
+      const margin = element('div', 'prose-margin');
+      const holder = element('div', 'prose-layout');
+      holder.append(doc, margin);
+      root.replaceChildren(holder);
+      drawn = { holder, doc, margin, beside: comments.beside, blocks: builder.blocks };
+      resized.disconnect();
+      for (const node of [root, doc, ...comments.beside.map(({ node }) => node)]) resized.observe(node);
+      layout();
     },
+    /** Places the cards beside items again, for a view whose root was out of the page when it drew. */
+    layout,
     /** Scrolls the first highlighted block into view; returns false when none shows. */
     revealHighlight() {
       const node = root.querySelector('.prose-highlight');
       node?.scrollIntoView({ block: 'center', inline: 'nearest' });
       return node !== null;
     },
+    /** Scrolls the first mark of comment `key`'s quote into view; returns false when none shows. */
+    revealQuote(key) {
+      const node = [...root.querySelectorAll('.prose-comment-mark')].find((mark) => mark.dataset.mark === String(key));
+      node?.scrollIntoView({ block: 'center', inline: 'nearest' });
+      return node !== undefined;
+    },
+    /** Marks comment `key`'s quote as the current one, or none for null, without drawing again. */
+    setCurrent(key) {
+      for (const mark of root.querySelectorAll('.prose-comment-mark')) mark.classList.toggle('current', mark.dataset.mark === String(key));
+    },
+    /** The selection's runs in this view, in document order, and their bounding rectangle in the page's viewport; null when it holds none. */
+    selectedRuns() {
+      return drawn === null ? null : selectedRuns(drawn.doc);
+    },
+    /** Stops following the view's sizes, for a view whose root leaves the page. */
+    dispose() {
+      resized.disconnect();
+    },
   };
 }
 
-// appends leaves and folds to `doc`, opening and closing the quotes, lists, items and tables that hold them
-function documentBuilder(doc, { words, plain, cards, highlight, onToggleFold, loadImage }) {
+// appends leaves and folds to `doc`, opening and closing the quotes, lists, items and tables that hold them; `blocks` holds each item's cards block
+function documentBuilder(doc, { words, plain, cards, beside, highlight, onToggleFold, loadImage, changes }) {
   // the open containers, outermost first: the container, the side its object comes from, and the element holding its children
   const stack = [];
   const parent = () => stack.at(-1)?.node ?? doc;
@@ -110,20 +194,30 @@ function documentBuilder(doc, { words, plain, cards, highlight, onToggleFold, lo
     list.count++;
   }
 
+  const blocks = new Map();
+
+  // an item's change actions: the changes it shows and what a click on one does, or null when it shows none
+  function actionsOf(item, at) {
+    const shown = changes?.(item, at) ?? null;
+    return shown === null || shown.list.length === 0 ? null : { ...shown, words };
+  }
+
   function leaf(item, at) {
     const block = item.kind === 'changed' ? item.new : item.block;
     const side = item.kind === 'removed' ? 'old' : 'new';
     const images = { words, loadImage, side };
     sync(block.containers, side, item.kind === 'removed');
-    const classes = [plain ? null : KIND_CLASSES[item.kind], highlight.has(at) ? 'prose-highlight' : null].filter(Boolean);
+    const actions = actionsOf(item, at);
+    const whole = actions?.list[0].whole === true;
+    const classes = [plain ? null : KIND_CLASSES[item.kind], highlight.has(at) ? 'prose-highlight' : null, whole ? 'prose-change-block' : null].filter(Boolean);
     const under = cards.get(at) ?? [];
     if (block.type === 'row') {
-      row(item, block, at, classes, under, images);
+      row(item, block, at, classes, under, images, actions);
       return;
     }
     const wrapper = element('div', ['prose-block', ...classes].join(' '));
     wrapper.dataset.item = String(at);
-    const content = blockElement(block, item, images);
+    const content = blockElement(block, item, images, whole ? null : actions);
     const holder = stack.at(-1);
     if (holder?.task !== undefined && holder.task !== null) {
       const box = element('input', 'prose-checkbox');
@@ -133,15 +227,26 @@ function documentBuilder(doc, { words, plain, cards, highlight, onToggleFold, lo
     }
     wrapper.append(content);
     if (item.kind === 'changed' && item.formatting) wrapper.append(element('span', 'prose-mark', words.views.formatting));
+    // a removed or added paragraph or heading shows its actions at its text's end, as a change in a block does; other blocks at their corner
+    const inline = block.type === 'paragraph' || block.type === 'heading';
+    if (whole) (inline ? content : wrapper).append(changeActions(actions.list[0], wrapper, actions, !inline));
     parent().append(wrapper);
-    if (under.length > 0) parent().append(cardsBlock(under));
+    if (under.length === 0 && !beside.has(at)) return;
+    const notes = cardsBlock(under);
+    blocks.set(at, { block: notes, hidden: notes });
+    parent().append(notes);
   }
 
-  function row(item, block, at, classes, under, images) {
+  function row(item, block, at, classes, under, images, actions) {
     const table = stack.at(-1);
     const tr = element('tr', classes.join(' '));
     tr.dataset.item = String(at);
-    const cells = item.kind === 'changed' ? item.cells.map((cell) => segmentsContent(cell, images)) : block.cells.map((cell) => runsContent(cell, images));
+    const whole = actions?.list[0].whole === true;
+    const inCell = (index) => (actions === null || whole ? null : { ...actions, list: actions.list.filter(({ cell }) => cell === index) });
+    const cells =
+      item.kind === 'changed'
+        ? item.cells.map((cell, index) => segmentsContent(cell, images, inCell(index)))
+        : block.cells.map((cell) => runsContent(cell, images));
     cells.forEach((content, index) => {
       const cell = element(block.header ? 'th' : 'td');
       const align = table.align[index];
@@ -150,14 +255,17 @@ function documentBuilder(doc, { words, plain, cards, highlight, onToggleFold, lo
       tr.append(cell);
     });
     if (item.kind === 'changed' && item.formatting) tr.lastElementChild?.append(element('span', 'prose-mark', words.views.formatting));
+    if (whole) tr.lastElementChild?.append(changeActions(actions.list[0], tr, actions, true));
     (block.header ? table.head : table.body).append(tr);
-    if (under.length === 0) return;
+    if (under.length === 0 && !beside.has(at)) return;
     const cardsRow = element('tr', 'prose-cards');
     const cell = element('td');
     cell.colSpan = Math.max(table.align.length, 1);
-    cell.append(cardsBlock(under));
+    const notes = cardsBlock(under);
+    cell.append(notes);
     cardsRow.append(cell);
     (block.header ? table.head : table.body).append(cardsRow);
+    blocks.set(at, { block: notes, hidden: cardsRow });
   }
 
   // a fold shows in the containers its items share, and counts the ordered list items it hides
@@ -190,13 +298,13 @@ function documentBuilder(doc, { words, plain, cards, highlight, onToggleFold, lo
     }
   }
 
-  return { leaf, fold };
+  return { leaf, fold, blocks };
 }
 
-// a block's element, its content from its runs or text, or from a changed pair's segments
-function blockElement(block, item, images) {
+// a block's element, its content from its runs or text, or from a changed pair's segments with their changes' actions
+function blockElement(block, item, images, actions) {
   const content = () =>
-    item.kind === 'changed' ? segmentsContent(item.segments ?? [], images) : runsContent(block.runs ?? [{ text: block.text ?? '' }], images);
+    item.kind === 'changed' ? segmentsContent(item.segments ?? [], images, actions) : runsContent(block.runs ?? [{ text: block.text ?? '' }], images);
   switch (block.type) {
     case 'heading':
       return withContent(element(`h${block.level}`, 'prose-heading'), content());
@@ -227,9 +335,9 @@ function blockElement(block, item, images) {
   }
 }
 
-// a changed pair's deleted words show the old version's images
-function segmentsContent(segments, images) {
-  return segments.map(({ op, runs }) => {
+// a changed pair's deleted words show the old version's images; each change's segments share a holder ending in its actions
+function segmentsContent(segments, images, actions = null) {
+  const nodes = segments.map(({ op, runs }) => {
     if (op === 'equal') {
       const span = element('span');
       span.append(...runsContent(runs, images));
@@ -239,6 +347,165 @@ function segmentsContent(segments, images) {
     node.append(...runsContent(runs, op === 'delete' ? { ...images, side: 'old' } : images));
     return node;
   });
+  if (actions === null) return nodes;
+  const result = [];
+  let at = 0;
+  for (const change of actions.list) {
+    const holder = element('span', 'prose-change');
+    holder.append(...nodes.slice(change.start, change.end), changeActions(change, holder, actions, false));
+    result.push(...nodes.slice(at, change.start), holder);
+    at = change.end;
+  }
+  return [...result, ...nodes.slice(at)];
+}
+
+// Undo this and Keep this, shown while the pointer is on the change; they take no focus, so a selection stays
+function changeActions(change, target, { act, words }, corner) {
+  const holder = element('span', corner ? 'prose-change-actions prose-change-whole' : 'prose-change-actions');
+  const buttons = element('span', 'prose-change-buttons');
+  for (const [action, label] of [
+    ['undo', words.review.undoThis],
+    ['keep', words.review.keepThis],
+  ]) {
+    const button = element('button', 'prose-change-action', label);
+    button.addEventListener('mousedown', (event) => event.preventDefault());
+    button.addEventListener('click', (event) => {
+      event.stopPropagation();
+      act(change, action, target);
+    });
+    buttons.append(button);
+  }
+  holder.append(buttons);
+  return holder;
+}
+
+// marks a beside entry's ranges in its items' text on its side, which a click makes current; a new comment's editor marks its quote too
+function markQuote(doc, { key, ranges, side = 'new' }, current, onPick) {
+  for (const { item, start, end } of ranges) {
+    const leaf = doc.querySelector(`[data-item="${item}"]`);
+    if (leaf === null || start >= end) continue;
+    const chars = sideChars(leaf, side);
+    const spans = normalizedSpans(chars.text);
+    if (end > spans.length) continue;
+    const pieces = new Map();
+    for (let at = spans[start].start; at < spans[end - 1].end; at++) {
+      const place = chars.places[at];
+      if (place === null) continue;
+      const piece = pieces.get(place.node);
+      if (piece === undefined) pieces.set(place.node, { from: place.offset, to: place.offset + 1 });
+      else piece.to = place.offset + 1;
+    }
+    for (const [node, { from, to }] of pieces) {
+      const mark = element('mark', key === null ? 'prose-comment-mark editing' : 'prose-comment-mark');
+      mark.dataset.mark = String(key);
+      if (key !== null && key === current) mark.classList.add('current');
+      mark.addEventListener('click', (event) => {
+        event.stopPropagation();
+        if (key !== null && document.getSelection()?.isCollapsed !== false) onPick(key);
+      });
+      wrapText(node, from, to, mark);
+    }
+  }
+}
+
+// a leaf's characters on a side as itemText reads them, each with its text node and offset; breaks and cells' gaps have no place
+function sideChars(leaf, side) {
+  let text = '';
+  const places = [];
+  eachText(leaf, side, (piece) => {
+    if (piece.gap !== undefined) {
+      text += piece.gap;
+      places.push(null);
+      return;
+    }
+    text += piece.node.data;
+    for (let offset = 0; offset < piece.node.length; offset++) places.push({ node: piece.node, offset });
+  });
+  return { text, places };
+}
+
+// each character of a text normalized as quotes are, as the span of raw characters it stands for: a space stands for its whole run
+function normalizedSpans(text) {
+  const spans = [];
+  let space = null;
+  for (let at = 0; at < text.length; at++) {
+    if (/\s/.test(text[at])) {
+      if (spans.length > 0 && space === null) space = { start: at, end: at + 1 };
+      else if (space !== null) space.end = at + 1;
+      continue;
+    }
+    if (space !== null) spans.push(space);
+    space = null;
+    spans.push({ start: at, end: at + 1 });
+  }
+  return spans;
+}
+
+// visits a leaf's text nodes in document order, with breaks and the gaps between table cells; `side` leaves out the other side's words
+function eachText(node, side, visit, deleted = false) {
+  for (const child of node.childNodes) {
+    if (child.nodeType === Node.TEXT_NODE) {
+      visit({ node: child, deleted });
+      continue;
+    }
+    if (child.nodeType !== Node.ELEMENT_NODE || child.matches(NOT_TEXT) || (side !== null && child.matches(OTHER_SIDE[side]))) continue;
+    if (child.tagName === 'BR') visit({ gap: '\n', node: child, deleted });
+    else {
+      if ((child.tagName === 'TD' || child.tagName === 'TH') && child.previousElementSibling !== null) visit({ gap: ' ', node: child, deleted });
+      eachText(child, side, visit, deleted || child.matches('del.prose-delete'));
+    }
+  }
+}
+
+// the selection's characters in each leaf, as runs of one item and one kind of text, in document order
+function selectedRuns(doc) {
+  const selection = document.getSelection();
+  if (selection === null || selection.isCollapsed) return null;
+  const runs = [];
+  const rects = [];
+  for (let at = 0; at < selection.rangeCount; at++) {
+    const range = selection.getRangeAt(at);
+    if (!range.intersectsNode(doc)) continue;
+    rects.push(...range.getClientRects());
+    for (const leaf of doc.querySelectorAll('[data-item]')) {
+      if (!range.intersectsNode(leaf)) continue;
+      const item = Number(leaf.dataset.item);
+      const removed = leaf.classList.contains('prose-removed');
+      eachText(leaf, null, ({ node, gap, deleted }) => {
+        if (!range.intersectsNode(node)) return;
+        const text = gap ?? node.data.slice(node === range.startContainer ? range.startOffset : 0, node === range.endContainer ? range.endOffset : undefined);
+        if (text === '') return;
+        const kind = { item, deleted: removed || deleted };
+        const last = runs.at(-1);
+        if (last?.item === kind.item && last.deleted === kind.deleted) last.text += text;
+        else runs.push({ ...kind, text });
+      });
+    }
+  }
+  const shown = rects.filter((rect) => rect.width > 0 || rect.height > 0);
+  if (runs.length === 0 || shown.length === 0) return null;
+  const [left, top] = [Math.min(...shown.map((rect) => rect.left)), Math.min(...shown.map((rect) => rect.top))];
+  const [right, bottom] = [Math.max(...shown.map((rect) => rect.right)), Math.max(...shown.map((rect) => rect.bottom))];
+  return { runs, rect: { x: left, y: top, width: right - left, height: bottom - top } };
+}
+
+function wrapText(node, from, to, mark) {
+  let target = node;
+  if (from > 0) target = target.splitText(from);
+  if (to - from < target.length) target.splitText(to - from);
+  target.replaceWith(mark);
+  mark.append(target);
+}
+
+// moves a card, keeping the focus of an editor in it
+function moveNode(node, parent) {
+  const focused = node.contains(document.activeElement) ? document.activeElement : null;
+  parent.append(node);
+  focused?.focus({ preventScroll: true });
+}
+
+function plainRect({ x, y, width, height }) {
+  return { x, y, width, height };
 }
 
 function runsContent(runs, images) {

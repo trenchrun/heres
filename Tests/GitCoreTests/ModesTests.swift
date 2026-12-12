@@ -23,7 +23,7 @@ private let switches = fileViews + [
 private let defaultChoices: [ToolRegion: String] = [.words: "gitTerms", .history: "laneGraph", .details: "commitPane", .changes: "lineDiff"]
 private let engineeringOff = Set(fileViews).union(["unsaved", "drafts", "plainStatus", "getLatest", "taskCommits", "plainReplies", "screenshots"])
 private let engineeringOn = Set(switches).subtracting(engineeringOff)
-private let productOff: Set = ["uncommitted", "worktrees", "ranges", "status", "selection", "screenshots", "fetch", "pull", "switch", "newBranch", "cleanUp"]
+private let productOff: Set = ["uncommitted", "worktrees", "ranges", "status", "selection", "fetch", "pull", "switch", "newBranch", "cleanUp"]
 private let productChoices: [ToolRegion: String] = [.words: "plainWords", .history: "timeline", .details: "timelineCard", .changes: "whatChanged"]
 
 @Suite struct ToolCatalogTests {
@@ -68,11 +68,11 @@ private let productChoices: [ToolRegion: String] = [.words: "plainWords", .histo
         #expect(ToolCatalog.defaults(.product).choices == productChoices)
     }
 
-    @Test func screenshotsFollowReviewsInTheAgentRegionOffInBothModes() {
+    @Test func screenshotsFollowReviewsInTheAgentRegionOnInProductOnly() {
         let agent = ToolCatalog.tools.filter { $0.region == .agent }.map(\.id)
 
         #expect(agent.firstIndex(of: "screenshots") == agent.firstIndex(of: "reviews").map { $0 + 1 })
-        #expect(Mode.allCases.map { ToolCatalog.defaults($0).on.contains("screenshots") } == [false, false])
+        #expect(Mode.allCases.map { ToolCatalog.defaults($0).on.contains("screenshots") } == [false, true])
     }
 
     @Test func aScreenshotCostsTheVisualTokensOfTheSizeCap() {
@@ -402,8 +402,8 @@ private let productChoices: [ToolRegion: String] = [.words: "plainWords", .histo
                 ]),
                 "on": .array(
                     [
-                        "drafts", "getLatest", "imageCompare", "plainReplies", "plainStatus", "readingView", "renderedMarkdown", "reviews", "sitePreview",
-                        "svgCompare", "taskCommits", "unsaved",
+                        "drafts", "getLatest", "imageCompare", "plainReplies", "plainStatus", "readingView", "renderedMarkdown", "reviews", "screenshots",
+                        "sitePreview", "svgCompare", "taskCommits", "unsaved",
                     ].map(JSONValue.string)
                 ),
                 "error": .null,

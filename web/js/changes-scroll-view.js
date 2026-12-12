@@ -24,6 +24,8 @@ export function createChangesScroll(
     onActivate = () => {},
     onSelectLines = () => {},
     onAddComment = () => {},
+    onPickComment = () => {},
+    onChangeAction = () => {},
     onContextMenu = () => {},
     commentActions = {},
   },
@@ -180,6 +182,8 @@ export function createChangesScroll(
       onSelectLines: (positions) => onSelectLines(entry.key, positions),
       onSelectNote,
       onAddComment: () => onAddComment(entry.key),
+      onPickComment,
+      onChangeAction: (action, shown) => onChangeAction(entry.key, action, shown),
       onContextMenu: (menu) => onContextMenu(entry.key, menu),
       commentActions,
     });
@@ -432,6 +436,10 @@ export function createChangesScroll(
     /** Section `key`'s selected rows and column, as the diff view's `selectedRows`; none while it isn't loaded. */
     selectedRows(key) {
       return entries.get(key)?.view?.selectedRows() ?? { positions: [], column: null };
+    },
+    /** Section `key`'s selected prose runs and their rectangle, as the diff view's `selectedRuns`; null while it isn't loaded. */
+    selectedRuns(key) {
+      return entries.get(key)?.view?.selectedRuns() ?? null;
     },
     /** Reports each section's selection change to `onSelectLines` now instead of after the selection delay. */
     flushSelection() {
