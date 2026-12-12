@@ -153,6 +153,11 @@ public enum AgentCosts {
     public static let sessionInstruction = 600
     /// The most characters of each review sentence of Task commits and Plain replies.
     public static let reviewSentence = 100
+    /// The largest screenshot, in pixels.
+    public static let screenshotWidth = 1_200
+    public static let screenshotHeight = 900
+    /// The most visual tokens a screenshot costs an agent that reads it: ⌈width / 28⌉ × ⌈height / 28⌉ at the size cap.
+    public static let screenshotTokens = 1_419
 
     static var sizeLimitsExpected: String {
         let listed = sizeLimits.map(String.init)

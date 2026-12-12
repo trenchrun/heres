@@ -35,6 +35,10 @@ private func previewFrame(
     return .object(frame.merging(extra) { $1 })
 }
 
+private func screenshotRect(x: Double = 0, y: Double = 0, width: Double = 1, height: Double = 1, extra: [String: JSONValue] = [:]) -> JSONValue {
+    .object(["x": .number(x), "y": .number(y), "width": .number(width), "height": .number(height)].merging(extra) { $1 })
+}
+
 private let reviewID = "8F0C2D4E-1B2A-4C3D-9E8F-0A1B2C3D4E5F"
 
 private func codedComment(_ number: Int, file: JSONValue = .string("a.txt")) -> JSONValue {
@@ -781,6 +785,55 @@ private func switchParams(
     ] as [([String: JSONValue], String)])
     func previewCommandRefusesNamingItsField(params: [String: JSONValue], field: String) {
         #expect { try BridgeRequest.decode(kind: "previewCommand", params: params) } throws: { invalidField($0) == field }
+    }
+
+    @Test(arguments: [("page", ScreenshotView.page), ("before", .before), ("after", .after)])
+    func screenshotDecodesItsViewAndRectangle(name: String, view: ScreenshotView) throws {
+        let rect = screenshotRect(x: -20.5, y: 300, width: 500, height: 0.5)
+
+        #expect(try BridgeRequest.decode(kind: "screenshot", params: ["view": .string(name), "rect": rect])
+            == .screenshot(ScreenshotRequest(view: view, x: -20.5, y: 300, width: 500, height: 0.5)))
+    }
+
+    @Test(arguments: [
+        (["rect": screenshotRect()], "view"),
+        (["view": .string("sides"), "rect": screenshotRect()], "view"),
+        (["view": .string("page")], "rect"),
+        (["view": .string("page"), "rect": .array([])], "rect"),
+        (["view": .string("page"), "rect": .object(["y": .number(0), "width": .number(1), "height": .number(1)])], "rect.x"),
+        (["view": .string("page"), "rect": screenshotRect(x: .infinity)], "rect.x"),
+        (["view": .string("page"), "rect": screenshotRect(y: .nan)], "rect.y"),
+        (["view": .string("page"), "rect": screenshotRect(width: 0)], "rect.width"),
+        (["view": .string("page"), "rect": screenshotRect(width: .infinity)], "rect.width"),
+        (["view": .string("page"), "rect": screenshotRect(height: -1)], "rect.height"),
+        (["view": .string("page"), "rect": screenshotRect(extra: ["height": .string("1")])], "rect.height"),
+        (["view": .string("page"), "rect": screenshotRect(extra: ["zoom": .number(2)])], "rect.zoom"),
+        (["view": .string("page"), "rect": screenshotRect(), "side": .string("after")], "side"),
+    ] as [([String: JSONValue], String)])
+    func screenshotRefusesNamingItsField(params: [String: JSONValue], field: String) {
+        #expect { try BridgeRequest.decode(kind: "screenshot", params: params) } throws: { invalidField($0) == field }
+    }
+
+    @Test func discardScreenshotsDecodesItsPaths() throws {
+        #expect(try BridgeRequest.decode(kind: "discardScreenshots", params: ["paths": strings(["/s/a.png", "b"])]) == .discardScreenshots(["/s/a.png", "b"]))
+    }
+
+    @Test func discardScreenshotsTakes200Paths() throws {
+        let paths = (1...200).map { "/s/\($0).png" }
+
+        #expect(try BridgeRequest.decode(kind: "discardScreenshots", params: ["paths": strings(paths)]) == .discardScreenshots(paths))
+    }
+
+    @Test(arguments: [
+        ([:], "paths"),
+        (["paths": strings()], "paths"),
+        (["paths": strings((0...200).map { "/s/\($0).png" })], "paths"),
+        (["paths": .string("/s/a.png")], "paths"),
+        (["paths": .array([.string("/s/a.png"), .number(1)])], "paths[1]"),
+        (["paths": strings(["/s/a.png"]), "all": .bool(true)], "all"),
+    ] as [([String: JSONValue], String)])
+    func discardScreenshotsRefusesNamingItsField(params: [String: JSONValue], field: String) {
+        #expect { try BridgeRequest.decode(kind: "discardScreenshots", params: params) } throws: { invalidField($0) == field }
     }
 
     @Test func chooseSiteFolderDecodesWithoutParams() throws {

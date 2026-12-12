@@ -225,6 +225,30 @@ test('mock copyText replies with nothing and keeps the text as heres.lastCopied'
   assert.deepEqual({ reply, last: globalThis.heres.lastCopied }, { reply: {}, last: '/fixtures/y' });
 });
 
+test('mock screenshot replies with numbered paths and discardScreenshots with nothing, both kept as heres.screenshots', async () => {
+  const bridge = mockBridge();
+  const rect = { x: 0, y: 0, width: 10, height: 10 };
+
+  const replies = [
+    await bridge.request('screenshot', { view: 'page', rect }),
+    await bridge.request('screenshot', { view: 'after', rect }),
+    await bridge.request('discardScreenshots', { paths: ['/mock/screenshots/1.png'] }),
+  ];
+
+  assert.deepEqual({ replies, screenshots: globalThis.heres.screenshots }, {
+    replies: [{ path: '/mock/screenshots/1.png' }, { path: '/mock/screenshots/2.png' }, {}],
+    screenshots: { taken: ['/mock/screenshots/1.png', '/mock/screenshots/2.png'], discarded: ['/mock/screenshots/1.png'] },
+  });
+});
+
+test('mock screenshotError fails screenshot with screenshotFailed and takes none', async () => {
+  await assert.rejects(mockBridge('?mock&screenshotError').request('screenshot', { view: 'page', rect: { x: 0, y: 0, width: 10, height: 10 } }), {
+    code: 'screenshotFailed',
+    message: 'The snapshot failed.',
+  });
+  assert.deepEqual(globalThis.heres.screenshots, { taken: [], discarded: [] });
+});
+
 test('mock takeAutoFetch says not to fetch without ?autoFetch', async () => {
   const bridge = mockBridge('?mock');
 

@@ -61,6 +61,8 @@ const TIMEOUT = 'Git took too long and was stopped.';
 const WORKTREE_ERROR = "Invalid path: isn't a worktree of this repository.";
 // a repository-level read's failure, which ?worktreesError replies to worktrees with
 const WORKTREES_ERROR = 'fatal: bad config line 12 in file /fixtures/scripted/.git/config';
+// a failed snapshot, which ?screenshotError replies to screenshot with
+const SCREENSHOT_ERROR = 'The snapshot failed.';
 // the requests on the working tree, which ?agent's edit replays from the set's edited recording
 const WORKING_TREE_KINDS = new Set(['uncommitted', 'uncommittedDiff', 'untrackedDiff', 'blobs', 'content']);
 // Heres' Application Support folder, which the mock settings failures name
@@ -169,6 +171,10 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay, now }) {
   const worktreeError = query.has('worktreeError');
   const worktreesError = query.has('worktreesError');
   const menuChoice = query.get('menu');
+  const screenshotError = query.has('screenshotError');
+  // the paths taken and discarded, kept for review in the console
+  const screenshots = { taken: [], discarded: [] };
+  globalThis.heres.screenshots = screenshots;
   const agent = query.has('agent');
   const settings = mockSettings(location, fetch, query);
   const mode = mockMode(location, fetch, query);
@@ -225,6 +231,16 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay, now }) {
     if (kind === 'preview') return preview(params);
     if (kind === 'previewCommand') return { ok: true, data: {} };
     if (kind === 'chooseSiteFolder') return { ok: true, data: { path: query.get('siteFolder') } };
+    if (kind === 'screenshot') {
+      if (screenshotError) return failure('screenshotFailed', SCREENSHOT_ERROR);
+      const path = `/mock/screenshots/${screenshots.taken.length + 1}.png`;
+      screenshots.taken.push(path);
+      return { ok: true, data: { path } };
+    }
+    if (kind === 'discardScreenshots') {
+      screenshots.discarded.push(...params.paths);
+      return { ok: true, data: {} };
+    }
     if (kind === 'changes' && downloaded?.has(`${params.hash} ${params.parent}`) === false) {
       return failure('contentsNotDownloaded', NOT_DOWNLOADED);
     }

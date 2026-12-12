@@ -7,6 +7,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private static let notesFolder = NoteSet.folder(besides: SelectionSnapshot.fileURL)
     private static let repliesFolder = ReviewReplies.folder(besides: SelectionSnapshot.fileURL)
     private static let settingsFile = AgentSettings.fileURL(besides: SelectionSnapshot.fileURL)
+    private static let screenshotsFolder = Screenshots.folder(besides: SelectionSnapshot.fileURL)
 
     private var windows: [RepoKey: RepoWindowController] = [:]
     private let selections = SelectionStore()
@@ -105,6 +106,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             try ReviewReplies.removeFolder(Self.repliesFolder)
         } catch {
             if case .failure(_, let message) = BridgeReply(error) { NSLog("Heres couldn't remove its agents' replies: %@", message) }
+        }
+        do {
+            try Screenshots.removeFolder(Self.screenshotsFolder)
+        } catch {
+            NSLog("Heres couldn't remove its screenshots: %@", error.localizedDescription)
         }
     }
 

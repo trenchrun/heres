@@ -47,6 +47,11 @@ const malformed = [
     /expected costs\.reviewSentence to be a positive whole number, got 0/,
   ],
   [
+    'a reply without a screenshot cost',
+    (data) => (delete data.costs.screenshotTokens, data),
+    /expected costs\.screenshotTokens to be a positive whole number, got undefined/,
+  ],
+  [
     'an unknown default mode',
     (data) => ({ ...data, defaultMode: 'design' }),
     /expected defaultMode to be engineering, product or null, got "design"/,
@@ -145,6 +150,7 @@ test('modeRows gives Engineering a heading per region, a choice row per choice r
     ['agent', 'switch', 'notes', true],
     ['agent', 'switch', 'selection', true],
     ['agent', 'switch', 'reviews', true],
+    ['agent', 'switch', 'screenshots', false],
     ['agent', 'switch', 'taskCommits', false],
     ['agent', 'switch', 'plainReplies', false],
     ['actions', 'switch', 'fetch', true],
@@ -165,6 +171,7 @@ test('modeRows gives Product its switches, with the tools Engineering needs off'
     'Ranges',
     'Status',
     'Send Selection',
+    'Screenshots',
     'Fetch',
     'Pull',
     'Switch',
@@ -242,6 +249,16 @@ test('modeRows gives Task commits and Plain replies their cost lines from the re
   ]);
 });
 
+test('modeRows describes Screenshots, with its cost line in tokens rounded to the nearest hundred', () => {
+  const row = modeRows(parseModesReply(reply()), 'product').find((candidate) => candidate.id === 'screenshots');
+
+  assert.deepEqual([row.label, row.description, row.cost], [
+    'Screenshots',
+    'A picture of what you saw with each comment on rendered text or a page, which the agent reads.',
+    'Costs up to about 1,400 tokens for each screenshot an agent reads.',
+  ]);
+});
+
 test('a cost line rounds its tokens up', () => {
   const data = reply();
   data.costs.sessionInstruction = 602;
@@ -254,7 +271,10 @@ test('a cost line rounds its tokens up', () => {
 test('modeRows gives no other row a cost line', () => {
   const rows = ['engineering', 'product'].flatMap((modeId) => modeRows(parseModesReply(reply()), modeId));
 
-  assert.deepEqual(rows.filter((row) => row.cost !== null).map((row) => row.id), ['taskCommits', 'plainReplies', 'taskCommits', 'plainReplies']);
+  assert.deepEqual(
+    rows.filter((row) => row.cost !== null).map((row) => row.id),
+    ['screenshots', 'taskCommits', 'plainReplies', 'screenshots', 'taskCommits', 'plainReplies'],
+  );
 });
 
 test('modeRows marks only the customized rows of the mode asked for', () => {

@@ -37,6 +37,7 @@ export const TOOL_NAMES = {
   notes: 'Notes',
   selection: 'Send Selection',
   reviews: 'Reviews',
+  screenshots: 'Screenshots',
   taskCommits: 'Task commits',
   plainReplies: 'Plain replies',
   actions: 'Actions',

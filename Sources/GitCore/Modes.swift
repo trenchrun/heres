@@ -43,8 +43,8 @@ public enum ToolCatalog {
         Tool(id: "uncommitted", region: .workingState), Tool(id: "unsaved", region: .workingState), Tool(id: "worktrees", region: .workingState),
         Tool(id: "drafts", region: .workingState), Tool(id: "ranges", region: .workingState),
         Tool(id: "status", region: .agent), Tool(id: "plainStatus", region: .agent), Tool(id: "notes", region: .agent),
-        Tool(id: "selection", region: .agent), Tool(id: "reviews", region: .agent), Tool(id: "taskCommits", region: .agent),
-        Tool(id: "plainReplies", region: .agent),
+        Tool(id: "selection", region: .agent), Tool(id: "reviews", region: .agent), Tool(id: "screenshots", region: .agent),
+        Tool(id: "taskCommits", region: .agent), Tool(id: "plainReplies", region: .agent),
         Tool(id: "fetch", region: .actions), Tool(id: "pull", region: .actions), Tool(id: "getLatest", region: .actions),
         Tool(id: "switch", region: .actions), Tool(id: "newBranch", region: .actions), Tool(id: "cleanUp", region: .actions),
     ]
@@ -55,7 +55,7 @@ public enum ToolCatalog {
     })
 
     private static let engineeringSwitches = switches.subtracting(ids(in: .fileViews))
-        .subtracting(["unsaved", "drafts", "plainStatus", "getLatest", "taskCommits", "plainReplies"])
+        .subtracting(["unsaved", "drafts", "plainStatus", "getLatest", "taskCommits", "plainReplies", "screenshots"])
     private static let productChoices = firstChoices.merging([.words: "plainWords", .history: "timeline", .details: "timelineCard", .changes: "whatChanged"]) { $1 }
     private static let productSwitches = engineeringSwitches
         .subtracting(["uncommitted", "worktrees", "ranges", "status", "selection", "fetch", "pull", "switch", "newBranch", "cleanUp"])
@@ -291,6 +291,7 @@ extension ModeSettings {
         let costs: [String: JSONValue] = [
             "charactersPerToken": .number(Double(AgentCosts.charactersPerToken)),
             "sessionInstruction": .number(Double(AgentCosts.sessionInstruction)), "reviewSentence": .number(Double(AgentCosts.reviewSentence)),
+            "screenshotTokens": .number(Double(AgentCosts.screenshotTokens)),
         ]
         return ["defaultMode": defaultMode.map { .string($0.rawValue) } ?? .null, "modes": .array(modes), "costs": .object(costs)]
     }

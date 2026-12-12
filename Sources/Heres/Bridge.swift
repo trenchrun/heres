@@ -36,14 +36,18 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     private var fetchOnOpen: Bool
     private var chosenMenuItem: String?
     private var isClosed = false
+    private let screenshotsFolder: URL
+    private var screenshots = ScreenshotLedger()
     /// The page's count of unsent comments, as its latest `setReview` or `sendReview` gave it.
     private(set) var unsentComments = 0
 
     /// Builds the bridge of a client's page; `fetchOnOpen` is its one `takeAutoFetch` answer, and the closures switch and re-read the window's worktrees.
     init(
         client: GitClient, selections: SelectionStore, agentStatus: AgentStatusStore, modes: ModeStore, fetchOnOpen: Bool, defaults: UserDefaults = .standard,
+        screenshotsFolder: URL = Screenshots.folder(besides: SelectionSnapshot.fileURL),
         showWorktree: @escaping @MainActor (String, WorktreeOpen?) async -> BridgeReply, readWorktrees: @escaping @MainActor () -> Void
     ) {
+        self.screenshotsFolder = screenshotsFolder
         self.client = client
         self.selections = selections
         self.agentStatus = agentStatus
@@ -124,9 +128,10 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         send(.replies)
     }
 
-    /// Stops storing the page's selection reports and reviews, once the page has closed.
+    /// Stops storing the page's selection reports and reviews, and deletes its screenshots, once the page has closed.
     func close() {
         isClosed = true
+        Screenshots.delete(screenshots.takeAll())
     }
 
     private static func decode(_ body: Any) throws(GitError) -> BridgeRequest {
@@ -267,10 +272,49 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             return .success([:])
         case .chooseSiteFolder:
             return await chooseSiteFolder()
+        case .screenshot(let request):
+            return await screenshot(request)
+        case .discardScreenshots(let paths):
+            Screenshots.delete(screenshots.take(paths))
+            return .success([:])
         }
     }
 
     private static let windowClosed = BridgeReply.failure(code: "windowClosed", message: "The window was closed.")
+
+    // crops the view around the target and writes the PNG; a page that closed meanwhile gets none
+    private func screenshot(_ request: ScreenshotRequest) async -> BridgeReply {
+        guard !isClosed, let page = webView else { return Self.windowClosed }
+        let target: WKWebView
+        switch request.view {
+        case .page: target = page
+        case .before, .after:
+            let side: PreviewSide = request.view == .before ? .before : .after
+            guard let shown = preview?.shownWebView(side) else { return Self.screenshotFailed("The \(side.rawValue) side isn't shown.") }
+            target = shown
+        }
+        let rectangle = CGRect(x: request.x, y: request.y, width: request.width, height: request.height)
+        guard let crop = ScreenshotCrop.rectangle(target: rectangle, visible: Screenshots.visibleArea(of: target)) else {
+            return Self.screenshotFailed("What you marked is outside the visible area.")
+        }
+        let url: URL
+        do throws(ScreenshotFailure) {
+            let image = try await Screenshots.snapshot(of: target, crop: crop)
+            url = try Screenshots.write(image, pixelSize: ScreenshotCrop.pixelSize(of: crop.size), in: screenshotsFolder)
+        } catch {
+            return Self.screenshotFailed(error.message)
+        }
+        guard !isClosed else {
+            Screenshots.delete([url.path])
+            return Self.windowClosed
+        }
+        screenshots.record(url.path)
+        return .success(["path": .string(url.path)])
+    }
+
+    private static func screenshotFailed(_ message: String) -> BridgeReply {
+        .failure(code: "screenshotFailed", message: message)
+    }
 
     // asks for a folder in a sheet, starting at the worktree's top level; replies with its path relative to the top level, or null when cancelled
     private func chooseSiteFolder() async -> BridgeReply {

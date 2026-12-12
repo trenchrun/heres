@@ -104,6 +104,12 @@ final class SitePreview {
         }
     }
 
+    /// The side's web view while it shows a page: framed by the latest request, shown, and not down.
+    func shownWebView(_ side: PreviewSide) -> WKWebView? {
+        guard framed.contains(side), let pane = panes[side], pane.isVisible, !pane.isDown else { return nil }
+        return pane.webView
+    }
+
     /// Stops both sides' pages and releases their views, as the page closes.
     func close() {
         isClosed = true

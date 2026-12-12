@@ -11,6 +11,7 @@ public enum BridgeRequest: Sendable, Equatable {
     case removeWorktree(WorktreeTarget, agentSession: Bool), cleanUp(CleanupRequest)
     case switchBranch(SwitchRequest), createBranch(name: RefName, start: CommitHash), mode, setTool(String, on: Bool)
     case preview(PreviewRequest), previewCommand(PreviewCommand), chooseSiteFolder
+    case screenshot(ScreenshotRequest), discardScreenshots([String])
 
     /// The largest `setPrefs` params, in bytes once encoded as JSON.
     public static let prefsLimit = 64 << 10
@@ -36,6 +37,8 @@ public enum BridgeRequest: Sendable, Equatable {
     public static let previewAddressLimit = 4_096
     /// The site widths a `preview` request takes, in CSS px.
     public static let siteWidths = 200.0...4_000.0
+    /// The most paths a `discardScreenshots` request takes.
+    public static let discardScreenshotsLimit = 200
 
     /// Decodes a payload's kind and params, as WebKit delivers them; throws `invalidRequest` naming the field at fault.
     public static func decode(kind: String, params: [String: Any]) throws(GitError) -> BridgeRequest {
@@ -156,6 +159,19 @@ public enum BridgeRequest: Sendable, Equatable {
         case "chooseSiteFolder":
             try params.rejectingUnknownKeys([])
             return .chooseSiteFolder
+        case "screenshot":
+            try params.rejectingUnknownKeys(["view", "rect"])
+            guard let view = ScreenshotView(rawValue: try params.string("view")) else {
+                throw .invalidRequest(field: "view", reason: "expected page, before or after")
+            }
+            let rect = try params.object("rect")
+            try rect.rejectingUnknownKeys(["x", "y", "width", "height"])
+            return .screenshot(ScreenshotRequest(
+                view: view, x: try rect.finite("x"), y: try rect.finite("y"), width: try rect.length("width"), height: try rect.length("height")
+            ))
+        case "discardScreenshots":
+            try params.rejectingUnknownKeys(["paths"])
+            return .discardScreenshots(try params.strings("paths", limit: discardScreenshotsLimit, of: "paths").map(\.value))
         default: throw .invalidRequest(field: "kind", reason: "unknown kind \"\(kind)\"")
         }
     }
@@ -267,6 +283,25 @@ public enum WorktreeOpen: String, Sendable {
 /// A side of the website preview.
 public enum PreviewSide: String, Sendable, CaseIterable {
     case before, after
+}
+
+/// The web view a screenshot is taken of: the window's page or a preview side.
+public enum ScreenshotView: String, Sendable {
+    case page, before, after
+}
+
+/// A screenshot to take: the view and the target's rectangle in its viewport, in CSS px.
+public struct ScreenshotRequest: Sendable, Equatable {
+    public let view: ScreenshotView
+    public let x: Double, y: Double, width: Double, height: Double
+
+    public init(view: ScreenshotView, x: Double, y: Double, width: Double, height: Double) {
+        self.view = view
+        self.x = x
+        self.y = y
+        self.width = width
+        self.height = height
+    }
 }
 
 /// A command for both sides of the website preview.
@@ -483,8 +518,8 @@ struct Params {
         }
     }
 
-    // an array of 1 to `limit` strings, each with its indexed field
-    private func strings(_ name: String, limit: Int, of noun: String) throws(GitError) -> [(field: String, value: String)] {
+    /// An array of 1 to `limit` strings, each with its indexed field.
+    func strings(_ name: String, limit: Int, of noun: String) throws(GitError) -> [(field: String, value: String)] {
         guard isPresent(name) else { throw .invalidRequest(field: field(name), reason: "is missing") }
         guard case .array(let values) = values[name] else { throw .invalidRequest(field: field(name), reason: "expected an array of \(noun)") }
         guard (1...limit).contains(values.count) else { throw .invalidRequest(field: field(name), reason: "expected 1 to \(limit) \(noun)") }
@@ -534,6 +569,12 @@ struct Params {
         guard case .number(let number) = values[name], number.isFinite, number >= 0 else {
             throw .invalidRequest(field: field(name), reason: "expected a number of 0 or more")
         }
+        return number
+    }
+
+    func finite(_ name: String) throws(GitError) -> Double {
+        guard isPresent(name) else { throw .invalidRequest(field: field(name), reason: "is missing") }
+        guard case .number(let number) = values[name], number.isFinite else { throw .invalidRequest(field: field(name), reason: "expected a finite number") }
         return number
     }
 
