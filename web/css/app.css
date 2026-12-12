@@ -1127,6 +1127,12 @@ select {
   font-size: 10px;
 }
 
+.comment-side {
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
 /* the lines a card isn't under, as they were when the comment was written */
 .comment-quote {
   margin-top: 4px;
@@ -3894,6 +3900,31 @@ body:has(.comment-editor .comment-input:not(:placeholder-shown)) .prose-change-b
   max-width: 12rem;
 }
 
+.site-pin,
+.site-comment {
+  flex: none;
+  padding: 1px 8px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--fg);
+  font-size: 11px;
+}
+
+.site-pin[aria-pressed='true'] {
+  border-color: var(--comment-accent);
+  background: var(--comment-current-bg);
+}
+
+/* pin mode's hint under the chrome */
+.site-hint {
+  flex: none;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--border);
+  background: var(--comment-current-bg);
+  font-size: 12px;
+}
+
 .site-close {
   flex: none;
   margin-left: auto;
@@ -3923,6 +3954,24 @@ body:has(.comment-editor .comment-input:not(:placeholder-shown)) .prose-change-b
   gap: 8px;
   min-height: 0;
   padding: 8px;
+}
+
+/* the comments on each side's page beside the sides, under the side's label in side by side */
+.site-margin {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 8px;
+  width: 280px;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.site-margin-label {
+  color: var(--fg-dim);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
 }
 
 .site-side {

@@ -12,6 +12,9 @@ const scripted = loadFixtures();
 const edited = loadFixtures('scripted-edited');
 const defaultSettings = recorded(loadFixtures('settings'), 'settings');
 const { commits } = parseLog(recorded(scripted, 'log', { scope: 'all' }));
+const website = loadFixtures('website');
+const siteCommits = parseLog(recorded(website, 'log', website.requests.find((request) => request.kind === 'log').params)).commits;
+const heroText = siteCommits.find((commit) => commit.subject === 'Change the hero text');
 const sentReview = {
   review: {
     id: 'A1B2C3D4-0000-4000-8000-000000000001',
@@ -1238,9 +1241,63 @@ test('mock preview answers {}, then loads each frame at its URL\'s path, query a
   assert.deepEqual([reply, events], [
     {},
     [
-      { type: 'preview', side: 'before', state: 'loaded', address: '/', title: null, message: null },
-      { type: 'preview', side: 'after', state: 'loaded', address: '/plans.html?x=1#top', title: null, message: null },
+      { type: 'preview', side: 'before', state: 'loaded', address: '/', title: null, message: null, file: 'index.html' },
+      { type: 'preview', side: 'after', state: 'loaded', address: '/plans.html?x=1#top', title: null, message: null, file: 'plans.html' },
     ],
+  ]);
+});
+
+test('mock preview names the file in the site\'s folder its URL\'s host names', async () => {
+  const bridge = mockBridge('?mock=website');
+  const loaded = nextEvent(bridge, 'preview');
+
+  await bridge.request('preview', { frames: [after('heres-site://w1.r646f6373/guide/')], siteWidth: 1280 });
+
+  assert.equal((await loaded).file, 'docs/guide/index.html');
+});
+
+const heading = (quote) => ({
+  quote,
+  rect: { x: 40, y: 40, width: 600, height: 60 },
+  element: { tag: 'h1', index: 0, id: null, classes: null, path: 'body > h1:nth-of-type(1)', html: `<h1>${quote}</h1>` },
+});
+
+test('mock pin mode pins After\'s first h1, as its version has it', async () => {
+  const bridge = mockBridge('?mock=website');
+  await bridge.request('preview', { frames: [after(`heres-site://${heroText.hash}.r/`)], siteWidth: 1280 });
+  const pinned = nextEvent(bridge, 'previewMark');
+
+  assert.deepEqual(await bridge.request('previewPinMode', { on: true }), {});
+  assert.deepEqual(await pinned, { type: 'previewMark', side: 'after', kind: 'pin', ...heading('Care for every paw, at every age') });
+});
+
+test('mock previewSelection selects its text in its side\'s first h1 once the side loads', async () => {
+  const bridge = mockBridge('?mock=website&previewSelection=before:Pet insurance: cover');
+  const selected = nextEvent(bridge, 'previewMark');
+
+  await bridge.request('preview', { frames: [before(`heres-site://${heroText.parents[0]}.r/`), after(`heres-site://${heroText.hash}.r/`)], siteWidth: 1280 });
+
+  assert.deepEqual(await selected, {
+    type: 'previewMark',
+    side: 'before',
+    kind: 'selection',
+    ...heading('Pet insurance that keeps up with your pets'),
+    quote: 'Pet insurance: cover',
+  });
+});
+
+test('mock previewPins finds every pin, 100 px apart in order, or with pinsMissing none', async () => {
+  const pins = [{ key: 3, number: 1, quote: 'Care', current: false }, { key: null, number: null, quote: 'Paw', current: true }];
+  const reported = async (search) => {
+    const bridge = mockBridge(search);
+    const event = nextEvent(bridge, 'previewMark');
+    assert.deepEqual(await bridge.request('previewPins', { side: 'before', pins }), {});
+    return event;
+  };
+
+  assert.deepEqual([await reported('?mock=website'), await reported('?mock=website&pinsMissing')], [
+    { type: 'previewMark', side: 'before', kind: 'pins', pins: [{ key: 3, found: true, top: 100 }, { key: null, found: true, top: 200 }] },
+    { type: 'previewMark', side: 'before', kind: 'pins', pins: [{ key: 3, found: false, top: 100 }, { key: null, found: false, top: 200 }] },
   ]);
 });
 

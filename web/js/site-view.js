@@ -1,4 +1,4 @@
-/** The Website view: the picker of affected pages, the address, navigation, width, layout and folder controls, and a box per side. */
+/** The Website view: the picker of affected pages, the address, navigation, width, layout, comment and folder controls, a box per side, and the margin. */
 
 import { SITE_WIDTHS, framesRequest, pickerEntries, previewURL } from './site-preview.js';
 import { fill } from './words.js';
@@ -15,10 +15,12 @@ const COMMANDS = [
 const CLOSED = 'closed';
 
 /** Draws the Website view in `root` and reports its frames as they change, none once closed; the callbacks run from its controls. */
-export function createSiteView(root, { onFrames, onAddress, onCommand, onWidth, onLayout, onShownSide, onFolder, onClose }) {
+export function createSiteView(root, { onFrames, onAddress, onCommand, onWidth, onLayout, onShownSide, onPin, onComment, onFolder, onClose }) {
   let shown = null;
   let reported = CLOSED;
   let lastWidth = 'desktop';
+  // what the margin last drew, which it draws again only when one of them changes
+  let drawn = null;
   // each side's URL drawn, and its state from the last preview event for that URL
   const sideStates = { before: null, after: null };
 
@@ -36,15 +38,19 @@ export function createSiteView(root, { onFrames, onAddress, onCommand, onWidth, 
   const widths = segmented(WIDTHS, (value) => onWidth(value));
   const layouts = segmented(LAYOUTS, (value) => onLayout(value));
   const shownSides = segmented(SIDES, (value) => onShownSide(value));
+  const pin = element('button', 'site-pin');
+  const comment = element('button', 'site-comment');
   const folder = element('select', 'site-folder');
   const close = element('button', 'site-close', '×');
   const chrome = element('div', 'site-chrome');
-  chrome.append(picker, address, navigation, widths.node, layouts.node, shownSides.node, folder, close);
+  chrome.append(picker, address, navigation, widths.node, layouts.node, shownSides.node, pin, comment, folder, close);
+  const hint = element('div', 'site-hint');
   const sides = Object.fromEntries(SIDES.map((side) => [side, sideNode(side)]));
+  const margin = element('div', 'site-margin');
   const boxes = element('div', 'site-sides');
-  boxes.append(sides.before.node, sides.after.node);
+  boxes.append(sides.before.node, sides.after.node, margin);
   root.classList.add('site-view');
-  root.replaceChildren(chrome, message, boxes);
+  root.replaceChildren(chrome, hint, message, boxes);
 
   picker.addEventListener('change', () => onAddress(picker.value));
   folder.addEventListener('change', () => {
@@ -54,8 +60,10 @@ export function createSiteView(root, { onFrames, onAddress, onCommand, onWidth, 
     onFolder(item);
   });
   close.addEventListener('click', onClose);
+  pin.addEventListener('click', onPin);
+  comment.addEventListener('click', onComment);
   // the buttons take no focus, so the log keeps it
-  for (const button of [...commands, close, ...widths.buttons, ...layouts.buttons, ...shownSides.buttons]) {
+  for (const button of [...commands, pin, comment, close, ...widths.buttons, ...layouts.buttons, ...shownSides.buttons]) {
     button.addEventListener('mousedown', (event) => event.preventDefault());
   }
 
@@ -106,8 +114,36 @@ export function createSiteView(root, { onFrames, onAddress, onCommand, onWidth, 
     const single = live && shown.layout === 'single' && shown.sides.before !== null;
     shownSides.node.hidden = !single;
     shownSides.show(shown.shownSide, texts, texts.shownSide);
+    showCommenting(live && shown.canComment, texts);
     if (live) showPages();
+    showMargin(live ? shown.comments : null, single);
     report();
+  }
+
+  function showCommenting(on, texts) {
+    pin.hidden = comment.hidden = !on;
+    hint.hidden = !on || !shown.pinMode;
+    Object.assign(pin, { textContent: texts.pin, title: texts.pinTitle });
+    pin.setAttribute('aria-pressed', String(on && shown.pinMode));
+    Object.assign(comment, { textContent: texts.comment, title: texts.commentTitle });
+    hint.textContent = texts.pinHint;
+  }
+
+  // each shown side's cards under its label in side by side; null draws no margin and gives the sides the whole width
+  function showMargin(comments, single) {
+    margin.hidden = comments === null;
+    const shownSide = single ? shown.shownSide : null;
+    if (drawn !== null && drawn.comments === comments && drawn.shownSide === shownSide && drawn.words === shown.words) return;
+    drawn = { comments, shownSide, words: shown.words };
+    if (comments === null) {
+      margin.replaceChildren();
+      return;
+    }
+    margin.replaceChildren(
+      ...SIDES.filter((side) => (shownSide ?? side) === side && comments[side].length > 0).flatMap((side) =>
+        shownSide === null ? [element('div', 'site-margin-label', shown.words.site[side]), ...comments[side]] : comments[side],
+      ),
+    );
   }
 
   function showPages() {
@@ -189,7 +225,7 @@ export function createSiteView(root, { onFrames, onAddress, onCommand, onWidth, 
   }
 
   return {
-    /** Shows a state, `none`, `loading` in a `phase`, `noSite` with the `chosen` folder, `error` with a `message`, or `shown` with the site. */
+    /** Shows a state, `none`, `loading`, `noSite`, `error` with a `message`, or `shown` with the site, its margin's `comments` or null, and pin mode. */
     show(view) {
       shown = view;
       render();
@@ -203,8 +239,14 @@ export function createSiteView(root, { onFrames, onAddress, onCommand, onWidth, 
     /** Closes the view, reporting no frames. */
     hide() {
       shown = null;
+      drawn = null;
+      margin.replaceChildren();
       for (const side of SIDES) sideStates[side] = null;
       report();
+    },
+    /** Scrolls the margin to a comment's card. */
+    revealComment(key) {
+      margin.querySelector(`[data-comment="${key}"]`)?.scrollIntoView({ block: 'nearest' });
     },
     /** Sends the frames again, as they are. */
     report() {

@@ -17,6 +17,7 @@ import {
   locateComment,
   numberDrafts,
   placeComments,
+  placeFields,
   quoteText,
   repliesNotice,
   reviewCounts,
@@ -166,6 +167,20 @@ test('commentFromSelection refuses a commit shown against a parent other than it
   assert.deepEqual(commentFromSelection({ ...onEdit, parent: rangeBase }, main, editMain, unified(at(0, 3)), git), {
     refused: 'Comments on a merge go on its diff with its first parent.',
   });
+});
+
+test('placeFields gives a comment\'s place without a file: a commit, the uncommitted changes or a range', () => {
+  assert.deepEqual(
+    [placeFields(onEdit, git), placeFields(uncommitted, git), placeFields({ kind: 'range', base: rangeBase, head: null }, git)],
+    [{ fields: { commit: edit.hash } }, { fields: { uncommitted: true } }, { fields: { base: rangeBase, uncommitted: true } }],
+  );
+});
+
+test('placeFields refuses nothing shown, and a commit shown against a parent other than its first', () => {
+  assert.deepEqual(
+    [placeFields(null, git), placeFields({ ...onEdit, parent: rangeBase }, git)],
+    [{ refused: git.review.select }, { refused: git.review.merge }],
+  );
 });
 
 test('commentFromSelection refuses in plain words', () => {
@@ -337,6 +352,17 @@ test('commentLabel names a page comment without lines, or on the Before page\'s 
   const before = comment({ page: '/?q=1', side: 'old', lines: { side: 'old', start: 3, end: 3 } });
 
   assert.deepEqual([commentLabel(comment({ page: '/', side: 'new' }), place, git), commentLabel(before, place, git)], ['Page /', 'Page /?q=1 · old line 3']);
+});
+
+test('commentLabel names a marked page comment in the margin by its file and lines, and one on the page by its page', () => {
+  const place = { placement: 'margin', kind: 'commit', located: { state: 'found' } };
+  const pinned = comment({ file: 'index.html', page: '/', side: 'new', quote: 'Care', lines: { side: 'new', start: 4, end: 6 } });
+  const unplaced = comment({ file: 'index.html', page: '/', side: 'old', element: { path: 'body > p', html: '<p>' } });
+
+  assert.deepEqual(
+    [commentLabel(pinned, place, git), commentLabel(unplaced, place, plain), commentLabel(comment({ page: '/?q=1', side: 'new' }), place, git)],
+    ['index.html · Lines 4–6', 'index.html', 'Page /?q=1'],
+  );
 });
 
 test('commentLabel names a page comment in the details pane by its file, what doesn\'t change it, and its page', () => {

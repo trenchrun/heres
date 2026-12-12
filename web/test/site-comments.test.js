@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseLog } from '../js/parse.js';
-import { commentsOnSide, elementLines, htmlTags, marginOrder, pageCommentFields, pageSource, pinsParams } from '../js/site-comments.js';
+import { commentMark, commentsOnSide, elementLines, htmlTags, marginOrder, pageCommentFields, pageSource, pinsParams } from '../js/site-comments.js';
 import { WORDS } from '../js/words.js';
 import { loadFixtures, recorded } from './helpers.js';
 
@@ -274,4 +274,33 @@ test('an editor on a page, or on a draft, adds no pin', () => {
 
   assert.deepEqual(pinsParams('after', [draft], { current: 1, editor: page }).pins.map(({ key, current }) => [key, current]), [[1, true]]);
   assert.equal(pinsParams('after', [draft], { current: 1, editor: { key: 1, place: draft, text: 'Look' } }).pins.length, 1);
+});
+
+const selection = (quote, order) => ({
+  quote,
+  element: { tag: 'p', index: 0, id: null, classes: null, path: 'body > p', html: '<p>' },
+  rect: { x: 1, y: 2, width: 3, height: 4 },
+  order,
+});
+
+test('with no selection, Comment comments on the shown side\'s page', () => {
+  assert.deepEqual([commentMark({ before: null, after: null }, 'after'), commentMark({ before: null, after: null }, 'before')], [
+    { previewSide: 'after', mark: null },
+    { previewSide: 'before', mark: null },
+  ]);
+});
+
+test('Comment uses a side\'s selection, whichever side is shown', () => {
+  const { quote, element, rect } = selection('Basic', 1);
+
+  assert.deepEqual(commentMark({ before: selection('Basic', 1), after: null }, 'after'), { previewSide: 'before', mark: { quote, element, rect } });
+});
+
+test('Comment uses the more recently reported of two selections', () => {
+  const selections = { before: selection('Basic', 2), after: selection('Care for every paw', 5) };
+
+  assert.deepEqual([commentMark(selections, 'before').previewSide, commentMark({ ...selections, before: selection('Basic', 6) }, 'after').previewSide], [
+    'after',
+    'before',
+  ]);
 });

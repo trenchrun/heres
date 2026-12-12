@@ -8,6 +8,8 @@ import { cutText, MAX_ELEMENT_FIELD, quoteText, stepOrder } from './review.js';
 /** @typedef {{ tag: string, index: number, id: string | null, classes: string | null, path: string, html: string }} Element
              index: among the document's elements with its tag, from 0; id and classes: its `id` and `class` attributes */
 /** @typedef {{ quote: string | null, element: Element }} Mark   a selection on a side, or a pinned element */
+/** @typedef {{ quote: string, element: Element, rect: { x: number, y: number, width: number, height: number }, order: number }} Selection
+             order: higher for a later report */
 
 const SIDES = { before: 'old', after: 'new' };
 const RAW_TEXT = new Set(['script', 'style', 'textarea', 'title']);
@@ -94,6 +96,16 @@ export function pageCommentFields({ previewSide, page, file, mark, source, words
   const lines = source === null ? null : elementLines(source, mark.element);
   if (lines !== null) fields.lines = { side, ...lines };
   return { fields };
+}
+
+/** The mark Comment uses: the most recently reported selection, else none for a comment on the shown side's page. */
+export function commentMark(selections, shownSide) {
+  const latest = Object.entries(selections)
+    .filter(([, selection]) => selection !== null)
+    .reduce((found, entry) => (found === null || entry[1].order > found[1].order ? entry : found), null);
+  if (latest === null) return { previewSide: shownSide, mark: null };
+  const [previewSide, { quote, element, rect }] = latest;
+  return { previewSide, mark: { quote, element, rect } };
 }
 
 /** The comments a preview side shows: on what's shown, on the side's file, on its side. */

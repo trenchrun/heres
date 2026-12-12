@@ -29,14 +29,22 @@ const BLANK = /^\p{White_Space}*$/u;
 
 /** Makes a comment's place, file and lines from the selected rows of a shown file's diff, or the notice refusing it; no rows make it a file comment. */
 export function commentFromSelection(shown, change, file, { positions, column }, words) {
-  if (shown == null || change == null) return { refused: words.review.select };
-  if (shown.kind === 'commit' && shown.parent !== shown.firstParent) return { refused: words.review.merge };
-  const fields = { ...place(shown), file: change.path };
+  if (change == null) return { refused: words.review.select };
+  const placed = placeFields(shown, words);
+  if (placed.refused !== undefined) return placed;
+  const fields = { ...placed.fields, file: change.path };
   if (positions.length === 0) return { fields };
   if (new Set(positions.map(({ hunk }) => hunk)).size > 1) return { refused: 'Select lines within one hunk to comment on them.' };
   const { lines, truncated } = selectedLines(file, positions);
   if (truncated) return { refused: TOO_MANY_LINES };
   return { fields: { ...fields, lines: lineRange(lines, column), diffLines: lines } };
+}
+
+/** A comment's place fields from what's shown, or the notice refusing a comment there: nothing shown, or a merge against another parent. */
+export function placeFields(shown, words) {
+  if (shown == null) return { refused: words.review.select };
+  if (shown.kind === 'commit' && shown.parent !== shown.firstParent) return { refused: words.review.merge };
+  return { fields: place(shown) };
 }
 
 /** The notice refusing a new comment: the review is full, or the editor holds text; null when one can be added. */
@@ -149,6 +157,9 @@ export function commentsByPane(comments, changes) {
 
 /** Names where a comment is, for its card: its current lines under them, else the lines it was written on; a page comment by its page. */
 export function commentLabel(comment, { placement, kind, located }, words) {
+  if (placement === 'margin' && (comment.quote != null || comment.element != null)) {
+    return comment.lines == null ? comment.file : `${comment.file} · ${noteLabel(comment, { placement: 'under' }, words)}`;
+  }
   if (comment.page != null) {
     const lines = comment.lines == null ? '' : ` · ${noteLabel(comment, { placement: 'under' }, words).replace(/^./, (first) => first.toLowerCase())}`;
     const page = `${fill(words.review.onPage, { page: comment.page })}${lines}`;

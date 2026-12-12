@@ -1,5 +1,7 @@
 /** The page's typed requests to Swift, or to recorded fixtures in mock mode, and the events Swift sends the page. */
 
+import { addressPath } from './site-preview.js';
+
 const ACTION_DELAY = 600;
 const AGENT_DELAY = 3000;
 // git's refusal of a pull that would overwrite local changes, which mock mode's ?actionError=fetch or pull replies with
@@ -95,6 +97,10 @@ const MINUTE_MS = 60_000;
 // ?previewState=<side>:failed's message
 const PREVIEW_FAILED = "The page couldn't load";
 const PREVIEW_STATES = new Set(['failed', 'stopped']);
+// what the mock preview pins and selects: the page's first h1, at a fixed rectangle in CSS px
+const MOCK_MARK_RECT = { x: 40, y: 40, width: 600, height: 60 };
+const MOCK_HEADING = /<h1\b[^>]*>([\s\S]*?)<\/h1>/i;
+const MOCK_ELEMENT_LIMIT = 500;
 // the mock agent's replies, alternating over a Send Review's comments
 const AGENT_REPLIES = [
   { text: 'Done: changed as asked.', addressed: true },
@@ -180,7 +186,7 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay, now }) {
   const mode = mockMode(location, fetch, query);
   const modes = mockModes(location, fetch, query);
   const agentStatus = mockAgentStatus(query, SESSION_WORKTREES[set] ?? SESSION_WORKTREES.scripted, { agentDelay, now });
-  const preview = mockPreview(query);
+  const preview = mockPreview(query, (kind, params) => answer(kind, params));
   // ?notDownloaded fails every changes request until a download of its hash and parent succeeds
   const downloaded = query.has('notDownloaded') ? new Set() : null;
   let navigation = () => mockNavigation(location, set, fetch);
@@ -201,7 +207,7 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay, now }) {
     agentReplies.push({ review: review.id, replies: sent.map((comment, index) => ({ comment, ...AGENT_REPLIES[index % AGENT_REPLIES.length] })) });
     globalThis.heres.onEvent({ type: 'replies' });
   }
-  return async (kind, params) => {
+  const answer = async (kind, params) => {
     if (kind === 'fetch' || kind === 'pull' || kind === 'download') {
       await new Promise((done) => setTimeout(done, actionDelay));
       if (kind === actionError) return failure('gitFailed', kind === 'download' ? DOWNLOAD_ERROR : ACTION_ERROR);
@@ -228,7 +234,7 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay, now }) {
     if (MODES_KINDS.has(kind)) return modes(kind, params);
     if (kind === 'mode' || kind === 'setTool') return mode(kind, params);
     if (kind === 'agentStatus') return agentStatus();
-    if (kind === 'preview') return preview(params);
+    if (kind === 'preview' || kind === 'previewPinMode' || kind === 'previewPins') return preview(kind, params);
     if (kind === 'previewCommand') return { ok: true, data: {} };
     if (kind === 'chooseSiteFolder') return { ok: true, data: { path: query.get('siteFolder') } };
     if (kind === 'screenshot') {
@@ -303,6 +309,7 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay, now }) {
     }
     return reply;
   };
+  return answer;
 }
 
 async function loadReplies(location, set, fetch) {
@@ -528,23 +535,72 @@ function mockAgentStatus(query, worktrees, { agentDelay, now }) {
   };
 }
 
-// each frame whose URL differs from its side's last loads one tick later at the URL's path, query and fragment, or reaches the state
-// ?previewState=<side>:failed or stopped names for its side; a side left out of the frames closes
-function mockPreview(query) {
+// each frame whose URL differs from its side's last loads one tick later at the URL's path, query and fragment, with the file the address names,
+// or reaches the state ?previewState=<side>:failed or stopped names for its side; a side left out of the frames closes
+// pin mode pins After's first h1 one tick later, ?previewSelection=<side>:<text> selects the text in that side's first h1 each time it loads,
+// and pins are all found, 100 px apart in order, or with ?pinsMissing none are; `read` answers the page's other requests
+function mockPreview(query, read) {
   const [stateSide, stateName] = query.get('previewState')?.split(':') ?? [];
+  const [selectionSide, ...selected] = query.get('previewSelection')?.split(':') ?? [];
+  const pinsMissing = query.has('pinsMissing');
   const last = new Map();
-  return ({ frames }) => {
+  const emit = (event) => setTimeout(() => globalThis.heres.onEvent(event));
+  const mark = async (side, kind, quote = null) => {
+    const heading = last.has(side) ? await mockHeading(new URL(last.get(side)), read) : null;
+    if (heading !== null) emit({ type: 'previewMark', side, kind, quote: quote ?? heading.quote, rect: MOCK_MARK_RECT, element: heading.element });
+  };
+  return (kind, params) => {
+    if (kind === 'previewPinMode') {
+      if (params.on) mark('after', 'pin');
+      return { ok: true, data: {} };
+    }
+    if (kind === 'previewPins') {
+      const pins = params.pins.map((pin, index) => ({ key: pin.key, found: !pinsMissing, top: 100 * (index + 1) }));
+      emit({ type: 'previewMark', side: params.side, kind: 'pins', pins });
+      return { ok: true, data: {} };
+    }
     if (stateName !== undefined && !PREVIEW_STATES.has(stateName)) return failure('invalidRequest', 'Invalid previewState: expected <side>:failed or stopped.');
-    for (const side of [...last.keys()]) if (!frames.some((frame) => frame.side === side)) last.delete(side);
-    for (const { side, url } of frames) {
+    for (const side of [...last.keys()]) if (!params.frames.some((frame) => frame.side === side)) last.delete(side);
+    for (const { side, url } of params.frames) {
       if (last.get(side) === url) continue;
       last.set(side, url);
       const { pathname, search, hash } = new URL(url);
-      const loaded = { state: 'loaded', address: `${pathname}${search}${hash}`, title: null, message: null };
-      const reached = side === stateSide ? { state: stateName, address: null, title: null, message: stateName === 'failed' ? PREVIEW_FAILED : null } : loaded;
-      setTimeout(() => globalThis.heres.onEvent({ type: 'preview', side, ...reached }));
+      const address = `${pathname}${search}${hash}`;
+      const loaded = { state: 'loaded', address, title: null, message: null, file: addressPath(address, mockRoot(new URL(url))) };
+      const failed = { state: stateName, address: null, title: null, message: stateName === 'failed' ? PREVIEW_FAILED : null, file: null };
+      emit({ type: 'preview', side, ...(side === stateSide ? failed : loaded) });
+      if (side === selectionSide && side !== stateSide) mark(side, 'selection', selected.join(':'));
     }
     return { ok: true, data: {} };
+  };
+}
+
+// the site's folder a preview URL's host names, hex-encoded after its version
+function mockRoot(url) {
+  const hex = url.hostname.split('.r')[1] ?? '';
+  return new TextDecoder().decode(Uint8Array.from(hex.match(/../g) ?? [], (byte) => parseInt(byte, 16)));
+}
+
+// the first h1 of the page a preview URL shows, read at the URL's version, as the live page's script describes an element; null without one
+async function mockHeading(url, read) {
+  const version = url.hostname.split('.r')[0];
+  const path = addressPath(`${url.pathname}${url.search}`, mockRoot(url));
+  const reply = await read('content', version.startsWith('w') ? { path } : { hash: version, path });
+  if (!reply.ok || typeof reply.data.content !== 'string') return null;
+  const source = new TextDecoder().decode(Uint8Array.from(atob(reply.data.content), (char) => char.charCodeAt(0)));
+  const found = MOCK_HEADING.exec(source);
+  if (found === null) return null;
+  const html = found[0].replace(/\s+/g, ' ');
+  return {
+    quote: found[1].replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim(),
+    element: {
+      tag: 'h1',
+      index: 0,
+      id: null,
+      classes: null,
+      path: 'body > h1:nth-of-type(1)',
+      html: html.length > MOCK_ELEMENT_LIMIT ? `${html.slice(0, MOCK_ELEMENT_LIMIT - 1)}…` : html,
+    },
   };
 }
 

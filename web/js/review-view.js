@@ -60,14 +60,15 @@ export function createReviewBar(root, { onStep, onShowCurrent, onSend, onClose, 
   };
 }
 
-/** Builds a comment's card, its quote or, when `quoted`, its lines quoted; `onSelect`, `onEdit` and `onDelete` get the comment's key. */
-export function commentCard(comment, { label, located, current, quoted, words, onSelect, onEdit, onDelete }) {
+/** Builds a comment's card, its quote or, when `quoted`, its lines quoted, and a preview `side`'s label when given; the callbacks get its key. */
+export function commentCard(comment, { label, side = null, located, current, quoted, words, onSelect, onEdit, onDelete }) {
   const card = element('div', current ? 'comment-card current' : 'comment-card');
   card.dataset.comment = String(comment.key);
   const header = element('div', 'comment-header');
   const [state, stateText] = commentState(comment);
+  header.append(element('span', 'comment-title', comment.number === null ? 'Draft' : `Comment ${comment.number}`));
+  if (side !== null) header.append(element('span', 'comment-side', side));
   header.append(
-    element('span', 'comment-title', comment.number === null ? 'Draft' : `Comment ${comment.number}`),
     element('span', 'comment-label', label),
     element('span', `comment-badge badge-${state}`, stateText),
   );
@@ -99,8 +100,8 @@ export function commentCard(comment, { label, located, current, quoted, words, o
 }
 
 /** Builds a comment's card, or the editor when `editor` edits it; `actions` holds both's callbacks, and its `onInput` also gets the editor. */
-export function commentNode(comment, { label, located, current, quoted, editor, actions, words }) {
-  if (editor === null || comment.key !== editor.key) return commentCard(comment, { label, located, current, quoted, words, ...actions });
+export function commentNode(comment, { label, side = null, located, current, quoted, editor, actions, words }) {
+  if (editor === null || comment.key !== editor.key) return commentCard(comment, { label, side, located, current, quoted, words, ...actions });
   const { text, caret, focused } = editor;
   const onInput = (change) => actions.onInput(change, editor);
   const node = commentEditor({ label, text, original: comment.text, caret, focused, ...actions, onInput });
