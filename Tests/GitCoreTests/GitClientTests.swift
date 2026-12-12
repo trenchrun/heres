@@ -711,6 +711,18 @@ import RepoBuilder
         #expect(outputs == ["working": "14\tpublic/index.html\u{0}42\tindex.html\u{0}"])
     }
 
+    @Test func entriesInTheWorkingTreeLeaveOutIgnoredFiles() async throws {
+        let (builder, _) = try siteRepo()
+        defer { try? builder.remove() }
+        try builder.write(".gitignore", "public/\n")
+        try builder.write("public/index.html", "<p>Public</p>\n")
+        let client = try await GitClient.open(builder.root, runner: makeRunner(home: builder.directory))
+
+        let outputs = try await client.run(.entries(at: nil, paths: try ["public/index.html", "index.html"].map(RepoPath.init))).outputs
+
+        #expect(outputs == ["working": "42\tindex.html\u{0}"])
+    }
+
     @Test func mentionsAtACommitListTheFilesNamingAnyNameAsCommitAndPath() async throws {
         let (builder, commit) = try siteRepo()
         defer { try? builder.remove() }
@@ -763,6 +775,17 @@ import RepoBuilder
         let outputs = try await client.run(.mentions(at: commit, root: try RepoPath("docs"), names: ["styles.css"])).outputs
 
         #expect(outputs == ["files": "\(commit.value):docs/index.html\u{0}"])
+    }
+
+    @Test func mentionsInTheWorkingTreeIgnoreTheRepositorysSubmoduleRecurseSetting() async throws {
+        let (builder, _) = try siteRepo()
+        defer { try? builder.remove() }
+        try builder.config("submodule.recurse", "true")
+        let client = try await GitClient.open(builder.root, runner: makeRunner(home: builder.directory))
+
+        let outputs = try await client.run(.mentions(at: nil, root: nil, names: ["styles.css"])).outputs
+
+        #expect(outputs == ["files": "docs/index.html\u{0}index.html\u{0}"])
     }
 
     @Test func fileDiffWithWholeFileContextIsOneHunkHoldingEveryLine() async throws {

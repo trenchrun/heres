@@ -26,13 +26,13 @@ extension SiteResponse {
         case nil:
             return (400, plain, Data("This address's host isn't a version of a site Heres serves.".utf8))
         case .success(.file(let path, let bytes)):
-            return (200, GitClient.siteContentType(of: path), bytes)
+            return (200, GitClient.siteContentType(of: path, content: bytes), bytes)
         case .success(.redirect(let target)):
             let target = escaped(target)
             let refresh = "<meta http-equiv=\"refresh\" content=\"0; url=\(target)\">"
             return (200, html, page(title: "Moved", head: refresh, body: "<a href=\"\(target)\">\(target)</a>"))
         case .success(.notFound(let page?)):
-            return (404, html, page)
+            return (404, GitClient.siteContentType(of: "404.html", content: page), page)
         case .success(.notFound(nil)):
             let shown = escaped(address.removingPercentEncoding ?? address)
             return (404, html, page(title: "Not found", head: "", body: "<p>\(shown) isn't in this version of the site.</p>"))
@@ -86,15 +86,17 @@ enum PreviewGeometry {
     }
 }
 
-/// Which navigations a preview side allows, opens in the default browser, or cancels.
+/// Which navigations a preview side allows, opens in the default browser, loads in the side in place of a new window, or cancels.
 enum PreviewPolicy {
     enum Target {
         case mainFrame, newWindow, childFrame
     }
 
     enum Decision {
-        case allow, cancel, openExternally
+        case allow, cancel, openExternally, loadInSide
     }
+
+    private static let childFrameSchemes: Set = ["http", "https", "data", "blob"], emptyPages: Set = ["about:blank", "about:srcdoc"]
 
     /// The decision for a navigation to `url`; `host` is the site host the side was last asked to load.
     static func decide(_ url: URL, target: Target, clicked: Bool, host: String?) -> Decision {
@@ -104,11 +106,22 @@ enum PreviewPolicy {
         switch target {
         case .mainFrame where ownSite || blank:
             return .allow
+        case .newWindow where clicked && ownSite:
+            return .loadInSide
         case .mainFrame, .newWindow:
             return clicked && ["http", "https", "mailto"].contains(scheme) ? .openExternally : .cancel
         case .childFrame:
-            return ownSite || blank || ["http", "https"].contains(scheme) ? .allow : .cancel
+            return ownSite || emptyPages.contains(url.absoluteString) || childFrameSchemes.contains(scheme) ? .allow : .cancel
         }
+    }
+}
+
+/// What Reload loads in a side.
+enum PreviewReload {
+    /// The URL a side loading, or down after a failed load or a stop, loads anew: the last it started, committed or was asked for; nil to reload in place.
+    static func url(loading: Bool, down: Bool, started: URL?, committed: URL?, requested: URL?) -> URL? {
+        guard loading || down else { return nil }
+        return started ?? committed ?? requested
     }
 }
 

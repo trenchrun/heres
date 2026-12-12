@@ -5,7 +5,7 @@ public struct GitCommand: Sendable, Hashable {
     public enum Subcommand: String, Sendable {
         case revParse = "rev-parse", revList = "rev-list", forEachRef = "for-each-ref", log, diffTree = "diff-tree", diffIndex = "diff-index", diff
         case catFile = "cat-file", remote, fetch, merge, status, mergeBase = "merge-base", worktree, config, branch, `switch`, stash
-        case lsTree = "ls-tree", grep
+        case lsTree = "ls-tree", lsFiles = "ls-files", grep
     }
 
     /// Options before every subcommand, overriding the user config that changes output; `stashPush` leaves out `--literal-pathspecs`.
@@ -182,10 +182,15 @@ public struct GitCommand: Sendable, Hashable {
     /// Lists the files under a folder holding any of the names, at a commit as `<commit>:<path>` or in the working tree with untracked files, NUL-ended.
     public static func mentions(at commit: CommitHash?, root: RepoPath?, names: [String]) -> GitCommand {
         GitCommand(
-            .grep, ["-l", "-z", "-I", "-F", "--no-color", "--no-line-number", "--no-column"] + (commit == nil ? ["--untracked"] : [])
+            .grep, ["-l", "-z", "-I", "-F", "--no-color", "--no-line-number", "--no-column", "--no-recurse-submodules"] + (commit == nil ? ["--untracked"] : [])
                 + names.flatMap { ["-e", $0] } + [commit?.value, "--", root?.value].compactMap { $0 },
             allowedExitCodes: [0, 1]
         )
+    }
+
+    /// Lists the files among or under the paths that git tracks, or that are untracked and not ignored, each ending in NUL.
+    public static func unignoredFiles(_ paths: [RepoPath]) -> GitCommand {
+        GitCommand(.lsFiles, ["-z", "--cached", "--others", "--exclude-standard", "--"] + paths.map(\.value))
     }
 
     /// Prints a blob's bytes.

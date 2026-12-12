@@ -96,13 +96,16 @@ extension GitClient {
                 return .notFound(page: try await runner.runBytes(.blob(page.blob), in: root))
             }
         case .workingTree:
-            for (candidate, path) in zip(candidates, paths) {
+            // only what a commit could hold is served: no ignored file, and nothing in .git
+            let unignored = try await unignoredFiles(paths + [notFoundPage])
+            for (candidate, path) in zip(candidates, paths) where unignored.contains(path.value) {
                 if let redirect = candidate.redirect {
                     if try workingSize(path) != nil { return .redirect(to: redirect) }
                 } else if let file = try workingFile(path, limit: Self.siteFileLimit) {
                     return file.bytes.map { .file(path: path.value, bytes: $0) } ?? .tooLarge(size: file.size)
                 }
             }
+            guard unignored.contains(notFoundPage.value) else { return .notFound(page: nil) }
             return .notFound(page: try workingFile(notFoundPage, limit: Self.siteFileLimit)?.bytes)
         }
     }
@@ -140,6 +143,28 @@ extension GitClient {
         case "wasm": "application/wasm"
         default: "application/octet-stream"
         }
+    }
+
+    /// The content type of a served file, without UTF-8 when a page or a stylesheet declares its own encoding, which a header's would override.
+    public static func siteContentType(of path: String, content: Data) -> String {
+        let type = siteContentType(of: path)
+        let declared = switch type {
+        case "text/html; charset=utf-8": declaresCharset(page: content)
+        case "text/css; charset=utf-8": content.starts(with: Data("@charset \"".utf8))
+        default: false
+        }
+        return declared ? String(type.prefix { $0 != ";" }) : type
+    }
+
+    // whether a meta tag in a page's first 1,024 bytes names a charset, where a browser looks for one
+    private static func declaresCharset(page: Data) -> Bool {
+        var rest = String(decoding: page.prefix(1_024), as: UTF8.self).lowercased()[...]
+        while let meta = rest.range(of: "<meta") {
+            let tag = rest[meta.upperBound...].prefix { $0 != ">" }
+            if tag.contains("charset") { return true }
+            rest = rest[tag.endIndex...]
+        }
+        return false
     }
 
     private struct SiteCandidate {

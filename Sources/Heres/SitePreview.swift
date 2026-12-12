@@ -68,13 +68,14 @@ final class SitePreview {
             pane.webView.frame = rectangle
             pane.webView.pageZoom = PreviewGeometry.zoom(width: rectangle.width, siteWidth: request.siteWidth)
             pane.isVisible = frame.visible
-            guard frame.url != pane.requested else { continue }
+            guard frame.url != pane.requested || request.pick != pane.pick else { continue }
             pane.requested = frame.url
+            pane.pick = request.pick
             load(frame.url, in: pane)
         }
     }
 
-    /// Goes back, forward or reloads in both sides; a stopped side loads its last URL again.
+    /// Goes back, forward or reloads in both sides; a side loading, or down after a failure or a stop, loads the page it last started again.
     func perform(_ command: PreviewCommand) {
         for (side, pane) in panes where framed.contains(side) {
             let webView = pane.webView
@@ -89,7 +90,10 @@ final class SitePreview {
                 webView.go(to: item)
                 onEvent(PreviewEvent(side: side, state: .loading, address: PreviewAddress.of(item.url), title: nil, message: nil))
             case .reload:
-                if pane.isStopped || webView.isLoading, let url = pane.lastURL ?? pane.requested {
+                let reloaded = PreviewReload.url(
+                    loading: webView.isLoading, down: pane.isDown, started: pane.started, committed: pane.lastURL, requested: pane.requested
+                )
+                if let url = reloaded {
                     load(url, in: pane)
                 } else if let url = webView.url {
                     pane.isDown = false
@@ -152,7 +156,6 @@ final class SitePreview {
         renewIfLoading(pane)
         let address = PreviewAddress.of(url)
         pane.host = url.host?.lowercased()
-        pane.isStopped = false
         pane.isDown = false
         sync.requested(pane.side, address: address)
         pane.webView.load(URLRequest(url: url))
@@ -192,7 +195,6 @@ final class SitePreview {
     }
 
     fileprivate func stopped(_ pane: PreviewPane) {
-        pane.isStopped = true
         pane.isDown = true
         onEvent(PreviewEvent(side: pane.side, state: .stopped, address: nil, title: nil, message: nil))
     }
@@ -218,11 +220,12 @@ private final class PreviewPane: NSObject, WKNavigationDelegate, WKUIDelegate, W
     private let configuration: WKWebViewConfiguration
     var webView: WKWebView
     weak var owner: SitePreview?
-    // the URL the last request loaded, the site host the side was last asked to load, and the last URL committed
+    // the URL and pick the last request loaded, the site host the side was last asked to load, the last page it started and the last committed
     var requested: URL?
+    var pick = 0
     var host: String?
+    var started: URL?
     var lastURL: URL?
-    var isStopped = false
     // whether the request shows the side, and whether its load failed or its process stopped, which the page's box then says under it
     var isVisible = false {
         didSet { webView.isHidden = !isVisible || isDown }
@@ -273,7 +276,9 @@ private final class PreviewPane: NSObject, WKNavigationDelegate, WKUIDelegate, W
         case true?: .mainFrame
         case false?: .childFrame
         }
-        decisionHandler(decide(url, target: target, clicked: navigationAction.navigationType == .linkActivated) ? .allow : .cancel)
+        let allowed = decide(url, target: target, clicked: navigationAction.navigationType == .linkActivated)
+        if allowed, target == .mainFrame { started = url }
+        decisionHandler(allowed ? .allow : .cancel)
     }
 
     func webView(
@@ -311,13 +316,16 @@ private final class PreviewPane: NSObject, WKNavigationDelegate, WKUIDelegate, W
         owner?.stopped(self)
     }
 
-    // whether to allow a navigation; a link opened in the default browser is cancelled here
+    // whether to allow a navigation; a link opened in the default browser or in this side is cancelled here
     private func decide(_ url: URL, target: PreviewPolicy.Target, clicked: Bool) -> Bool {
         switch PreviewPolicy.decide(url, target: target, clicked: clicked, host: host) {
         case .allow: return true
         case .cancel: return false
         case .openExternally:
             NSWorkspace.shared.open(url)
+            return false
+        case .loadInSide:
+            webView.load(URLRequest(url: url))
             return false
         }
     }

@@ -407,8 +407,8 @@ const state = {
   reviewReported: JSON.stringify({ review: null, drafts: 0 }),
   reviewShareFailure: null,
   // the Website view: whether it shows, the place and changes its reads are for and what they found, each side's address to load and its
-  // latest known one, the working tree's generation, the side One at a time shows, and the preferences it keeps; a Preview's path and place
-  // until the view opens at it, and its path while Website preview is turned on for it
+  // latest known one, the working tree's generation, how many addresses were picked, the side One at a time shows, and the preferences it
+  // keeps; a Preview's path and place until the view opens at it, and its path while Website preview is turned on for it
   site: {
     open: false,
     request: null,
@@ -420,6 +420,7 @@ const state = {
     current: { before: null, after: null },
     title: null,
     generation: 0,
+    pick: 0,
     shownSide: 'after',
     width: 'desktop',
     layout: 'sideBySide',
@@ -3073,18 +3074,21 @@ function covered() {
   return document.querySelector(':popover-open, dialog[open]') !== null;
 }
 
-// a picked page loads on both sides
+// a picked page loads on both sides, even the address they were last asked for once they moved on from it
 function loadSiteAddress(address) {
-  Object.assign(state.site, { addresses: { before: address, after: address }, current: { before: address, after: address }, title: null });
+  const view = state.site;
+  Object.assign(view, { addresses: { before: address, after: address }, current: { before: address, after: address }, title: null });
+  view.pick += 1;
   showSite();
+  site.report();
 }
 
-// each working-tree change reloads the sides at their current addresses, the working side at a new origin
+// each working-tree change reloads the working side, After, at its current address and a new origin; Before stays as it is
 function reloadWorkingSite() {
   const view = state.site;
   if (!view.open || view.read?.state !== 'shown' || view.read.sides.after.hash !== null) return;
   view.generation += 1;
-  view.addresses = { before: view.current.before ?? view.addresses.before, after: view.current.after ?? view.addresses.after };
+  view.addresses = { ...view.addresses, after: view.current.after ?? view.addresses.after };
   showSite();
 }
 
@@ -3105,7 +3109,7 @@ function previewEvent({ side, state: sideState, address, title, message }) {
 
 async function sendFrames(params) {
   try {
-    await bridge.request('preview', params);
+    await bridge.request('preview', { ...params, pick: state.site.pick });
   } catch (error) {
     showNotice(fill(state.words.site.previewFailed, { error: error.message }), { failure: true });
   }

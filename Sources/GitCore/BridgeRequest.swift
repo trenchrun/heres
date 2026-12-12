@@ -161,7 +161,7 @@ public enum BridgeRequest: Sendable, Equatable {
     }
 
     private static func preview(_ params: Params) throws(GitError) -> PreviewRequest {
-        try params.rejectingUnknownKeys(["frames", "siteWidth"])
+        try params.rejectingUnknownKeys(["frames", "siteWidth", "pick"])
         let items = try params.objects("frames", keys: ["side", "url", "x", "y", "width", "height", "visible"])
         guard items.count <= 2 else { throw .invalidRequest(field: "frames", reason: "has more than 2 frames") }
         var frames: [PreviewFrame] = []
@@ -180,7 +180,9 @@ public enum BridgeRequest: Sendable, Equatable {
         guard case .number(let siteWidth) = params.values["siteWidth"], siteWidths.contains(siteWidth) else {
             throw .invalidRequest(field: "siteWidth", reason: "expected a number from 200 to 4,000")
         }
-        return PreviewRequest(frames: frames, siteWidth: siteWidth)
+        let pick = params.isPresent("pick") ? try params.integer("pick") : 0
+        guard pick >= 0 else { throw .invalidRequest(field: "pick", reason: "expected a whole number from 0") }
+        return PreviewRequest(frames: frames, siteWidth: siteWidth, pick: pick)
     }
 
     private static func switchRequest(_ params: Params) throws(GitError) -> SwitchRequest {
@@ -301,10 +303,13 @@ public struct PreviewFrame: Sendable, Equatable {
 public struct PreviewRequest: Sendable, Equatable {
     public let frames: [PreviewFrame]
     public let siteWidth: Double
+    /// How many addresses the page has picked; a new count loads a frame's URL even when it's the one its side was last asked for.
+    public let pick: Int
 
-    public init(frames: [PreviewFrame], siteWidth: Double) {
+    public init(frames: [PreviewFrame], siteWidth: Double, pick: Int = 0) {
         self.frames = frames
         self.siteWidth = siteWidth
+        self.pick = pick
     }
 }
 

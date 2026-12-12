@@ -173,6 +173,13 @@ private func frame(x: Double, y: Double, width: Double, height: Double) -> Previ
             ("heres-site://\(host)/frame.html", .childFrame, false, .allow),
             ("heres-site://\(otherHost)/frame.html", .childFrame, false, .cancel),
             ("mailto:hi@example.com", .childFrame, false, .cancel),
+            ("heres-site://\(host)/plans.html", .newWindow, true, .loadInSide),
+            ("heres-site://\(otherHost)/plans.html", .newWindow, true, .cancel),
+            ("about:srcdoc", .childFrame, false, .allow),
+            ("data:text/html,hi", .childFrame, false, .allow),
+            ("blob:heres-site://\(host)/0b1c", .childFrame, false, .allow),
+            ("about:srcdoc", .mainFrame, false, .cancel),
+            ("data:text/html,hi", .mainFrame, true, .cancel),
         ] as [(String, PreviewPolicy.Target, Bool, PreviewPolicy.Decision)])
         func navigationsAreDecidedByTargetSchemeHostAndClick(link: String, target: PreviewPolicy.Target, clicked: Bool, decision: PreviewPolicy.Decision) {
             #expect(PreviewPolicy.decide(url(link), target: target, clicked: clicked, host: host) == decision)
@@ -347,6 +354,28 @@ private func frame(x: Double, y: Double, width: Double, height: Double) -> Previ
 
             let restored = sync.loaded(.after, address: "/about/", host: "w2.r")
             #expect(restored == nil)
+        }
+    }
+
+    @Suite struct Reloading {
+        private let started = url("heres-site://\(host)/b.html"), committed = url("heres-site://\(host)/a.html")
+        private let requested = url("heres-site://\(host)/")
+
+        @Test func aSideStillLoadingReloadsThePageItStartedNotTheLastOneCommitted() {
+            #expect(PreviewReload.url(loading: true, down: false, started: started, committed: committed, requested: requested) == started)
+        }
+
+        @Test func aSideWhoseLoadFailedOrWhoseProcessStoppedReloadsThePageItStarted() {
+            #expect(PreviewReload.url(loading: false, down: true, started: started, committed: committed, requested: requested) == started)
+        }
+
+        @Test func aSideThatStartedNoPageReloadsItsLastCommittedElseTheRequestedOne() {
+            #expect(PreviewReload.url(loading: true, down: false, started: nil, committed: committed, requested: requested) == committed)
+            #expect(PreviewReload.url(loading: true, down: false, started: nil, committed: nil, requested: requested) == requested)
+        }
+
+        @Test func aLoadedSideReloadsInPlace() {
+            #expect(PreviewReload.url(loading: false, down: false, started: started, committed: committed, requested: requested) == nil)
         }
     }
 }

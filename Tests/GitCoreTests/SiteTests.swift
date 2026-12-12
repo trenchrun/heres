@@ -55,6 +55,31 @@ private let sha256 = "6ef19b41225c5369f1c104d45d8d85efa9b057b53b14b4b9b939dd74de
     func anyOtherFileIsAnOctetStream(path: String) {
         #expect(GitClient.siteContentType(of: path) == "application/octet-stream")
     }
+
+    @Test(arguments: [
+        "<!doctype html><meta charset=\"windows-1252\"><p>Caf\u{e9}</p>",
+        "<HTML><HEAD><META HTTP-EQUIV=\"Content-Type\" CONTENT=\"text/html; charset=Shift_JIS\"></HEAD>",
+    ])
+    func aPageNamingItsCharsetInAMetaTagIsServedWithoutUTF8(page: String) {
+        #expect(GitClient.siteContentType(of: "index.html", content: Data(page.utf8)) == "text/html")
+    }
+
+    @Test(arguments: [
+        "<!doctype html><meta name=\"viewport\" content=\"width=device-width\"><p>charset</p>",
+        String(repeating: " ", count: 1_024) + "<meta charset=\"windows-1252\">",
+    ])
+    func aPageWithoutAMetaCharsetInItsFirst1024BytesIsServedAsUTF8(page: String) {
+        #expect(GitClient.siteContentType(of: "index.html", content: Data(page.utf8)) == "text/html; charset=utf-8")
+    }
+
+    @Test func aStylesheetStartingWithACharsetRuleIsServedWithoutUTF8() {
+        #expect(GitClient.siteContentType(of: "styles.css", content: Data("@charset \"iso-8859-1\";\nbody {}\n".utf8)) == "text/css")
+    }
+
+    @Test(arguments: [("styles.css", "body {}\n", "text/css; charset=utf-8"), ("app.js", "@charset \"iso-8859-1\";", "text/javascript; charset=utf-8")])
+    func anyOtherFileKeepsTheTypeOfItsExtension(path: String, content: String, type: String) {
+        #expect(GitClient.siteContentType(of: path, content: Data(content.utf8)) == type)
+    }
 }
 
 enum SiteSide: CustomTestStringConvertible, CaseIterable {
@@ -154,10 +179,30 @@ enum SiteSide: CustomTestStringConvertible, CaseIterable {
         #expect(try await repo.serve("/draft", .commit) == .notFound(page: notFoundBytes))
     }
 
-    @Test func anIgnoredFileIsServedInTheWorkingTree() async throws {
+    @Test func anIgnoredFileIsNotServedInTheWorkingTree() async throws {
         let repo = try SiteRepo.require()
 
-        #expect(try await repo.serve("/build.log", .workingTree) == .file(path: "build.log", bytes: Data("built\n".utf8)))
+        #expect(try await repo.serve("/build.log", .workingTree) == .notFound(page: notFoundBytes))
+    }
+
+    @Test(arguments: ["/.git/config", "/.git/HEAD", "/.GIT/config"])
+    func aFileInTheGitFolderIsNotServedInTheWorkingTree(address: String) async throws {
+        let repo = try SiteRepo.require()
+
+        #expect(try await repo.serve(address, .workingTree) == .notFound(page: notFoundBytes))
+    }
+
+    @Test(arguments: ["/private", "/private/"])
+    func anIgnoredFoldersPageIsNotServedOrRedirectedToInTheWorkingTree(address: String) async throws {
+        let repo = try SiteRepo.require()
+
+        #expect(try await repo.serve(address, .workingTree) == .notFound(page: notFoundBytes))
+    }
+
+    @Test func anIgnoredNotFoundPageIsNotServedInTheWorkingTree() async throws {
+        let repo = try SiteRepo.require()
+
+        #expect(try await repo.serve("/missing", .workingTree, root: "private") == .notFound(page: nil))
     }
 }
 
@@ -200,7 +245,7 @@ private struct SiteRepo: Sendable {
         try repo.write("styles.css", bytes: stylesBytes)
         try repo.write("404.html", String(decoding: notFoundBytes, as: UTF8.self))
         try repo.write("large.bin", bytes: Data(count: GitClient.siteFileLimit + 1))
-        try repo.write(".gitignore", "*.log\n")
+        try repo.write(".gitignore", "*.log\nprivate/\n")
         try repo.symlink("link.html", to: "plans.html")
         try repo.symlink("linked", to: "about")
         let vendor = repo.builder(forWorktree: repo.root.appendingPathComponent("vendor"))
@@ -210,6 +255,8 @@ private struct SiteRepo: Sendable {
         let commit = try CommitHash(repo.commit("Add the site"))
         try repo.write("draft.html", "<p>draft.html</p>\n")
         try repo.write("build.log", "built\n")
+        try repo.write("private/index.html", "<p>private/index.html</p>\n")
+        try repo.write("private/404.html", "<p>Private 404</p>\n")
         let client = try await GitClient.open(repo.root, runner: makeRunner(home: repo.directory))
         return SiteRepo(home: repo.directory, root: repo.root, client: client, commit: commit)
     }

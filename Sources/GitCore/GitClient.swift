@@ -132,8 +132,9 @@ public struct GitClient: Sendable {
         case .entries(let commit?, let paths):
             return GitResponse(outputs: ["entries": try await git(.treeEntries(commit, paths: paths))])
         case .entries(nil, let paths):
+            let unignored = try await unignoredFiles(paths)
             var working = ""
-            for path in paths {
+            for path in paths where unignored.contains(path.value) {
                 if let size = try workingSize(path) { working += "\(size)\t\(path.value)\u{0}" }
             }
             return GitResponse(outputs: ["working": working])
@@ -181,6 +182,11 @@ public struct GitClient: Sendable {
 
     func git(_ command: GitCommand) async throws(GitError) -> String {
         try await runner.run(command, in: root)
+    }
+
+    /// The working files among or under the paths that git tracks, or that are untracked and not ignored; never one in `.git`.
+    func unignoredFiles(_ paths: [RepoPath]) async throws(GitError) -> Set<String> {
+        Set(try await git(.unignoredFiles(paths)).split(separator: "\u{0}").map(String.init))
     }
 
     /// The attributes of the item at a path in a folder, read without following symlinks; nil when absent or reached through anything but folders.

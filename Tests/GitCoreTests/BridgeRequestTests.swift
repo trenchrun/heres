@@ -690,6 +690,11 @@ private func switchParams(
             == .preview(PreviewRequest(frames: [], siteWidth: 390)))
     }
 
+    @Test func previewDecodesItsPickCount() throws {
+        #expect(try BridgeRequest.decode(kind: "preview", params: ["frames": .array([]), "siteWidth": .number(1280), "pick": .number(3)])
+            == .preview(PreviewRequest(frames: [], siteWidth: 1280, pick: 3)))
+    }
+
     @Test func previewTakesAnAddressOf4096Characters() throws {
         let address = "/" + String(repeating: "a", count: 4_095)
         let frame = previewFrame(side: "after", url: "heres-site://w0.r\(address)")
@@ -725,6 +730,9 @@ private func switchParams(
         (["frames": .array([]), "siteWidth": .number(4_001)], "siteWidth"),
         (["frames": .array([]), "siteWidth": .number(.nan)], "siteWidth"),
         (["frames": .array([]), "siteWidth": .number(1280), "layout": .string("single")], "layout"),
+        (["frames": .array([]), "siteWidth": .number(1280), "pick": .number(-1)], "pick"),
+        (["frames": .array([]), "siteWidth": .number(1280), "pick": .number(1.5)], "pick"),
+        (["frames": .array([]), "siteWidth": .number(1280), "pick": .string("1")], "pick"),
     ] as [([String: JSONValue], String)])
     func previewRefusesNamingItsField(params: [String: JSONValue], field: String) {
         #expect { try BridgeRequest.decode(kind: "preview", params: params) } throws: { invalidField($0) == field }
