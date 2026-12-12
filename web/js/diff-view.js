@@ -31,6 +31,8 @@ export function createDiffView(
     onLayoutChange = () => {},
     onImageLayoutChange = () => {},
     onChooseView = () => {},
+    previewOffer = () => false,
+    onPreview = () => {},
     onActivate = () => {},
     onSelectLines = () => {},
     onSelectNote = () => {},
@@ -64,7 +66,10 @@ export function createDiffView(
   const chooser = element('div', 'diff-chooser');
   chooser.setAttribute('role', 'group');
   chooser.hidden = true;
-  header.append(title, chooser, commentButton, toggle);
+  const previewButton = element('button', 'diff-preview');
+  previewButton.hidden = true;
+  previewButton.addEventListener('click', () => onPreview(headed));
+  header.append(title, chooser, previewButton, commentButton, toggle);
   const body = element('div', 'diff-body');
   root.append(header, body);
   const proseRoot = element('div', 'prose-scroll');
@@ -135,6 +140,9 @@ export function createDiffView(
     headed = change;
     header.hidden = change === null;
     title.replaceChildren(...(change === null ? [] : headerContent(change, words, embedded)));
+    previewButton.hidden = change === null || !previewOffer(change);
+    previewButton.textContent = words.site.preview;
+    previewButton.title = words.site.previewTitle;
   }
 
   function showChooser() {

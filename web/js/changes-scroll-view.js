@@ -16,6 +16,8 @@ export function createChangesScroll(
     sectionView = () => 'lines',
     chooser = () => null,
     onChooseView = () => {},
+    previewOffer = () => false,
+    onPreview = () => {},
     onLayoutChange = () => {},
     onImageLayoutChange = () => {},
     onSelectNote = () => {},
@@ -30,11 +32,17 @@ export function createChangesScroll(
   root.classList.add('changes-scroll');
   const scroller = element('div', 'changes-scroller');
   const summary = element('div', 'changes-summary');
+  const website = element('div', 'changes-website');
+  const websiteText = element('span', 'changes-website-text');
+  const websiteButton = element('button');
   const list = element('div', 'changes-list');
   const moreButton = element('button', 'changes-more');
   const message = element('div', 'pane-message');
   summary.hidden = true;
-  scroller.append(summary, list, moreButton);
+  website.hidden = true;
+  website.append(websiteText, websiteButton);
+  websiteButton.addEventListener('click', () => websiteLine?.onPreview());
+  scroller.append(summary, website, list, moreButton);
   root.append(scroller, message);
 
   let words = WORDS.gitTerms;
@@ -50,6 +58,7 @@ export function createChangesScroll(
   let generation = 0;
   // the message in place of the sections, a words key or a literal text, or null while the sections show
   let messageState = { key: 'select' };
+  let websiteLine = null;
   let cards = { byFile: new Map(), count: 0, editor: null };
   let currentNote = null;
   let currentComment = null;
@@ -126,6 +135,23 @@ export function createChangesScroll(
     return entry;
   }
 
+  // keeps the sections in view in place, as the summary does
+  function changeTop(change) {
+    if (scroller.scrollTop > 0) {
+      anchored(change);
+      return;
+    }
+    change();
+    updateAnchor();
+  }
+
+  function showWebsite() {
+    website.hidden = websiteLine === null;
+    websiteText.textContent = websiteLine?.text ?? '';
+    websiteButton.textContent = words.site.preview;
+    websiteButton.title = words.site.lineTitle;
+  }
+
   function removeEntry(entry) {
     entry.view?.dispose();
     resizes.unobserve(entry.node);
@@ -148,6 +174,8 @@ export function createChangesScroll(
         onImageLayoutChange(value);
       },
       onChooseView,
+      previewOffer,
+      onPreview,
       onActivate: () => onActivate(entry.key),
       onSelectLines: (positions) => onSelectLines(entry.key, positions),
       onSelectNote,
@@ -412,17 +440,21 @@ export function createChangesScroll(
     /** Shows the changes' summary line above the first section, or none for ''. */
     setSummary(text) {
       if (text === summary.textContent) return;
-      const change = () => {
+      // at the top the line shows; further down the sections in view stay in place
+      changeTop(() => {
         summary.textContent = text;
         summary.hidden = text === '';
-      };
-      // at the top the line shows; further down the sections in view stay in place
-      if (scroller.scrollTop > 0) {
-        anchored(change);
+      });
+    },
+    /** Shows the Website line under the summary, with Preview, or none for null. */
+    setWebsite(line) {
+      const shown = websiteLine;
+      websiteLine = line;
+      if (line?.text === shown?.text) {
+        showWebsite();
         return;
       }
-      change();
-      updateAnchor();
+      changeTop(showWebsite);
     },
     /** Shows the Comment button in the loaded sections' headers while `on`. */
     setCommenting(on) {
@@ -471,6 +503,7 @@ export function createChangesScroll(
       }
       if (messageState === null) showMore(sectionsOf(changes, { showAll }).more);
       else if (messageState.key !== undefined) message.textContent = words.scroll[messageState.key];
+      showWebsite();
     },
   };
 }

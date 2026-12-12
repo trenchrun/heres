@@ -39,7 +39,7 @@ public enum ToolCatalog {
         Tool(id: "commitPane", region: .details), Tool(id: "timelineCard", region: .details),
         Tool(id: "lineDiff", region: .changes), Tool(id: "whatChanged", region: .changes),
         Tool(id: "renderedMarkdown", region: .fileViews), Tool(id: "readingView", region: .fileViews), Tool(id: "imageCompare", region: .fileViews),
-        Tool(id: "svgCompare", region: .fileViews),
+        Tool(id: "svgCompare", region: .fileViews), Tool(id: "sitePreview", region: .fileViews),
         Tool(id: "uncommitted", region: .workingState), Tool(id: "unsaved", region: .workingState), Tool(id: "worktrees", region: .workingState),
         Tool(id: "drafts", region: .workingState), Tool(id: "ranges", region: .workingState),
         Tool(id: "status", region: .agent), Tool(id: "plainStatus", region: .agent), Tool(id: "notes", region: .agent),

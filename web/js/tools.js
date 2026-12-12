@@ -24,6 +24,7 @@ export const TOOL_NAMES = {
   readingView: 'Reading view',
   imageCompare: 'Image compare',
   svgCompare: 'SVG compare',
+  sitePreview: 'Website preview',
   workingState: 'Working state',
   uncommitted: 'Uncommitted',
   unsaved: 'Unsaved changes',
@@ -69,6 +70,7 @@ const COMMAND_TOOLS = {
   toggleUncommitted: ['uncommitted'],
   focusSearch: ['laneGraph'],
   toggleDiffLayout: ['lineDiff', 'whatChanged'],
+  toggleWebsite: ['sitePreview'],
   fetch: ['fetch'],
   pull: ['pull'],
   getLatest: ['getLatest'],
@@ -130,6 +132,7 @@ export function shownControls(tools) {
     reviewWork: on('ranges'),
     removeWorktree: on('cleanUp'),
     filesPane: !on('whatChanged'),
+    websiteToggle: on('sitePreview'),
   };
 }
 

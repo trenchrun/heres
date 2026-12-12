@@ -201,6 +201,17 @@ import RepoBuilder
         }
     }
 
+    @Test func siteFilesAndMentionsOfBlobsAPartialCloneLacksThrowContentsNotDownloaded() async throws {
+        try await withPartialClone(filter: "blob:none") { source, _, client in
+            let commit = try CommitHash(source.revParse("HEAD~1"))
+
+            await #expect(throws: GitError.contentsNotDownloaded) {
+                try await client.siteFile(SiteLocation(version: .commit(commit), root: nil), address: "/src/b.txt")
+            }
+            await #expect(throws: GitError.contentsNotDownloaded) { try await client.run(.mentions(at: commit, root: nil, names: ["b2"])) }
+        }
+    }
+
     @Test(arguments: ["blob:none", "tree:0"])
     func commitDetailsNeedNoDownload(filter: String) async throws {
         try await withPartialClone(filter: filter) { source, clone, client in

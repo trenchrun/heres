@@ -31,7 +31,9 @@ private func readCommands() throws -> [GitCommand] {
         .branchTips, .mergedBranches(into: hash), .unmergedCount(tip: hash, base: other),
         .tracks(nil), .tracks(try RefName("refs/heads/a")), .headBranch, .leftBehindCount, .stashEntries,
         .fileDiff(commit: hash, parent: .emptyTree, path: try RepoPath("a.txt"), oldPath: nil, context: .wholeFile, emptyTree: sha1EmptyTree),
-        .treeEntry(hash, path: try RepoPath("a.txt")), .blob(other),
+        .treeEntry(hash, path: try RepoPath("a.txt")), .blob(other), .treeEntries(hash, paths: [try RepoPath("a.txt")]),
+        .mentions(at: hash, root: nil, names: ["a.css"]), .mentions(at: nil, root: try RepoPath("docs"), names: ["a.css"]),
+        .unignoredFiles([try RepoPath("a.txt")]),
     ] + (try uncommittedDiffCommands())
 }
 
@@ -445,6 +447,38 @@ private func stashEntry() throws -> StashEntry {
         #expect(GitCommand.treeEntry(try CommitHash(commitA), path: try RepoPath("-p")).arguments == global + [
             "ls-tree", "-z", "--format=%(objectmode) %(objecttype) %(objectname) %(objectsize)", "--end-of-options", commitA, "--", "-p",
         ])
+    }
+
+    @Test func treeEntriesListEachPathsModeTypeIdSizeAndPathAtTheCommitAfterEndOfOptions() throws {
+        let command = GitCommand.treeEntries(try CommitHash(commitA), paths: [try RepoPath("about"), try RepoPath("-p/index.html")])
+        #expect(command.arguments == global + [
+            "ls-tree", "-z", "--format=%(objectmode) %(objecttype) %(objectname) %(objectsize)%x09%(path)", "--end-of-options", commitA, "--",
+            "about", "-p/index.html",
+        ])
+        #expect(command.allowedExitCodes == [0])
+    }
+
+    @Test func mentionsAtACommitSearchTheFolderForTheFixedNamesAndAllowExitOneForNoMatch() throws {
+        let command = GitCommand.mentions(at: try CommitHash(commitA), root: try RepoPath("docs"), names: ["styles.css", "-e"])
+        #expect(command.arguments == global + [
+            "grep", "-l", "-z", "-I", "-F", "--no-color", "--no-line-number", "--no-column", "--no-recurse-submodules",
+            "-e", "styles.css", "-e", "-e", commitA, "--", "docs",
+        ])
+        #expect(command.allowedExitCodes == [0, 1])
+    }
+
+    @Test func mentionsInTheWorkingTreeSearchUntrackedFilesTooAndWithoutAFolderTheTopLevel() {
+        let command = GitCommand.mentions(at: nil, root: nil, names: ["logo.png"])
+        #expect(command.arguments == global + [
+            "grep", "-l", "-z", "-I", "-F", "--no-color", "--no-line-number", "--no-column", "--no-recurse-submodules", "--untracked", "-e", "logo.png", "--",
+        ])
+        #expect(command.allowedExitCodes == [0, 1])
+    }
+
+    @Test func unignoredFilesListTheTrackedAndTheUntrackedNotIgnoredFilesAmongOrUnderThePaths() throws {
+        let command = GitCommand.unignoredFiles([try RepoPath("index.html"), try RepoPath("-p/index.html")])
+        #expect(command.arguments == global + ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "index.html", "-p/index.html"])
+        #expect(command.allowedExitCodes == [0])
     }
 
     @Test func blobPrintsTheBlobsBytes() throws {

@@ -102,7 +102,7 @@ final class Recorder {
         case .git(let request):
             reply = await BridgeReply.run(request, on: client)
         case .prefs, .setPrefs, .copyText, .takeNavigation, .showWorktree, .setSelection, .sendSelection, .setReview, .sendReview, .takeReplies, .contextMenu,
-             .revealInFinder, .link, .agentStatus, .takeAutoFetch, .mode, .setTool:
+             .revealInFinder, .link, .agentStatus, .takeAutoFetch, .mode, .setTool, .preview, .previewCommand, .chooseSiteFolder:
             throw ToolError(description: "\(kind) is answered by the bridge itself and isn't recorded.")
         case .action, .removeWorktree, .cleanUp, .switchBranch, .createBranch:
             throw ToolError(description: "\(kind) is an action that writes to the repo and isn't recorded.")
@@ -393,8 +393,12 @@ func recordWebsite() async throws {
     try await recorder.record("cleanupCandidates")
     let detachedHead = JSONValue.string(try repo.revParse("worktrees/quiet-river/HEAD"))
     let log = try await recorder.record("log", ["scope": .string("all"), "heads": .array([detachedHead])])
-    for commit in try commits(log) { try await recordCommit(commit, with: recorder) }
+    for commit in try commits(log) {
+        try await recordCommit(commit, with: recorder)
+        try await recordSiteReads(of: commit, with: recorder)
+    }
     try await recordUncommitted(with: recorder)
+    try await recordUncommittedSiteReads(with: recorder)
 
     guard recorder.failures.isEmpty else {
         throw ToolError(description: "Requests failed on the website repo:\n" + recorder.failures.joined(separator: "\n"))
@@ -402,6 +406,58 @@ func recordWebsite() async throws {
     let file = webRoot.appendingPathComponent("test/fixtures/website.json")
     try recorder.write(to: file)
     print("Wrote \(file.path)")
+}
+
+/// The paths the preview's `entries` request reads to find a version's site: the index page of each folder it looks in.
+let siteIndexPaths = ["index.html", "docs/index.html", "public/index.html", "site/index.html"]
+
+/// Records the site reads the preview makes for a commit's changes against each parent, with the site at the top level.
+@MainActor
+func recordSiteReads(of commit: (hash: String, parents: [String], subject: String), with recorder: Recorder) async throws {
+    for parent in commit.parents.isEmpty ? ["empty"] : commit.parents {
+        let params: [String: JSONValue] = ["hash": .string(commit.hash), "parent": .string(parent)]
+        guard case .string(let diffTree) = try await recorder.record("changes", params)?["diffTree"] else { continue }
+        try await recordSiteReads(at: commit.hash, changed: try Change.parse(diffTree).flatMap { [$0.path] + [$0.oldPath].compactMap { $0 } }, with: recorder)
+    }
+}
+
+/// Records the site reads the preview makes for the uncommitted changes against HEAD, untracked files among them.
+@MainActor
+func recordUncommittedSiteReads(with recorder: Recorder) async throws {
+    guard let data = try await recorder.record("uncommitted"), case .string(let status) = data["status"], case .string(let diffIndex) = data["diffIndex"] else {
+        throw ToolError(description: "The uncommitted reply lacks its status or diffIndex output.")
+    }
+    let changed = try Change.parse(diffIndex).flatMap { [$0.path] + [$0.oldPath].compactMap { $0 } } + untrackedFiles(status)
+    try await recordSiteReads(at: nil, changed: changed, with: recorder)
+}
+
+/// Records `entries` of the site folders' index pages at a version, then the `mentions` of the changed files' names and of the files naming them.
+@MainActor
+func recordSiteReads(at hash: String?, changed: [String], with recorder: Recorder) async throws {
+    let version: [String: JSONValue] = hash.map { ["hash": .string($0)] } ?? [:]
+    try await recorder.record("entries", version.merging(["paths": .array(siteIndexPaths.map(JSONValue.string))]) { $1 })
+    let first = siteNames(changed, excluding: [])
+    guard !first.isEmpty else { return }
+    let data = try await recorder.record("mentions", version.merging(["names": .array(first.map(JSONValue.string))]) { $1 })
+    guard case .string(let output) = data?["files"] else { return }
+    let files = try output.split(separator: "\0").map { file in
+        guard let hash else { return String(file) }
+        guard file.hasPrefix(hash + ":") else { throw ToolError(description: "Unexpected git grep file \(file): expected \(hash): before its path.") }
+        return String(file.dropFirst(hash.count + 1))
+    }
+    let second = siteNames(files, excluding: Set(first))
+    guard !second.isEmpty else { return }
+    try await recorder.record("mentions", version.merging(["names": .array(second.map(JSONValue.string))]) { $1 })
+}
+
+/// The base names of the paths that aren't pages and aren't excluded, deduplicated, in UTF-16 order as JavaScript sorts, at most 100.
+func siteNames(_ paths: [String], excluding excluded: Set<String>) -> [String] {
+    let names = Set(paths.compactMap { path -> String? in
+        let name = String(path.split(separator: "/").last ?? "")
+        let isPage = [".html", ".htm"].contains { name.lowercased().hasSuffix($0) }
+        return isPage || excluded.contains(name) ? nil : name
+    })
+    return Array(names.sorted { $0.utf16.lexicographicallyPrecedes($1.utf16) }.prefix(BridgeRequest.mentionsNamesLimit))
 }
 
 /// Records the book repo's history and uncommitted changes, with its images' contents at every commit and in the working tree, into the committed fixtures.

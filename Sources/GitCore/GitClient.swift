@@ -15,7 +15,7 @@ public struct GitClient: Sendable {
 
     public let repo: RepoInfo
     let runner: GitRunner
-    private let root: URL
+    let root: URL
     let emptyTree: String
 
     /// Opens the repo containing a folder; throws `notARepository` outside a work tree and `bareRepository` for a bare repo.
@@ -59,8 +59,13 @@ public struct GitClient: Sendable {
 
     /// Runs a request's git commands and returns their raw outputs; throws `contentsNotDownloaded` when a partial clone lacks objects they need.
     public func run(_ request: GitRequest) async throws(GitError) -> GitResponse {
+        try await withoutLazyFetch { () async throws(GitError) in try await outputs(of: request) }
+    }
+
+    /// Runs reads, throwing `contentsNotDownloaded` when git refuses to fetch a partial clone's missing objects for them.
+    func withoutLazyFetch<T>(_ read: () async throws(GitError) -> T) async throws(GitError) -> T {
         do {
-            return try await outputs(of: request)
+            return try await read()
         } catch .failed(exitCode: 128, let stderr) where stderr.contains(/transport '[^'\n]+' not allowed/) {
             // reads use no transport otherwise, so git's protocol check only refuses a lazy fetch of missing objects
             throw .contentsNotDownloaded
@@ -124,6 +129,17 @@ public struct GitClient: Sendable {
         case .content(nil, let path):
             guard let file = try workingFile(path, limit: Self.contentLimit) else { return GitResponse(outputs: ["working": "", "content": ""]) }
             return GitResponse(outputs: ["working": "\(file.size)\n", "content": file.bytes?.base64EncodedString() ?? ""])
+        case .entries(let commit?, let paths):
+            return GitResponse(outputs: ["entries": try await git(.treeEntries(commit, paths: paths))])
+        case .entries(nil, let paths):
+            let unignored = try await unignoredFiles(paths)
+            var working = ""
+            for path in paths where unignored.contains(path.value) {
+                if let size = try workingSize(path) { working += "\(size)\t\(path.value)\u{0}" }
+            }
+            return GitResponse(outputs: ["working": working])
+        case .mentions(let commit, let root, let names):
+            return GitResponse(outputs: ["files": try await git(.mentions(at: commit, root: root, names: names))])
         }
     }
 
@@ -168,6 +184,11 @@ public struct GitClient: Sendable {
         try await runner.run(command, in: root)
     }
 
+    /// The working files among or under the paths that git tracks, or that are untracked and not ignored; never one in `.git`.
+    func unignoredFiles(_ paths: [RepoPath]) async throws(GitError) -> Set<String> {
+        Set(try await git(.unignoredFiles(paths)).split(separator: "\u{0}").map(String.init))
+    }
+
     /// The attributes of the item at a path in a folder, read without following symlinks; nil when absent or reached through anything but folders.
     static func attributes(of path: RepoPath, in folder: URL) -> [FileAttributeKey: Any]? {
         let components = path.value.split(separator: "/")
@@ -187,12 +208,18 @@ public struct GitClient: Sendable {
         return "\(file.size)\n" + (file.bytes.map { String(decoding: $0, as: UTF8.self) } ?? "")
     }
 
-    // a regular working file's size, and its bytes when within the limit; nil when absent, not a regular file or reached through a symlink
-    private func workingFile(_ path: RepoPath, limit: Int) throws(GitError) -> (size: Int, bytes: Data?)? {
+    /// A regular working file's size; nil when absent, not a regular file or reached through a symlink.
+    func workingSize(_ path: RepoPath) throws(GitError) -> Int? {
         guard let attributes = Self.attributes(of: path, in: root), attributes[.type] as? FileAttributeType == .typeRegular else { return nil }
         guard let size = (attributes[.size] as? NSNumber)?.intValue else {
             throw .failed(exitCode: -1, stderr: "Could not read the size of “\(path.value)” in the working tree.")
         }
+        return size
+    }
+
+    /// A regular working file's size, and its bytes when within the limit; nil when absent, not a regular file or reached through a symlink.
+    func workingFile(_ path: RepoPath, limit: Int) throws(GitError) -> (size: Int, bytes: Data?)? {
+        guard let size = try workingSize(path) else { return nil }
         guard size <= limit else { return (size, nil) }
         do {
             let handle = try FileHandle(forReadingFrom: URL(fileURLWithPath: root.path + "/" + path.value))

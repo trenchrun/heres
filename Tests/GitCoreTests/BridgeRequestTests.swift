@@ -20,6 +20,21 @@ private let selectionParams: [String: JSONValue] = [
     "commit": .string(hashA), "parent": .string(hashB), "file": .object(["path": .string("a.txt")]), "lines": .array([line()]), "truncated": .bool(false),
 ]
 
+private func strings(_ items: [String] = []) -> JSONValue {
+    .array(items.map(JSONValue.string))
+}
+
+private func previewFrame(
+    side: String = "after", url: String = "heres-site://w0.r/", x: Double = 0, y: Double = 0, width: Double = 300, height: Double = 200,
+    visible: Bool = true, extra: [String: JSONValue] = [:]
+) -> JSONValue {
+    let frame: [String: JSONValue] = [
+        "side": .string(side), "url": .string(url), "x": .number(x), "y": .number(y), "width": .number(width), "height": .number(height),
+        "visible": .bool(visible),
+    ]
+    return .object(frame.merging(extra) { $1 })
+}
+
 private let reviewID = "8F0C2D4E-1B2A-4C3D-9E8F-0A1B2C3D4E5F"
 
 private func codedComment(_ number: Int, file: JSONValue = .string("a.txt")) -> JSONValue {
@@ -207,6 +222,55 @@ private func switchParams(
 
     @Test func untrackedDiffDecodes() throws {
         #expect(try BridgeRequest.decode(kind: "untrackedDiff", params: ["path": "notes/todo.txt"]) == .git(.untrackedDiff(RepoPath("notes/todo.txt"))))
+    }
+
+    @Test func entriesDecodeAtACommit() throws {
+        #expect(try BridgeRequest.decode(kind: "entries", params: ["hash": hashA, "paths": ["index.html", "docs/index.html"]])
+            == .git(.entries(at: CommitHash(hashA), paths: [RepoPath("index.html"), RepoPath("docs/index.html")])))
+    }
+
+    @Test func entriesWithoutAHashDecodeForTheWorkingTree() throws {
+        #expect(try BridgeRequest.decode(kind: "entries", params: ["hash": NSNull(), "paths": ["index.html"]])
+            == .git(.entries(at: nil, paths: [RepoPath("index.html")])))
+    }
+
+    @Test func mentionsDecodeAtACommitUnderAFolder() throws {
+        #expect(try BridgeRequest.decode(kind: "mentions", params: ["hash": hashA, "root": "docs", "names": ["styles.css", "logo.png"]])
+            == .git(.mentions(at: CommitHash(hashA), root: RepoPath("docs"), names: ["styles.css", "logo.png"])))
+    }
+
+    @Test func mentionsWithoutAHashOrAFolderDecodeForTheWorkingTreesTopLevel() throws {
+        #expect(try BridgeRequest.decode(kind: "mentions", params: ["root": NSNull(), "names": ["styles.css"]])
+            == .git(.mentions(at: nil, root: nil, names: ["styles.css"])))
+    }
+
+    @Test func entriesTakeEightPathsAndMentionsAHundredNamesOf255Bytes() throws {
+        let paths = (1...8).map { "p\($0).html" }, names = (0..<100).map { "x\($0 / 10)\($0 % 10)" + String(repeating: "é", count: 126) }
+
+        #expect(try BridgeRequest.decode(kind: "entries", params: ["paths": paths]) == .git(.entries(at: nil, paths: try paths.map(RepoPath.init))))
+        #expect(try BridgeRequest.decode(kind: "mentions", params: ["names": names]) == .git(.mentions(at: nil, root: nil, names: names)))
+    }
+
+    @Test(arguments: [
+        ([:], "paths"), (["paths": .string("index.html")], "paths"), (["paths": strings()], "paths"),
+        (["paths": strings((1...9).map { "p\($0)" })], "paths"), (["paths": .array([.number(7)])], "paths[0]"),
+        (["paths": strings(["index.html", "../x.html"])], "paths[1]"), (["paths": strings(["/etc/passwd"])], "paths[0]"),
+        (["paths": strings(["a"]), "hash": .string("HEAD")], "hash"), (["paths": strings(["a"]), "root": .string("docs")], "root"),
+    ] as [([String: JSONValue], String)])
+    func entriesRefusalsNameTheField(params: [String: JSONValue], field: String) {
+        #expect { try BridgeRequest.decode(kind: "entries", params: params) } throws: { invalidField($0) == field }
+    }
+
+    @Test(arguments: [
+        ([:], "names"), (["names": .string("a.css")], "names"), (["names": strings()], "names"),
+        (["names": strings((1...101).map { "n\($0)" })], "names"), (["names": .array([.number(7)])], "names[0]"),
+        (["names": strings(["a.css", ""])], "names[1]"), (["names": strings([String(repeating: "é", count: 128)])], "names[0]"),
+        (["names": strings(["a\u{0}b"])], "names[0]"), (["names": strings(["a\nb"])], "names[0]"), (["names": strings(["css/a.css"])], "names[0]"),
+        (["names": strings(["a"]), "root": .string("../docs")], "root"), (["names": strings(["a"]), "hash": .string("main")], "hash"),
+        (["names": strings(["a"]), "paths": strings(["a"])], "paths"),
+    ] as [([String: JSONValue], String)])
+    func mentionsRefusalsNameTheField(params: [String: JSONValue], field: String) {
+        #expect { try BridgeRequest.decode(kind: "mentions", params: params) } throws: { invalidField($0) == field }
     }
 
     @Test func blobsDecode() throws {
@@ -601,6 +665,98 @@ private func switchParams(
     ] as [([String: JSONValue], String)])
     func setToolRefusesNamingItsField(params: [String: JSONValue], field: String) {
         #expect { try BridgeRequest.decode(kind: "setTool", params: params) } throws: { invalidField($0) == field }
+    }
+
+    @Test func previewDecodesItsFramesAndSiteWidth() throws {
+        let before = previewFrame(side: "before", url: "heres-site://\(hashA).r/plans.html?x=1#top", x: 0, y: 40.5, visible: false)
+        let after = previewFrame(side: "after", url: "heres-site://w3.r646f6373/a%20b/", x: 300, y: 40.5)
+
+        let request = try BridgeRequest.decode(kind: "preview", params: ["frames": .array([before, after]), "siteWidth": .number(1280)])
+
+        #expect(request == .preview(PreviewRequest(frames: [
+            PreviewFrame(
+                side: .before, location: SiteLocation(version: .commit(try CommitHash(hashA)), root: nil), address: "/plans.html?x=1#top",
+                x: 0, y: 40.5, width: 300, height: 200, visible: false
+            ),
+            PreviewFrame(
+                side: .after, location: SiteLocation(version: .workingTree(generation: 3), root: try RepoPath("docs")), address: "/a%20b/",
+                x: 300, y: 40.5, width: 300, height: 200, visible: true
+            ),
+        ], siteWidth: 1280)))
+    }
+
+    @Test func previewWithoutFramesDecodes() throws {
+        #expect(try BridgeRequest.decode(kind: "preview", params: ["frames": .array([]), "siteWidth": .number(390)])
+            == .preview(PreviewRequest(frames: [], siteWidth: 390)))
+    }
+
+    @Test func previewDecodesItsPickCount() throws {
+        #expect(try BridgeRequest.decode(kind: "preview", params: ["frames": .array([]), "siteWidth": .number(1280), "pick": .number(3)])
+            == .preview(PreviewRequest(frames: [], siteWidth: 1280, pick: 3)))
+    }
+
+    @Test func previewTakesAnAddressOf4096Characters() throws {
+        let address = "/" + String(repeating: "a", count: 4_095)
+        let frame = previewFrame(side: "after", url: "heres-site://w0.r\(address)")
+
+        let request = try BridgeRequest.decode(kind: "preview", params: ["frames": .array([frame]), "siteWidth": .number(200)])
+
+        guard case .preview(let decoded) = request else { Issue.record("expected a preview request"); return }
+        #expect(decoded.frames.map(\.address) == [address])
+    }
+
+    @Test(arguments: [
+        (["siteWidth": .number(1280)], "frames"),
+        (["frames": .string("x"), "siteWidth": .number(1280)], "frames"),
+        (["frames": .array([previewFrame(side: "before"), previewFrame(side: "after"), previewFrame(side: "after")]), "siteWidth": .number(1280)], "frames"),
+        (["frames": .array([previewFrame(side: "after"), previewFrame(side: "after")]), "siteWidth": .number(1280)], "frames[1].side"),
+        (["frames": .array([previewFrame(side: "left")]), "siteWidth": .number(1280)], "frames[0].side"),
+        (["frames": .array([previewFrame(url: "https://w0.r/")]), "siteWidth": .number(1280)], "frames[0].url"),
+        (["frames": .array([previewFrame(url: "heres://app/index.html")]), "siteWidth": .number(1280)], "frames[0].url"),
+        (["frames": .array([previewFrame(url: "heres-site://main.r/")]), "siteWidth": .number(1280)], "frames[0].url"),
+        (["frames": .array([previewFrame(url: "heres-site://w0.r2e2e/")]), "siteWidth": .number(1280)], "frames[0].url"),
+        (["frames": .array([previewFrame(url: "heres-site://w0.r")]), "siteWidth": .number(1280)], "frames[0].url"),
+        (["frames": .array([previewFrame(url: "heres-site://w0.r?a")]), "siteWidth": .number(1280)], "frames[0].url"),
+        (["frames": .array([previewFrame(url: "heres-site://w0.r/" + String(repeating: "a", count: 4_096))]), "siteWidth": .number(1280)], "frames[0].url"),
+        (["frames": .array([previewFrame(x: -1)]), "siteWidth": .number(1280)], "frames[0].x"),
+        (["frames": .array([previewFrame(y: .infinity)]), "siteWidth": .number(1280)], "frames[0].y"),
+        (["frames": .array([previewFrame(width: 0)]), "siteWidth": .number(1280)], "frames[0].width"),
+        (["frames": .array([previewFrame(height: -.infinity)]), "siteWidth": .number(1280)], "frames[0].height"),
+        (["frames": .array([previewFrame(height: .nan)]), "siteWidth": .number(1280)], "frames[0].height"),
+        (["frames": .array([previewFrame(extra: ["z": .number(1)])]), "siteWidth": .number(1280)], "frames[0].z"),
+        (["frames": .array([previewFrame(extra: ["visible": .string("yes")])]), "siteWidth": .number(1280)], "frames[0].visible"),
+        (["frames": .array([])], "siteWidth"),
+        (["frames": .array([]), "siteWidth": .number(199)], "siteWidth"),
+        (["frames": .array([]), "siteWidth": .number(4_001)], "siteWidth"),
+        (["frames": .array([]), "siteWidth": .number(.nan)], "siteWidth"),
+        (["frames": .array([]), "siteWidth": .number(1280), "layout": .string("single")], "layout"),
+        (["frames": .array([]), "siteWidth": .number(1280), "pick": .number(-1)], "pick"),
+        (["frames": .array([]), "siteWidth": .number(1280), "pick": .number(1.5)], "pick"),
+        (["frames": .array([]), "siteWidth": .number(1280), "pick": .string("1")], "pick"),
+    ] as [([String: JSONValue], String)])
+    func previewRefusesNamingItsField(params: [String: JSONValue], field: String) {
+        #expect { try BridgeRequest.decode(kind: "preview", params: params) } throws: { invalidField($0) == field }
+    }
+
+    @Test(arguments: [("back", PreviewCommand.back), ("forward", .forward), ("reload", .reload)])
+    func previewCommandDecodes(name: String, command: PreviewCommand) throws {
+        #expect(try BridgeRequest.decode(kind: "previewCommand", params: ["command": .string(name)]) == .previewCommand(command))
+    }
+
+    @Test(arguments: [
+        ([:], "command"), (["command": .string("stop")], "command"), (["command": .number(1)], "command"),
+        (["command": .string("back"), "side": .string("after")], "side"),
+    ] as [([String: JSONValue], String)])
+    func previewCommandRefusesNamingItsField(params: [String: JSONValue], field: String) {
+        #expect { try BridgeRequest.decode(kind: "previewCommand", params: params) } throws: { invalidField($0) == field }
+    }
+
+    @Test func chooseSiteFolderDecodesWithoutParams() throws {
+        #expect(try BridgeRequest.decode(kind: "chooseSiteFolder", params: [:]) == .chooseSiteFolder)
+    }
+
+    @Test func chooseSiteFolderRejectsAParamNamingIt() {
+        #expect { try BridgeRequest.decode(kind: "chooseSiteFolder", params: ["path": .string("docs")]) } throws: { invalidField($0) == "path" }
     }
 
     @Test func removeWorktreeDecodesItsTargetAndWhetherASessionIsOpen() throws {

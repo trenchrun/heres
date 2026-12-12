@@ -25,6 +25,7 @@ const DESCRIPTIONS = {
   readingView: 'Text files as documents to read, with their changes marked inline.',
   imageCompare: 'Images side by side, or blended with a slider.',
   svgCompare: 'SVG files drawn side by side, or blended with a slider.',
+  sitePreview: "A site's pages before and after what's selected, from the folder holding its index.html, in place of the changes.",
   workingState: 'The work beside the commits.',
   uncommitted: 'The Uncommitted toggle and Show Uncommitted Changes, for the changes not yet committed.',
   unsaved: "The changes not saved as a version yet, as the first card of each folder's track in the timeline. With the lane graph, use Uncommitted.",

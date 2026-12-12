@@ -551,7 +551,8 @@ select {
 
 .uncommitted-toggle,
 .range-toggle,
-.agents-toggle {
+.agents-toggle,
+.website-toggle {
   display: flex;
   flex: none;
   align-items: center;
@@ -566,7 +567,8 @@ select {
 
 .uncommitted-toggle[aria-pressed='true'],
 .range-toggle[aria-pressed='true'],
-.agents-toggle[aria-pressed='true'] {
+.agents-toggle[aria-pressed='true'],
+.website-toggle[aria-pressed='true'] {
   border-color: var(--accent);
   background: var(--selection);
 }
@@ -593,7 +595,8 @@ select {
 .uncommitted-badge[hidden],
 .uncommitted-warning[hidden],
 .range-badge[hidden],
-.agents-toggle[hidden] {
+.agents-toggle[hidden],
+.website-toggle[hidden] {
   display: none;
 }
 
@@ -1711,6 +1714,28 @@ select {
   display: none;
 }
 
+/* the Website view takes the place of the files and diff panes or the one scroll, as the one scroll takes theirs */
+.panes.website {
+  grid-template-areas:
+    'log details'
+    'log details'
+    'site site';
+}
+
+.panes.website.without-details {
+  grid-template-areas:
+    'log site'
+    'log site'
+    'log site';
+}
+
+.panes:not(.website) > #site,
+.panes.website > #files,
+.panes.website > #diff,
+.panes.website > #changes {
+  display: none;
+}
+
 .panes.resizing {
   user-select: none;
 }
@@ -1801,6 +1826,15 @@ select {
 }
 
 .panes.without-details > #changes {
+  border-top: none;
+}
+
+#site {
+  grid-area: site;
+  border-top: 1px solid var(--border);
+}
+
+.panes.without-details > #site {
   border-top: none;
 }
 
@@ -2654,7 +2688,8 @@ select {
   padding-left: 0;
 }
 
-.diff-comment {
+.diff-comment,
+.diff-preview {
   flex: none;
   padding: 1px 8px;
   border: 1px solid var(--border);
@@ -2664,7 +2699,8 @@ select {
   font-size: 11px;
 }
 
-.diff-comment[hidden] {
+.diff-comment[hidden],
+.diff-preview[hidden] {
   display: none;
 }
 
@@ -3336,6 +3372,35 @@ tr.prose-highlight {
   overflow-wrap: anywhere;
 }
 
+/* the line naming the pages the changes affect, with Preview */
+.changes-website {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.changes-website[hidden] {
+  display: none;
+}
+
+.changes-website-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.changes-website button {
+  flex: none;
+  padding: 1px 8px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--fg);
+  font-size: 11px;
+}
+
 .changes-section {
   border-bottom: 1px solid var(--border);
 }
@@ -3610,4 +3675,158 @@ tr.prose-highlight {
 
 .mode-question-footer {
   margin: 16px 0 0;
+}
+
+/* the Website view: its chrome above a box per side, which the app covers with the side's live page */
+
+.site-view {
+  display: flex;
+  flex-direction: column;
+}
+
+.site-view [hidden] {
+  display: none !important;
+}
+
+.site-chrome {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--border);
+  background: var(--toolbar-bg);
+  font-size: 12px;
+}
+
+.site-picker {
+  min-width: 0;
+  max-width: 18rem;
+}
+
+.site-address {
+  flex: 1 1 8rem;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--fg-dim);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.site-navigation,
+.site-segmented {
+  display: flex;
+  flex: none;
+}
+
+.site-navigation button,
+.site-segmented button {
+  padding: 1px 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--fg);
+  font-size: 11px;
+}
+
+.site-navigation button + button,
+.site-segmented button + button {
+  border-left: none;
+}
+
+.site-navigation button:first-child,
+.site-segmented button:first-child {
+  border-radius: 4px 0 0 4px;
+}
+
+.site-navigation button:last-child,
+.site-segmented button:last-child {
+  border-radius: 0 4px 4px 0;
+}
+
+.site-segmented button[aria-pressed='true'] {
+  background: var(--selection);
+}
+
+.site-folder {
+  flex: none;
+  max-width: 12rem;
+}
+
+.site-close {
+  flex: none;
+  margin-left: auto;
+  padding: 0 5px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--fg-dim);
+  font-size: 15px;
+  line-height: 1;
+}
+
+.site-close:hover {
+  background: var(--selection-inactive);
+  color: var(--fg);
+}
+
+.site-message {
+  flex-direction: column;
+  height: auto;
+  white-space: pre-line;
+}
+
+.site-sides {
+  display: flex;
+  flex: 1;
+  gap: 8px;
+  min-height: 0;
+  padding: 8px;
+}
+
+.site-side {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.site-side-label {
+  flex: none;
+  color: var(--fg-dim);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.site-box {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 0;
+  padding: 12px;
+  overflow: hidden;
+  border: 1px dashed var(--border);
+  border-radius: 4px;
+  color: var(--fg-dim);
+  font-size: 12px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.site-box-url {
+  color: var(--fg);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+}
+
+.site-box[data-state='failed'] .site-box-status,
+.site-box[data-state='stopped'] .site-box-status {
+  color: var(--error);
 }

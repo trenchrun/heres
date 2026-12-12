@@ -1,0 +1,381 @@
+import Foundation
+import GitCore
+import Testing
+@testable import Heres
+
+private let host = "w4.r"
+private let otherHost = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.r"
+
+private func url(_ string: String) -> URL {
+    URL(string: string)!
+}
+
+private func text(_ response: SiteResponse) -> String {
+    String(decoding: response.body, as: UTF8.self)
+}
+
+private func frame(x: Double, y: Double, width: Double, height: Double) -> PreviewFrame {
+    PreviewFrame(
+        side: .after, location: SiteLocation(version: .workingTree(generation: 0), root: nil), address: "/", x: x, y: y, width: width, height: height,
+        visible: true
+    )
+}
+
+@Suite struct SitePreviewTests {
+    @Suite struct Responses {
+        @Test func aFileIsServedWithItsContentTypeAndLength() {
+            let response = SiteResponse.make(.success(.file(path: "css/site.css", bytes: Data("p{}".utf8))), address: "/css/site.css", method: "GET")
+
+            #expect(response == SiteResponse(status: 200, headers: ["Content-Type": "text/css; charset=utf-8", "Content-Length": "3"], body: Data("p{}".utf8)))
+        }
+
+        @Test func headSendsAFilesHeadersWithoutItsBody() {
+            let response = SiteResponse.make(.success(.file(path: "index.html", bytes: Data("<p>hi</p>".utf8))), address: "/", method: "HEAD")
+
+            #expect(response == SiteResponse(status: 200, headers: ["Content-Type": "text/html; charset=utf-8", "Content-Length": "9"], body: Data()))
+        }
+
+        @Test func aRedirectIsAPageThatRefreshesToTheEscapedAddress() {
+            let response = SiteResponse.make(.success(.redirect(to: "/about/?a=1&b=\"2\"")), address: "/about?a=1&b=\"2\"", method: "GET")
+
+            #expect(response.status == 200)
+            #expect(response.headers["Content-Type"] == "text/html; charset=utf-8")
+            #expect(text(response).contains("<meta http-equiv=\"refresh\" content=\"0; url=/about/?a=1&amp;b=&quot;2&quot;\">"))
+            #expect(response.headers["Content-Length"] == String(response.body.count))
+        }
+
+        @Test func aMissingAddressServesTheFoldersNotFoundPage() {
+            let page = Data("<h1>Lost</h1>".utf8)
+
+            let response = SiteResponse.make(.success(.notFound(page: page)), address: "/nope", method: "GET")
+
+            #expect(response == SiteResponse(status: 404, headers: ["Content-Type": "text/html; charset=utf-8", "Content-Length": "13"], body: page))
+        }
+
+        @Test func aMissingAddressWithoutANotFoundPageServesHeresPageNamingItEscaped() {
+            let response = SiteResponse.make(.success(.notFound(page: nil)), address: "/%3Cb%3E&x", method: "GET")
+
+            #expect(response.status == 404)
+            #expect(response.headers["Content-Type"] == "text/html; charset=utf-8")
+            #expect(text(response).contains("/&lt;b&gt;&amp;x isn't in this version of the site."))
+            #expect(!text(response).contains("<b>"))
+        }
+
+        @Test func aFileOver16MiBAnswers413() {
+            let response = SiteResponse.make(.success(.tooLarge(size: 20 << 20)), address: "/big.mp4", method: "GET")
+
+            #expect(response.status == 413)
+            #expect(response.headers["Content-Type"] == "text/plain; charset=utf-8")
+            #expect(text(response) == "This file is over 16 MiB.")
+        }
+
+        @Test func contentsNotDownloadedAnswers503WithItsMessage() {
+            let response = SiteResponse.make(.failure(.contentsNotDownloaded), address: "/", method: "GET")
+
+            #expect(response.status == 503)
+            #expect(response.headers["Content-Type"] == "text/plain; charset=utf-8")
+            #expect(text(response) == "This partial clone doesn't have these files' contents yet; they need downloading from its remote.")
+        }
+
+        @Test func anotherFailureAnswers500WithItsMessage() {
+            let response = SiteResponse.make(.failure(.failed(exitCode: 128, stderr: "fatal: bad object")), address: "/", method: "GET")
+
+            #expect(response.status == 500)
+            #expect(response.headers["Content-Type"] == "text/plain; charset=utf-8")
+            #expect(text(response) == "fatal: bad object")
+        }
+
+        @Test func aRefusedHostAnswers400() {
+            let response = SiteResponse.make(nil, address: "/", method: "GET")
+
+            #expect(response.status == 400)
+            #expect(response.headers["Content-Type"] == "text/plain; charset=utf-8")
+            #expect(!response.body.isEmpty)
+        }
+
+        @Test(arguments: ["POST", "PUT", "OPTIONS"])
+        func aMethodOtherThanGetOrHeadAnswers405WithoutABody(method: String) {
+            let response = SiteResponse.make(.success(.file(path: "index.html", bytes: Data("x".utf8))), address: "/", method: method)
+
+            #expect(response == SiteResponse(status: 405, headers: ["Content-Length": "0"], body: Data()))
+        }
+    }
+
+    @Suite struct Ledger {
+        private let task = ObjectIdentifier(NSObject())
+
+        @Test func aStartedTaskFinishesOnce() {
+            var ledger = TaskLedger()
+            ledger.start(task)
+
+            let finished = ledger.finish(task)
+            #expect(finished)
+            let again = ledger.finish(task)
+            #expect(!again)
+        }
+
+        @Test func aStoppedTaskCantFinish() {
+            var ledger = TaskLedger()
+            ledger.start(task)
+            ledger.stop(task)
+
+            let finished = ledger.finish(task)
+            #expect(!finished)
+        }
+
+        @Test func anUnknownTaskCantFinish() {
+            var ledger = TaskLedger()
+
+            let finished = ledger.finish(task)
+            #expect(!finished)
+        }
+    }
+
+    @Suite struct Geometry {
+        @Test func aFramesRectangleIsItsCSSRectangleAtPageZoom1() {
+            #expect(PreviewGeometry.rectangle(of: frame(x: 10, y: 40, width: 300, height: 200), pageZoom: 1) == CGRect(x: 10, y: 40, width: 300, height: 200))
+        }
+
+        @Test func aFramesRectangleIsScaledByThePagesZoom() {
+            let rectangle = PreviewGeometry.rectangle(of: frame(x: 10, y: 40, width: 300, height: 200), pageZoom: 1.25)
+
+            #expect(rectangle == CGRect(x: 12.5, y: 50, width: 375, height: 250))
+        }
+
+        @Test func aSidesZoomLaysItOutAtDesktopWidth() {
+            #expect(PreviewGeometry.zoom(width: 400, siteWidth: 1280) == 0.3125)
+        }
+
+        @Test func aSidesZoomLaysItOutAtPhoneWidth() {
+            #expect(PreviewGeometry.zoom(width: 585, siteWidth: 390) == 1.5)
+        }
+    }
+
+    @Suite struct Policy {
+        @Test(arguments: [
+            ("heres-site://\(host)/plans.html", PreviewPolicy.Target.mainFrame, false, PreviewPolicy.Decision.allow),
+            ("heres-site://\(host)/about", .mainFrame, true, .allow),
+            ("about:blank", .mainFrame, false, .allow),
+            ("https://example.com/", .mainFrame, true, .openExternally),
+            ("http://example.com/", .mainFrame, true, .openExternally),
+            ("mailto:hi@example.com", .mainFrame, true, .openExternally),
+            ("https://example.com/", .newWindow, true, .openExternally),
+            ("https://example.com/", .mainFrame, false, .cancel),
+            ("https://example.com/", .newWindow, false, .cancel),
+            ("heres-site://\(host)/plans.html", .newWindow, false, .cancel),
+            ("heres-site://\(otherHost)/plans.html", .mainFrame, true, .cancel),
+            ("heres://open?path=/tmp/repo", .mainFrame, true, .cancel),
+            ("heres://app/index.html", .childFrame, false, .cancel),
+            ("file:///etc/passwd", .mainFrame, true, .cancel),
+            ("https://www.youtube.com/embed/x", .childFrame, false, .allow),
+            ("http://example.com/embed", .childFrame, false, .allow),
+            ("about:blank", .childFrame, false, .allow),
+            ("heres-site://\(host)/frame.html", .childFrame, false, .allow),
+            ("heres-site://\(otherHost)/frame.html", .childFrame, false, .cancel),
+            ("mailto:hi@example.com", .childFrame, false, .cancel),
+            ("heres-site://\(host)/plans.html", .newWindow, true, .loadInSide),
+            ("heres-site://\(otherHost)/plans.html", .newWindow, true, .cancel),
+            ("about:srcdoc", .childFrame, false, .allow),
+            ("data:text/html,hi", .childFrame, false, .allow),
+            ("blob:heres-site://\(host)/0b1c", .childFrame, false, .allow),
+            ("about:srcdoc", .mainFrame, false, .cancel),
+            ("data:text/html,hi", .mainFrame, true, .cancel),
+        ] as [(String, PreviewPolicy.Target, Bool, PreviewPolicy.Decision)])
+        func navigationsAreDecidedByTargetSchemeHostAndClick(link: String, target: PreviewPolicy.Target, clicked: Bool, decision: PreviewPolicy.Decision) {
+            #expect(PreviewPolicy.decide(url(link), target: target, clicked: clicked, host: host) == decision)
+        }
+
+        @Test func aSideNotYetAskedToLoadAllowsNoSite() {
+            #expect(PreviewPolicy.decide(url("heres-site://\(host)/"), target: .mainFrame, clicked: false, host: nil) == .cancel)
+        }
+    }
+
+    @Suite struct Folders {
+        @Test func theTopLevelIsTheEmptyPath() throws {
+            #expect(try SiteFolder.relative("/work/repo", in: "/work/repo", named: "/work/repo") == "")
+        }
+
+        @Test func aFolderInsideIsItsRelativePath() throws {
+            #expect(try SiteFolder.relative("/work/repo/docs/site", in: "/work/repo", named: "/work/repo") == "docs/site")
+        }
+
+        @Test(arguments: ["/work/repo2", "/work", "/elsewhere/docs"])
+        func aFolderOutsideIsRefusedNamingTheWorktree(folder: String) {
+            #expect { try SiteFolder.relative(folder, in: "/work/repo", named: "/work/repo") } throws: { error in
+                guard case GitError.invalidRequest(field: "folder", reason: let reason) = error else { return false }
+                return reason == "isn't inside /work/repo"
+            }
+        }
+    }
+
+    @Suite struct Addresses {
+        @Test func anAddressKeepsThePathsEncodingWithTheQueryAndFragment() {
+            #expect(PreviewAddress.of(url("heres-site://\(host)/a%20b/c.html?x=%2F#top")) == "/a%20b/c.html?x=%2F#top")
+        }
+
+        @Test func aURLWithoutAPathHasTheTopAddress() {
+            #expect(PreviewAddress.of(url("heres-site://\(host)")) == "/")
+        }
+    }
+
+    @Suite struct Messages {
+        @Test func aLocationIsTakenWithItsTitleCutAt1024Characters() {
+            let message = PreviewMessage(["kind": "location", "address": "/a?b#c", "title": String(repeating: "t", count: 1_100)])
+
+            #expect(message == .location(address: "/a?b#c", title: String(repeating: "t", count: 1_024)))
+        }
+
+        @Test func aLocationWithoutATitleIsTaken() {
+            #expect(PreviewMessage(["kind": "location", "address": "/"]) == .location(address: "/", title: nil))
+        }
+
+        @Test func aScrollIsTaken() {
+            #expect(PreviewMessage(["kind": "scroll", "x": 0, "y": 420.5]) == .scroll(CGPoint(x: 0, y: 420.5)))
+        }
+
+        @Test(arguments: [
+            ["kind": "location", "address": "plans.html"], ["kind": "location", "address": "/" + String(repeating: "a", count: 4_096)],
+            ["kind": "location", "address": 7], ["kind": "scroll", "x": 1], ["kind": "scroll", "x": "1", "y": 2],
+            ["kind": "scroll", "x": Double.infinity, "y": 2], ["kind": "click", "x": 1, "y": 2], [:],
+        ] as [[String: any Sendable]])
+        func otherMessagesAreIgnored(body: [String: any Sendable]) {
+            #expect(PreviewMessage(body) == nil)
+        }
+
+        @Test func aBodyThatIsntAnObjectIsIgnored() {
+            #expect(PreviewMessage("location") == nil)
+        }
+    }
+
+    @Suite struct Following {
+        @Test func aReportOfAnAddressTheOtherSideIsLoadingIsntFollowed() {
+            var sync = PreviewSync()
+            sync.requested(.before, address: "/plans.html")
+
+            let follow = sync.reported(.after, address: "/plans.html")
+            #expect(follow == nil)
+        }
+
+        @Test func aReportOfTheOtherSidesCurrentAddressIsntFollowed() {
+            var sync = PreviewSync()
+            _ = sync.reported(.before, address: "/about/")
+
+            let follow = sync.reported(.after, address: "/about/")
+            #expect(follow == nil)
+        }
+
+        @Test func bothSidesAskedForOneAddressAndReportingItDontFollow() {
+            var sync = PreviewSync()
+            sync.requested(.before, address: "/")
+            sync.requested(.after, address: "/")
+
+            let afterFollow = sync.reported(.after, address: "/")
+            #expect(afterFollow == nil)
+            let beforeFollow = sync.reported(.before, address: "/")
+            #expect(beforeFollow == nil)
+        }
+
+        @Test func aReportOfANewAddressIsFollowed() {
+            var sync = PreviewSync()
+            sync.requested(.before, address: "/")
+            sync.requested(.after, address: "/")
+            _ = sync.reported(.before, address: "/")
+            _ = sync.reported(.after, address: "/")
+
+            let follow = sync.reported(.after, address: "/about")
+            #expect(follow == "/about")
+        }
+
+        @Test func aFollowedAddressIsntFollowedBack() {
+            var sync = PreviewSync()
+            _ = sync.reported(.after, address: "/about")
+
+            let follow = sync.reported(.before, address: "/about")
+            #expect(follow == nil)
+        }
+
+        @Test func anAddressIsFollowedOnceTheOtherSideMovedOnFromIt() {
+            var sync = PreviewSync()
+            sync.requested(.before, address: "/")
+            _ = sync.reported(.before, address: "/")
+            _ = sync.reported(.before, address: "/plans.html")
+
+            let follow = sync.reported(.after, address: "/")
+            #expect(follow == "/")
+        }
+
+        @Test func aScrollGoesToTheOtherSideOnceItsLoaded() {
+            var sync = PreviewSync()
+            _ = sync.loaded(.before, address: "/", host: otherHost)
+            _ = sync.loaded(.after, address: "/", host: host)
+
+            let applied = sync.scrolled(.after, to: CGPoint(x: 0, y: 300))
+            #expect(applied == CGPoint(x: 0, y: 300))
+        }
+
+        @Test func aScrollBeforeTheOtherSideLoadedIsHeldUntilItLoads() {
+            var sync = PreviewSync()
+            sync.requested(.before, address: "/")
+            sync.requested(.after, address: "/")
+            _ = sync.loaded(.after, address: "/", host: host)
+
+            let applied = sync.scrolled(.after, to: CGPoint(x: 0, y: 500))
+            #expect(applied == nil)
+            let restored = sync.loaded(.before, address: "/", host: otherHost)
+            #expect(restored == CGPoint(x: 0, y: 500))
+        }
+
+        @Test func aReloadAtANewHostRestoresTheScroll() {
+            var sync = PreviewSync()
+            _ = sync.loaded(.after, address: "/plans.html", host: "w1.r")
+            _ = sync.scrolled(.after, to: CGPoint(x: 0, y: 800))
+            sync.requested(.after, address: "/plans.html")
+
+            let restored = sync.loaded(.after, address: "/plans.html", host: "w2.r")
+            #expect(restored == CGPoint(x: 0, y: 800))
+        }
+
+        @Test func aReloadRestoresAScrollTheOtherSideApplied() {
+            var sync = PreviewSync()
+            _ = sync.loaded(.before, address: "/plans.html", host: otherHost)
+            _ = sync.loaded(.after, address: "/plans.html", host: "w1.r")
+            _ = sync.scrolled(.before, to: CGPoint(x: 0, y: 640))
+            sync.requested(.after, address: "/plans.html")
+
+            let restored = sync.loaded(.after, address: "/plans.html", host: "w2.r")
+            #expect(restored == CGPoint(x: 0, y: 640))
+        }
+
+        @Test func aNewAddressDoesntRestoreTheScroll() {
+            var sync = PreviewSync()
+            _ = sync.loaded(.after, address: "/plans.html", host: "w1.r")
+            _ = sync.scrolled(.after, to: CGPoint(x: 0, y: 800))
+            sync.requested(.after, address: "/about/")
+
+            let restored = sync.loaded(.after, address: "/about/", host: "w2.r")
+            #expect(restored == nil)
+        }
+    }
+
+    @Suite struct Reloading {
+        private let started = url("heres-site://\(host)/b.html"), committed = url("heres-site://\(host)/a.html")
+        private let requested = url("heres-site://\(host)/")
+
+        @Test func aSideStillLoadingReloadsThePageItStartedNotTheLastOneCommitted() {
+            #expect(PreviewReload.url(loading: true, down: false, started: started, committed: committed, requested: requested) == started)
+        }
+
+        @Test func aSideWhoseLoadFailedOrWhoseProcessStoppedReloadsThePageItStarted() {
+            #expect(PreviewReload.url(loading: false, down: true, started: started, committed: committed, requested: requested) == started)
+        }
+
+        @Test func aSideThatStartedNoPageReloadsItsLastCommittedElseTheRequestedOne() {
+            #expect(PreviewReload.url(loading: true, down: false, started: nil, committed: committed, requested: requested) == committed)
+            #expect(PreviewReload.url(loading: true, down: false, started: nil, committed: nil, requested: requested) == requested)
+        }
+
+        @Test func aLoadedSideReloadsInPlace() {
+            #expect(PreviewReload.url(loading: false, down: false, started: started, committed: committed, requested: requested) == nil)
+        }
+    }
+}

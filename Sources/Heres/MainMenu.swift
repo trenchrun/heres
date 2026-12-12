@@ -20,6 +20,7 @@ enum MainMenu {
         #selector(RepoWindowController.sendReview(_:)): ["reviews"], #selector(RepoWindowController.focusSearch(_:)): ["laneGraph"],
         #selector(RepoWindowController.toggleDiffLayout(_:)): ["lineDiff", "whatChanged"],
         #selector(RepoWindowController.toggleUncommitted(_:)): ["uncommitted"],
+        #selector(RepoWindowController.toggleWebsite(_:)): ["sitePreview"],
         #selector(RepoWindowController.previousNote(_:)): ["notes"], #selector(RepoWindowController.nextNote(_:)): ["notes"],
         #selector(RepoWindowController.previousComment(_:)): ["reviews"], #selector(RepoWindowController.nextComment(_:)): ["reviews"],
         #selector(RepoWindowController.fetchRemotes(_:)): ["fetch"], #selector(RepoWindowController.pullBranch(_:)): ["pull"],
@@ -177,6 +178,8 @@ enum MainMenu {
         menu.addItem(withTitle: "Refresh", action: #selector(RepoWindowController.refreshRepo(_:)), keyEquivalent: "r")
         menu.addItem(withTitle: AppWords.text(.toggleDiffLayout, nil), action: #selector(RepoWindowController.toggleDiffLayout(_:)), keyEquivalent: "d")
         menu.addItem(withTitle: AppWords.text(.toggleUncommitted, nil), action: #selector(RepoWindowController.toggleUncommitted(_:)), keyEquivalent: "u")
+        menu.addItem(withTitle: "Toggle Website Preview", action: #selector(RepoWindowController.toggleWebsite(_:)), keyEquivalent: "p")
+            .keyEquivalentModifierMask = [.command, .option]
         menu.addItem(toolSeparator())
         menu.addItem(withTitle: "Previous Note", action: #selector(RepoWindowController.previousNote(_:)), keyEquivalent: "[")
         menu.addItem(withTitle: "Next Note", action: #selector(RepoWindowController.nextNote(_:)), keyEquivalent: "]")

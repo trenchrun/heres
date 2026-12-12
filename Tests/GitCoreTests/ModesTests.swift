@@ -15,7 +15,7 @@ private func stored(_ url: URL) throws -> [String: JSONValue] {
     try JSONDecoder().decode([String: JSONValue].self, from: Data(contentsOf: url))
 }
 
-private let fileViews = ["renderedMarkdown", "readingView", "imageCompare", "svgCompare"]
+private let fileViews = ["renderedMarkdown", "readingView", "imageCompare", "svgCompare", "sitePreview"]
 private let switches = fileViews + [
     "uncommitted", "unsaved", "worktrees", "drafts", "ranges", "status", "plainStatus", "notes", "selection", "reviews", "taskCommits", "plainReplies",
     "fetch", "pull", "getLatest", "switch", "newBranch", "cleanUp",
@@ -32,7 +32,7 @@ private let productChoices: [ToolRegion: String] = [.words: "plainWords", .histo
             "gitTerms", "plainWords", "laneGraph", "timeline", "commitPane", "timelineCard", "lineDiff", "whatChanged",
         ] + switches)
         #expect(ToolCatalog.tools.map(\.region) == [
-            .words, .words, .history, .history, .details, .details, .changes, .changes, .fileViews, .fileViews, .fileViews, .fileViews,
+            .words, .words, .history, .history, .details, .details, .changes, .changes, .fileViews, .fileViews, .fileViews, .fileViews, .fileViews,
             .workingState, .workingState, .workingState, .workingState, .workingState, .agent, .agent, .agent, .agent, .agent, .agent, .agent,
             .actions, .actions, .actions, .actions, .actions, .actions,
         ])
@@ -391,8 +391,8 @@ private let productChoices: [ToolRegion: String] = [.words: "plainWords", .histo
                 ]),
                 "on": .array(
                     [
-                        "drafts", "getLatest", "imageCompare", "plainReplies", "plainStatus", "readingView", "renderedMarkdown", "reviews", "svgCompare",
-                        "taskCommits", "unsaved",
+                        "drafts", "getLatest", "imageCompare", "plainReplies", "plainStatus", "readingView", "renderedMarkdown", "reviews", "sitePreview",
+                        "svgCompare", "taskCommits", "unsaved",
                     ].map(JSONValue.string)
                 ),
                 "error": .null,

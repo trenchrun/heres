@@ -6,6 +6,10 @@ public enum GitRequest: Sendable, Hashable {
     case uncommitted(base: CommitHash?), uncommittedDiff(parent: Parent, path: RepoPath, oldPath: RepoPath?, context: DiffContext), untrackedDiff(RepoPath)
     /// A file's bytes at a commit, or in the working tree when `at` is nil.
     case content(at: CommitHash?, path: RepoPath)
+    /// The entries of a few paths at a commit, or the sizes of those that are regular files in the working tree when `at` is nil.
+    case entries(at: CommitHash?, paths: [RepoPath])
+    /// The files under a folder, nil for the top level, that contain any of the names, at a commit or in the working tree when `at` is nil.
+    case mentions(at: CommitHash?, root: RepoPath?, names: [String])
 }
 
 /// How much of a file a patch holds around its changes.

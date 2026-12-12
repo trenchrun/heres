@@ -1,14 +1,17 @@
 import GitCore
 import WebKit
 
-/// One worktree's page in a repository's window: its git client, bridge, web view and watcher.
+/// One worktree's page in a repository's window: its git client, bridge, web view, website preview and watcher.
 @MainActor
 final class WorktreePage {
     /// The worktree's top level.
     let key: RepoKey
     let client: GitClient
     let webView: WKWebView
+    /// The page's view: the web view, which fills it, with the website preview over it.
+    let view: NSView
     private let bridge: Bridge
+    private let preview: SitePreview
     private let watcher: RepoWatcher
     private let selections: SelectionStore
 
@@ -28,6 +31,14 @@ final class WorktreePage {
         self.selections = selections
         webView = WebView.make(webRoot: Bundle.main.resourceURL!.appendingPathComponent("web", isDirectory: true), page: "index.html", handler: bridge)
         bridge.webView = webView
+        preview = SitePreview(client: client, page: webView, onEvent: { [weak bridge] event in bridge?.send(.preview(event)) })
+        bridge.preview = preview
+        view = NSView()
+        for subview in [webView, preview.view] {
+            subview.frame = view.bounds
+            subview.autoresizingMask = [.width, .height]
+            view.addSubview(subview)
+        }
         watcher = RepoWatcher(
             root: repo.root, gitDirs: repo.gitDir == repo.commonDir ? [repo.gitDir] : [repo.gitDir, repo.commonDir],
             onRefsChange: { [weak bridge] in
@@ -81,10 +92,11 @@ final class WorktreePage {
         watcher.stop()
     }
 
-    /// Stops watching and storing the page's reports, and drops its entry from the state file.
+    /// Stops watching, storing the page's reports and its preview's pages, and drops its entry from the state file.
     func close() {
         watcher.stop()
         bridge.close()
+        preview.close()
         selections.remove(key)
     }
 
