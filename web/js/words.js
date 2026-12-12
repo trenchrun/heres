@@ -381,6 +381,8 @@ export const WORDS = {
       lineMore: { one: 'Site: {page} and {count} other page', other: 'Site: {page} and {count} other pages' },
       lineTitle: 'Open the site preview at the first page',
       notInFolder: "{file} isn't in the site's folder {folder}.",
+      notInVersion: "This address isn't in this version, so it can't take comments.",
+      linesUnread: "The comment can't name its lines: {error}.",
     },
     notices: {
       notInHistory: "Commit {version} isn't in the loaded history: no branch or tag reaches it, or it's past the commit limit.",
@@ -792,6 +794,8 @@ export const WORDS = {
       lineMore: { one: 'Website: {page} and {count} other page', other: 'Website: {page} and {count} other pages' },
       lineTitle: 'Open the website preview at the first page',
       notInFolder: "{file} isn't in the website's folder {folder}.",
+      notInVersion: "This address isn't in this version, so it can't take comments.",
+      linesUnread: "The comment can't name its lines: {error}.",
     },
     notices: {
       notInHistory: "This version isn't in the history Heres loaded: no draft or tag reaches it, or it's past the version limit.",

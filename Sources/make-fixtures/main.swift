@@ -195,9 +195,9 @@ struct Change {
     }
 }
 
-/// The kinds of file the page shows by a view, from a path's extension ignoring case, as `web/js/file-kinds.js` reads them.
+/// The kinds of file the page shows by a view, from a path's extension ignoring case, as `web/js/file-kinds.js` reads them, and website pages.
 enum FileKind {
-    case document, image
+    case document, image, page
 
     init?(path: String) {
         let name = path.split(separator: "/").last ?? ""
@@ -205,6 +205,7 @@ enum FileKind {
         switch name[name.index(after: dot)...].lowercased() {
         case "md", "markdown", "mdown", "mkd", "mkdn", "txt", "text": self = .document
         case "png", "jpg", "jpeg", "gif", "webp", "bmp", "ico", "tif", "tiff", "avif", "heic", "heif", "svg": self = .image
+        case "html", "htm": self = .page
         default: return nil
         }
     }
@@ -264,7 +265,7 @@ func recordChanges(of commit: String, against parent: String, with recorder: Rec
         try await recorder.record("fileDiff", params)
         switch FileKind(path: change.path) {
         case .document: try await recorder.record("fileDiff", params.merging(["full": .bool(true)]) { $1 })
-        case .image:
+        case .image, .page:
             if change.hasOldSide { try await recorder.record("content", ["hash": .string(parent), "path": .string(change.oldPath ?? change.path)]) }
             if change.hasNewSide { try await recorder.record("content", ["hash": hash, "path": .string(change.path)]) }
         case nil: break
@@ -290,7 +291,7 @@ func recordUncommitted(against base: String? = nil, with recorder: Recorder) asy
         try await recorder.record("uncommittedDiff", params)
         switch FileKind(path: change.path) {
         case .document: try await recorder.record("uncommittedDiff", params.merging(["full": .bool(true)]) { $1 })
-        case .image:
+        case .image, .page:
             if change.hasOldSide { try await recorder.record("content", ["hash": parent, "path": .string(change.oldPath ?? change.path)]) }
             if change.hasNewSide { try await recorder.record("content", ["path": .string(change.path)]) }
         case nil: break
@@ -301,7 +302,7 @@ func recordUncommitted(against base: String? = nil, with recorder: Recorder) asy
     }
     for path in untrackedFiles(status) {
         try await recorder.record("untrackedDiff", ["path": .string(path)])
-        if FileKind(path: path) == .image { try await recorder.record("content", ["path": .string(path)]) }
+        if [.image, .page].contains(FileKind(path: path)) { try await recorder.record("content", ["path": .string(path)]) }
     }
 }
 
