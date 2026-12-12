@@ -10,12 +10,14 @@ import {
   commentFromSelection,
   commentLabel,
   countsText,
+  cutText,
   deleteDraft,
   editRefusal,
   holdsText,
   locateComment,
   numberDrafts,
   placeComments,
+  quoteText,
   repliesNotice,
   reviewCounts,
   reviewParams,
@@ -28,6 +30,7 @@ import { loadFixtures, recorded, recordedDiff, recordedUncommitted } from './hel
 import { WORDS } from '../js/words.js';
 
 const git = WORDS.gitTerms;
+const plain = WORDS.plainWords;
 const scripted = loadFixtures();
 const edited = loadFixtures('scripted-edited');
 const { commits } = parseLog(recorded(scripted, 'log', { scope: 'all' }));
@@ -269,6 +272,21 @@ test('placeComments puts outdated and file comments at the top, in order', () =>
   });
 });
 
+test('locateComment puts a page comment at the top, with or without its element\'s lines', () => {
+  const page = { page: '/plans.html', side: 'new' };
+  const withLines = comment({ ...page, lines: { side: 'new', start: 12, end: 14 } });
+
+  assert.deepEqual([locateComment(editMain, comment(page)), locateComment(editMain, withLines)], [{ state: 'page' }, { state: 'page' }]);
+});
+
+test('placeComments puts a page comment at the top, also when the diff shows no rows', () => {
+  const onPage = comment({ page: '/plans.html', side: 'new', lines: { side: 'new', start: 1, end: 1 } });
+  const shown = placeComments(after('src/app/main.txt'), [onPage], true);
+  const noRows = placeComments(after('src/app/main.txt'), [onPage], false);
+
+  assert.deepEqual([shown.top, shown.under.size, noRows.top], [[{ comment: onPage, located: { state: 'page' } }], 0, [{ comment: onPage, located: { state: 'page' } }]]);
+});
+
 test('placeComments puts every comment at the top, unknown, when the diff shows no rows', () => {
   const onOld = draftOn('src/app/main.txt', { positions: at(0, 2), column: 'old' });
   const { top, under } = placeComments(after('src/app/main.txt'), [onOld], false);
@@ -303,6 +321,30 @@ test('commentLabel names a comment in the details pane by its file, what doesn\'
   const onUtil = comment({ file: 'src/util.txt', lines: { side: 'new', start: 3, end: 4 } });
 
   assert.equal(commentLabel(onUtil, { placement: 'details', kind: 'uncommitted' }, git), 'src/util.txt, which has no uncommitted changes · Lines 3–4');
+});
+
+test('commentLabel names a page comment by its page and its element\'s lines, in both vocabularies', () => {
+  const lines = { side: 'new', start: 12, end: 14 };
+  const onPage = comment({ page: '/plans.html', side: 'new', lines });
+  const place = { placement: 'top', kind: 'uncommitted', located: { state: 'page' } };
+
+  assert.deepEqual([commentLabel(onPage, place, git), commentLabel(onPage, place, plain)], ['Page /plans.html · lines 12–14', 'Page /plans.html · lines 12–14']);
+});
+
+test('commentLabel names a page comment without lines, or on the Before page\'s old line, by its page', () => {
+  const place = { placement: 'top', kind: 'uncommitted', located: { state: 'page' } };
+  const before = comment({ page: '/?q=1', side: 'old', lines: { side: 'old', start: 3, end: 3 } });
+
+  assert.deepEqual([commentLabel(comment({ page: '/', side: 'new' }), place, git), commentLabel(before, place, git)], ['Page /', 'Page /?q=1 · old line 3']);
+});
+
+test('commentLabel names a page comment in the details pane by its file, what doesn\'t change it, and its page', () => {
+  const onPage = comment({ file: 'site/plans.html', page: '/plans.html', side: 'new', lines: { side: 'new', start: 2, end: 2 } });
+
+  assert.equal(
+    commentLabel(onPage, { placement: 'details', kind: 'commit' }, plain),
+    "site/plans.html, which this version doesn't change · Page /plans.html · line 2",
+  );
 });
 
 test('addDraft starts a review with an id from newId, then adds drafts to it without numbers and with distinct keys', () => {
@@ -512,4 +554,36 @@ test('addDraft takes a comment\'s fields from a comment-shaped place, giving it 
   const added = addDraft(review(sent(1, 1)), place, 'Fix this.', () => 'unused').comments.at(-1);
 
   assert.deepEqual(added, { key: 100, number: null, uncommitted: true, file: 'f.txt', text: 'Fix this.', reply: null });
+});
+
+test('quoteText makes whitespace runs one space and trims; blank text gives an empty quote', () => {
+  assert.deepEqual([quoteText('  The town\n\twas   small. '), quoteText(' \n\t')], ['The town was small.', '']);
+});
+
+test('quoteText keeps 1,000 code units and cuts 1,001 at the last space before the limit, followed by "…"', () => {
+  const words = `${'word '.repeat(199)}abcde`;
+  const longer = `${words}f`;
+
+  assert.deepEqual([quoteText(words), quoteText(longer)], [words, `${'word '.repeat(199).trimEnd()}…`]);
+  assert.equal(quoteText(longer).length, 995);
+});
+
+test('quoteText cuts at a space just before the limit, dropping the space', () => {
+  const text = `${'a'.repeat(999)} bc`;
+
+  assert.equal(quoteText(text), `${'a'.repeat(999)}…`);
+});
+
+test('quoteText cuts a quote without a space before the limit at 999 code units', () => {
+  const quote = quoteText(`${'a'.repeat(1200)} end`);
+
+  assert.deepEqual([quote.length, quote.at(-1), quote.at(-2)], [1000, '…', 'a']);
+});
+
+test('cutText keeps a text within the limit and cuts a longer one to the limit, "…" last', () => {
+  assert.deepEqual([cutText('abcde', 5), cutText('abcdef', 5), cutText('', 5)], ['abcde', 'abcd…', '']);
+});
+
+test('cutText never splits an emoji\'s two code units', () => {
+  assert.equal(cutText('abc😀def', 5), 'abc…');
 });

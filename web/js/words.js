@@ -94,6 +94,10 @@ export const WORDS = {
     review: {
       select: 'Select a file or lines in its diff to comment on them.',
       merge: 'Comments on a merge go on its diff with its first parent.',
+      selectText: 'Select text to comment on it.',
+      undoChange: 'Undo this change.',
+      keepChange: 'Keep this change.',
+      onPage: 'Page {page}',
     },
     offers: {
       notes: 'Notes from your agent',
@@ -493,6 +497,10 @@ export const WORDS = {
     review: {
       select: 'Select a file, or lines in what changed, to comment on them.',
       merge: 'Comments on a version that combined a draft go on what changed since its first previous version.',
+      selectText: 'Select text to comment on it.',
+      undoChange: 'Undo this change.',
+      keepChange: 'Keep this change.',
+      onPage: 'Page {page}',
     },
     offers: {
       notes: 'Notes from your agent',
