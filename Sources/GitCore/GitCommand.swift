@@ -5,10 +5,10 @@ public struct GitCommand: Sendable, Hashable {
     public enum Subcommand: String, Sendable {
         case revParse = "rev-parse", revList = "rev-list", forEachRef = "for-each-ref", log, diffTree = "diff-tree", diffIndex = "diff-index", diff
         case catFile = "cat-file", remote, fetch, merge, status, mergeBase = "merge-base", worktree, config, branch, `switch`, stash
-        case lsTree = "ls-tree", lsFiles = "ls-files", grep
+        case lsTree = "ls-tree", lsFiles = "ls-files", grep, restore, archive
     }
 
-    /// Options before every subcommand, overriding the user config that changes output; `stashPush` leaves out `--literal-pathspecs`.
+    /// Options before every subcommand, overriding the user config that changes output; `stashPush(message:)` leaves out `--literal-pathspecs`.
     public static let globalOptions = [
         "--no-pager", "--literal-pathspecs", "-c", "core.quotepath=off", "-c", "color.ui=never", "-c", "log.showSignature=false",
         "-c", "i18n.logOutputEncoding=UTF-8", "-c", "diff.noprefix=false", "-c", "diff.mnemonicPrefix=false",
@@ -193,6 +193,20 @@ public struct GitCommand: Sendable, Hashable {
         GitCommand(.lsFiles, ["-z", "--cached", "--others", "--exclude-standard", "--"] + paths.map(\.value))
     }
 
+    /// Lists the ignored untracked paths, an ignored folder as one entry ending in `/`, each ending in NUL.
+    public static let ignoredPaths = GitCommand(.lsFiles, ["-z", "--others", "--ignored", "--exclude-standard", "--directory"])
+
+    /// Lists the paths of a commit's files, or those at or under one path, each ending in NUL.
+    public static func treePaths(_ commit: CommitHash, path: RepoPath? = nil) -> GitCommand {
+        GitCommand(.lsTree, ["-r", "-z", "--name-only", "--end-of-options", commit.value] + (path.map { ["--", $0.value] } ?? []))
+    }
+
+    /// Lists how the index and working files differ from HEAD, and the untracked files, in the whole tree or at one path, for comparing as is.
+    public static func statusSnapshot(path: RepoPath?) -> GitCommand {
+        // stash sets aside no submodule changes, so the snapshot leaves them out too
+        GitCommand(.status, ["--porcelain=v2", "-z", "--untracked-files=all", "--ignore-submodules=all"] + (path.map { ["--", $0.value] } ?? []))
+    }
+
     /// Prints a blob's bytes.
     public static func blob(_ id: CommitHash) -> GitCommand {
         GitCommand(.catFile, ["blob", id.value])
@@ -347,6 +361,32 @@ public struct GitCommand: Sendable, Hashable {
         GitCommand(
             .stash, ["push", "--include-untracked", "--quiet", "--message=" + message], writes: true, timeout: actionTimeout, literalPathspecs: false
         )
+    }
+
+    /// Writes: stashes one path's local changes, untracked ones included, with a message, leaving the path without them.
+    public static func stashPush(message: String, path: RepoPath) -> GitCommand {
+        GitCommand(.stash, ["push", "--include-untracked", "--quiet", "--message=" + message, "--", path.value], writes: true, timeout: actionTimeout)
+    }
+
+    /// Writes: makes the index and working files at a path, or `.` for the whole tree, as a commit has them, removing tracked files it lacks.
+    public static func restore(from commit: CommitHash, path: RepoPath?) -> GitCommand {
+        // `.` from the top level is the whole tree: literal pathspecs match no file with `:/`
+        GitCommand(
+            .restore, ["--source=" + commit.value, "--staged", "--worktree", "--no-recurse-submodules", "--", path?.value ?? "."],
+            writes: true, timeout: actionTimeout
+        )
+    }
+
+    /// Writes: a commit's files as a zip at `file`, under one folder named `prefix`, through the commit's attributes and smudge filters.
+    public static func archive(_ commit: CommitHash, prefix: String, to file: String) -> GitCommand {
+        GitCommand(
+            .archive, ["--format=zip", "--prefix=" + prefix + "/", "--output=" + file, "--end-of-options", commit.value], writes: true, timeout: actionTimeout
+        )
+    }
+
+    /// Writes: prints a file at a commit through its filters, Git LFS's included, as a checkout writes it; may fetch a partial clone's missing object.
+    public static func filteredBlob(_ commit: CommitHash, path: RepoPath) -> GitCommand {
+        GitCommand(.catFile, ["--filters", "--end-of-options", commit.value + ":" + path.value], writes: true, timeout: actionTimeout)
     }
 
     /// Writes: applies a stash by its commit, restoring what was staged as staged, and keeps the stash.
