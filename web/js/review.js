@@ -2,31 +2,50 @@
 
 import { lineRange, selectedLines } from './diff-selection.js';
 import { noteLabel, notesByPane, placeNotes } from './notes.js';
+import { fill } from './words.js';
 
 /** @typedef {{ kind: ' ' | '-' | '+', old: number | null, new: number | null, text: string }} Line */
 /** @typedef {{ side: 'old' | 'new', start: number, end: number }} Lines */
 /** @typedef {{ key: number, number: number | null, commit?: string, uncommitted?: true, base?: string, file: string,
-               lines?: Lines, diffLines?: Line[], text: string, reply: { text: string, addressed: boolean } | null }} Comment */
+               lines?: Lines, diffLines?: Line[], quote?: string, side?: 'old' | 'new', page?: string, element?: { path: string, html: string },
+               screenshot?: string, head?: string, text: string, reply: { text: string, addressed: boolean } | null }} Comment
+             head: the HEAD an uncommitted comment was written on, kept by the page only */
 /** @typedef {{ id: string, comments: Comment[], nextKey: number }} Review */
-/** @typedef {{ state: 'inPlace' | 'moved', lines: Lines } | { state: 'outdated' } | { state: 'file' } | { state: 'unknown' }} Located */
+/** @typedef {{ state: 'inPlace' | 'moved', lines: Lines } | { state: 'outdated' } | { state: 'file' } | { state: 'page' } | { state: 'unknown' }} Located */
 /** @typedef {{ key: number | null, text: string }} Editor */
+
+/** The most UTF-16 code units a comment's quote has. */
+export const MAX_QUOTE = 1000;
+/** The most UTF-16 code units an element's path or HTML has. */
+export const MAX_ELEMENT_FIELD = 500;
+/** The notice refusing a comment on more than 400 lines. */
+export const TOO_MANY_LINES = 'Select at most 400 lines to comment on them.';
 
 const MAX_COMMENTS = 100;
 const MAX_TEXT = 2000;
+const ELLIPSIS = '…';
 const NUMBER = { old: 'oldLine', new: 'newLine' };
 // blank as Swift's Character.isWhitespace has it, which Note.checkText uses
 const BLANK = /^\p{White_Space}*$/u;
 
 /** Makes a comment's place, file and lines from the selected rows of a shown file's diff, or the notice refusing it; no rows make it a file comment. */
 export function commentFromSelection(shown, change, file, { positions, column }, words) {
-  if (shown == null || change == null) return { refused: words.review.select };
-  if (shown.kind === 'commit' && shown.parent !== shown.firstParent) return { refused: words.review.merge };
-  const fields = { ...place(shown), file: change.path };
+  if (change == null) return { refused: words.review.select };
+  const placed = placeFields(shown, words);
+  if (placed.refused !== undefined) return placed;
+  const fields = { ...placed.fields, file: change.path };
   if (positions.length === 0) return { fields };
   if (new Set(positions.map(({ hunk }) => hunk)).size > 1) return { refused: 'Select lines within one hunk to comment on them.' };
   const { lines, truncated } = selectedLines(file, positions);
-  if (truncated) return { refused: 'Select at most 400 lines to comment on them.' };
+  if (truncated) return { refused: TOO_MANY_LINES };
   return { fields: { ...fields, lines: lineRange(lines, column), diffLines: lines } };
+}
+
+/** A comment's place fields from what's shown, or the notice refusing a comment there: nothing shown, or a merge against another parent. */
+export function placeFields(shown, words) {
+  if (shown == null) return { refused: words.review.select };
+  if (shown.kind === 'commit' && shown.parent !== shown.firstParent) return { refused: words.review.merge };
+  return { fields: place(shown) };
 }
 
 /** The notice refusing a new comment: the review is full, or the editor holds text; null when one can be added. */
@@ -91,8 +110,9 @@ export function deleteDraft(review, key) {
   return comments.length === 0 ? null : { ...review, comments };
 }
 
-/** Finds a comment's lines in a file's diff now: at their numbers, else the run of their text on their side nearest them, else outdated. */
+/** Finds a comment's lines in a file's diff now: at their numbers, else the run of their text on their side nearest them, else outdated; or on its page. */
 export function locateComment(file, comment) {
+  if (comment.page != null) return { state: 'page' };
   if (comment.lines == null) return { state: 'file' };
   if (file.hunks.length === 0) return { state: 'unknown' };
   const { side } = comment.lines;
@@ -119,7 +139,7 @@ export function placeComments(file, comments, rows) {
   const top = [];
   const located = [];
   for (const comment of comments) {
-    const where = rows ? locateComment(file, comment) : { state: 'unknown' };
+    const where = rows || comment.page != null ? locateComment(file, comment) : { state: 'unknown' };
     if (where.state === 'inPlace' || where.state === 'moved') located.push({ lines: where.lines, comment, located: where });
     else top.push({ comment, located: where });
   }
@@ -136,10 +156,35 @@ export function commentsByPane(comments, changes) {
   return notesByPane(comments, changes);
 }
 
-/** Names where a comment is, for its card: its current lines under them, else the lines it was written on. */
+/** Names where a comment is, for its card: its current lines under them, else the lines it was written on; a page comment by its page. */
 export function commentLabel(comment, { placement, kind, located }, words) {
+  if (placement === 'margin' && (comment.quote != null || comment.element != null)) {
+    return comment.lines == null ? comment.file : `${comment.file} · ${noteLabel(comment, { placement: 'under' }, words)}`;
+  }
+  if (comment.page != null) {
+    const lines = comment.lines == null ? '' : ` · ${noteLabel(comment, { placement: 'under' }, words).replace(/^./, (first) => first.toLowerCase())}`;
+    const page = `${fill(words.review.onPage, { page: comment.page })}${lines}`;
+    return placement === 'details' ? `${noteLabel({ ...comment, lines: null }, { placement, kind }, words)} · ${page}` : page;
+  }
   const lines = placement === 'under' ? located.lines : comment.lines;
   return noteLabel({ ...comment, lines }, { placement, kind, inDiff: true }, words);
+}
+
+/** A quote as comments carry it: whitespace runs as one space, trimmed, cut at the last space before 1,000 code units with "…"; '' when blank. */
+export function quoteText(raw) {
+  const text = raw.replace(/\s+/g, ' ').trim();
+  if (text.length <= MAX_QUOTE) return text;
+  const space = text.lastIndexOf(' ', MAX_QUOTE - 1);
+  return space === -1 ? cutText(text, MAX_QUOTE) : `${text.slice(0, space)}${ELLIPSIS}`;
+}
+
+/** A text cut to `limit` UTF-16 code units, the last kept character followed by "…" when cut. */
+export function cutText(text, limit) {
+  if (text.length <= limit) return text;
+  let end = limit - 1;
+  // a cut between an emoji's two code units keeps neither
+  if (/[\uD800-\uDBFF]/.test(text[end - 1])) end--;
+  return `${text.slice(0, end)}${ELLIPSIS}`;
 }
 
 /** Counts the review's drafts and sent comments, and the sent ones the agent addressed or answered without addressing. */
@@ -198,8 +243,13 @@ export function applyReplies(review, batch) {
 export function reviewParams(review) {
   const sent = review === null ? [] : sentComments(review);
   if (sent.length === 0) return null;
-  const coded = ({ key, ...fields }) => Object.fromEntries(Object.entries(fields).filter(([, value]) => value != null));
+  const coded = ({ key, head, ...fields }) => Object.fromEntries(Object.entries(fields).filter(([, value]) => value != null));
   return { id: review.id, comments: sent.map(coded) };
+}
+
+/** The screenshot paths of comments, for discarding them. */
+export function screenshotPaths(comments) {
+  return comments.flatMap((comment) => (comment.screenshot == null ? [] : [comment.screenshot]));
 }
 
 /** The comments closing would lose: the drafts, and a new comment while the editor holds text. */

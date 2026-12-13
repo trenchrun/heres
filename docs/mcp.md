@@ -19,6 +19,8 @@ A tool works in the repository containing its `repo` argument, a folder. Without
 
 The tools take a place as a note does, and check it as `heres notes` does. Their output is the CLI's, within the same [settings](settings.md) and the repository's [mode](settings.md#modes).
 
+A review's comments made in a rendered view carry `quote`, `side`, `page`, `element` and `screenshot`, as [`heres review`](cli.md) prints them. The server's instructions have the agent find such a comment by its quote's text and read its screenshot.
+
 A wait takes only a Send made after it starts, and gives up after its `timeout`, 600 seconds by default. Claude Code moves a call still running after 2 minutes to the background, so a wait doesn't hold up the session; a wait reports progress every minute, so the client doesn't end it as idle. A wait the client cancels takes nothing.
 
 The server also offers the selection as the resource `heres://selection`, as `read_selection` returns it. In Claude Code, `@heres:heres://selection` in a prompt attaches it from a hand-added server, and `@plugin:heres:heres:heres://selection` from the plugin's.

@@ -6,9 +6,10 @@ import { formatSize, shortHash } from './format.js';
 import { createImageView } from './image-view.js';
 import { noteLabel, placeNotes } from './notes.js';
 import { noteCard } from './notes-view.js';
+import { placeProseComments } from './prose-comments.js';
 import { itemOfRow } from './prose-diff.js';
 import { createProseView } from './prose-view.js';
-import { commentLabel, placeComments } from './review.js';
+import { commentLabel, holdsText, placeComments } from './review.js';
 import { commentNode } from './review-view.js';
 import { TOOL_NAMES } from './tools.js';
 import { WORDS, fill } from './words.js';
@@ -37,6 +38,8 @@ export function createDiffView(
     onSelectLines = () => {},
     onSelectNote = () => {},
     onAddComment = () => {},
+    onPickComment = () => {},
+    onChangeAction = () => {},
     onContextMenu = () => {},
     commentActions = {},
   } = {},
@@ -78,6 +81,8 @@ export function createDiffView(
       for (const row of rows) openRows.add(row);
       redraw();
     },
+    onPickComment: (key) => onPickComment(key),
+    onChangeAction: (action) => onChangeAction(action, current),
   });
   const imageRoot = element('div', 'image-scroll');
   const images = createImageView(imageRoot, { onLayoutChange: onImageLayoutChange });
@@ -96,6 +101,8 @@ export function createDiffView(
   let noteCount = 0;
   let currentNote = null;
   let comments = [];
+  // comments from older versions, each with its card's line naming that version; only prose views show them
+  let older = [];
   let editor = null;
   let currentComment = null;
   let drawnEditor = null;
@@ -126,14 +133,16 @@ export function createDiffView(
   // an editor taller or shorter after typing or resizing changes its row's height in its column
   const growing = new ResizeObserver(() => alignNotes());
   const editing = (items, state) => (state !== null && items.some((comment) => comment.key === state.key) ? state : null);
-  const commentItem = ({ comment, located }, placement) =>
+  const commentItem = ({ comment, located }, placement, from = null) =>
     commentNode(comment, {
       label: commentLabel(comment, { placement, located }, words),
+      from,
       located,
       current: comment.key === currentComment,
       quoted: placement !== 'under',
       editor,
       actions: commentActions,
+      words,
     });
 
   function showHeader(change) {
@@ -192,41 +201,61 @@ export function createDiffView(
     reportLines([]);
   }
 
-  // cards under an item follow the rows they're under, notes before comments under the same row
-  function proseCards(items, placed, placedComments) {
-    const keys = [...new Set([...placed.under.keys(), ...placedComments.under.keys()])].sort((a, b) => Number(a.split(':')[1]) - Number(b.split(':')[1]));
+  // notes under an item follow the rows they're under
+  function proseNotes(items, placed) {
+    const keys = [...placed.under.keys()].sort((a, b) => Number(a.split(':')[1]) - Number(b.split(':')[1]));
     const byItem = new Map();
     for (const key of keys) {
       const at = itemOfRow(items, Number(key.split(':')[1]));
-      const nodes = [
-        ...(placed.under.get(key) ?? []).map((entry) => card(entry, 'under')),
-        ...(placedComments.under.get(key) ?? []).map((entry) => commentItem(entry, 'under')),
-      ];
-      byItem.set(at, [...(byItem.get(at) ?? []), ...nodes]);
+      byItem.set(at, [...(byItem.get(at) ?? []), ...placed.under.get(key).map((entry) => card(entry, 'under'))]);
     }
     return byItem;
   }
 
-  function renderProse(top, placed, placedComments) {
+  // comments with a found quote sit beside its first item, line comments beside the item they'd be under; Undo this and Keep this show on a changed
+  // document's changes while comments can be added and no editor holds text
+  function renderProse(top, placed, rows) {
     const { prose: model, docKind } = current.view;
     const highlight = new Set((proseTarget ?? []).map(({ index }) => itemOfRow(model.items, index)));
-    const cards = proseCards(model.items, placed, placedComments);
+    const placedComments = placeProseComments(model.items, current.file, comments, rows, older.map(({ comment }) => comment));
+    const from = ({ comment, elsewhere }) => (elsewhere ? older.find((entry) => entry.comment === comment).from : null);
+    const beside = placedComments.beside.map((entry) => ({
+      key: entry.comment.key,
+      item: entry.item,
+      node: commentItem(entry, entry.located.state === 'found' ? 'beside' : 'under', from(entry)),
+      ranges: entry.ranges,
+      side: entry.elsewhere ? 'new' : entry.comment.side,
+    }));
     const opened = [...openRows, ...(proseTarget ?? []).map(({ index }) => index)];
-    prose.show({ prose: model, docKind, words, top, cards, highlight, openRows: opened, loadImage: current.view.loadImage });
+    prose.show({
+      prose: model,
+      docKind,
+      words,
+      top,
+      cards: proseNotes(model.items, placed),
+      highlight,
+      openRows: opened,
+      loadImage: current.view.loadImage,
+      comments: { top: placedComments.top.map((entry) => commentItem(entry, 'top', from(entry))), beside },
+      current: currentComment,
+      changes: commenting && !holdsText(editor) && model.status === 'changed',
+    });
     body.replaceChildren(proseRoot);
+    prose.layout();
   }
 
   function render() {
     const { change, file, result, view } = current;
     const rows = (showsRows() || showsProse()) && file.hunks.length > 0;
     const placed = placeNotes(file, notes, rows);
-    const placedComments = placeComments(file, comments, rows);
-    const top = [...placed.top.map((entry) => card(entry, 'top')), ...placedComments.top.map((entry) => commentItem(entry, 'top'))];
+    const placedComments = showsProse() ? null : placeComments(file, comments, rows);
+    const top = placed.top.map((entry) => card(entry, 'top'));
+    if (placedComments !== null) top.push(...placedComments.top.map((entry) => commentItem(entry, 'top')));
     const viewName = TOOL_NAMES[viewTool(fileKind(change))];
     if (view.tooLong) top.unshift(element('div', 'diff-fallback', fill(words.views.tooLong, { view: viewName })));
     if (view.reason) top.unshift(element('div', 'diff-fallback', fill(words.images[view.reason], { view: viewName })));
     if (showsProse()) {
-      renderProse(top, placed, placedComments);
+      renderProse(top, placed, rows);
     } else if (showsImage()) {
       images.show({ compare: view.compare, words, top });
       body.replaceChildren(imageRoot);
@@ -323,8 +352,8 @@ export function createDiffView(
     loading = true;
   }
 
-  function setCards({ notes: fileNotes = [], count = 0, comments: fileComments = [], editor: editorState = null }) {
-    [notes, noteCount, comments, editor] = [fileNotes, count, fileComments, editorState];
+  function setCards({ notes: fileNotes = [], count = 0, comments: fileComments = [], older: fileOlder = [], editor: editorState = null }) {
+    [notes, noteCount, comments, older, editor] = [fileNotes, count, fileComments, fileOlder, editorState];
   }
 
   // a right-click on a line row outside the selection selects that whole row; buttons, cards and the editor report nothing
@@ -405,11 +434,16 @@ export function createDiffView(
       [notes, noteCount] = [fileNotes, count];
       if (current !== null) redraw();
     },
-    /** Replaces the shown file's comments and the editor, and redraws in place as `update` does; does nothing when neither changed what is drawn. */
-    setComments(fileComments, editorState) {
-      const same = fileComments.length === comments.length && fileComments.every((comment, at) => comment === comments[at]);
-      const [before, after] = [editing(comments, editor), editing(fileComments, editorState)];
-      [comments, editor] = [fileComments, editorState];
+    /** Replaces the shown file's comments, older ones as `{ comment, from }`, and the editor, redrawing as `update` does when what's drawn changed. */
+    setComments(fileComments, editorState, fileOlder = []) {
+      const same =
+        fileComments.length === comments.length &&
+        fileComments.every((comment, at) => comment === comments[at]) &&
+        fileOlder.length === older.length &&
+        fileOlder.every((entry, at) => entry.comment === older[at].comment && entry.from === older[at].from);
+      const all = (own, earlier) => [...own, ...earlier.map(({ comment }) => comment)];
+      const [before, after] = [editing(all(comments, older), editor), editing(all(fileComments, fileOlder), editorState)];
+      [comments, older, editor] = [fileComments, fileOlder, editorState];
       if (same && before?.key === after?.key && before?.place === after?.place) return;
       if (current !== null) redraw();
     },
@@ -418,16 +452,22 @@ export function createDiffView(
       commenting = on;
       commentButton.hidden = !on || current === null;
     },
-    /** Highlights the card of comment `key`, or none for null, without redrawing. */
+    /** Highlights the card and quote of comment `key`, or none for null, without redrawing. */
     setCurrentComment(key) {
       currentComment = key;
       for (const node of body.querySelectorAll('.comment-card')) node.classList.toggle('current', node.dataset.comment === String(key));
+      if (showsProse()) prose.setCurrent(key);
     },
-    /** Scrolls the card or editor of comment `key` into view; returns false when the diff shows neither. */
+    /** Scrolls the first mark of comment `key`'s quote, then its card or editor, into view; returns false when the diff shows neither card nor editor. */
     revealComment(key) {
+      if (showsProse()) prose.revealQuote(key);
       const node = [...body.querySelectorAll('[data-comment]')].find((candidate) => candidate.dataset.comment === String(key));
       node?.scrollIntoView({ block: 'nearest' });
       return node !== undefined;
+    },
+    /** The shown prose view's selected runs and their rectangle, as its `selectedRuns`; null in other views. */
+    selectedRuns() {
+      return showsProse() ? prose.selectedRuns() : null;
     },
     /** Returns the selected diff lines' positions, and the split layout's column holding them all, `old` or `new`, else null; none in a prose or image view. */
     selectedRows() {
@@ -491,6 +531,7 @@ export function createDiffView(
       clearTimeout(selectionTimer);
       fitting.disconnect();
       growing.disconnect();
+      prose.dispose();
     },
   };
 }

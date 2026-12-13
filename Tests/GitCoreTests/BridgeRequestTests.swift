@@ -35,10 +35,30 @@ private func previewFrame(
     return .object(frame.merging(extra) { $1 })
 }
 
+private func screenshotRect(x: Double = 0, y: Double = 0, width: Double = 1, height: Double = 1, extra: [String: JSONValue] = [:]) -> JSONValue {
+    .object(["x": .number(x), "y": .number(y), "width": .number(width), "height": .number(height)].merging(extra) { $1 })
+}
+
+private func pin(key: JSONValue = .number(1), number: JSONValue = .number(1), extra: [String: JSONValue] = [:]) -> JSONValue {
+    .object(["key": key, "number": number, "current": .bool(false)].merging(extra) { $1 })
+}
+
+private func pinElement(path: String = "main > h1", html: String = "<h1>") -> JSONValue {
+    .object(["path": .string(path), "html": .string(html)])
+}
+
 private let reviewID = "8F0C2D4E-1B2A-4C3D-9E8F-0A1B2C3D4E5F"
 
 private func codedComment(_ number: Int, file: JSONValue = .string("a.txt")) -> JSONValue {
     .object(["number": .number(Double(number)), "uncommitted": .bool(true), "file": file, "text": .string("Comment \(number).")])
+}
+
+private func renderedComment(path: String = "main > h1") -> JSONValue {
+    .object([
+        "number": .number(1), "uncommitted": .bool(true), "file": .string("index.html"), "quote": .string("Care for every paw"), "side": .string("new"),
+        "page": .string("/"), "element": .object(["path": .string(path), "html": .string("<h1>")]), "screenshot": .string("/tmp/heres/screenshots/a.png"),
+        "text": .string("Make this friendlier."),
+    ])
 }
 
 private func codedReview(_ count: Int) -> JSONValue {
@@ -565,6 +585,30 @@ private func switchParams(
         }
     }
 
+    @Test(arguments: ["setReview", "sendReview"])
+    func aReviewOfRenderedCommentsDecodesTheirFields(kind: String) throws {
+        let request = try BridgeRequest.decode(kind: kind, params: [
+            "review": .object(["id": .string(reviewID), "comments": .array([renderedComment()])]), "sent": .array([.number(1)]), "drafts": .number(0),
+        ])
+        let anchor = try NoteAnchor(commit: nil, uncommitted: true, base: nil, file: RepoPath("index.html"), lines: nil)
+        let comment = try ReviewComment(
+            number: 1, anchor: anchor, diffLines: [], text: "Make this friendlier.", reply: nil, quote: "Care for every paw", side: .new, page: "/",
+            element: ReviewElement(path: "main > h1", html: "<h1>"), screenshot: "/tmp/heres/screenshots/a.png"
+        )
+        let review = try Review(id: UUID(uuidString: reviewID)!, comments: [comment], sent: nil)
+
+        #expect(request == (kind == "setReview" ? .setReview(review, unsent: 0) : .sendReview(review, sent: [1], unsent: 0)))
+    }
+
+    @Test(arguments: ["setReview", "sendReview"])
+    func aBadElementPathNamesItsFieldUnderReview(kind: String) {
+        let review = JSONValue.object(["id": .string(reviewID), "comments": .array([renderedComment(path: " ")])])
+
+        #expect(throws: GitError.invalidRequest(field: "review.comments[0].element.path", reason: "is blank")) {
+            try BridgeRequest.decode(kind: kind, params: ["review": review, "sent": .array([.number(1)]), "drafts": .number(0)])
+        }
+    }
+
     @Test func sendReviewWithoutAReviewIsRejected() {
         #expect(throws: GitError.invalidRequest(field: "review", reason: "is missing")) {
             try BridgeRequest.decode(kind: "sendReview", params: ["review": .null, "sent": .array([.number(1)]), "drafts": .number(0)])
@@ -749,6 +793,124 @@ private func switchParams(
     ] as [([String: JSONValue], String)])
     func previewCommandRefusesNamingItsField(params: [String: JSONValue], field: String) {
         #expect { try BridgeRequest.decode(kind: "previewCommand", params: params) } throws: { invalidField($0) == field }
+    }
+
+    @Test(arguments: [("page", ScreenshotView.page), ("before", .before), ("after", .after)])
+    func screenshotDecodesItsViewAndRectangle(name: String, view: ScreenshotView) throws {
+        let rect = screenshotRect(x: -20.5, y: 300, width: 500, height: 0.5)
+
+        #expect(try BridgeRequest.decode(kind: "screenshot", params: ["view": .string(name), "rect": rect])
+            == .screenshot(ScreenshotRequest(view: view, x: -20.5, y: 300, width: 500, height: 0.5)))
+    }
+
+    @Test(arguments: [
+        (["rect": screenshotRect()], "view"),
+        (["view": .string("sides"), "rect": screenshotRect()], "view"),
+        (["view": .string("page")], "rect"),
+        (["view": .string("page"), "rect": .array([])], "rect"),
+        (["view": .string("page"), "rect": .object(["y": .number(0), "width": .number(1), "height": .number(1)])], "rect.x"),
+        (["view": .string("page"), "rect": screenshotRect(x: .infinity)], "rect.x"),
+        (["view": .string("page"), "rect": screenshotRect(y: .nan)], "rect.y"),
+        (["view": .string("page"), "rect": screenshotRect(width: 0)], "rect.width"),
+        (["view": .string("page"), "rect": screenshotRect(width: .infinity)], "rect.width"),
+        (["view": .string("page"), "rect": screenshotRect(height: -1)], "rect.height"),
+        (["view": .string("page"), "rect": screenshotRect(extra: ["height": .string("1")])], "rect.height"),
+        (["view": .string("page"), "rect": screenshotRect(extra: ["zoom": .number(2)])], "rect.zoom"),
+        (["view": .string("page"), "rect": screenshotRect(), "side": .string("after")], "side"),
+    ] as [([String: JSONValue], String)])
+    func screenshotRefusesNamingItsField(params: [String: JSONValue], field: String) {
+        #expect { try BridgeRequest.decode(kind: "screenshot", params: params) } throws: { invalidField($0) == field }
+    }
+
+    @Test func discardScreenshotsDecodesItsPaths() throws {
+        #expect(try BridgeRequest.decode(kind: "discardScreenshots", params: ["paths": strings(["/s/a.png", "b"])]) == .discardScreenshots(["/s/a.png", "b"]))
+    }
+
+    @Test func discardScreenshotsTakes200Paths() throws {
+        let paths = (1...200).map { "/s/\($0).png" }
+
+        #expect(try BridgeRequest.decode(kind: "discardScreenshots", params: ["paths": strings(paths)]) == .discardScreenshots(paths))
+    }
+
+    @Test(arguments: [
+        ([:], "paths"),
+        (["paths": strings()], "paths"),
+        (["paths": strings((0...200).map { "/s/\($0).png" })], "paths"),
+        (["paths": .string("/s/a.png")], "paths"),
+        (["paths": .array([.string("/s/a.png"), .number(1)])], "paths[1]"),
+        (["paths": strings(["/s/a.png"]), "all": .bool(true)], "all"),
+    ] as [([String: JSONValue], String)])
+    func discardScreenshotsRefusesNamingItsField(params: [String: JSONValue], field: String) {
+        #expect { try BridgeRequest.decode(kind: "discardScreenshots", params: params) } throws: { invalidField($0) == field }
+    }
+
+    @Test(arguments: [true, false])
+    func previewPinModeDecodes(on: Bool) throws {
+        #expect(try BridgeRequest.decode(kind: "previewPinMode", params: ["on": .bool(on)]) == .previewPinMode(on))
+    }
+
+    @Test(arguments: [
+        ([:], "on"), (["on": .string("true")], "on"), (["on": .bool(true), "side": .string("after")], "side"),
+    ] as [([String: JSONValue], String)])
+    func previewPinModeRefusesNamingItsField(params: [String: JSONValue], field: String) {
+        #expect { try BridgeRequest.decode(kind: "previewPinMode", params: params) } throws: { invalidField($0) == field }
+    }
+
+    @Test func previewPinsDecodesItsSidePinsAndReveal() throws {
+        let pins: JSONValue = .array([
+            pin(key: .number(3), number: .number(2), extra: ["quote": .string("Care for every paw"), "element": pinElement(), "current": .bool(true)]),
+            pin(key: .null, number: .null, extra: ["element": pinElement(path: "main > p:nth-of-type(2)", html: "<p>")]),
+        ])
+
+        let request = try BridgeRequest.decode(kind: "previewPins", params: ["side": .string("before"), "pins": pins, "reveal": .number(3)])
+
+        #expect(request == .previewPins(PreviewPinsRequest(side: .before, pins: [
+            PreviewPin(key: 3, number: 2, quote: "Care for every paw", element: try ReviewElement(path: "main > h1", html: "<h1>"), current: true),
+            PreviewPin(key: nil, number: nil, quote: nil, element: try ReviewElement(path: "main > p:nth-of-type(2)", html: "<p>"), current: false),
+        ], reveal: 3)))
+    }
+
+    @Test func previewPinsDecodesWithoutReveal() throws {
+        let request = try BridgeRequest.decode(kind: "previewPins", params: ["side": .string("after"), "pins": .array([])])
+
+        #expect(request == .previewPins(PreviewPinsRequest(side: .after, pins: [], reveal: nil)))
+    }
+
+    @Test func previewPinsTakes101PinsAtTheirLimits() throws {
+        let element = pinElement(path: String(repeating: "p", count: 500), html: String(repeating: "h", count: 500))
+        let one = pin(extra: ["quote": .string(String(repeating: "q", count: 1_000)), "element": element])
+
+        let request = try BridgeRequest.decode(kind: "previewPins", params: ["side": .string("after"), "pins": .array(Array(repeating: one, count: 101))])
+
+        guard case .previewPins(let decoded) = request else { Issue.record("expected a previewPins request"); return }
+        #expect(decoded.pins.count == 101)
+    }
+
+    @Test(arguments: [
+        (["pins": .array([])], "side"),
+        (["side": .string("left"), "pins": .array([])], "side"),
+        (["side": .string("after")], "pins"),
+        (["side": .string("after"), "pins": .array(Array(repeating: pin(), count: 102))], "pins"),
+        (["side": .string("after"), "pins": .array([pin(), .string("x")])], "pins[1]"),
+        (["side": .string("after"), "pins": .array([pin(key: .number(0))])], "pins[0].key"),
+        (["side": .string("after"), "pins": .array([pin(key: .number(1.5))])], "pins[0].key"),
+        (["side": .string("after"), "pins": .array([pin(number: .number(0))])], "pins[0].number"),
+        (["side": .string("after"), "pins": .array([pin(number: .string("1"))])], "pins[0].number"),
+        (["side": .string("after"), "pins": .array([pin(extra: ["quote": .string(String(repeating: "q", count: 1_001))])])], "pins[0].quote"),
+        (["side": .string("after"), "pins": .array([pin(extra: ["quote": .number(1)])])], "pins[0].quote"),
+        (["side": .string("after"), "pins": .array([pin(extra: ["element": pinElement(path: String(repeating: "p", count: 501))])])], "pins[0].element.path"),
+        (["side": .string("after"), "pins": .array([pin(extra: ["element": pinElement(html: String(repeating: "h", count: 501))])])], "pins[0].element.html"),
+        (["side": .string("after"), "pins": .array([pin(extra: ["element": .object(["path": .string("a")])])])], "pins[0].element.html"),
+        (["side": .string("after"), "pins": .array([pin(extra: ["element": .object(["path": .string("a"), "html": .string("<a>"), "tag": .string("a")])])])],
+         "pins[0].element.tag"),
+        (["side": .string("after"), "pins": .array([pin(extra: ["current": .string("yes")])])], "pins[0].current"),
+        (["side": .string("after"), "pins": .array([pin(extra: ["top": .number(1)])])], "pins[0].top"),
+        (["side": .string("after"), "pins": .array([]), "reveal": .number(0)], "reveal"),
+        (["side": .string("after"), "pins": .array([]), "reveal": .string("1")], "reveal"),
+        (["side": .string("after"), "pins": .array([]), "scroll": .bool(true)], "scroll"),
+    ] as [([String: JSONValue], String)])
+    func previewPinsRefusesNamingItsField(params: [String: JSONValue], field: String) {
+        #expect { try BridgeRequest.decode(kind: "previewPins", params: params) } throws: { invalidField($0) == field }
     }
 
     @Test func chooseSiteFolderDecodesWithoutParams() throws {

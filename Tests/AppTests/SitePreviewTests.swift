@@ -21,6 +21,28 @@ private func frame(x: Double, y: Double, width: Double, height: Double) -> Previ
     )
 }
 
+private func json(_ text: String) -> String {
+    "\"" + text + "\""
+}
+
+private func mark(
+    kind: String = "pin", quote: String = json("Care"), rect: String = #"{"x": -4, "y": 10.5, "width": 200, "height": 0}"#, element: [String: String] = [:]
+) -> String {
+    let fields = [
+        "tag": json("h1"), "index": "0", "id": "null", "classes": json("lead"), "path": json("main > h1"), "html": #""<h1 class=\"lead\">""#,
+    ].merging(element) { $1 }
+    let object = fields.sorted { $0.key < $1.key }.map { "\(json($0.key)): \($0.value)" }.joined(separator: ", ")
+    return #"{"kind": "\#(kind)", "quote": \#(quote), "rect": \#(rect), "element": {\#(object)}}"#
+}
+
+private func message(_ text: String) -> PreviewMessage? {
+    PreviewMessage(try! JSONSerialization.jsonObject(with: Data(text.utf8)))
+}
+
+private func encoded(_ fields: [String: Any]) throws -> String {
+    String(decoding: try JSONSerialization.data(withJSONObject: fields, options: [.sortedKeys, .withoutEscapingSlashes]), as: UTF8.self)
+}
+
 @Suite struct SitePreviewTests {
     @Suite struct Responses {
         @Test func aFileIsServedWithItsContentTypeAndLength() {
@@ -244,6 +266,158 @@ private func frame(x: Double, y: Double, width: Double, height: Double) -> Previ
 
         @Test func aBodyThatIsntAnObjectIsIgnored() {
             #expect(PreviewMessage("location") == nil)
+        }
+
+        @Test func aSelectionIsTakenWithItsQuoteRectangleAndElement() {
+            #expect(message(mark(kind: "selection")) == .selection(PreviewMark(
+                quote: "Care", rect: CGRect(x: -4, y: 10.5, width: 200, height: 0),
+                element: PreviewElement(tag: "h1", index: 0, id: nil, classes: "lead", path: "main > h1", html: "<h1 class=\"lead\">")
+            )))
+        }
+
+        @Test func aSelectionWithANullQuoteIsTakenAsGone() {
+            #expect(message(#"{"kind": "selection", "quote": null}"#) == .selection(nil))
+        }
+
+        @Test func aPinIsTakenWithoutAQuote() {
+            guard case .pin(let mark)? = message(mark(quote: "null")) else { Issue.record("expected a pin"); return }
+            #expect(mark.quote == nil)
+            #expect(mark.element.path == "main > h1")
+        }
+
+        @Test func pinsAreTakenWithTheirKeysAndTops() {
+            let pins = #"[{"key": 3, "found": true, "top": 120.5}, {"key": null, "found": false, "top": 0}]"#
+
+            #expect(message(#"{"kind": "pins", "pins": \#(pins)}"#)
+                == .pins([PinReport(key: 3, found: true, top: 120.5), PinReport(key: nil, found: false, top: 0)]))
+        }
+
+        @Test func pinClicksAndTheEndOfPinModeAreTaken() {
+            #expect(message(#"{"kind": "pinClicked", "key": 2}"#) == .pinClicked(key: 2))
+            #expect(message(#"{"kind": "pinClicked", "key": null}"#) == .pinClicked(key: nil))
+            #expect(message(#"{"kind": "pinModeEnded"}"#) == .pinModeEnded)
+        }
+
+        @Test func marksAtTheirLimitsAreTaken() {
+            let element = [
+                "tag": json("h" + String(repeating: "-", count: 63)), "index": "1000000", "id": json(String(repeating: "i", count: 500)),
+                "classes": json(String(repeating: "c", count: 500)), "path": json(String(repeating: "p", count: 500)),
+                "html": json(String(repeating: "h", count: 500)),
+            ]
+            let pin = #"{"key": 2147483647, "found": true, "top": 0}"#
+
+            #expect(message(mark(quote: json(String(repeating: "q", count: 4_000)), element: element)) != nil)
+            #expect(message(#"{"kind": "pins", "pins": [\#(Array(repeating: pin, count: 101).joined(separator: ","))]}"#) != nil)
+        }
+
+        @Test(arguments: [
+            mark(element: ["tag": json("H1")]), mark(element: ["tag": json("1a")]), mark(element: ["tag": json("")]),
+            mark(element: ["tag": json("h" + String(repeating: "1", count: 64))]), mark(element: ["tag": "1"]),
+            mark(element: ["index": "-1"]), mark(element: ["index": "1000001"]), mark(element: ["index": "1.5"]),
+            mark(element: ["id": json(String(repeating: "i", count: 501))]), mark(element: ["id": "1"]),
+            mark(element: ["classes": json(String(repeating: "c", count: 501))]),
+            mark(element: ["path": json("")]), mark(element: ["path": json(String(repeating: "p", count: 501))]),
+            mark(element: ["html": json(String(repeating: "h", count: 501))]), mark(element: ["html": "null"]),
+            mark(quote: json(String(repeating: "q", count: 4_001))), mark(kind: "selection", quote: "1"),
+            mark(rect: #"{"x": 0, "y": 0, "width": -1, "height": 1}"#), mark(rect: #"{"x": "0", "y": 0, "width": 1, "height": 1}"#),
+            mark(rect: #"{"x": 0, "y": 0, "width": 1}"#), #"{"kind": "pin", "quote": "Care", "element": {"tag": "h1"}}"#,
+            #"{"kind": "pin", "quote": "Care", "rect": {"x": 0, "y": 0, "width": 1, "height": 1}}"#,
+            #"{"kind": "pins", "pins": [\#(Array(repeating: #"{"key": 1, "found": true, "top": 0}"#, count: 102).joined(separator: ","))]}"#,
+            #"{"kind": "pins", "pins": [{"key": 0, "found": true, "top": 0}]}"#,
+            #"{"kind": "pins", "pins": [{"key": 2147483648, "found": true, "top": 0}]}"#,
+            #"{"kind": "pins", "pins": [{"key": 1, "found": "yes", "top": 0}]}"#, #"{"kind": "pins", "pins": [{"key": 1, "found": true}]}"#,
+            #"{"kind": "pins", "pins": {"key": 1}}"#, #"{"kind": "pinClicked", "key": 0}"#, #"{"kind": "pinClicked", "key": "1"}"#,
+        ])
+        func marksOverALimitOrOfTheWrongShapeAreIgnored(body: String) {
+            #expect(message(body) == nil)
+        }
+
+        @Test func aSelectionsEventFieldsCarryItsMark() throws {
+            let fields = try #require(message(mark(kind: "selection"))?.markFields)
+
+            #expect(try encoded(fields) == """
+                {"element":{"classes":"lead","html":"<h1 class=\\"lead\\">","id":null,"index":0,"path":"main > h1","tag":"h1"},\
+                "kind":"selection","quote":"Care","rect":{"height":0,"width":200,"x":-4,"y":10.5}}
+                """)
+        }
+
+        @Test func aGoneSelectionsAndAPinClicksEventFieldsHaveANullQuoteAndKey() throws {
+            #expect(try encoded(try #require(PreviewMessage.selection(nil).markFields)) == #"{"kind":"selection","quote":null}"#)
+            #expect(try encoded(try #require(PreviewMessage.pinClicked(key: nil).markFields)) == #"{"key":null,"kind":"pinClicked"}"#)
+        }
+
+        @Test func pinsEventFieldsListThem() throws {
+            let fields = try #require(PreviewMessage.pins([PinReport(key: 3, found: true, top: 120.5)]).markFields)
+
+            #expect(try encoded(fields) == #"{"kind":"pins","pins":[{"found":true,"key":3,"top":120.5}]}"#)
+        }
+
+        @Test func locationsAndScrollsHaveNoEventFields() {
+            #expect(PreviewMessage.scroll(.zero).markFields == nil)
+            #expect(PreviewMessage.location(address: "/", title: nil).markFields == nil)
+        }
+    }
+
+    @Suite struct Served {
+        private let site = "heres-site://\(host)"
+
+        @Test func aRecordedAddressGivesItsFile() {
+            var served = ServedFiles()
+            served.record(url("\(site)/about/?a=1"), file: "about/index.html")
+
+            #expect(served.file(for: url("\(site)/about/?a=1")) == "about/index.html")
+            #expect(served.file(for: url("\(site)/about/?a=2")) == nil)
+            #expect(served.file(for: url("heres-site://\(otherHost)/about/?a=1")) == nil)
+        }
+
+        @Test func theFragmentIsIgnored() {
+            var served = ServedFiles()
+            served.record(url("\(site)/about/#team"), file: "about/index.html")
+
+            #expect(served.file(for: url("\(site)/about/#contact")) == "about/index.html")
+            #expect(served.file(for: url("\(site)/about/")) == "about/index.html")
+        }
+
+        @Test func anAddressServedAgainGivesItsLatestFile() {
+            var served = ServedFiles()
+            served.record(url("\(site)/a"), file: "a.html")
+            served.record(url("\(site)/a"), file: nil)
+
+            #expect(served.file(for: url("\(site)/a")) == nil)
+        }
+
+        @Test func the65thAddressDropsTheOldest() {
+            var served = ServedFiles()
+            for index in 0...64 { served.record(url("\(site)/p\(index)"), file: "p\(index).html") }
+
+            #expect(served.file(for: url("\(site)/p0")) == nil)
+            #expect(served.file(for: url("\(site)/p1")) == "p1.html")
+            #expect(served.file(for: url("\(site)/p64")) == "p64.html")
+        }
+
+        @Test func aDocumentsFileIsItsCommittedLoadsAfterTheAddressChangesWithoutALoad() {
+            var served = ServedFiles()
+            served.record(url("\(site)/"), file: "index.html")
+
+            #expect(served.file(committed: url("\(site)/"), shown: url("\(site)/about")) == "index.html")
+            #expect(served.file(committed: nil, shown: url("\(site)/")) == "index.html")
+        }
+
+        @Test func aRequestIsForAMainPageWhenItIsItsMainDocumentOrNamesNone() {
+            #expect(ServedFiles.isPage(url("\(site)/about/"), mainDocument: url("\(site)/about/#team")))
+            #expect(ServedFiles.isPage(url("\(site)/about/"), mainDocument: nil))
+            #expect(!ServedFiles.isPage(url("\(site)/css/site.css"), mainDocument: url("\(site)/about/")))
+        }
+
+        @Test func aServedFileGivesItsPath() throws {
+            let docs = try RepoPath("docs")
+
+            #expect(ServedFiles.path(of: .file(path: "docs/a.html", bytes: Data()), root: docs) == "docs/a.html")
+            #expect(ServedFiles.path(of: .notFound(page: Data("Lost".utf8)), root: docs) == "docs/404.html")
+            #expect(ServedFiles.path(of: .notFound(page: Data("Lost".utf8)), root: nil) == "404.html")
+            #expect(ServedFiles.path(of: .notFound(page: nil), root: docs) == nil)
+            #expect(ServedFiles.path(of: .redirect(to: "/a/"), root: docs) == nil)
+            #expect(ServedFiles.path(of: .tooLarge(size: 20 << 20), root: docs) == nil)
         }
     }
 

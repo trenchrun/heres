@@ -4,7 +4,7 @@ import { MODE_NAMES, TOOL_NAMES } from './tools.js';
 
 const REGION_KINDS = ['choice', 'switches'];
 const CHOICE_LABEL = 'Tool';
-const COSTS = ['charactersPerToken', 'sessionInstruction', 'reviewSentence'];
+const COSTS = ['charactersPerToken', 'sessionInstruction', 'reviewSentence', 'screenshotTokens'];
 
 // one line per region and tool; a switch's says what it shows
 const DESCRIPTIONS = {
@@ -38,6 +38,7 @@ const DESCRIPTIONS = {
   notes: "An agent's notes: the notes bar, the notes in the panes, and Previous Note and Next Note.",
   selection: 'Send Selection to Agent (⌘↩), and the Send … to Agent items of the context menus.',
   reviews: 'Comments in the panes, the review bar, Add Comment, Send Review (⇧⌘↩), and Previous Comment and Next Comment.',
+  screenshots: 'A picture of what you saw with each comment on rendered text or a page, which the agent reads.',
   taskCommits:
     "Asks agents to commit after each task, with a summary in plain words of what changed for your project's users, to push only when you ask, "
     + 'and to name new branches and worktrees plainly.',
@@ -154,6 +155,10 @@ function costLine(id, costs) {
       + `and ${tokens(costs.reviewSentence)} with each review. Applies to new sessions.`;
   }
   if (id === 'plainReplies') return `Costs up to about ${tokens(costs.reviewSentence)} tokens with each review an agent reads.`;
+  if (id === 'screenshots') {
+    const hundreds = Math.round(costs.screenshotTokens / 100) * 100;
+    return `Costs up to about ${hundreds.toLocaleString('en-US')} tokens for each screenshot an agent reads.`;
+  }
   return null;
 }
 

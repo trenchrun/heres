@@ -10,7 +10,8 @@ public enum BridgeRequest: Sendable, Equatable {
     case setReview(Review?, unsent: Int), sendReview(Review, sent: [Int], unsent: Int), takeReplies, agentStatus, takeAutoFetch
     case removeWorktree(WorktreeTarget, agentSession: Bool), cleanUp(CleanupRequest)
     case switchBranch(SwitchRequest), createBranch(name: RefName, start: CommitHash), mode, setTool(String, on: Bool)
-    case preview(PreviewRequest), previewCommand(PreviewCommand), chooseSiteFolder
+    case preview(PreviewRequest), previewCommand(PreviewCommand), chooseSiteFolder, previewPinMode(Bool), previewPins(PreviewPinsRequest)
+    case screenshot(ScreenshotRequest), discardScreenshots([String])
 
     /// The largest `setPrefs` params, in bytes once encoded as JSON.
     public static let prefsLimit = 64 << 10
@@ -36,6 +37,10 @@ public enum BridgeRequest: Sendable, Equatable {
     public static let previewAddressLimit = 4_096
     /// The site widths a `preview` request takes, in CSS px.
     public static let siteWidths = 200.0...4_000.0
+    /// The most paths a `discardScreenshots` request takes.
+    public static let discardScreenshotsLimit = 200
+    /// The most pins a `previewPins` request takes: 100 comments and an editor's pending pin.
+    public static let previewPinsLimit = 101
 
     /// Decodes a payload's kind and params, as WebKit delivers them; throws `invalidRequest` naming the field at fault.
     public static func decode(kind: String, params: [String: Any]) throws(GitError) -> BridgeRequest {
@@ -156,6 +161,23 @@ public enum BridgeRequest: Sendable, Equatable {
         case "chooseSiteFolder":
             try params.rejectingUnknownKeys([])
             return .chooseSiteFolder
+        case "previewPinMode":
+            try params.rejectingUnknownKeys(["on"])
+            return .previewPinMode(try params.bool("on"))
+        case "previewPins": return .previewPins(try previewPins(params))
+        case "screenshot":
+            try params.rejectingUnknownKeys(["view", "rect"])
+            guard let view = ScreenshotView(rawValue: try params.string("view")) else {
+                throw .invalidRequest(field: "view", reason: "expected page, before or after")
+            }
+            let rect = try params.object("rect")
+            try rect.rejectingUnknownKeys(["x", "y", "width", "height"])
+            return .screenshot(ScreenshotRequest(
+                view: view, x: try rect.finite("x"), y: try rect.finite("y"), width: try rect.length("width"), height: try rect.length("height")
+            ))
+        case "discardScreenshots":
+            try params.rejectingUnknownKeys(["paths"])
+            return .discardScreenshots(try params.strings("paths", limit: discardScreenshotsLimit, of: "paths").map(\.value))
         default: throw .invalidRequest(field: "kind", reason: "unknown kind \"\(kind)\"")
         }
     }
@@ -183,6 +205,29 @@ public enum BridgeRequest: Sendable, Equatable {
         let pick = params.isPresent("pick") ? try params.integer("pick") : 0
         guard pick >= 0 else { throw .invalidRequest(field: "pick", reason: "expected a whole number from 0") }
         return PreviewRequest(frames: frames, siteWidth: siteWidth, pick: pick)
+    }
+
+    private static func previewPins(_ params: Params) throws(GitError) -> PreviewPinsRequest {
+        try params.rejectingUnknownKeys(["side", "pins", "reveal"])
+        guard let side = PreviewSide(rawValue: try params.string("side")) else { throw .invalidRequest(field: "side", reason: "expected before or after") }
+        let items = try params.objects("pins", keys: ["key", "number", "quote", "element", "current"])
+        guard items.count <= previewPinsLimit else { throw .invalidRequest(field: "pins", reason: "has more than \(previewPinsLimit) pins") }
+        var pins: [PreviewPin] = []
+        for item in items {
+            let quote = item.isPresent("quote") ? try item.string("quote") : nil
+            if let quote { try item.prefixingFields { () throws(GitError) in try ReviewComment.check(quote, field: "quote", limit: ReviewComment.maxQuote) } }
+            let element = try item.optionalObject("element").map { (object) throws(GitError) in
+                let element = Params(values: object, prefix: item.field("element."))
+                try element.rejectingUnknownKeys(["path", "html"])
+                let path = try element.string("path"), html = try element.string("html")
+                return try element.prefixingFields { () throws(GitError) in try ReviewElement(path: path, html: html) }
+            }
+            pins.append(PreviewPin(
+                key: item.isPresent("key") ? try item.counting("key") : nil, number: item.isPresent("number") ? try item.counting("number") : nil,
+                quote: quote, element: element, current: try item.bool("current")
+            ))
+        }
+        return PreviewPinsRequest(side: side, pins: pins, reveal: params.isPresent("reveal") ? try params.counting("reveal") : nil)
     }
 
     private static func switchRequest(_ params: Params) throws(GitError) -> SwitchRequest {
@@ -267,6 +312,55 @@ public enum WorktreeOpen: String, Sendable {
 /// A side of the website preview.
 public enum PreviewSide: String, Sendable, CaseIterable {
     case before, after
+}
+
+/// The web view a screenshot is taken of: the window's page or a preview side.
+public enum ScreenshotView: String, Sendable {
+    case page, before, after
+}
+
+/// A screenshot to take: the view and the target's rectangle in its viewport, in CSS px.
+public struct ScreenshotRequest: Sendable, Equatable {
+    public let view: ScreenshotView
+    public let x: Double, y: Double, width: Double, height: Double
+
+    public init(view: ScreenshotView, x: Double, y: Double, width: Double, height: Double) {
+        self.view = view
+        self.x = x
+        self.y = y
+        self.width = width
+        self.height = height
+    }
+}
+
+/// A comment's pin for a preview side: its key, nil for an editor's pending pin; its number, nil for a draft; what finds it; and whether it's current.
+public struct PreviewPin: Sendable, Equatable {
+    public let key: Int?
+    public let number: Int?
+    public let quote: String?
+    public let element: ReviewElement?
+    public let current: Bool
+
+    public init(key: Int?, number: Int?, quote: String?, element: ReviewElement?, current: Bool) {
+        self.key = key
+        self.number = number
+        self.quote = quote
+        self.element = element
+        self.current = current
+    }
+}
+
+/// The pins a preview side draws, and the key of a pin it scrolls into view.
+public struct PreviewPinsRequest: Sendable, Equatable {
+    public let side: PreviewSide
+    public let pins: [PreviewPin]
+    public let reveal: Int?
+
+    public init(side: PreviewSide, pins: [PreviewPin], reveal: Int?) {
+        self.side = side
+        self.pins = pins
+        self.reveal = reveal
+    }
 }
 
 /// A command for both sides of the website preview.
@@ -483,8 +577,8 @@ struct Params {
         }
     }
 
-    // an array of 1 to `limit` strings, each with its indexed field
-    private func strings(_ name: String, limit: Int, of noun: String) throws(GitError) -> [(field: String, value: String)] {
+    /// An array of 1 to `limit` strings, each with its indexed field.
+    func strings(_ name: String, limit: Int, of noun: String) throws(GitError) -> [(field: String, value: String)] {
         guard isPresent(name) else { throw .invalidRequest(field: field(name), reason: "is missing") }
         guard case .array(let values) = values[name] else { throw .invalidRequest(field: field(name), reason: "expected an array of \(noun)") }
         guard (1...limit).contains(values.count) else { throw .invalidRequest(field: field(name), reason: "expected 1 to \(limit) \(noun)") }
@@ -537,6 +631,12 @@ struct Params {
         return number
     }
 
+    func finite(_ name: String) throws(GitError) -> Double {
+        guard isPresent(name) else { throw .invalidRequest(field: field(name), reason: "is missing") }
+        guard case .number(let number) = values[name], number.isFinite else { throw .invalidRequest(field: field(name), reason: "expected a finite number") }
+        return number
+    }
+
     /// A finite number above 0.
     func length(_ name: String) throws(GitError) -> Double {
         guard isPresent(name) else { throw .invalidRequest(field: field(name), reason: "is missing") }
@@ -576,6 +676,13 @@ struct Params {
         guard case .number(let number) = values[name], let value = Int(exactly: number) else {
             throw .invalidRequest(field: field(name), reason: "expected a whole number")
         }
+        return value
+    }
+
+    /// A whole number from 1.
+    func counting(_ name: String) throws(GitError) -> Int {
+        let value = try integer(name)
+        guard value >= 1 else { throw .invalidRequest(field: field(name), reason: "expected a whole number from 1") }
         return value
     }
 

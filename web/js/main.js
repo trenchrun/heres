@@ -7,6 +7,7 @@ import { reportedKey, sectionKey } from './changes-scroll.js';
 import { createChangesScroll } from './changes-scroll-view.js';
 import { changesSummary } from './changes-summary.js';
 import { cleanupButton, cleanupItems, cleanupRequest, cleanupResults, toggleItem } from './cleanup.js';
+import { fromText, olderComments } from './comment-versions.js';
 import { createCleanupView } from './cleanup-view.js';
 import { createDetailsView } from './details-view.js';
 import { blobIds, classify, uncommittedBlobIds } from './diff-model.js';
@@ -32,6 +33,7 @@ import { createNotesBar } from './notes-view.js';
 import { createOfferBar } from './offer-view.js';
 import { overviewRows } from './overview.js';
 import { createPanes } from './panes.js';
+import { changeDraft, selectionFields } from './prose-comments.js';
 import { proseDiff } from './prose-diff.js';
 import {
   parseAheadBehind,
@@ -56,21 +58,24 @@ import {
   addRefusal,
   applyReplies,
   commentFromSelection,
+  commentLabel,
   commentsByPane,
   countsText,
   deleteDraft,
   editRefusal,
   locateComment,
   numberDrafts,
+  placeFields,
   repliesNotice,
   reviewCounts,
   reviewParams,
+  screenshotPaths,
   sendRefusal,
   stepOrder,
   unsentCount,
   updateDraft,
 } from './review.js';
-import { createReviewBar } from './review-view.js';
+import { commentNode, createReviewBar } from './review-view.js';
 import {
   affectedPages,
   chosenRoot,
@@ -89,6 +94,7 @@ import {
   secondNames,
   startAddress,
 } from './site-preview.js';
+import { commentMark, commentsOnSide, keepEditor, marginOrder, pageCommentFields, pageSource, pinsParams, reportedSelection } from './site-comments.js';
 import { createSiteView } from './site-view.js';
 import { actionStates, autoFetchNotice, fetchNotice, getLatestNotice, pullBlocker, pullNotice, pullsAfterFetch, trackingState } from './sync.js';
 import { createSyncView } from './sync-view.js';
@@ -112,6 +118,7 @@ const SENT_NOTICE = 'Selection sent to your agent.';
 const NO_RANGE_CHANGES = 'No changes in this range';
 const NO_NOTES = 'There are no notes from your agent.';
 const NO_COMMENTS = 'There are no comments in your review.';
+const NO_ROWS = { positions: [], column: null };
 // the tools before the mode is read: none is active
 const NO_TOOLS = { mode: 'engineering', own: false, choices: {}, on: new Set(), error: null };
 // the panes whose labels take the window's words, by their words' keys
@@ -123,6 +130,9 @@ const UNSAVED = 'unsaved:';
 const COMBINED = 'combined:';
 // the most places whose site reads are kept
 const SITE_CACHE_SIZE = 50;
+const SITE_SIDES = ['before', 'after'];
+// a page comment's screenshot target, which the app clamps to the side's visible area
+const WHOLE_VIEW = { x: 0, y: 0, width: 100_000, height: 100_000 };
 const bridge = createBridge(window.location);
 const worktreeButton = document.querySelector('#worktree');
 const worktreeLabel = worktreeButton.querySelector('.worktree-label');
@@ -176,6 +186,8 @@ const diff = createDiffView(document.querySelector('#diff'), {
   onSelectLines: selectLines,
   onSelectNote: pickNote,
   onAddComment: addComment,
+  onPickComment: pickComment,
+  onChangeAction: addChangeDraft,
   onContextMenu: showDiffMenu,
   commentActions,
 });
@@ -202,6 +214,11 @@ const scroll = createChangesScroll(document.querySelector('#changes'), {
   onAddComment: (key) => {
     reportSection({ type: 'comment', key });
     addComment();
+  },
+  onPickComment: pickComment,
+  onChangeAction: (key, action, shown) => {
+    reportSection({ type: 'comment', key });
+    addChangeDraft(action, shown);
   },
   onContextMenu: showSectionMenu,
   commentActions,
@@ -240,6 +257,8 @@ const site = createSiteView(document.querySelector('#site'), {
     state.site.shownSide = side;
     showSite();
   },
+  onPin: () => setPinMode(!state.site.pinMode),
+  onComment: commentOnSite,
   onFolder: chooseSiteFolder,
   onClose: closeSite,
 });
@@ -408,7 +427,7 @@ const state = {
   reviewShareFailure: null,
   // the Website view: whether it shows, the place and changes its reads are for and what they found, each side's address to load and its
   // latest known one, the working tree's generation, how many addresses were picked, the side One at a time shows, and the preferences it
-  // keeps; a Preview's path and place until the view opens at it, and its path while Website preview is turned on for it
+  // keeps; a Preview's path or a stepped-to comment until the view opens at it, and a Preview's path while Website preview is turned on for it
   site: {
     open: false,
     request: null,
@@ -426,6 +445,17 @@ const state = {
     layout: 'sideBySide',
     chosen: null,
     lastPage: null,
+    // each side's served file, latest selection, pins found and last pins sent; how many selections came, pin mode, whether a comment is
+    // being made, the comment whose pin waits to be revealed, and the margin last drawn
+    files: { before: null, after: null },
+    selections: { before: null, after: null },
+    pins: { before: new Map(), after: new Map() },
+    pinsSent: { before: null, after: null },
+    marked: 0,
+    pinMode: false,
+    commenting: false,
+    reveal: null,
+    margin: null,
   },
 };
 // each place's site read at a commit, by place and chosen folder; the working tree's are read each time
@@ -1216,17 +1246,21 @@ function placeNotes() {
   diff.setNotes(state.diffShown === null ? [] : (byFile.get(state.diffShown.change.path) ?? []), noteCount());
   const comments = commentPlacement();
   details.setComments(comments.details, comments.kind, state.editor);
-  diff.setComments(state.diffShown === null ? [] : (comments.byFile.get(state.diffShown.change.path) ?? []), state.editor);
-  if (active('whatChanged')) scroll.setCards(cardsByFile(byFile, comments.byFile), noteCount(), state.editor);
+  const shownPath = state.diffShown?.change.path;
+  diff.setComments(comments.byFile.get(shownPath) ?? [], state.editor, comments.older.get(shownPath) ?? []);
+  if (active('whatChanged')) scroll.setCards(cardsByFile(byFile, comments), noteCount(), state.editor);
   updateReport({});
   revealPendingNote();
   revealPendingComment();
 }
 
-// each file's notes and comments, by path, as the one scroll takes them
-function cardsByFile(notes, comments) {
-  const byFile = new Map([...notes].map(([path, fileNotes]) => [path, { notes: fileNotes, comments: [] }]));
-  for (const [path, fileComments] of comments) byFile.set(path, { notes: byFile.get(path)?.notes ?? [], comments: fileComments });
+// each file's notes, comments and older comments, by path, as the one scroll takes them
+function cardsByFile(notes, { byFile: comments, older }) {
+  const byFile = new Map();
+  const entry = (path) => byFile.get(path) ?? byFile.set(path, { notes: [], comments: [], older: [] }).get(path);
+  for (const [path, fileNotes] of notes) entry(path).notes = fileNotes;
+  for (const [path, fileComments] of comments) entry(path).comments = fileComments;
+  for (const [path, fileOlder] of older) entry(path).older = fileOlder;
   return byFile;
 }
 
@@ -1266,16 +1300,39 @@ function revealPendingNote() {
   if (state.noteReveal !== null && revealNote(state.noteReveal)) state.noteReveal = null;
 }
 
-// the review's comments on what the window shows, and a new comment's editor in the place of its card
+// the review's comments on what the window shows, and a new comment's editor in the place of its card; the Website view's margin holds page comments;
+// `older` holds the listed files' comments from older versions, without page comments, as `{ comment, from }`
 function commentPlacement() {
   const shown = shownPlace();
-  const comments = active('reviews') ? (state.review?.comments ?? []) : [];
-  const items = state.editor?.key === null && active('reviews') ? [...comments, state.editor.place] : comments;
-  return { kind: shown?.kind ?? null, ...commentsByPane(shown === null ? [] : notesOn(items, shown), shownChanges()) };
+  const inMargin = (comment) => state.site.open && comment.page != null;
+  const comments = active('reviews') ? (state.review?.comments ?? []).filter((comment) => !inMargin(comment)) : [];
+  const items = state.editor?.key === null && active('reviews') && !inMargin(state.editor.place) ? [...comments, state.editor.place] : comments;
+  const earlier = commentsByPane(olderOnShown().filter((comment) => comment.page == null), shownChanges()).byFile;
+  const older = new Map([...earlier].map(([path, fileOlder]) => [path, fileOlder.map((comment) => ({ comment, from: commentFrom(comment) }))]));
+  return { kind: shown?.kind ?? null, ...commentsByPane(shown === null ? [] : notesOn(items, shown), shownChanges()), older };
 }
 
-// opens the editor on the selected lines of the diff pane's file or the reported section's, or on the file without them
-function addComment() {
+function olderOnShown() {
+  if (!active('reviews') || state.review === null) return [];
+  return olderComments(state.review.comments, shownPlace(), { head: state.head, parentsOf: (hash) => state.byHash.get(hash)?.parents });
+}
+
+function commentFrom(comment) {
+  return fromText(comment, (hash) => state.byHash.get(hash)?.subject, state.words);
+}
+
+// a comment written on the working tree keeps the HEAD it was written on, which tells the versions made after it
+function withHead(fields) {
+  return fields.uncommitted === true && state.head !== null ? { ...fields, head: state.head } : fields;
+}
+
+// opens the editor on the selected text of the acted prose view, with its screenshot, else on the selected lines of the diff pane's file or the reported
+// section's, or on the file without them; while the Website view shows, on a side's selection or page
+async function addComment() {
+  if (state.site.open) {
+    commentOnSite();
+    return;
+  }
   flushSelection();
   const refusal = addRefusal(state.review, state.editor);
   if (refusal !== null) {
@@ -1283,12 +1340,135 @@ function addComment() {
     return;
   }
   const { change, file, rows } = actedSelection();
-  const result = commentFromSelection(shownPlace(), change, file, rows, state.words);
+  const prose = actedProse();
+  const result = commentFromSelection(shownPlace(), change, file, prose === null ? rows : NO_ROWS, state.words);
   if (result.refused !== undefined) {
     showNotice(result.refused);
     return;
   }
-  openEditor(result.fields);
+  if (prose === null) {
+    openEditor(result.fields);
+    return;
+  }
+  const selected = selectionFields(prose.items, file, prose.runs, state.words);
+  if (selected.refused !== undefined) {
+    showNotice(selected.refused);
+    return;
+  }
+  const shot = await takeScreenshot('page', prose.rect);
+  if (refusedLate(shot)) return;
+  openEditor({ ...result.fields, ...selected.fields, ...shot.fields }, shot.failure);
+}
+
+// adds a change's Undo this or Keep this draft at once, with its screenshot, as the current comment
+async function addChangeDraft({ at, change, action, rect }, shown) {
+  const refusal = addRefusal(state.review, state.editor);
+  if (refusal !== null) {
+    showNotice(refusal);
+    return;
+  }
+  const result = commentFromSelection(shownPlace(), shown.change, null, NO_ROWS, state.words);
+  const draft = result.refused === undefined ? changeDraft(shown.view.prose.items, shown.file, at, change, action, state.words) : result;
+  if (draft.refused !== undefined) {
+    showNotice(draft.refused);
+    return;
+  }
+  const shot = await takeScreenshot('page', rect);
+  if (refusedLate(shot)) return;
+  state.review = addDraft(state.review, withHead({ ...result.fields, ...draft.fields, ...shot.fields }), draft.text, newId);
+  state.currentComment = state.review.comments.at(-1).key;
+  showNotice(shot.failure, { failure: shot.failure !== '' });
+  showReview();
+}
+
+// a screenshot of the page or a preview side around `rect` while Screenshots is on: the comment's field, or the notice that it failed
+async function takeScreenshot(view, rect) {
+  if (!active('screenshots')) return { fields: {}, failure: '' };
+  try {
+    const { path } = await bridge.request('screenshot', { view, rect });
+    return { fields: { screenshot: path }, failure: '' };
+  } catch (error) {
+    return { fields: {}, failure: fill(state.words.review.screenshotFailed, { error: error.message }) };
+  }
+}
+
+// an editor opened while the screenshot was taken refuses the comment, whose screenshot goes
+function refusedLate(shot) {
+  const refusal = addRefusal(state.review, state.editor);
+  if (refusal === null) return false;
+  discardScreenshots([shot.fields]);
+  showNotice(refusal);
+  return true;
+}
+
+// Comment and ⇧⌘K in the Website view comment on the latest selection on a side, else on the shown side's page
+function commentOnSite() {
+  const view = state.site;
+  const shownSide = view.layout === 'single' && view.read?.sides?.before != null ? view.shownSide : 'after';
+  const { previewSide, mark } = commentMark(view.selections, shownSide);
+  siteComment(mark, previewSide);
+}
+
+// opens the editor in a side's margin on a mark, with its element's lines when the side's file reads, and its screenshot; no mark comments on the page
+// the margin stays while the comment is made, so the sides keep their layout for the screenshot; a pin the page drew itself is replaced by the side's pins
+async function siteComment(mark, previewSide, { pinned = false } = {}) {
+  const view = state.site;
+  view.commenting = true;
+  try {
+    await makeSiteComment(mark, previewSide);
+  } finally {
+    view.commenting = false;
+    if (pinned) view.pinsSent[previewSide] = null;
+    showSite();
+  }
+}
+
+async function makeSiteComment(mark, previewSide) {
+  const refusal = addRefusal(state.review, state.editor);
+  if (refusal !== null) {
+    showNotice(refusal);
+    return;
+  }
+  const view = state.site;
+  const placed = placeFields(shownPlace(), state.words);
+  if (placed.refused !== undefined) {
+    showNotice(placed.refused);
+    return;
+  }
+  const file = view.read?.state === 'shown' ? view.files[previewSide] : null;
+  const page = view.current[previewSide]?.split('#', 1)[0] ?? null;
+  const read = mark === null || file === null ? { source: null, failure: '' } : await readPage(view.read.sides[previewSide], file);
+  const result = pageCommentFields({ previewSide, page, file, mark, source: read.source, words: state.words });
+  if (result.refused !== undefined) {
+    showNotice(result.refused);
+    return;
+  }
+  const shot = await takeScreenshot(previewSide, mark?.rect ?? WHOLE_VIEW);
+  if (refusedLate(shot)) return;
+  openEditor({ ...placed.fields, ...result.fields, ...shot.fields }, [read.failure, shot.failure].filter((text) => text !== '').join(' '));
+}
+
+// a side's page source, at its commit or in the working tree, or null with the notice that its lines can't be named
+async function readPage(side, file) {
+  const unread = (error) => ({ source: null, failure: fill(state.words.site.linesUnread, { error }) });
+  try {
+    const source = pageSource(await bridge.request('content', side.hash === null ? { path: file } : { hash: side.hash, path: file }));
+    return source === null ? unread(state.words.site.sourceUnread) : { source, failure: '' };
+  } catch (error) {
+    return unread(error.message);
+  }
+}
+
+// deletes the screenshots of comments that go; a failure is only logged, since the window's close deletes what's left
+function discardScreenshots(comments) {
+  const paths = screenshotPaths(comments);
+  if (paths.length === 0) return;
+  bridge.request('discardScreenshots', { paths }).catch((error) => console.error(`Screenshots weren't deleted: ${error.message}`));
+}
+
+// a new comment's editor that another replaces or closes takes its screenshot with it
+function discardNewEditor() {
+  if (state.editor?.key === null) discardScreenshots([state.editor.place]);
 }
 
 // opens the editor on a changed file, which the files pane selects as a click does
@@ -1308,14 +1488,16 @@ function commentOnFile(path) {
   openEditor(result.fields);
 }
 
-// while What changed is chosen, the editor's file's section is the reported one, and loads to show it
-function openEditor(fields) {
-  showNotice('');
+// while What changed is chosen, the editor's file's section is the reported one, and loads to show it, unless the Website view's margin holds the
+// editor; `failure` is a notice of what went wrong
+function openEditor(fields, failure = '') {
+  showNotice(failure, { failure: failure !== '' });
+  discardNewEditor();
   // the editor's place stands in for the card of the comment it writes
-  const place = { key: null, number: null, ...fields, text: '', reply: null };
+  const place = { key: null, number: null, ...withHead(fields), text: '', reply: null };
   state.editor = { key: null, place, text: '', caret: { start: 0, end: 0 }, focused: true };
   showReview();
-  const change = active('whatChanged') ? shownFileOf(fields.file) : null;
+  const change = active('whatChanged') && !(state.site.open && fields.page != null) ? shownFileOf(fields.file) : null;
   if (change === null) return;
   reportSection({ type: 'editor', key: sectionKey(change) });
   scroll.revealComment(null, fields.file);
@@ -1329,6 +1511,7 @@ function editComment(key) {
   }
   const draft = state.review.comments.find((comment) => comment.key === key);
   const end = draft.text.length;
+  discardNewEditor();
   Object.assign(state, { currentComment: key, editor: { key, place: draft, text: draft.text, caret: { start: end, end }, focused: true } });
   showReview();
 }
@@ -1342,6 +1525,7 @@ function saveComment(text) {
 }
 
 function closeEditor() {
+  discardNewEditor();
   state.editor = null;
   showReview();
 }
@@ -1358,14 +1542,16 @@ function editorInput(change, editor) {
 function deleteComment(key) {
   const order = stepOrder(state.review);
   const next = order[order.indexOf(key) + 1] ?? null;
+  discardScreenshots(state.review.comments.filter((comment) => comment.key === key));
   state.review = deleteDraft(state.review, key);
   if (state.currentComment === key) state.currentComment = next;
   showReview();
 }
 
-// a clicked card's comment is in view already
+// a clicked card's comment is in view already; in the Website view, its side scrolls to its pin
 function pickComment(key) {
   Object.assign(state, { currentComment: key, commentReveal: null });
+  state.site.reveal = state.site.open ? key : null;
   showReview();
 }
 
@@ -1388,13 +1574,26 @@ function goToComment(key) {
 }
 
 // makes a comment current and shows its place as showNote does, its card revealed once it shows; true when that needs a navigation's loads
+// while Website preview is on, a page comment opens the Website view at its page and side once its place shows
 function showComment(key) {
   Object.assign(state, { currentComment: key, commentReveal: key });
   showNotice('');
   showReview();
   const comment = state.review.comments.find((candidate) => candidate.key === key);
-  if (comment.file != null) closeSite();
-  if (isShowing(comment, shownPlace(), shownFileOf(comment.file))) return false;
+  const onPage = comment.page != null && active('sitePreview');
+  if (comment.file != null && !onPage) closeSite();
+  const loads = showCommentPlace(comment, onPage);
+  if (onPage) {
+    state.site.reveal = key;
+    openSite({ comment: key });
+  }
+  return loads;
+}
+
+// shows a comment's place, and its file unless the Website view shows the comment; true when that needs a navigation's loads
+function showCommentPlace(comment, onPage) {
+  const showing = onPage ? notesOn([comment], shownPlace()).length > 0 : isShowing(comment, shownPlace(), shownFileOf(comment.file));
+  if (showing) return false;
   // the comment's place and file apply as a target; its lines are selected where its card is, once the diff shows it
   const target = { commit: comment.commit, uncommitted: comment.uncommitted, base: comment.base, file: comment.file };
   if (keepsRange(target, { range: state.range, isLoaded: (hash) => state.byHash.has(hash) })) {
@@ -1413,6 +1612,10 @@ function revealPendingComment() {
 
 // selects the lines where a comment's card sits in the shown diff or its section, in place or moved, and scrolls to the card; false when no pane shows it
 function revealComment(comment) {
+  if (state.site.open && comment.page != null) {
+    site.revealComment(comment.key);
+    return true;
+  }
   const change = shownFileOf(comment.file);
   if (!isShowing(comment, shownPlace(), change)) return details.revealComment(comment.key);
   if (!active('whatChanged')) {
@@ -1426,9 +1629,10 @@ function revealComment(comment) {
   return true;
 }
 
-// the diff view's target for a comment's lines where its card sits in a shown diff, in place or moved, else null
+// the diff view's target for a comment's lines where its card sits in a shown diff, in place or moved, else null; a prose view marks a quote instead
 function commentSelection(comment, shown) {
   const { file, result } = shown;
+  if (shown.view?.kind === 'prose' && comment.quote != null) return null;
   const located = comment.lines !== undefined && (result.state === 'text' || result.state === 'large') ? locateComment(file, comment) : null;
   const lines = located?.state === 'inPlace' || located?.state === 'moved' ? located.lines : null;
   return lines === null ? null : lineSelection(shown, lines);
@@ -1470,6 +1674,8 @@ function closeReview() {
 }
 
 function endReview() {
+  discardScreenshots(state.review?.comments ?? []);
+  discardNewEditor();
   Object.assign(state, { review: null, editor: null });
   showReview();
 }
@@ -1511,6 +1717,7 @@ function showReview() {
   diff.setCurrentComment(state.currentComment);
   scroll.setCurrentComment(state.currentComment);
   placeNotes();
+  showSite();
   reportReview();
 }
 
@@ -2376,6 +2583,17 @@ function actedSelection() {
   return { change, file: shown?.file, rows: key === null ? { positions: [], column: null } : scroll.selectedRows(key) };
 }
 
+// the selected text of the prose view the window acts on: its runs, their rectangle and the view's items; null when it shows none
+function actedProse() {
+  const { key } = state.reported;
+  const scrolled = active('whatChanged');
+  if (scrolled && key === null) return null;
+  const shown = scrolled ? scroll.shown(key) : state.diffShown;
+  const selected = scrolled ? scroll.selectedRuns(key) : diff.selectedRuns();
+  if (selected === null || shown?.view.kind !== 'prose') return null;
+  return { ...selected, items: shown.view.prose.items };
+}
+
 // reports the diff pane's and the sections' selection changes now instead of after the selection delay
 function flushSelection() {
   diff.flushSelection();
@@ -2461,9 +2679,10 @@ async function selectFile(change, parent, fresh = false) {
     if (shown === null || state.view !== view || load !== fileLoads) return;
     if (reload && shown.key === state.shown.key) return;
     state.diffShown = shown;
-    const notes = notePlacement().byFile.get(shown.change.path) ?? [];
-    const comments = commentPlacement().byFile.get(shown.change.path) ?? [];
-    const cards = { notes, count: noteCount(), comments, editor: state.editor };
+    const path = shown.change.path;
+    const notes = notePlacement().byFile.get(path) ?? [];
+    const placed = commentPlacement();
+    const cards = { notes, count: noteCount(), comments: placed.byFile.get(path) ?? [], older: placed.older.get(path) ?? [], editor: state.editor };
     if (reload) diff.update(shown.change, shown.file, shown.result, cards, shown.view);
     else diff.show(shown.change, shown.file, shown.result, takeLineTarget(at, shown), cards, shown.view);
     diff.setChooser(chooserState(shown.change, shown.result, state.tools, state.words));
@@ -2856,17 +3075,18 @@ function toggleSite() {
   else openSite();
 }
 
-// the view takes the place of the files and diff panes or the one scroll, at a repository path's page when given, else at the start page; a
-// site that wasn't found, or whose read failed, is read again, and the working tree loads at a new origin, past the changes made while closed
-function openSite(path = null) {
+// the view takes the place of the files and diff panes or the one scroll, at a request's repository `path` or `comment` page, else the start
+// page; a site not found, or whose read failed, is read again, and the working tree loads at a new origin, past the changes made while closed
+function openSite(request = null) {
   const view = state.site;
   if (!active('sitePreview')) return;
-  view.request = path === null ? null : { path, place: scrollPlace() };
+  view.request = request === null ? null : { ...request, place: scrollPlace() };
   if (!view.open) {
     view.open = true;
     view.generation += 1;
     panes.setWebsite(true);
     showWebsiteToggle();
+    placeNotes();
   }
   if (view.read?.state === 'shown') openAt(view.read);
   else if (view.read?.state !== 'loading' && view.read?.state !== 'none') view.place = null;
@@ -2874,13 +3094,27 @@ function openSite(path = null) {
   followSite();
 }
 
-// its pages close; its reads go on while Website preview is on, for the one scroll's line
+// its pages close, and its page comments go back to the panes; its reads go on while Website preview is on, for the one scroll's line
 function closeSite() {
-  if (!state.site.open) return;
-  Object.assign(state.site, { open: false, request: null, current: { before: null, after: null }, title: null });
+  const view = state.site;
+  if (!view.open) return;
+  if (view.pinMode) setPinMode(false);
+  Object.assign(view, {
+    open: false,
+    request: null,
+    current: { before: null, after: null },
+    title: null,
+    files: { before: null, after: null },
+    selections: { before: null, after: null },
+    pins: { before: new Map(), after: new Map() },
+    pinsSent: { before: null, after: null },
+    reveal: null,
+    margin: null,
+  });
   panes.setWebsite(false);
   site.hide();
   showWebsiteToggle();
+  placeNotes();
 }
 
 // Website preview turned on reads the site of what the window shows, opening the view for a Preview that turned it on; turned off, its
@@ -2890,7 +3124,7 @@ function followSiteTool() {
   if (active('sitePreview')) {
     const { pending } = view;
     view.pending = null;
-    if (pending !== null) openSite(pending);
+    if (pending !== null) openSite({ path: pending });
     else followSite();
     return;
   }
@@ -2902,7 +3136,7 @@ function followSiteTool() {
 // Preview in a file's header opens the view at its page, turning Website preview on first, as choosers do
 async function previewChange(change) {
   if (active('sitePreview')) {
-    openSite(change.path);
+    openSite({ path: change.path });
     return;
   }
   state.site.pending = change.path;
@@ -2914,12 +3148,22 @@ async function previewChange(change) {
   }
 }
 
-// a Preview's page when it's in the site's folder, else the start page, with a notice for a page outside the folder
+// a Preview's page when it's in the site's folder, a stepped-to comment's page once its place shows, else the start page, with a notice for a
+// page outside the folder
 function openAt(found) {
   const view = state.site;
   const { request } = view;
-  view.request = null;
-  const asked = request !== null && request.place === view.place ? request.path : null;
+  const comment = request?.comment === undefined ? null : (state.review?.comments.find((candidate) => candidate.key === request.comment) ?? null);
+  if (comment !== null && view.place === scrollPlace() && notesOn([comment], shownPlace()).length > 0) {
+    view.request = null;
+    const side = comment.side === 'old' ? 'before' : 'after';
+    const addresses = { before: comment.page, after: comment.page };
+    Object.assign(view, { addresses, current: { ...addresses }, title: null, shownSide: side });
+    if (side === 'before') view.layout = 'single';
+    return;
+  }
+  if (comment === null) view.request = null;
+  const asked = request?.path !== undefined && request.place === view.place ? request.path : null;
   let start = asked === null ? null : pageAddress(asked, found.root);
   if (asked !== null && start === null) showNotice(fill(state.words.site.notInFolder, { file: asked, folder: found.root }));
   start ??= startAddress(found.pages, { current: view.current.after, lastViewed: view.lastPage });
@@ -3058,8 +3302,115 @@ function showSite() {
     width: view.width,
     layout: view.layout,
     shownSide: view.shownSide,
+    comments: siteMargin(),
+    pinMode: view.pinMode,
+    canComment: active('reviews'),
     words: state.words,
   });
+  sendPins();
+}
+
+// each side's cards and editor in margin order while the window has a review, an editor, pin mode or a comment being made, else null; the same
+// nodes while what they show is the same, so an editor isn't drawn again as its text changes
+function siteMargin() {
+  const view = state.site;
+  if (!active('reviews') || (state.review === null && state.editor === null && !view.pinMode && !view.commenting)) {
+    view.margin = null;
+    return null;
+  }
+  const shown = shownPlace();
+  const items = [...(state.review?.comments ?? []), ...(state.editor?.key === null ? [state.editor.place] : [])];
+  const sideBySide = view.layout !== 'single' || view.read?.sides?.before == null;
+  const from = new Map(olderOnShown().map((comment) => [comment, commentFrom(comment)]));
+  const older = [...from.keys()];
+  const ordered = Object.fromEntries(
+    SITE_SIDES.map((side) => [side, marginOrder(commentsOnSide(items, { shown, previewSide: side, file: view.files[side], older }), view.pins[side])]),
+  );
+  const entries = keepEditor(ordered, state.editor?.place ?? null, sideBySide ? null : view.shownSide);
+  const fromKeys = [...from].map(([comment, text]) => [comment.key, text]);
+  const key = JSON.stringify({ entries, fromKeys, sideBySide, current: state.currentComment, editor: state.editor === null ? false : state.editor.key });
+  if (view.margin?.key === key && view.margin.words === state.words) return view.margin.comments;
+  const node = (side) => ({ comment, located }) =>
+    commentNode(comment, {
+      label: commentLabel(comment, { placement: 'margin', kind: shown?.kind ?? null, located }, state.words),
+      side: sideBySide ? state.words.site[side] : null,
+      from: from.get(comment) ?? null,
+      located,
+      current: comment.key === state.currentComment,
+      quoted: false,
+      editor: state.editor,
+      actions: commentActions,
+      words: state.words,
+    });
+  const comments = Object.fromEntries(SITE_SIDES.map((side) => [side, entries[side].map(node(side))]));
+  view.margin = { key, words: state.words, comments };
+  return comments;
+}
+
+// each loaded side's pins, sent when they change; a comment to reveal goes with its side's pins once that side's page shows it
+function sendPins() {
+  const view = state.site;
+  if (!view.open) return;
+  const shown = shownPlace();
+  const comments = active('reviews') ? (state.review?.comments ?? []) : [];
+  const older = olderOnShown();
+  for (const side of SITE_SIDES) {
+    const file = view.files[side];
+    if (file === null) continue;
+    const onSide = (items, earlier = []) => commentsOnSide(items, { shown, previewSide: side, file, older: earlier });
+    const listed = onSide(comments, older);
+    const editor = active('reviews') && state.editor !== null && onSide([state.editor.place]).length > 0 ? state.editor : null;
+    const params = pinsParams(side, listed, { current: state.currentComment, editor });
+    let reveal = null;
+    if (view.reveal !== null && listed.some((comment) => comment.key === view.reveal)) {
+      reveal = params.pins.some((pin) => pin.key === view.reveal) ? view.reveal : null;
+      view.reveal = null;
+    }
+    const key = JSON.stringify(params);
+    if (key === view.pinsSent[side] && reveal === null) continue;
+    view.pinsSent[side] = key;
+    bridge
+      .request('previewPins', reveal === null ? params : { ...params, reveal })
+      .catch((error) => showNotice(fill(state.words.site.pinsFailed, { error: error.message }), { failure: true }));
+  }
+}
+
+// Pin turns pin mode on in the live pages, or off; it ends on its own once something is pinned or Esc is pressed in a page
+async function setPinMode(on) {
+  state.site.pinMode = on;
+  showSite();
+  try {
+    await bridge.request('previewPinMode', { on });
+  } catch (error) {
+    state.site.pinMode = false;
+    showSite();
+    showNotice(fill(state.words.site.pinFailed, { error: error.message }), { failure: true });
+  }
+}
+
+// what the user marks in a live page: a selection kept for Comment, a pin that opens the editor, the pins found, a pin clicked, and pin mode ended
+function previewMark({ side, kind, ...mark }) {
+  const view = state.site;
+  if (!view.open || !SITE_SIDES.includes(side)) return;
+  if (kind === 'selection') view.selections[side] = reportedSelection(view.selections[side], markOf(mark), ++view.marked);
+  if (kind === 'pins') {
+    view.pins[side] = new Map(mark.pins.map(({ key, found, top }) => [key, { found, top }]));
+    showSite();
+  }
+  if (kind === 'pin' || kind === 'pinModeEnded') {
+    view.pinMode = false;
+    showSite();
+  }
+  if (kind === 'pin') siteComment(markOf(mark), side, { pinned: true });
+  if (kind === 'pinClicked' && state.review?.comments.some((comment) => comment.key === mark.key)) {
+    Object.assign(state, { currentComment: mark.key, commentReveal: null });
+    showReview();
+    site.revealComment(mark.key);
+  }
+}
+
+function markOf({ quote, element, rect }) {
+  return { quote, element, rect };
 }
 
 // the one scroll's Website line names the pages the selection affects while Website preview is on
@@ -3092,13 +3443,16 @@ function reloadWorkingSite() {
   showSite();
 }
 
-// a side's state shows in its box; a loaded side's address is its current one, and After's is the last page viewed
-function previewEvent({ side, state: sideState, address, title, message }) {
+// a side's state shows in its box; a loaded side's address is its current one, with the file served for it and no selection, and After's is the
+// last page viewed
+function previewEvent({ side, state: sideState, address, title, message, file }) {
   const view = state.site;
-  if (!view.open || (side !== 'before' && side !== 'after')) return;
+  if (!view.open || !SITE_SIDES.includes(side)) return;
   site.setSideState(side, { state: sideState, message });
   if (sideState !== 'loaded' || typeof address !== 'string') return;
   view.current = { ...view.current, [side]: address };
+  view.files = { ...view.files, [side]: typeof file === 'string' ? file : null };
+  view.selections = { ...view.selections, [side]: null };
   if (side === 'after') view.title = title ?? null;
   showSite();
   if (side === 'after' && address !== view.lastPage) {
@@ -3291,12 +3645,13 @@ document.addEventListener('keydown', (event) => {
   else sendToAgent();
 });
 
-// Esc closes the Website view, unless a field, popover or dialog takes it
+// Esc ends pin mode, else closes the Website view, unless a field, popover or dialog takes it
 document.addEventListener('keydown', (event) => {
   if (event.key !== 'Escape' || event.defaultPrevented || !state.site.open || covered()) return;
   if (event.target.matches?.('input, textarea, select')) return;
   event.preventDefault();
-  closeSite();
+  if (state.site.pinMode) setPinMode(false);
+  else closeSite();
 });
 
 // WebKit's menu stays only in the text fields; the views that show Heres' menus have already prevented it
@@ -3319,6 +3674,7 @@ bridge.onEvent((event) => {
     reloadWorkingSite();
   }
   if (event.type === 'preview') previewEvent(event);
+  if (event.type === 'previewMark') previewMark(event);
   if (event.type === 'command' && event.name === 'toggleWebsite') toggleSite();
   if (event.type === 'command' && event.name === 'toggleUncommitted') toggleMode();
   if (event.type === 'navigate' && state.ready) navigateToPending();

@@ -60,8 +60,8 @@ test('parseModeReply reads the fixture\'s Product reply', () => {
     own: true,
     choices: { changes: 'whatChanged', details: 'timelineCard', history: 'timeline', words: 'plainWords' },
     on: new Set([
-      'drafts', 'getLatest', 'imageCompare', 'notes', 'plainReplies', 'plainStatus', 'readingView', 'renderedMarkdown', 'reviews', 'sitePreview',
-      'svgCompare', 'taskCommits', 'unsaved',
+      'drafts', 'getLatest', 'imageCompare', 'notes', 'plainReplies', 'plainStatus', 'readingView', 'renderedMarkdown', 'reviews', 'screenshots',
+      'sitePreview', 'svgCompare', 'taskCommits', 'unsaved',
     ]),
     error: null,
   });

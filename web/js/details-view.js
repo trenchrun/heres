@@ -69,7 +69,8 @@ export function createDetailsView(
   function commentItem(comment, kind) {
     const located = { state: 'unknown' };
     const label = commentLabel(comment, { placement: 'details', kind, located }, words);
-    return commentNode(comment, { label, located, current: comment.key === currentComment, quoted: true, editor: comments.editor, actions: commentActions });
+    const current = comment.key === currentComment;
+    return commentNode(comment, { label, located, current, quoted: true, editor: comments.editor, actions: commentActions, words });
   }
 
   function drawNotes() {

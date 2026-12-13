@@ -50,6 +50,8 @@
   --comment-border: #ead6a8;
   --comment-current-bg: #fcefd2;
   --comment-accent: #b8790a;
+  --comment-mark: #f8e3b4;
+  --comment-mark-current: #f1c96f;
   --checker: #e4e4e8;
   --lane-0: #2f7de1;
   --lane-1: #e8710a;
@@ -114,6 +116,8 @@
     --comment-border: #5a4a2c;
     --comment-current-bg: #3a3020;
     --comment-accent: #e0a22e;
+    --comment-mark: #4a3c20;
+    --comment-mark-current: #75591f;
     --checker: #38383d;
     --lane-0: #5a9cf8;
     --lane-1: #f59b4c;
@@ -1101,6 +1105,39 @@ select {
   border-radius: 3px;
   background: var(--diff-gutter-bg);
   white-space: pre-wrap;
+}
+
+/* a card's quote of the text it's on, deleted text as it shows in the document */
+.comment-quoted {
+  display: -webkit-box;
+  margin-top: 4px;
+  overflow: hidden;
+  color: var(--fg-dim);
+  font-style: italic;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.comment-quoted.removed {
+  text-decoration: line-through;
+}
+
+.comment-screenshot {
+  color: var(--fg-dim);
+  font-size: 10px;
+}
+
+/* the version a comment from an earlier review was written on */
+.comment-from {
+  margin-top: 2px;
+  color: var(--fg-dim);
+  font-size: 11px;
+}
+
+.comment-side {
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
 }
 
 /* the lines a card isn't under, as they were when the comment was written */
@@ -3176,6 +3213,121 @@ tr.prose-highlight {
   line-height: 1.4;
 }
 
+/* comments' cards beside the document when the view is wide enough; prose-view.js places each at its block's top */
+
+.prose-layout {
+  position: relative;
+}
+
+.prose-layout.with-margin {
+  padding-right: 304px;
+}
+
+.prose-margin {
+  display: none;
+}
+
+.prose-layout.with-margin > .prose-margin {
+  position: absolute;
+  top: 0;
+  right: 16px;
+  display: block;
+  width: 280px;
+}
+
+.prose-margin > * {
+  position: absolute;
+  left: 0;
+  right: 0;
+}
+
+.prose-document .diff-notes[hidden],
+tr.prose-cards[hidden] {
+  display: none;
+}
+
+/* a comment's quote in the document; the current comment's, or a new comment's while its editor is open, stronger */
+
+.prose-comment-mark {
+  border-radius: 2px;
+  background: var(--comment-mark);
+  color: inherit;
+  cursor: pointer;
+}
+
+.prose-comment-mark.current,
+.prose-comment-mark.editing {
+  background: var(--comment-mark-current);
+}
+
+/* Undo this and Keep this, above a change's end or at a removed or added block's corner, while the pointer is on the change */
+
+.prose-change-actions {
+  position: relative;
+  display: inline-block;
+  width: 0;
+  height: 1em;
+  text-decoration: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.prose-change-actions.prose-change-whole {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: auto;
+  height: auto;
+}
+
+tr.prose-change-block > :last-child {
+  position: relative;
+}
+
+.prose-change-buttons {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  z-index: 2;
+  display: none;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--comment-border);
+  border-radius: 5px;
+  background: var(--comment-bg);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 15%);
+  white-space: nowrap;
+}
+
+.prose-change-whole > .prose-change-buttons {
+  position: static;
+}
+
+.prose-change:hover .prose-change-buttons,
+.prose-change-block:hover .prose-change-buttons {
+  display: flex;
+}
+
+/* an editor holding text hides them, since a new comment waits for it */
+body:has(.comment-editor .comment-input:not(:placeholder-shown)) .prose-change-buttons {
+  display: none;
+}
+
+.prose-change-action {
+  padding: 0 6px;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: var(--comment-accent);
+  font: 11px/18px -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  font-style: normal;
+  text-decoration: none;
+}
+
+.prose-change-action:hover {
+  background: var(--comment-current-bg);
+}
+
 /* Markdown images: loaded at the document's version, scaled down to the text's width, or a placeholder with their alt text and reason */
 
 .prose-image.prose-image-loaded {
@@ -3755,6 +3907,31 @@ tr.prose-highlight {
   max-width: 12rem;
 }
 
+.site-pin,
+.site-comment {
+  flex: none;
+  padding: 1px 8px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--fg);
+  font-size: 11px;
+}
+
+.site-pin[aria-pressed='true'] {
+  border-color: var(--comment-accent);
+  background: var(--comment-current-bg);
+}
+
+/* pin mode's hint under the chrome */
+.site-hint {
+  flex: none;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--border);
+  background: var(--comment-current-bg);
+  font-size: 12px;
+}
+
 .site-close {
   flex: none;
   margin-left: auto;
@@ -3784,6 +3961,24 @@ tr.prose-highlight {
   gap: 8px;
   min-height: 0;
   padding: 8px;
+}
+
+/* the comments on each side's page beside the sides, under the side's label in side by side */
+.site-margin {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 8px;
+  width: 280px;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.site-margin-label {
+  color: var(--fg-dim);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
 }
 
 .site-side {

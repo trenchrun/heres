@@ -13,34 +13,106 @@ public struct ReviewReply: Sendable, Equatable {
     }
 }
 
-/// A sent comment: its number, its place, the diff lines it quotes, its text, and the agent's reply; encoded in its coded form.
+/// A comment's element on a website page: a CSS selector and the start of its HTML.
+public struct ReviewElement: Sendable, Equatable {
+    public let path: String
+    public let html: String
+
+    /// Validates each as 1 to `ReviewComment.maxElementField` UTF-16 code units, not blank.
+    public init(path: String, html: String) throws(GitError) {
+        try ReviewComment.check(path, field: "path", limit: ReviewComment.maxElementField)
+        try ReviewComment.check(html, field: "html", limit: ReviewComment.maxElementField)
+        self.path = path
+        self.html = html
+    }
+}
+
+/// A sent comment: its number, its place, the diff lines it quotes, what the user saw in a rendered view, its text, and the agent's reply.
 public struct ReviewComment: Sendable, Encodable, Equatable {
+    /// The most UTF-16 code units a quote has.
+    public static let maxQuote = 1_000
+    /// The most UTF-16 code units of an element's path and of its HTML.
+    public static let maxElementField = 500
+    /// The most characters of a screenshot's path.
+    public static let maxScreenshotPath = 1_024
+
     public let number: Int
-    /// Where the comment is: always on a file, and on lines when it quotes diff lines.
+    /// Where the comment is: always on a file, and on lines when it quotes diff lines or, on a page comment, at its element's tag.
     public let anchor: NoteAnchor
     public let diffLines: [SelectionReport.Line]
     public let text: String
     public let reply: ReviewReply?
+    /// The text the user selected or pinned in a rendered view, whitespace runs as one space.
+    public let quote: String?
+    /// The version the user saw: `old` for deleted text or the Before page.
+    public let side: LineRange.Side?
+    /// The website address the comment was made on: its path and query.
+    public let page: String?
+    public let element: ReviewElement?
+    /// The absolute path of a PNG of what the user saw.
+    public let screenshot: String?
 
-    /// Validates a number from 1, a file, 1 to `SelectionReport.maxLines` quoted lines with lines and none without, and the text with `Note.checkText`.
-    public init(number: Int, anchor: NoteAnchor, diffLines: [SelectionReport.Line], text: String, reply: ReviewReply?) throws(GitError) {
+    /// Validates a number from 1, a file, 1 to `SelectionReport.maxLines` quoted lines with lines, the text with `Note.checkText`, and the rendered fields.
+    public init(
+        number: Int, anchor: NoteAnchor, diffLines: [SelectionReport.Line], text: String, reply: ReviewReply?, quote: String? = nil,
+        side: LineRange.Side? = nil, page: String? = nil, element: ReviewElement? = nil, screenshot: String? = nil
+    ) throws(GitError) {
         if number < 1 { throw .invalidRequest(field: "number", reason: "expected 1 or more") }
         if anchor.file == nil { throw .invalidRequest(field: "file", reason: "is required for a comment") }
         if anchor.lines == nil, !diffLines.isEmpty { throw .invalidRequest(field: "diffLines", reason: "requires lines") }
-        if anchor.lines != nil, diffLines.isEmpty { throw .invalidRequest(field: "diffLines", reason: "is required with lines") }
+        // a page comment's lines are its element's tag, found in the file rather than quoted from the diff
+        if anchor.lines != nil, diffLines.isEmpty, page == nil { throw .invalidRequest(field: "diffLines", reason: "is required with lines") }
         if diffLines.count > SelectionReport.maxLines {
             throw .invalidRequest(field: "diffLines", reason: "has more than \(SelectionReport.maxLines) lines")
         }
         try Note.checkText(text)
+        if let quote { try Self.check(quote, field: "quote", limit: Self.maxQuote) }
+        try Self.checkSide(side, lines: anchor.lines, needed: quote != nil || element != nil || page != nil)
+        if let page { try Self.checkPage(page) }
+        if element != nil, page == nil { throw .invalidRequest(field: "element", reason: "requires a page") }
+        if let screenshot { try Self.checkScreenshot(screenshot) }
         self.number = number
         self.anchor = anchor
         self.diffLines = diffLines
         self.text = text
         self.reply = reply
+        self.quote = quote
+        self.side = side
+        self.page = page
+        self.element = element
+        self.screenshot = screenshot
     }
 
     public func encode(to encoder: any Encoder) throws {
         try coded.encode(to: encoder)
+    }
+
+    /// Rejects a value that is blank or longer than `limit` UTF-16 code units, naming `field`.
+    static func check(_ value: String, field: String, limit: Int) throws(GitError) {
+        if value.allSatisfy(\.isWhitespace) { throw .invalidRequest(field: field, reason: "is blank") }
+        if value.utf16.count > limit { throw .invalidRequest(field: field, reason: "is longer than \(limit) UTF-16 code units") }
+    }
+
+    private static func checkSide(_ side: LineRange.Side?, lines: LineRange?, needed: Bool) throws(GitError) {
+        guard let side else {
+            if needed { throw .invalidRequest(field: "side", reason: "is required with a quote, an element or a page") }
+            return
+        }
+        if !needed { throw .invalidRequest(field: "side", reason: "requires a quote, an element or a page") }
+        if let lines, lines.side != side { throw .invalidRequest(field: "side", reason: "differs from the side of lines") }
+    }
+
+    private static func checkPage(_ page: String) throws(GitError) {
+        guard page.hasPrefix("/") else { throw .invalidRequest(field: "page", reason: "expected an address starting with /") }
+        if page.count > BridgeRequest.previewAddressLimit {
+            throw .invalidRequest(field: "page", reason: "is longer than \(BridgeRequest.previewAddressLimit) characters")
+        }
+    }
+
+    private static func checkScreenshot(_ path: String) throws(GitError) {
+        guard path.hasPrefix("/") else { throw .invalidRequest(field: "screenshot", reason: "expected an absolute path") }
+        guard path.hasSuffix(".png") else { throw .invalidRequest(field: "screenshot", reason: "expected a path ending in .png") }
+        if path.count > maxScreenshotPath { throw .invalidRequest(field: "screenshot", reason: "is longer than \(maxScreenshotPath) characters") }
     }
 }
 
@@ -154,14 +226,22 @@ public struct ReviewReplies: Sendable, Codable, Equatable {
 }
 
 extension ReviewComment {
-    private static let keys: Set = ["number", "commit", "uncommitted", "base", "file", "lines", "diffLines", "text", "reply"]
+    private static let keys: Set = [
+        "number", "commit", "uncommitted", "base", "file", "lines", "diffLines", "quote", "side", "page", "element", "screenshot", "text", "reply",
+    ]
+    private static let elementKeys: Set = ["path", "html"]
     private static let replyKeys: Set = ["text", "addressed"]
 
-    /// The coded form: the number, the place as a navigation gives it, the quoted lines when there are any, the text and the reply.
+    /// The coded form: the number, the place as a navigation gives it, the quoted lines when there are any, the rendered fields, the text and the reply.
     var coded: JSONValue {
         var object = BridgeReply.place(commit: anchor.commit, uncommitted: anchor.uncommitted, base: anchor.base, file: anchor.file, lines: anchor.lines)
         object["number"] = .number(Double(number))
         if !diffLines.isEmpty { object["diffLines"] = .array(diffLines.map(\.coded)) }
+        if let quote { object["quote"] = .string(quote) }
+        if let side { object["side"] = .string(side.rawValue) }
+        if let page { object["page"] = .string(page) }
+        if let element { object["element"] = .object(["path": .string(element.path), "html": .string(element.html)]) }
+        if let screenshot { object["screenshot"] = .string(screenshot) }
         object["text"] = .string(text)
         if let reply { object["reply"] = .object(["text": .string(reply.text), "addressed": .bool(reply.addressed)]) }
         return .object(object)
@@ -178,6 +258,16 @@ extension ReviewComment {
             try params.lineRange(Params(values: object, prefix: params.field("lines.")))
         }
         let diffLines = params.isPresent("diffLines") ? try params.lines("diffLines", strict: true) : []
+        let quote = params.isPresent("quote") ? try params.string("quote") : nil
+        let side = params.isPresent("side") ? try params.side("side") : nil
+        let page = params.isPresent("page") ? try params.string("page") : nil
+        let element = try params.optionalObject("element").map { (object) throws(GitError) in
+            let element = Params(values: object, prefix: params.field("element."))
+            try element.rejectingUnknownKeys(Self.elementKeys)
+            let path = try element.string("path"), html = try element.string("html")
+            return try element.prefixingFields { () throws(GitError) in try ReviewElement(path: path, html: html) }
+        }
+        let screenshot = params.isPresent("screenshot") ? try params.string("screenshot") : nil
         let text = try params.string("text")
         let reply = try params.optionalObject("reply").map { (object) throws(GitError) in
             let reply = Params(values: object, prefix: params.field("reply."))
@@ -188,7 +278,7 @@ extension ReviewComment {
         self = try params.prefixingFields { () throws(GitError) in
             try ReviewComment(
                 number: number, anchor: NoteAnchor(commit: commit, uncommitted: uncommitted, base: base, file: file, lines: lines), diffLines: diffLines,
-                text: text, reply: reply
+                text: text, reply: reply, quote: quote, side: side, page: page, element: element, screenshot: screenshot
             )
         }
     }
@@ -317,6 +407,11 @@ extension Params {
     func uuid(_ name: String) throws(GitError) -> UUID {
         guard let id = UUID(uuidString: try string(name)) else { throw .invalidRequest(field: field(name), reason: "expected a UUID") }
         return id
+    }
+
+    func side(_ name: String) throws(GitError) -> LineRange.Side {
+        guard let side = LineRange.Side(rawValue: try string(name)) else { throw .invalidRequest(field: field(name), reason: "expected old or new") }
+        return side
     }
 
     func commentNumbers(_ name: String) throws(GitError) -> [Int] {

@@ -23,32 +23,18 @@ export function imageSides(change, { hash, parent, uncommitted }) {
   return { old, new: updated };
 }
 
+/** A `content` reply's state: the file's bytes, or why there are none; throws naming what was expected for malformed output. */
+export function contentOf(reply) {
+  const read = checkedContent(reply, 'contentOf');
+  return read.state === 'present' ? { state: 'present', bytes: Uint8Array.from(atob(read.content), (char) => char.charCodeAt(0)) } : read;
+}
+
 /** Reads a `content` reply into a side, with a `data:` URL of the image's type; throws naming what was expected for malformed output. */
 export function parseContent(reply, path) {
   const type = imageType(path);
-  if (type === null) throw malformed(`an image or SVG path, got ${JSON.stringify(path)}`);
-  if (reply === null || typeof reply !== 'object' || typeof reply.content !== 'string' || !BASE64.test(reply.content)) {
-    throw malformed('a reply with base64 content');
-  }
-  const { content } = reply;
-  let size;
-  if (typeof reply.entry === 'string') {
-    if (reply.entry === '') return absent(content);
-    const [, mode, kind, , objectSize] = ENTRY.exec(reply.entry) ?? [];
-    if (mode === undefined) throw malformed('an entry of a mode, type, object id and size ending in NUL');
-    if (mode === '120000' || kind !== 'blob' || objectSize === '-') return { state: 'notRegular' };
-    size = Number(objectSize);
-  } else if (typeof reply.working === 'string') {
-    if (reply.working === '') return absent(content);
-    const [, workingSize] = WORKING.exec(reply.working) ?? [];
-    if (workingSize === undefined) throw malformed('a working output of a size on one line');
-    size = Number(workingSize);
-  } else {
-    throw malformed('an entry or working output');
-  }
-  if (content === '' && size > CONTENT_LIMIT) return { state: 'tooLarge', size };
-  if (content === '' && size > 0) throw malformed(`the content of a ${size}-byte file within the limit`);
-  return { state: 'shown', type, url: `data:${type};base64,${content}`, size };
+  if (type === null) throw malformed('parseContent', `an image or SVG path, got ${JSON.stringify(path)}`);
+  const read = checkedContent(reply, 'parseContent');
+  return read.state === 'present' ? { state: 'shown', type, url: `data:${type};base64,${read.content}`, size: read.size } : read;
 }
 
 /** The image view's state from both sides: added, removed, changed, or info with the reason the sizes show instead. */
@@ -110,8 +96,34 @@ export function placeholderReason(result, words) {
   }
 }
 
-function absent(content) {
-  if (content !== '') throw malformed('no content for an absent path');
+// a reply's state, with its base64 content and size when present; `caller` names the function in errors
+function checkedContent(reply, caller) {
+  if (reply === null || typeof reply !== 'object' || typeof reply.content !== 'string' || !BASE64.test(reply.content)) {
+    throw malformed(caller, 'a reply with base64 content');
+  }
+  const { content } = reply;
+  let size;
+  if (typeof reply.entry === 'string') {
+    if (reply.entry === '') return absent(content, caller);
+    const [, mode, kind, , objectSize] = ENTRY.exec(reply.entry) ?? [];
+    if (mode === undefined) throw malformed(caller, 'an entry of a mode, type, object id and size ending in NUL');
+    if (mode === '120000' || kind !== 'blob' || objectSize === '-') return { state: 'notRegular' };
+    size = Number(objectSize);
+  } else if (typeof reply.working === 'string') {
+    if (reply.working === '') return absent(content, caller);
+    const [, workingSize] = WORKING.exec(reply.working) ?? [];
+    if (workingSize === undefined) throw malformed(caller, 'a working output of a size on one line');
+    size = Number(workingSize);
+  } else {
+    throw malformed(caller, 'an entry or working output');
+  }
+  if (content === '' && size > CONTENT_LIMIT) return { state: 'tooLarge', size };
+  if (content === '' && size > 0) throw malformed(caller, `the content of a ${size}-byte file within the limit`);
+  return { state: 'present', content, size };
+}
+
+function absent(content, caller) {
+  if (content !== '') throw malformed(caller, 'no content for an absent path');
   return { state: 'absent' };
 }
 
@@ -131,6 +143,6 @@ function decoded(path) {
   }
 }
 
-function malformed(expected) {
-  return new Error(`parseContent: expected ${expected}`);
+function malformed(caller, expected) {
+  return new Error(`${caller}: expected ${expected}`);
 }

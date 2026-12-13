@@ -720,7 +720,7 @@ import Testing
 
 private let instructionMarkers: [MCPToolGroup: [String]] = [
     .places: ["`link`", "`open`", "`show_notes`"], .selection: ["`read_selection`", "`wait_for_selection`"],
-    .reviews: ["`wait_for_review`", "`reply_to_review`"], .worktrees: ["`read_worktrees`"], .push: ["<channel>", "`take_send`"],
+    .reviews: ["`wait_for_review`", "`reply_to_review`", "`quote`", "`screenshot`"], .worktrees: ["`read_worktrees`"], .push: ["<channel>", "`take_send`"],
 ]
 
 private func switches(places: Bool = true, selection: Bool = true, reviews: Bool = true, worktrees: Bool = true, push: Bool = true) -> AgentSettings {

@@ -60,6 +60,7 @@
             "readingView",
             "renderedMarkdown",
             "reviews",
+            "screenshots",
             "sitePreview",
             "svgCompare",
             "taskCommits",
@@ -80,6 +81,7 @@
           "costs" : {
             "charactersPerToken" : 4,
             "reviewSentence" : 100,
+            "screenshotTokens" : 1419,
             "sessionInstruction" : 600
           },
           "defaultMode" : null,
@@ -218,6 +220,11 @@
                       "customized" : false,
                       "id" : "reviews",
                       "on" : true
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "screenshots",
+                      "on" : false
                     },
                     {
                       "customized" : false,
@@ -402,6 +409,11 @@
                     {
                       "customized" : false,
                       "id" : "reviews",
+                      "on" : true
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "screenshots",
                       "on" : true
                     },
                     {

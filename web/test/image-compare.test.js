@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { compareState, imageLayout, imageSides, parseContent, placeholderReason, resolveImage } from '../js/image-compare.js';
+import { compareState, contentOf, imageLayout, imageSides, parseContent, placeholderReason, resolveImage } from '../js/image-compare.js';
 import { parseChanges, parseLog } from '../js/parse.js';
 import { WORDS } from '../js/words.js';
 import { loadFixtures, recorded } from './helpers.js';
@@ -138,6 +138,23 @@ for (const [name, reply, message] of malformed) {
 test('parseContent refuses a path without an image type', () => {
   assert.throws(() => parseContent({ working: '3\n', content: 'AAAA' }, 'notes.txt'), /parseContent: expected an image or SVG path, got "notes.txt"/);
 });
+
+test('contentOf reads a reply\'s base64 content into its bytes', () => {
+  assert.deepEqual(contentOf({ entry: `100644 blob ${ID} 3\0`, content: 'PHA+' }), { state: 'present', bytes: new Uint8Array([60, 112, 62]) });
+  assert.deepEqual(contentOf({ working: '0\n', content: '' }), { state: 'present', bytes: new Uint8Array([]) });
+});
+
+test('contentOf reads an absent, irregular or too large file as parseContent does', () => {
+  assert.deepEqual(contentOf({ working: '', content: '' }), { state: 'absent' });
+  assert.deepEqual(contentOf({ entry: `120000 blob ${ID} 12\0`, content: '' }), { state: 'notRegular' });
+  assert.deepEqual(contentOf({ entry: `100644 blob ${ID} 10485761\0`, content: '' }), { state: 'tooLarge', size: 10485761 });
+});
+
+for (const [name, reply, message] of malformed) {
+  test(`contentOf refuses ${name}`, () => {
+    assert.throws(() => contentOf(reply), (error) => error.message.startsWith('contentOf: expected ') && message.test(error.message));
+  });
+}
 
 test('both shown sides make a changed state', () => {
   assert.deepEqual(compareState(change('M', 'a.png'), shown(133), shown(169)), { state: 'changed', old: shown(133), new: shown(169) });

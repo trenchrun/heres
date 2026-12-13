@@ -24,6 +24,8 @@ export function createChangesScroll(
     onActivate = () => {},
     onSelectLines = () => {},
     onAddComment = () => {},
+    onPickComment = () => {},
+    onChangeAction = () => {},
     onContextMenu = () => {},
     commentActions = {},
   },
@@ -71,8 +73,8 @@ export function createChangesScroll(
   const viewport = () => ({ top: scroller.scrollTop, height: scroller.clientHeight });
   const boxes = () => ordered().map(({ key, node }) => ({ key, top: node.offsetTop, bottom: node.offsetTop + node.offsetHeight }));
   const cardsOf = (path) => {
-    const { notes = [], comments = [] } = cards.byFile.get(path) ?? {};
-    return { notes, count: cards.count, comments, editor: cards.editor };
+    const { notes = [], comments = [], older = [] } = cards.byFile.get(path) ?? {};
+    return { notes, count: cards.count, comments, older, editor: cards.editor };
   };
   const views = () => [...entries.values()].filter((entry) => entry.view !== null).map((entry) => entry.view);
 
@@ -180,6 +182,8 @@ export function createChangesScroll(
       onSelectLines: (positions) => onSelectLines(entry.key, positions),
       onSelectNote,
       onAddComment: () => onAddComment(entry.key),
+      onPickComment,
+      onChangeAction: (action, shown) => onChangeAction(entry.key, action, shown),
       onContextMenu: (menu) => onContextMenu(entry.key, menu),
       commentActions,
     });
@@ -386,14 +390,14 @@ export function createChangesScroll(
       }
       schedule();
     },
-    /** Gives each loaded section its file's notes and comments from `byFile`, a map of paths to `{ notes, comments }`, of a set of `count`. */
+    /** Gives each loaded section its file's notes and comments from `byFile`, a map of paths to `{ notes, comments, older }`, of a set of `count`. */
     setCards(byFile, count, editor) {
       cards = { byFile, count, editor };
       for (const entry of entries.values()) {
         if (entry.reply === null) continue;
-        const { notes, comments } = cardsOf(entry.reply.change.path);
+        const { notes, comments, older } = cardsOf(entry.reply.change.path);
         entry.view.setNotes(notes, count);
-        entry.view.setComments(comments, editor);
+        entry.view.setComments(comments, editor, older);
       }
     },
     /** Scrolls a file's section, by its new or old path, to the top, showing every section first when it's past the cap; false when not listed. */
@@ -432,6 +436,10 @@ export function createChangesScroll(
     /** Section `key`'s selected rows and column, as the diff view's `selectedRows`; none while it isn't loaded. */
     selectedRows(key) {
       return entries.get(key)?.view?.selectedRows() ?? { positions: [], column: null };
+    },
+    /** Section `key`'s selected prose runs and their rectangle, as the diff view's `selectedRuns`; null while it isn't loaded. */
+    selectedRuns(key) {
+      return entries.get(key)?.view?.selectedRuns() ?? null;
     },
     /** Reports each section's selection change to `onSelectLines` now instead of after the selection delay. */
     flushSelection() {

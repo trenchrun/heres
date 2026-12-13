@@ -12,6 +12,9 @@ const scripted = loadFixtures();
 const edited = loadFixtures('scripted-edited');
 const defaultSettings = recorded(loadFixtures('settings'), 'settings');
 const { commits } = parseLog(recorded(scripted, 'log', { scope: 'all' }));
+const website = loadFixtures('website');
+const siteCommits = parseLog(recorded(website, 'log', website.requests.find((request) => request.kind === 'log').params)).commits;
+const heroText = siteCommits.find((commit) => commit.subject === 'Change the hero text');
 const sentReview = {
   review: {
     id: 'A1B2C3D4-0000-4000-8000-000000000001',
@@ -225,6 +228,30 @@ test('mock copyText replies with nothing and keeps the text as heres.lastCopied'
   assert.deepEqual({ reply, last: globalThis.heres.lastCopied }, { reply: {}, last: '/fixtures/y' });
 });
 
+test('mock screenshot replies with numbered paths and discardScreenshots with nothing, both kept as heres.screenshots', async () => {
+  const bridge = mockBridge();
+  const rect = { x: 0, y: 0, width: 10, height: 10 };
+
+  const replies = [
+    await bridge.request('screenshot', { view: 'page', rect }),
+    await bridge.request('screenshot', { view: 'after', rect }),
+    await bridge.request('discardScreenshots', { paths: ['/mock/screenshots/1.png'] }),
+  ];
+
+  assert.deepEqual({ replies, screenshots: globalThis.heres.screenshots }, {
+    replies: [{ path: '/mock/screenshots/1.png' }, { path: '/mock/screenshots/2.png' }, {}],
+    screenshots: { taken: ['/mock/screenshots/1.png', '/mock/screenshots/2.png'], discarded: ['/mock/screenshots/1.png'] },
+  });
+});
+
+test('mock screenshotError fails screenshot with screenshotFailed and takes none', async () => {
+  await assert.rejects(mockBridge('?mock&screenshotError').request('screenshot', { view: 'page', rect: { x: 0, y: 0, width: 10, height: 10 } }), {
+    code: 'screenshotFailed',
+    message: 'The snapshot failed.',
+  });
+  assert.deepEqual(globalThis.heres.screenshots, { taken: [], discarded: [] });
+});
+
 test('mock takeAutoFetch says not to fetch without ?autoFetch', async () => {
   const bridge = mockBridge('?mock');
 
@@ -257,8 +284,8 @@ test('mock off removes the switches it names from the mode\'s reply', async () =
   assert.deepEqual(reply, {
     ...recorded(modes, 'mode', { mode: 'product' }),
     on: [
-      'drafts', 'getLatest', 'imageCompare', 'plainReplies', 'readingView', 'renderedMarkdown', 'reviews', 'sitePreview', 'svgCompare', 'taskCommits',
-      'unsaved',
+      'drafts', 'getLatest', 'imageCompare', 'plainReplies', 'readingView', 'renderedMarkdown', 'reviews', 'screenshots', 'sitePreview', 'svgCompare',
+      'taskCommits', 'unsaved',
     ],
   });
 });
@@ -281,8 +308,8 @@ test('mock on turns on the switches it names in the mode\'s reply', async () => 
   const reply = await mockBridge('?mock&mode=product&on=worktrees,status').request('mode');
 
   assert.deepEqual(reply.on.toSorted(), [
-    'drafts', 'getLatest', 'imageCompare', 'notes', 'plainReplies', 'plainStatus', 'readingView', 'renderedMarkdown', 'reviews', 'sitePreview', 'status',
-    'svgCompare', 'taskCommits', 'unsaved', 'worktrees',
+    'drafts', 'getLatest', 'imageCompare', 'notes', 'plainReplies', 'plainStatus', 'readingView', 'renderedMarkdown', 'reviews', 'screenshots',
+    'sitePreview', 'status', 'svgCompare', 'taskCommits', 'unsaved', 'worktrees',
   ]);
 });
 
@@ -299,8 +326,8 @@ test('mock on applies after off', async () => {
   const reply = await mockBridge('?mock&mode=product&off=notes,plainStatus&on=notes').request('mode');
 
   assert.deepEqual(reply.on.toSorted(), [
-    'drafts', 'getLatest', 'imageCompare', 'notes', 'plainReplies', 'readingView', 'renderedMarkdown', 'reviews', 'sitePreview', 'svgCompare', 'taskCommits',
-    'unsaved',
+    'drafts', 'getLatest', 'imageCompare', 'notes', 'plainReplies', 'readingView', 'renderedMarkdown', 'reviews', 'screenshots', 'sitePreview', 'svgCompare',
+    'taskCommits', 'unsaved',
   ]);
 });
 
@@ -323,8 +350,8 @@ test('mock setTool on answers {}, then sends modeChanged with the tool on in the
   assert.deepEqual([reply, (await bridge.request('mode')).on.toSorted()], [
     {},
     [
-      'drafts', 'getLatest', 'imageCompare', 'plainReplies', 'plainStatus', 'ranges', 'readingView', 'renderedMarkdown', 'reviews', 'sitePreview',
-      'svgCompare', 'taskCommits', 'unsaved',
+      'drafts', 'getLatest', 'imageCompare', 'plainReplies', 'plainStatus', 'ranges', 'readingView', 'renderedMarkdown', 'reviews', 'screenshots',
+      'sitePreview', 'svgCompare', 'taskCommits', 'unsaved',
     ],
   ]);
 });
@@ -339,8 +366,8 @@ test('mock setTool off answers {}, then sends modeChanged with the tool off in t
   assert.deepEqual([reply, (await bridge.request('mode')).on.toSorted()], [
     {},
     [
-      'drafts', 'getLatest', 'imageCompare', 'notes', 'plainReplies', 'plainStatus', 'ranges', 'readingView', 'reviews', 'sitePreview', 'svgCompare',
-      'taskCommits', 'unsaved',
+      'drafts', 'getLatest', 'imageCompare', 'notes', 'plainReplies', 'plainStatus', 'ranges', 'readingView', 'reviews', 'screenshots', 'sitePreview',
+      'svgCompare', 'taskCommits', 'unsaved',
     ],
   ]);
 });
@@ -1214,9 +1241,63 @@ test('mock preview answers {}, then loads each frame at its URL\'s path, query a
   assert.deepEqual([reply, events], [
     {},
     [
-      { type: 'preview', side: 'before', state: 'loaded', address: '/', title: null, message: null },
-      { type: 'preview', side: 'after', state: 'loaded', address: '/plans.html?x=1#top', title: null, message: null },
+      { type: 'preview', side: 'before', state: 'loaded', address: '/', title: null, message: null, file: 'index.html' },
+      { type: 'preview', side: 'after', state: 'loaded', address: '/plans.html?x=1#top', title: null, message: null, file: 'plans.html' },
     ],
+  ]);
+});
+
+test('mock preview names the file in the site\'s folder its URL\'s host names', async () => {
+  const bridge = mockBridge('?mock=website');
+  const loaded = nextEvent(bridge, 'preview');
+
+  await bridge.request('preview', { frames: [after('heres-site://w1.r646f6373/guide/')], siteWidth: 1280 });
+
+  assert.equal((await loaded).file, 'docs/guide/index.html');
+});
+
+const heading = (quote) => ({
+  quote,
+  rect: { x: 40, y: 40, width: 600, height: 60 },
+  element: { tag: 'h1', index: 0, id: null, classes: null, path: 'body > h1:nth-of-type(1)', html: `<h1>${quote}</h1>` },
+});
+
+test('mock pin mode pins After\'s first h1, as its version has it', async () => {
+  const bridge = mockBridge('?mock=website');
+  await bridge.request('preview', { frames: [after(`heres-site://${heroText.hash}.r/`)], siteWidth: 1280 });
+  const pinned = nextEvent(bridge, 'previewMark');
+
+  assert.deepEqual(await bridge.request('previewPinMode', { on: true }), {});
+  assert.deepEqual(await pinned, { type: 'previewMark', side: 'after', kind: 'pin', ...heading('Care for every paw, at every age') });
+});
+
+test('mock previewSelection selects its text in its side\'s first h1 once the side loads', async () => {
+  const bridge = mockBridge('?mock=website&previewSelection=before:Pet insurance: cover');
+  const selected = nextEvent(bridge, 'previewMark');
+
+  await bridge.request('preview', { frames: [before(`heres-site://${heroText.parents[0]}.r/`), after(`heres-site://${heroText.hash}.r/`)], siteWidth: 1280 });
+
+  assert.deepEqual(await selected, {
+    type: 'previewMark',
+    side: 'before',
+    kind: 'selection',
+    ...heading('Pet insurance that keeps up with your pets'),
+    quote: 'Pet insurance: cover',
+  });
+});
+
+test('mock previewPins finds every pin, 100 px apart in order, or with pinsMissing none', async () => {
+  const pins = [{ key: 3, number: 1, quote: 'Care', current: false }, { key: null, number: null, quote: 'Paw', current: true }];
+  const reported = async (search) => {
+    const bridge = mockBridge(search);
+    const event = nextEvent(bridge, 'previewMark');
+    assert.deepEqual(await bridge.request('previewPins', { side: 'before', pins }), {});
+    return event;
+  };
+
+  assert.deepEqual([await reported('?mock=website'), await reported('?mock=website&pinsMissing')], [
+    { type: 'previewMark', side: 'before', kind: 'pins', pins: [{ key: 3, found: true, top: 100 }, { key: null, found: true, top: 200 }] },
+    { type: 'previewMark', side: 'before', kind: 'pins', pins: [{ key: 3, found: false, top: 100 }, { key: null, found: false, top: 200 }] },
   ]);
 });
 
