@@ -64,6 +64,8 @@ const ACTION_TOOLS = {
   sendReview: ['reviews'],
   switchBranch: ['switch'],
   newBranch: ['newBranch'],
+  getBack: ['getBack'],
+  saveCopy: ['saveCopy'],
   copy: null,
   link: null,
   reveal: null,

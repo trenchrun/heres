@@ -15,7 +15,15 @@ const COPIED_MS = 1500;
 /** Creates the details pane; `onSelectParent` gets a parent's hash, `onCopy` text to copy and returns a promise, the cards' callbacks their number or key. */
 export function createDetailsView(
   root,
-  { onSelectParent = () => {}, onCopy = async () => {}, onSelectNote = () => {}, onContextMenu = () => {}, commentActions = {} } = {},
+  {
+    onSelectParent = () => {},
+    onCopy = async () => {},
+    onSelectNote = () => {},
+    onContextMenu = () => {},
+    commentActions = {},
+    onGetBack = () => {},
+    onSaveCopy = () => {},
+  } = {},
 ) {
   root.replaceChildren();
   root.classList.add('details');
@@ -33,6 +41,10 @@ export function createDetailsView(
   let layout = 'pane';
   let redraw = null;
   const changesLine = element('div', 'details-changes');
+  let actions = { getBack: null, saveCopy: null };
+  const actionsRow = element('div', 'details-actions');
+  const actionButtons = { getBack: actionButton(onGetBack), saveCopy: actionButton(onSaveCopy) };
+  actionsRow.append(actionButtons.getBack, actionButtons.saveCopy);
 
   // the content alone is replaced, so an editor among the cards keeps its focus
   function show(shown, shownSummary = null, isContent = true) {
@@ -43,6 +55,7 @@ export function createDetailsView(
     else root.prepend(shown);
     content = shown;
     placeChangesLine();
+    placeActions();
   }
 
   // a card's line goes under its description, or under its first block without one
@@ -52,6 +65,26 @@ export function createDetailsView(
       return;
     }
     (content.querySelector(':scope > .details-body') ?? content.firstChild).after(changesLine);
+  }
+
+  // a card's buttons go under its details, before the notes and comments
+  function placeActions() {
+    if (layout !== 'card' || !showing || (actions.getBack === null && actions.saveCopy === null)) {
+      actionsRow.remove();
+      return;
+    }
+    if (content.nextSibling !== actionsRow) content.after(actionsRow);
+  }
+
+  function drawActions() {
+    for (const [name, button] of Object.entries(actionButtons)) {
+      const shown = actions[name];
+      button.hidden = shown === null;
+      button.textContent = words.versionActions[name];
+      button.disabled = shown?.enabled === false;
+      button.title = shown?.reason ?? '';
+    }
+    placeActions();
   }
 
   function editing(entries, editor) {
@@ -185,6 +218,15 @@ export function createDetailsView(
     return content;
   }
 
+  // a press takes no focus from the timeline
+  function actionButton(onPress) {
+    const button = element('button', 'details-action');
+    button.type = 'button';
+    button.addEventListener('mousedown', (event) => event.preventDefault());
+    button.addEventListener('click', () => onPress());
+    return button;
+  }
+
   function person(name, email, time) {
     const value = element('dd', '', `${name} <${email}>`);
     const date = element('span', 'details-date', formatDate(time, Date.now()));
@@ -273,6 +315,12 @@ export function createDetailsView(
     setRange({ ends, counts }) {
       showSummary('Range', ends, counts);
     },
+    /** Shows the card's Get back and Save a copy buttons as `cardActions` gives them; the commit pane shows none. */
+    setActions(next) {
+      if (JSON.stringify(next) === JSON.stringify(actions)) return;
+      actions = next;
+      drawActions();
+    },
     /** Shows the changes' summary line in a card, or nothing for ''; the commit pane shows none. */
     setChangesSummary(text) {
       changesLine.textContent = text;
@@ -295,6 +343,7 @@ export function createDetailsView(
     setWords(next) {
       words = next;
       if (cleared) this.clear();
+      drawActions();
       drawNotes();
       drawComments();
     },

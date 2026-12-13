@@ -53,6 +53,18 @@ const SWITCH_REPLIES = {
     ].join('\n'),
   },
 };
+// the replies ?getBackReply=<name> gives getBack, clean by default
+const GET_BACK_REPLIES = {
+  clean: { gotBack: true, stash: null, undo: 'mock-undo' },
+  stashed: { gotBack: true, stash: 'stash@{0}', undo: 'mock-undo' },
+  cancelled: { gotBack: false },
+};
+// GitCore's and the bridge's refusals, which ?actionError=getBack, undoGetBack and saveCopy reply with
+const VERSION_ERRORS = {
+  getBack: 'Ignored files are where this version writes: build/.',
+  undoGetBack: 'Files changed since Heres got the version back. Your earlier changes are in stash@{0}.',
+  saveCopy: 'The saved file is no longer there.',
+};
 // BridgeReply's message for contentsNotDownloaded
 const NOT_DOWNLOADED = "This partial clone doesn't have these files' contents yet; they need downloading from its remote.";
 // a failed write of the state file, which ?sendError replies to sendSelection with, and ?reviewError to setReview and sendReview
@@ -169,6 +181,7 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay, now }) {
   const query = new URLSearchParams(location.search);
   const actionError = query.get('actionError');
   const switchReply = query.get('switchReply');
+  const getBackReply = query.get('getBackReply') ?? 'clean';
   const aheadBehind = query.get('aheadBehind');
   const sendError = query.has('sendError');
   const clean = query.has('clean');
@@ -226,6 +239,11 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay, now }) {
       await new Promise((done) => setTimeout(done, actionDelay));
       return mockSwitch(params, { failing: actionError === 'switch', outcome: switchReply });
     }
+    if (kind === 'getBack' || kind === 'undoGetBack' || kind === 'saveCopy') {
+      await new Promise((done) => setTimeout(done, actionDelay));
+      return mockVersionAction(kind, params, { failing: actionError === kind, outcome: getBackReply });
+    }
+    if (kind === 'revealSaved') return { ok: true, data: {} };
     if (kind === 'createBranch') {
       await new Promise((done) => setTimeout(done, actionDelay));
       return actionError === 'createBranch' ? failure('gitFailed', createBranchError(params.name)) : { ok: true, data: {} };
@@ -613,6 +631,15 @@ function mockSwitch({ target }, { failing, outcome }) {
     return failure('invalidRequest', 'Invalid switchReply: expected stashKept, pullFailed or hookFailed.');
   }
   return { ok: true, data: { switched: true, branch, ...(outcome === null ? {} : SWITCH_REPLIES[outcome]) } };
+}
+
+// Undo restores a stash when the Get back set one aside; recorded replies stay as they were
+function mockVersionAction(kind, { name }, { failing, outcome }) {
+  if (!Object.hasOwn(GET_BACK_REPLIES, outcome)) return failure('invalidRequest', 'Invalid getBackReply: expected clean, stashed or cancelled.');
+  if (failing) return failure('gitFailed', VERSION_ERRORS[kind]);
+  if (kind === 'getBack') return { ok: true, data: GET_BACK_REPLIES[outcome] };
+  if (kind === 'undoGetBack') return { ok: true, data: { stash: outcome === 'clean' ? null : { restored: true } } };
+  return { ok: true, data: { saved: 'mock-saved', name } };
 }
 
 // every item succeeds; a failing run fails its first worktree, else its first branch
