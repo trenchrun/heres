@@ -58,7 +58,7 @@ This is step 2.6, `version-actions`, of [the roadmap's Modes](../../docs/modes-r
   - **A file** goes through a Save panel too, with the file's name as the default. It holds the file as a checkout writes it. A file the version deletes is saved as it was before. Only regular files are offered.
   - The panel starts where the last one ended. Cancelling changes nothing. When it's done, the notice names the saved file, with a Show in Finder button.
 - **Busy state.** While either action runs, the other actions are blocked as Switch blocks them, and the notice says that it's running.
-- **Mock mode.** The mock bridge answers the four requests, with `?actionError=getBack|undoGetBack|saveCopy` making them fail, and `?getBackReply=stashed|clean` choosing the reply.
+- **Mock mode.** The mock bridge answers the four requests. `?actionError=getBack|undoGetBack|saveCopy` makes them fail, and `?getBackReply=clean|stashed|cancelled` chooses Get back's reply.
 - **Docs:**
   - `docs/settings.md`: the two tools;
   - `docs/development.md`: the mock parameters;
@@ -84,7 +84,7 @@ This is step 2.6, `version-actions`, of [the roadmap's Modes](../../docs/modes-r
 - **GitCore** gains the actions in a new `VersionActions.swift`: `getBack`, `undoGetBack`, `saveArchive` and `saveFile`, with their typed requests and results. The commands are new action builders in `GitCommand`:
   - `git restore --source=<commit> --staged --worktree`, in git's default no-overlay mode, on `.` from the worktree's top level or on one path;
   - `git stash push --include-untracked`, with the path for one file;
-  - `git archive --format=zip --prefix=<name>/ -o <file> <commit>`;
+  - `git archive --format=zip --prefix=<name>/ --output=<file> <commit>`;
   - `git cat-file --filters <commit>:<path>`, its stdout streamed to the chosen file by a new `GitRunner` method with no output limit;
   - `git ls-files --others --ignored --exclude-standard --directory -z` for ignored paths, and `git status --porcelain=v2 -z --untracked-files=all` for Undo's check.
 
@@ -92,7 +92,7 @@ This is step 2.6, `version-actions`, of [the roadmap's Modes](../../docs/modes-r
 - **Undo's ledger.** `getBack` returns an `UndoGetBack` value: the HEAD, the scope, the status after the action, and the stash. The bridge keeps the latest one per window, under an id it gives the page. The page sends only the id, so no page input names a stash.
 - **The bridge and the app.** `Bridge.swift` asks the sheets as Switch's questions are asked, shows the Save panel as a sheet, and keeps the ledger. `AppWords` holds the sheets' texts in both vocabularies.
 - **Pure modules:**
-  - `version-actions.js` decides what an action applies to: the source of a file (its version, or the parent for a deletion), whether a file is offered, whether Get this file back asks first, the default names, and the notices.
+  - `version-actions.js` decides what an action applies to: the source of a file (its version, or the parent for a deletion), whether a file is offered, the default names, and the notices. When Get back asks first is GitCore's rule, since it reads the scope's status.
   - `menus.js` adds the items, and `tools.js` maps them to the tools.
 - **Views.**
   - `details-view.js`' card gains the two buttons.
@@ -161,6 +161,6 @@ Expected size: about 2,500 lines including tests.
 | # | Step | Depends on | Verified by |
 |---|---|---|---|
 | 1 | The actions in GitCore: `getBack`, `undoGetBack`, `saveArchive`, `saveFile`, their action builders, streaming to a file; `CLAUDE.md`'s rule and GitCore line; `tdd.md`'s list | — | `swift test` (argument building and the read-only boundary; each action, refusal and Undo case on temporary repos, LFS-like filters and untracked, ignored and renamed files included) |
-| 2 | The tools and the bridge: `getBack` and `saveCopy` in the catalog; the four requests and their replies; the sheets, the Save panel and Undo's ledger; the mock bridge's answers; Settings' rows; `docs/settings.md`, `docs/development.md`, `CLAUDE.md`'s Heres line | 1 | `swift test` (catalog, decoding and refusals, replies, `AppWords`); `swift run make-fixtures`; `node --test`; mock-mode review of `settings.html?mock`; `scripts/build.sh debug` |
-| 3 | Versions on the page: `version-actions.js`' version rules and notices, the card's buttons, the commit menu's items, the notice's button with Undo and Show in Finder; the words in both vocabularies | 2 | `node --test` (the module, `menus`, `tools`, `words`); mock-mode review of `?mock=website&mode=product` and `?mock=scripted&on=getBack,saveCopy`; one app launch |
-| 4 | Files on the page: the file rules in `version-actions.js`, the ⋯ button in diff headers, the file menu's items, when Get this file back asks; README | 3 | `node --test` (the module, `menus`); mock-mode review of `?mock=book&mode=product` (its renamed chapter and deleted image); one app launch |
+| 2 | The tools and the bridge: `getBack` and `saveCopy` in the catalog; the four requests and their replies; the sheet, the Save panel, Undo's entry and the saved files; Settings' rows; `docs/settings.md`, `CLAUDE.md`'s Heres line | 1 | `swift test` (catalog, decoding and refusals, replies, `AppWords`); `swift run make-fixtures`; `node --test`; mock-mode review of `settings.html?mock`; `scripts/build.sh debug` |
+| 3 | Versions on the page: `version-actions.js`' version rules and notices, the card's buttons, the commit menu's items, the gate, the notice's button with Undo and Show in Finder, the mock bridge's answers; the words in both vocabularies | 2 | `node --test` (the module, `menus`, `tools`, `sync`, `words`, `bridge`); mock-mode review of `?mock=website&mode=product` and `?mock=scripted&on=getBack,saveCopy`; one app launch |
+| 4 | Files on the page: the file rules in `version-actions.js`, the ⋯ button in diff headers, the file menu's items; `docs/development.md`, README | 3 | `node --test` (the module, `menus`); mock-mode review of `?mock=book&mode=product` (its renamed chapter and deleted image); one app launch |
