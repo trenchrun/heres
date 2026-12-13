@@ -240,7 +240,7 @@ A step is **To do** until its plan is written, **Planned** from then until every
 | 2.3 | [`rendered-changes`](../feature-plans/rendered-changes/summary.md) | The one scroll of what changed, the prose, Markdown and image renderers, and each file type's choice of renderer, offered in place | Done ([#30](https://github.com/trenchrun/heres/pull/30)) |
 | 2.4 | [`site-previews`](../feature-plans/site-previews/summary.md) | Static website previews | Done ([#31](https://github.com/trenchrun/heres/pull/31)) |
 | 2.5 | [`rendered-comments`](../feature-plans/rendered-comments/summary.md) | Comments with text, element pins and screenshots | Done ([#32](https://github.com/trenchrun/heres/pull/32)) |
-| 2.6 | `version-actions` | Save a copy of this version, Get this version back | To do |
+| 2.6 | [`version-actions`](../feature-plans/version-actions/summary.md) | Save a copy of this version, Get this version back | Planned |
 | 2.7 | `setup-without-terminal` | The first-run check for git, Connect to Claude, updates in the app | To do |
 | 3 | `heres-versions` | Heres' own versions, history for folders without git, and Start tracking this folder, once [Open](#open) settles how files settle and how long versions are kept | To do |
 | 4 | `agents-outside-cli` | Reading comments through MCP with "Tell Claude", Copy as message, `Heres.mcpb`, after the second and third tests in [Open](#open) | To do |
