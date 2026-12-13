@@ -75,4 +75,34 @@ private func tools(words: String?) -> ResolvedTools {
         #expect(AppWords.text(.leaveCommits, tools(words: "plainWords"), ["count": "3"]) == "Leave 3 versions behind?")
         #expect(AppWords.text(.leaveCommits, nil, ["count": "3"]) == "Leave 3 commits behind?")
     }
+
+    @Test func theWholeVersionsQuestionAlwaysSaysChangesAreSetAside() throws {
+        let question = GetBackQuestion(scope: .all, setsAside: false, agentSession: false)
+
+        let text = AppWords.getBackQuestion(question, label: "“Intro”", folder: "site", tools(words: "plainWords"))
+
+        #expect(text.message == "Get back the version “Intro”?")
+        #expect(text.detail == "The files in “site” change to how they were in this version. "
+            + "Changes not saved as a version yet are set aside first, and Undo puts them back.")
+    }
+
+    @Test func aFilesQuestionSaysChangesAreSetAsideOnlyWhenItHasSome() throws {
+        let file = GetBackScope.file(try RepoPath("docs/a.md"))
+
+        let clean = AppWords.getBackQuestion(GetBackQuestion(scope: file, setsAside: false, agentSession: true), label: "abc1234", folder: "site", nil)
+        let changed = AppWords.getBackQuestion(GetBackQuestion(scope: file, setsAside: true, agentSession: false), label: "abc1234", folder: "site", nil)
+
+        #expect(clean.message == "Restore docs/a.md from abc1234?")
+        #expect(clean.detail == "docs/a.md changes to match this commit, staged. A Claude Code session is working in “site”.")
+        #expect(changed.detail == "docs/a.md changes to match this commit, staged. Uncommitted changes are stashed first, and Undo brings them back.")
+    }
+
+    @Test func anAgentSessionAddsItsLineAfterTheSetAsideLine() {
+        let question = GetBackQuestion(scope: .all, setsAside: true, agentSession: true)
+
+        let detail = AppWords.getBackQuestion(question, label: "abc1234", folder: "site", nil).detail
+
+        #expect(detail == "Tracked files in “site” change to match this commit, staged. "
+            + "Uncommitted changes are stashed first, and Undo brings them back. A Claude Code session is working in “site”.")
+    }
 }

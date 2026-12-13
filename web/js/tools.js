@@ -47,6 +47,8 @@ export const TOOL_NAMES = {
   switch: 'Switch',
   newBranch: 'New Branch',
   cleanUp: 'Remove and Clean Up',
+  getBack: 'Get this version back',
+  saveCopy: 'Save a copy',
 };
 
 // menus.js's action kinds and the switches any of which shows each; null for the ones every mode keeps

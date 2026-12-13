@@ -107,6 +107,19 @@ private func switchParams(
     ["head": head, "target": target, "pull": .bool(pull), "agentSession": .bool(false)].merging(extra) { $1 }
 }
 
+private let undoID = "0A1B2C3D-4E5F-4061-8293-A4B5C6D7E8F9"
+
+private func getBackParams(extra: [String: JSONValue] = [:]) -> [String: JSONValue] {
+    [
+        "head": .object(["branch": .string("refs/heads/main"), "commit": .string(hashA)]), "source": .string(hashB), "label": .string("“Draft intro”"),
+        "agentSession": .bool(false),
+    ].merging(extra) { $1 }
+}
+
+private func saveCopyParams(name: String = "site-bbbbbbb.zip", extra: [String: JSONValue] = [:]) -> [String: JSONValue] {
+    ["commit": .string(hashB), "name": .string(name)].merging(extra) { $1 }
+}
+
 @Suite struct BridgeRequestTests {
     @Test func repoInfoDecodes() throws {
         #expect(try BridgeRequest.decode(kind: "repoInfo", params: [:]) == .repoInfo)
@@ -1073,6 +1086,103 @@ private func switchParams(
     ] as [([String: JSONValue], String)])
     func createBranchRejectionsNameTheField(params: [String: JSONValue], field: String) {
         #expect { try BridgeRequest.decode(kind: "createBranch", params: params) } throws: { invalidField($0) == field }
+    }
+
+    @Test func getBackDecodesTheWholeVersionFromADetachedHEAD() throws {
+        let params = getBackParams(extra: ["head": .object(["commit": .string(hashA)]), "agentSession": .bool(true)])
+
+        #expect(try BridgeRequest.decode(kind: "getBack", params: params) == .getBack(GetBackRequest(
+            head: ShownHead(branch: nil, commit: try CommitHash(hashA)), source: try CommitHash(hashB), scope: .all, agentSession: true
+        ), label: "“Draft intro”"))
+    }
+
+    @Test func getBackDecodesAFile() throws {
+        let request = try BridgeRequest.decode(kind: "getBack", params: getBackParams(extra: ["file": .string("docs/a b.md")]))
+
+        #expect(request == .getBack(GetBackRequest(
+            head: ShownHead(branch: try RefName("refs/heads/main"), commit: try CommitHash(hashA)), source: try CommitHash(hashB),
+            scope: .file(try RepoPath("docs/a b.md")), agentSession: false
+        ), label: "“Draft intro”"))
+    }
+
+    @Test func getBackTakesALabelOf200Characters() throws {
+        let label = String(repeating: "é", count: 200)
+
+        #expect(try BridgeRequest.decode(kind: "getBack", params: getBackParams(extra: ["label": .string(label)]))
+            == .getBack(GetBackRequest(
+                head: ShownHead(branch: try RefName("refs/heads/main"), commit: try CommitHash(hashA)), source: try CommitHash(hashB), scope: .all,
+                agentSession: false
+            ), label: label))
+    }
+
+    @Test(arguments: [
+        (getBackParams(extra: ["label": .string("")]), "label"),
+        (getBackParams(extra: ["label": .string(String(repeating: "a", count: 201))]), "label"),
+        (getBackParams(extra: ["label": .null]), "label"),
+        (getBackParams(extra: ["source": .string("bbbbbbb")]), "source"),
+        (getBackParams(extra: ["head": .object(["branch": .string("refs/heads/main"), "commit": .string("aaaaaaa")])]), "head.commit"),
+        (getBackParams(extra: ["head": .object(["branch": .string("refs/tags/v1"), "commit": .string(hashA)])]), "head.branch"),
+        (getBackParams(extra: ["head": .object(["commit": .string(hashA), "detached": .bool(true)])]), "head.detached"),
+        (getBackParams(extra: ["file": .string("/a")]), "file"),
+        (getBackParams(extra: ["file": .string("../a")]), "file"),
+        (getBackParams(extra: ["agentSession": .null]), "agentSession"),
+        (getBackParams(extra: ["stash": .string("stash@{0}")]), "stash"),
+    ] as [([String: JSONValue], String)])
+    func getBackRejectionsNameTheField(params: [String: JSONValue], field: String) {
+        #expect { try BridgeRequest.decode(kind: "getBack", params: params) } throws: { invalidField($0) == field }
+    }
+
+    @Test func undoGetBackDecodesItsID() throws {
+        #expect(try BridgeRequest.decode(kind: "undoGetBack", params: ["undo": .string(undoID)]) == .undoGetBack(id: undoID))
+    }
+
+    @Test(arguments: [
+        ([:], "undo"),
+        (["undo": .number(1)], "undo"),
+        (["undo": .string(undoID), "stash": .string("stash@{0}")], "stash"),
+    ] as [([String: JSONValue], String)])
+    func undoGetBackRejectionsNameTheField(params: [String: JSONValue], field: String) {
+        #expect { try BridgeRequest.decode(kind: "undoGetBack", params: params) } throws: { invalidField($0) == field }
+    }
+
+    @Test func saveCopyDecodesAVersion() throws {
+        #expect(try BridgeRequest.decode(kind: "saveCopy", params: saveCopyParams())
+            == .saveCopy(commit: CommitHash(hashB), file: nil, name: "site-bbbbbbb.zip"))
+    }
+
+    @Test func saveCopyDecodesAFileWithANameOf255Bytes() throws {
+        let name = String(repeating: "é", count: 127) + "x"
+
+        #expect(try BridgeRequest.decode(kind: "saveCopy", params: saveCopyParams(name: name, extra: ["file": .string("img/logo.png")]))
+            == .saveCopy(commit: CommitHash(hashB), file: RepoPath("img/logo.png"), name: name))
+    }
+
+    @Test(arguments: [
+        (saveCopyParams(name: "a/b.zip"), "name"),
+        (saveCopyParams(name: "a\u{0}b.zip"), "name"),
+        (saveCopyParams(name: ""), "name"),
+        (saveCopyParams(name: ".."), "name"),
+        (saveCopyParams(name: String(repeating: "é", count: 128)), "name"),
+        (saveCopyParams(extra: ["name": .null]), "name"),
+        (saveCopyParams(extra: ["commit": .string("bbbbbbb")]), "commit"),
+        (saveCopyParams(extra: ["file": .string("/etc/passwd")]), "file"),
+        (saveCopyParams(extra: ["to": .string("/tmp/a.zip")]), "to"),
+    ] as [([String: JSONValue], String)])
+    func saveCopyRejectionsNameTheField(params: [String: JSONValue], field: String) {
+        #expect { try BridgeRequest.decode(kind: "saveCopy", params: params) } throws: { invalidField($0) == field }
+    }
+
+    @Test func revealSavedDecodesItsID() throws {
+        #expect(try BridgeRequest.decode(kind: "revealSaved", params: ["saved": .string(undoID)]) == .revealSaved(id: undoID))
+    }
+
+    @Test(arguments: [
+        ([:], "saved"),
+        (["saved": .bool(true)], "saved"),
+        (["saved": .string(undoID), "path": .string("/tmp/a.zip")], "path"),
+    ] as [([String: JSONValue], String)])
+    func revealSavedRejectionsNameTheField(params: [String: JSONValue], field: String) {
+        #expect { try BridgeRequest.decode(kind: "revealSaved", params: params) } throws: { invalidField($0) == field }
     }
 
     @Test func anUnknownKindNamesTheKind() {

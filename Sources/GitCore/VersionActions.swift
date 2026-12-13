@@ -126,6 +126,13 @@ extension GitClient {
         }
     }
 
+    /// The folder a zip named `fileName` holds: the name without a final `.zip`, or the whole name when that leaves no folder name.
+    public static func archivePrefix(fileName: String) -> String {
+        guard fileName.suffix(4).lowercased() == ".zip" else { return fileName }
+        let prefix = String(fileName.dropLast(4))
+        return ["", ".", ".."].contains(prefix) ? fileName : prefix
+    }
+
     /// Writes a regular file at a commit as a checkout writes it.
     public func saveFile(_ commit: CommitHash, path: RepoPath, to file: URL) async throws(GitError) {
         guard let mode = try await entryMode(path, at: commit), Self.regularModes.contains(mode) else {

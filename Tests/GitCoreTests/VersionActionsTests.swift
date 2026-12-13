@@ -407,6 +407,14 @@ private let binary = Data((0...255).map { UInt8($0) } + (0...255).reversed().map
         }
     }
 
+    @Test(arguments: [
+        ("site-abc1234.zip", "site-abc1234"), ("Site.ZIP", "Site"), ("a.zip.zip", "a.zip"), ("site.tar", "site.tar"), ("site", "site"),
+        (".zip", ".zip"), ("..zip", "..zip"),
+    ])
+    func theArchivePrefixIsTheFileNameWithoutAFinalZip(fileName: String, prefix: String) {
+        #expect(GitClient.archivePrefix(fileName: fileName) == prefix)
+    }
+
     @Test func aFailingArchiveLeavesAnExistingDestinationUnchanged() async throws {
         let (repo, _) = try versionsRepo()
         defer { try? repo.remove() }

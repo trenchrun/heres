@@ -18,10 +18,12 @@ private func stored(_ url: URL) throws -> [String: JSONValue] {
 private let fileViews = ["renderedMarkdown", "readingView", "imageCompare", "svgCompare", "sitePreview"]
 private let switches = fileViews + [
     "uncommitted", "unsaved", "worktrees", "drafts", "ranges", "status", "plainStatus", "notes", "selection", "reviews", "screenshots", "taskCommits",
-    "plainReplies", "fetch", "pull", "getLatest", "switch", "newBranch", "cleanUp",
+    "plainReplies", "fetch", "pull", "getLatest", "switch", "newBranch", "cleanUp", "getBack", "saveCopy",
 ]
 private let defaultChoices: [ToolRegion: String] = [.words: "gitTerms", .history: "laneGraph", .details: "commitPane", .changes: "lineDiff"]
-private let engineeringOff = Set(fileViews).union(["unsaved", "drafts", "plainStatus", "getLatest", "taskCommits", "plainReplies", "screenshots"])
+private let engineeringOff = Set(fileViews).union([
+    "unsaved", "drafts", "plainStatus", "getLatest", "taskCommits", "plainReplies", "screenshots", "getBack", "saveCopy",
+])
 private let engineeringOn = Set(switches).subtracting(engineeringOff)
 private let productOff: Set = ["uncommitted", "worktrees", "ranges", "status", "selection", "fetch", "pull", "switch", "newBranch", "cleanUp"]
 private let productChoices: [ToolRegion: String] = [.words: "plainWords", .history: "timeline", .details: "timelineCard", .changes: "whatChanged"]
@@ -34,7 +36,7 @@ private let productChoices: [ToolRegion: String] = [.words: "plainWords", .histo
         #expect(ToolCatalog.tools.map(\.region) == [
             .words, .words, .history, .history, .details, .details, .changes, .changes, .fileViews, .fileViews, .fileViews, .fileViews, .fileViews,
             .workingState, .workingState, .workingState, .workingState, .workingState, .agent, .agent, .agent, .agent, .agent, .agent, .agent, .agent,
-            .actions, .actions, .actions, .actions, .actions, .actions,
+            .actions, .actions, .actions, .actions, .actions, .actions, .actions, .actions,
         ])
     }
 
@@ -73,6 +75,13 @@ private let productChoices: [ToolRegion: String] = [.words: "plainWords", .histo
 
         #expect(agent.firstIndex(of: "screenshots") == agent.firstIndex(of: "reviews").map { $0 + 1 })
         #expect(Mode.allCases.map { ToolCatalog.defaults($0).on.contains("screenshots") } == [false, true])
+    }
+
+    @Test func getBackAndSaveCopyFollowCleanUpInTheActionsRegionOnInProductOnly() {
+        let actions = ToolCatalog.tools.filter { $0.region == .actions }.map(\.id)
+
+        #expect(actions.suffix(3) == ["cleanUp", "getBack", "saveCopy"])
+        #expect(Mode.allCases.map { ToolCatalog.defaults($0).on.intersection(["getBack", "saveCopy"]) } == [[], ["getBack", "saveCopy"]])
     }
 
     @Test func aScreenshotCostsTheVisualTokensOfTheSizeCap() {
@@ -171,6 +180,14 @@ private let productChoices: [ToolRegion: String] = [.words: "plainWords", .histo
 
             #expect(resolved.choices == productChoices)
             #expect(resolved.on == Set(switches).subtracting(productOff).union(["ranges"]).subtracting(["getLatest"]))
+        }
+    }
+
+    @Test func aFileTurningGetBackOffInProductKeepsSaveCopyOn() throws {
+        try withModesFile(#"{"version":1,"tools":{"product":{"getBack":false}}}"#) { url in
+            let resolved = try ModeSettings.read(from: url).resolved(.product)
+
+            #expect([resolved.isActive("getBack"), resolved.isActive("saveCopy")] == [false, true])
         }
     }
 
@@ -402,8 +419,8 @@ private let productChoices: [ToolRegion: String] = [.words: "plainWords", .histo
                 ]),
                 "on": .array(
                     [
-                        "drafts", "getLatest", "imageCompare", "plainReplies", "plainStatus", "readingView", "renderedMarkdown", "reviews", "screenshots",
-                        "sitePreview", "svgCompare", "taskCommits", "unsaved",
+                        "drafts", "getBack", "getLatest", "imageCompare", "plainReplies", "plainStatus", "readingView", "renderedMarkdown", "reviews",
+                        "saveCopy", "screenshots", "sitePreview", "svgCompare", "taskCommits", "unsaved",
                     ].map(JSONValue.string)
                 ),
                 "error": .null,
@@ -457,7 +474,7 @@ private let productChoices: [ToolRegion: String] = [.words: "plainWords", .histo
                     region("fileViews", tools(fileViews)),
                     region("workingState", tools(["uncommitted", "unsaved", "worktrees", "drafts", "ranges"])),
                     region("agent", tools(["status", "plainStatus", "notes", "selection", "reviews", "screenshots", "taskCommits", "plainReplies"])),
-                    region("actions", tools(["fetch", "pull", "getLatest", "switch", "newBranch", "cleanUp"])),
+                    region("actions", tools(["fetch", "pull", "getLatest", "switch", "newBranch", "cleanUp", "getBack", "saveCopy"])),
                 ])])
             }
             #expect(reply == [

@@ -50,6 +50,8 @@ const DESCRIPTIONS = {
   switch: 'Switching in the branch popover, Repository ▸ Switch Branch…, and the Switch to and Check Out items.',
   newBranch: 'New Branch from Here…, Repository ▸ New Branch…, and New Branch in the branch popover.',
   cleanUp: 'Remove Worktree…, Repository ▸ Clean Up…, and the Clean Up… button.',
+  getBack: "Get This Version Back… on a version's card and menu, Get This File Back in a file's ⋯ menu, and Undo.",
+  saveCopy: "Save a Copy… on a version's card and menu, and Save a Copy of This File… in a file's ⋯ menu.",
 };
 
 /** The mode question's heading, one choice per mode with its description, and the footer. */

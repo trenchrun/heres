@@ -52,6 +52,7 @@
           "mode" : "product",
           "on" : [
             "drafts",
+            "getBack",
             "getLatest",
             "imageCompare",
             "notes",
@@ -60,6 +61,7 @@
             "readingView",
             "renderedMarkdown",
             "reviews",
+            "saveCopy",
             "screenshots",
             "sitePreview",
             "svgCompare",
@@ -271,6 +273,16 @@
                       "customized" : false,
                       "id" : "cleanUp",
                       "on" : true
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "getBack",
+                      "on" : false
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "saveCopy",
+                      "on" : false
                     }
                   ]
                 }
@@ -461,6 +473,16 @@
                       "customized" : false,
                       "id" : "cleanUp",
                       "on" : false
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "getBack",
+                      "on" : true
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "saveCopy",
+                      "on" : true
                     }
                   ]
                 }

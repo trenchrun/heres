@@ -12,6 +12,7 @@ public enum BridgeRequest: Sendable, Equatable {
     case switchBranch(SwitchRequest), createBranch(name: RefName, start: CommitHash), mode, setTool(String, on: Bool)
     case preview(PreviewRequest), previewCommand(PreviewCommand), chooseSiteFolder, previewPinMode(Bool), previewPins(PreviewPinsRequest)
     case screenshot(ScreenshotRequest), discardScreenshots([String])
+    case getBack(GetBackRequest, label: String), undoGetBack(id: String), saveCopy(commit: CommitHash, file: RepoPath?, name: String), revealSaved(id: String)
 
     /// The largest `setPrefs` params, in bytes once encoded as JSON.
     public static let prefsLimit = 64 << 10
@@ -41,6 +42,10 @@ public enum BridgeRequest: Sendable, Equatable {
     public static let discardScreenshotsLimit = 200
     /// The most pins a `previewPins` request takes: 100 comments and an editor's pending pin.
     public static let previewPinsLimit = 101
+    /// The most characters a `getBack` request's label has.
+    public static let getBackLabelLimit = 200
+    /// The most UTF-8 bytes a `saveCopy` request's file name has.
+    public static let saveCopyNameLimit = 255
 
     /// Decodes a payload's kind and params, as WebKit delivers them; throws `invalidRequest` naming the field at fault.
     public static func decode(kind: String, params: [String: Any]) throws(GitError) -> BridgeRequest {
@@ -178,6 +183,26 @@ public enum BridgeRequest: Sendable, Equatable {
         case "discardScreenshots":
             try params.rejectingUnknownKeys(["paths"])
             return .discardScreenshots(try params.strings("paths", limit: discardScreenshotsLimit, of: "paths").map(\.value))
+        case "getBack":
+            try params.rejectingUnknownKeys(["head", "source", "file", "label", "agentSession"])
+            let label = try params.string("label")
+            guard (1...getBackLabelLimit).contains(label.count) else { throw .invalidRequest(field: "label", reason: "expected 1 to 200 characters") }
+            let scope: GetBackScope = params.isPresent("file") ? .file(try params.path("file")) : .all
+            let request = GetBackRequest(
+                head: try params.shownHead("head"), source: try params.fullLengthHash("source"), scope: scope, agentSession: try params.bool("agentSession")
+            )
+            return .getBack(request, label: label)
+        case "undoGetBack":
+            try params.rejectingUnknownKeys(["undo"])
+            return .undoGetBack(id: try params.string("undo"))
+        case "saveCopy":
+            try params.rejectingUnknownKeys(["commit", "file", "name"])
+            return .saveCopy(
+                commit: try params.fullLengthHash("commit"), file: params.isPresent("file") ? try params.path("file") : nil, name: try params.fileName("name")
+            )
+        case "revealSaved":
+            try params.rejectingUnknownKeys(["saved"])
+            return .revealSaved(id: try params.string("saved"))
         default: throw .invalidRequest(field: "kind", reason: "unknown kind \"\(kind)\"")
         }
     }
@@ -232,9 +257,7 @@ public enum BridgeRequest: Sendable, Equatable {
 
     private static func switchRequest(_ params: Params) throws(GitError) -> SwitchRequest {
         try params.rejectingUnknownKeys(["head", "target", "pull", "agentSession"])
-        let head = try params.object("head")
-        try head.rejectingUnknownKeys(["branch", "commit"])
-        let shown = ShownHead(branch: head.isPresent("branch") ? try head.localBranch("branch") : nil, commit: try head.fullLengthHash("commit"))
+        let shown = try params.shownHead("head")
         let target = try params.object("target"), switchTarget: SwitchTarget
         if target.isPresent("branch") {
             try target.rejectingUnknownKeys(["branch", "tip"])
@@ -523,6 +546,24 @@ struct Params {
         let branch = try ref(name)
         guard branch.value.hasPrefix("refs/heads/") else { throw .invalidRequest(field: field(name), reason: "expected a local branch under refs/heads/") }
         return branch
+    }
+
+    /// The HEAD a page showed: an object with a full-length `commit` and, unless detached, a local `branch`.
+    func shownHead(_ name: String) throws(GitError) -> ShownHead {
+        let head = try object(name)
+        try head.rejectingUnknownKeys(["branch", "commit"])
+        return ShownHead(branch: head.isPresent("branch") ? try head.localBranch("branch") : nil, commit: try head.fullLengthHash("commit"))
+    }
+
+    /// One file name: not empty, `.` or `..`, without `/` or NUL, and at most 255 bytes in UTF-8.
+    func fileName(_ name: String) throws(GitError) -> String {
+        let value = try string(name)
+        if value.isEmpty { throw .invalidRequest(field: field(name), reason: "is empty") }
+        if value.utf8.count > BridgeRequest.saveCopyNameLimit { throw .invalidRequest(field: field(name), reason: "is longer than 255 bytes") }
+        if value.unicodeScalars.contains("\u{0}") { throw .invalidRequest(field: field(name), reason: "contains NUL") }
+        if value.unicodeScalars.contains("/") { throw .invalidRequest(field: field(name), reason: "contains \"/\"") }
+        if value == "." || value == ".." { throw .invalidRequest(field: field(name), reason: "expected a file name") }
+        return value
     }
 
     /// A new branch's short name, read as `refs/heads/<name>`.
