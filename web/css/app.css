@@ -2741,7 +2741,8 @@ select {
 }
 
 .diff-comment,
-.diff-preview {
+.diff-preview,
+.diff-actions {
   flex: none;
   padding: 1px 8px;
   border: 1px solid var(--border);
@@ -2751,8 +2752,13 @@ select {
   font-size: 11px;
 }
 
+.diff-actions {
+  padding: 1px 6px;
+}
+
 .diff-comment[hidden],
-.diff-preview[hidden] {
+.diff-preview[hidden],
+.diff-actions[hidden] {
   display: none;
 }
 

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { archiveName, cardActions, getBackNotice, saveNotice, undoNotice, versionLabel } from '../js/version-actions.js';
+import { archiveName, cardActions, fileActions, getBackNotice, offersFileActions, saveNotice, undoNotice, versionLabel } from '../js/version-actions.js';
 import { formatDate } from '../js/format.js';
 import { WORDS } from '../js/words.js';
 
@@ -124,6 +124,30 @@ test('getBackNotice says where the changes were set aside', () => {
   );
 });
 
+test('getBackNotice names a file that came back, and says its own changes were set aside', () => {
+  const clean = { gotBack: true, stash: null, undo: 'u1' };
+  const stashed = { gotBack: true, stash: 'stash@{0}', undo: 'u1' };
+
+  assert.deepEqual(
+    [
+      getBackNotice(clean, '1f2e3d4c “Fix”', git, 'src/a.js').text,
+      getBackNotice(stashed, '1f2e3d4c “Fix”', git, 'src/a.js').text,
+      getBackNotice(clean, '“Fix” from Today 14:00', plain, 'notes.md').text,
+      getBackNotice(stashed, '“Fix” from Today 14:00', plain, 'notes.md').text,
+    ],
+    [
+      'Restored src/a.js from 1f2e3d4c “Fix”.',
+      'Restored src/a.js from 1f2e3d4c “Fix”; its uncommitted changes are in stash@{0}.',
+      'Got back notes.md as it was in “Fix” from Today 14:00.',
+      'Got back notes.md as it was in “Fix” from Today 14:00; its unsaved changes are set aside.',
+    ],
+  );
+});
+
+test('getBackNotice for a file carries Undo with the reply\'s id', () => {
+  assert.deepEqual(getBackNotice({ gotBack: true, stash: null, undo: 'u2' }, 'x', plain, 'a.md').action, { title: 'Undo', undo: 'u2' });
+});
+
 test('getBackNotice is null when the sheet was cancelled', () => {
   assert.equal(getBackNotice({ gotBack: false }, 'x', git), null);
 });
@@ -173,4 +197,108 @@ test('saveNotice names the saved file and carries Show in Finder with the reply\
 
 test('saveNotice is null when the Save panel was cancelled', () => {
   assert.equal(saveNotice({ saved: null }, git), null);
+});
+
+const parent = '9a8b7c6d5e4f30219a8b7c6d5e4f30219a8b7c6d';
+const commitPlace = { kind: 'commit', hash, parent, firstParent: parent };
+const shown = { place: commitPlace, parent };
+const both = tools(['getBack', 'saveCopy']);
+const changeOf = (status, fields = {}) => ({ status, path: 'docs/guide.md', oldPath: null, oldMode: '100644', newMode: '100644', ...fields });
+const offered = (source, path, name) => ({
+  getBack: { source, path, enabled: true, reason: null },
+  saveCopy: { source, path, name, enabled: true, reason: null },
+});
+
+test('fileActions takes a file the commit adds, changes, renames, copies or retypes from the commit, by its path', () => {
+  const statuses = ['A', 'M', 'R', 'C', 'T'];
+  const changes = statuses.map((status) => changeOf(status, status === 'R' || status === 'C' ? { oldPath: 'docs/old.md' } : {}));
+
+  assert.deepEqual(
+    changes.map((change) => fileActions(change, shown, both, open)),
+    statuses.map(() => offered(hash, 'docs/guide.md', 'guide.md')),
+  );
+});
+
+test('fileActions takes a file the commit deletes from the parent the page compares with', () => {
+  const deleted = changeOf('D', { path: 'images/sketch.jpg', newMode: '000000' });
+
+  assert.deepEqual(fileActions(deleted, shown, both, open), offered(parent, 'images/sketch.jpg', 'sketch.jpg'));
+});
+
+test('fileActions offers both actions for regular and executable files, and only Get back for a symbolic link', () => {
+  assert.deepEqual(
+    [
+      fileActions(changeOf('M', { newMode: '100755' }), shown, both, open),
+      fileActions(changeOf('A', { path: 'link', oldMode: '000000', newMode: '120000' }), shown, both, open),
+    ],
+    [offered(hash, 'docs/guide.md', 'guide.md'), { getBack: { source: hash, path: 'link', enabled: true, reason: null }, saveCopy: null }],
+  );
+});
+
+test('fileActions offers nothing for a submodule', () => {
+  assert.deepEqual(fileActions(changeOf('M', { path: 'vendor/lib', oldMode: '160000', newMode: '160000' }), shown, both, open), {
+    getBack: null,
+    saveCopy: null,
+  });
+});
+
+test('fileActions judges a deleted file by its mode in the parent, and a retyped one by its mode in the commit', () => {
+  const deletedLink = changeOf('D', { path: 'link', oldMode: '120000', newMode: '000000' });
+  const linkToFile = changeOf('T', { path: 'link', oldMode: '120000', newMode: '100644' });
+  const fileToSubmodule = changeOf('T', { path: 'lib', oldMode: '100644', newMode: '160000' });
+
+  assert.deepEqual(
+    [fileActions(deletedLink, shown, both, open), fileActions(linkToFile, shown, both, open), fileActions(fileToSubmodule, shown, both, open)],
+    [
+      { getBack: { source: parent, path: 'link', enabled: true, reason: null }, saveCopy: null },
+      offered(hash, 'link', 'link'),
+      { getBack: null, saveCopy: null },
+    ],
+  );
+});
+
+test('fileActions is null on the uncommitted changes, a range, or no shown place', () => {
+  const change = changeOf('M');
+
+  assert.deepEqual(
+    [
+      fileActions(change, { place: { kind: 'uncommitted' }, parent }, both, open),
+      fileActions(change, { place: { kind: 'range', base: parent, head: hash }, parent }, both, open),
+      fileActions(change, { place: null, parent }, both, open),
+    ],
+    [null, null, null],
+  );
+});
+
+test('fileActions leaves out an action whose tool is off', () => {
+  assert.deepEqual(
+    [fileActions(changeOf('M'), shown, tools(['getBack']), open), fileActions(changeOf('M'), shown, tools(['saveCopy']), open)],
+    [
+      { getBack: { source: hash, path: 'docs/guide.md', enabled: true, reason: null }, saveCopy: null },
+      { getBack: null, saveCopy: { source: hash, path: 'docs/guide.md', name: 'guide.md', enabled: true, reason: null } },
+    ],
+  );
+});
+
+test('fileActions disables the actions with the gate\'s reason while it blocks them', () => {
+  assert.deepEqual(fileActions(changeOf('M'), shown, both, busy), {
+    getBack: { source: hash, path: 'docs/guide.md', enabled: false, reason: 'A fetch is running.' },
+    saveCopy: { source: hash, path: 'docs/guide.md', name: 'guide.md', enabled: false, reason: 'A fetch is running.' },
+  });
+});
+
+test('offersFileActions is whether a file offers either action while its tool is on, by its side\'s mode', () => {
+  const link = changeOf('A', { oldMode: '000000', newMode: '120000' });
+  const deletedSubmodule = changeOf('D', { oldMode: '160000', newMode: '000000' });
+
+  assert.deepEqual(
+    [
+      offersFileActions(changeOf('M'), both),
+      offersFileActions(link, tools(['saveCopy'])),
+      offersFileActions(link, tools(['getBack'])),
+      offersFileActions(deletedSubmodule, both),
+      offersFileActions(changeOf('M'), tools([])),
+    ],
+    [true, false, true, false, false],
+  );
 });

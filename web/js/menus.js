@@ -11,7 +11,7 @@ import { fill } from './words.js';
     | { kind: 'remove', path: string, head: string|null, agentSession: boolean } | { kind: 'sendSelection'|'addComment'|'sendReview' }
     | { kind: 'send', scope: SendScope } | { kind: 'commentFile', path: string }
     | { kind: 'switchBranch', target: SwitchTarget, pull: boolean, upstream?: string } | { kind: 'newBranch', start: string }
-    | { kind: 'getBack'|'saveCopy', commit: string }} MenuAction */
+    | { kind: 'getBack', commit: string, file?: string } | { kind: 'saveCopy', commit: string, file?: string, name?: string }} MenuAction */
 /** @typedef {{ commit: { hash: string, parents: string[] } } | { place: true } | { file: { path: string, oldPath: string | null } }} SendScope */
 /** @typedef {{ items: MenuItem[], actions: Map<string, MenuAction|null> }} Menu */
 
@@ -90,11 +90,19 @@ export function diffMenu({ place, file, lines, column, hasText, drafts }) {
   return menu.result;
 }
 
-/** A changed file's menu, acting on that file in the shown place without selecting it. */
-export function fileMenu({ path, oldPath }, { place, drafts }) {
+/** A file's ⋯ menu: Get This File Back and Save a Copy of This File…, as `fileActions` offers them. */
+export function fileActionsMenu(actions, words) {
+  const menu = builder();
+  addFileActions(menu, actions, words);
+  return menu.result;
+}
+
+/** A changed file's menu, acting on that file in the shown place without selecting it, with the file's `actions` from `fileActions` when given. */
+export function fileMenu({ path, oldPath }, { place, drafts, actions = null, words = null }) {
   const menu = builder();
   menu.add('send-file', 'Send File to Agent', { kind: 'send', scope: { file: { path, oldPath } } });
   menu.add('comment-file', 'Comment on File', { kind: 'commentFile', path });
+  if (actions !== null) addFileActions(menu, actions, words);
   if (drafts > 0) menu.add('send-review', 'Send Review to Agent', { kind: 'sendReview' }, true, 'sendReview');
   menu.separator();
   menu.add('copy-path', 'Copy Path', { kind: 'copy', text: path });
@@ -142,6 +150,14 @@ export function joinMenus(...menus) {
     }
   });
   return joined.result;
+}
+
+function addFileActions(menu, { getBack, saveCopy }, words) {
+  if (getBack !== null) menu.add('get-back-file', words.menus.getBackFile, { kind: 'getBack', commit: getBack.source, file: getBack.path }, getBack.enabled);
+  if (saveCopy !== null) {
+    const action = { kind: 'saveCopy', commit: saveCopy.source, file: saveCopy.path, name: saveCopy.name };
+    menu.add('save-copy-file', words.menus.saveCopyFile, action, saveCopy.enabled);
+  }
 }
 
 function placeMenu(place, words) {

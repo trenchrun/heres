@@ -25,7 +25,7 @@ import { layoutGraph } from './graph.js';
 import { compareState, imageLayout, imageSides, parseContent, resolveImage } from './image-compare.js';
 import { changesOf, detachedHeads, folderName, refLabels, worktreeMarks, worktreeOptions } from './labels.js';
 import { createLogView } from './log-view.js';
-import { commitMenu, detailsMenu, diffMenu, fileMenu, joinMenus, narrowReport, refMenu, worktreeMenu } from './menus.js';
+import { commitMenu, detailsMenu, diffMenu, fileActionsMenu, fileMenu, joinMenus, narrowReport, refMenu, worktreeMenu } from './menus.js';
 import { followTarget, navigationStep } from './navigate.js';
 import { isShowing, keepsRange, notesByPane, notesOn, reportedNote } from './notes.js';
 import { createNewBranchView } from './new-branch-view.js';
@@ -102,7 +102,7 @@ import { layoutTimeline, mainBranch } from './timeline.js';
 import { createTimelineView } from './timeline-view.js';
 import { TOOL_NAMES, activeItems, commandTools, isActive, keyTool, offerText, parseModeReply, shownControls, targetTool } from './tools.js';
 import { followUncommitted, toggleState, uncommittedSummary } from './uncommitted.js';
-import { archiveName, cardActions, getBackNotice, saveNotice, undoNotice, versionLabel } from './version-actions.js';
+import { archiveName, cardActions, fileActions, getBackNotice, offersFileActions, saveNotice, undoNotice, versionLabel } from './version-actions.js';
 import { fill, vocabulary } from './words.js';
 import { createWorktreesView } from './worktrees-view.js';
 
@@ -187,6 +187,8 @@ const diff = createDiffView(document.querySelector('#diff'), {
   onChooseView: chooseView,
   previewOffer: offersPreview,
   onPreview: previewChange,
+  fileActionsOffer: (change) => offersFileActions(change, state.tools),
+  onFileActions: (point) => showFileActions(state.fileLoad?.change ?? null, point),
   onSelectLines: selectLines,
   onSelectNote: pickNote,
   onAddComment: addComment,
@@ -202,6 +204,8 @@ const scroll = createChangesScroll(document.querySelector('#changes'), {
   onChooseView: chooseView,
   previewOffer: offersPreview,
   onPreview: previewChange,
+  fileActionsOffer: (change) => offersFileActions(change, state.tools),
+  onFileActions: (key, point) => showFileActions((shownChanges() ?? []).find((change) => sectionKey(change) === key) ?? null, point),
   onLayoutChange: (value) => {
     diff.setLayout(value);
     saveLayout(value);
@@ -1020,7 +1024,7 @@ function showSync() {
   if (state.overview !== null) overview.redraw(overviewContent(worktreeStatuses(state.sessions ?? [], state.worktrees)));
   showCleanup();
   showBranches();
-  showCardActions();
+  showVersionActions();
 }
 
 // load() finishes the action: the reload started here, or a refresh that supersedes it; an automatic one keeps the notice it found
@@ -2048,33 +2052,49 @@ async function switchBranch({ target, pull, upstream = null }, { inDialog = fals
   return true;
 }
 
-function showCardActions() {
-  const reason = "The history hasn't loaded yet.";
-  const gate = syncStates().actions ?? { getBack: { enabled: false, reason }, saveCopy: { enabled: false, reason } };
-  details.setActions(cardActions(state.tools, { kind: state.view }, gate));
+// the card's buttons, and the ⋯ buttons of a commit's files
+function showVersionActions() {
+  details.setActions(cardActions(state.tools, { kind: state.view }, versionGate()));
+  const files = state.view === 'commit' && (active('getBack') || active('saveCopy'));
+  diff.setFileActions(files);
+  scroll.setFileActions(files);
 }
 
-// the app asks in a sheet first, and a cancelled sheet leaves everything as it was
-async function getBack(hash) {
+function versionGate() {
+  const reason = "The history hasn't loaded yet.";
+  return syncStates().actions ?? { getBack: { enabled: false, reason }, saveCopy: { enabled: false, reason } };
+}
+
+// a file's ⋯ menu on the shown commit, a deleted file taken from the parent its changes are compared with
+function showFileActions(change, { x, y }) {
+  const place = shownPlace();
+  const actions = change === null ? null : fileActions(change, { place, parent: place?.parent }, state.tools, versionGate());
+  if (actions !== null) showMenu(fileActionsMenu(actions, state.words), x, y);
+}
+
+// the app asks in a sheet first, for a file only when its changes or an agent's session call for it; a cancelled sheet changes nothing
+async function getBack(hash, file = null) {
   const blocker = actionBlocker('getBack');
   if (blocker !== null || state.refs.head.hash === null) {
     showNotice(blocker ?? state.words.versionActions.unborn);
     return;
   }
   const { head } = state.refs;
-  const label = versionLabel(state.byHash.get(hash), Date.now(), state.words);
+  // a file's label is the shown commit's, even when the file comes from its parent
+  const label = versionLabel(file === null ? state.byHash.get(hash) : state.selected, Date.now(), state.words);
   const agentSession = worktreeStatuses(state.sessions ?? [], state.worktrees).has(state.root);
   const busy = startVersionAction('getBack');
   let reply = null;
   let error = null;
   try {
-    reply = await bridge.request('getBack', { head: { branch: head.ref, commit: head.hash }, source: hash, label, agentSession });
+    const params = { head: { branch: head.ref, commit: head.hash }, source: hash, ...(file !== null && { file }), label, agentSession };
+    reply = await bridge.request('getBack', params);
   } catch (failure) {
     error = failure.message;
   }
   state.running = null;
   showSync();
-  const result = error === null ? getBackNotice(reply, label, state.words) : { text: error, failure: true, action: null };
+  const result = error === null ? getBackNotice(reply, label, state.words, file) : { text: error, failure: true, action: null };
   if (result === null) {
     // an action clicked while the app asked left the busy reason
     if (notice.textContent === busy) showNotice('');
@@ -2107,7 +2127,7 @@ async function undoGetBack(action) {
 }
 
 // nothing in the folder changes, so nothing reloads
-async function saveCopy(hash) {
+async function saveCopy(hash, file = null, name = null) {
   const blocker = actionBlocker('saveCopy');
   if (blocker !== null) {
     showNotice(blocker);
@@ -2117,7 +2137,8 @@ async function saveCopy(hash) {
   let reply = null;
   let error = null;
   try {
-    reply = await bridge.request('saveCopy', { commit: hash, name: archiveName(folderName(state.root), hash) });
+    const params = file === null ? { commit: hash, name: archiveName(folderName(state.root), hash) } : { commit: hash, file, name };
+    reply = await bridge.request('saveCopy', params);
   } catch (failure) {
     error = failure.message;
   }
@@ -2361,7 +2382,9 @@ function showSectionMenu(key, { x, y, hasText, header }) {
 
 function showFileMenu({ change, x, y }) {
   const drafts = state.review === null ? 0 : reviewCounts(state.review).drafts;
-  showMenu(fileMenu(change, { place: shownPlace(), drafts }), x, y);
+  const place = shownPlace();
+  const actions = fileActions(change, { place, parent: place?.parent }, state.tools, versionGate());
+  showMenu(fileMenu(change, { place, drafts, actions, words: state.words }), x, y);
 }
 
 function showDetailsMenu({ x, y, hasText }) {
@@ -2416,8 +2439,12 @@ async function runMenuAction(action) {
     openNewBranch(action.start);
     return;
   }
-  if (action.kind === 'getBack' || action.kind === 'saveCopy') {
-    (action.kind === 'getBack' ? getBack : saveCopy)(action.commit);
+  if (action.kind === 'getBack') {
+    getBack(action.commit, action.file);
+    return;
+  }
+  if (action.kind === 'saveCopy') {
+    saveCopy(action.commit, action.file, action.name);
     return;
   }
   const failures = { copy: "The text couldn't be copied: {error}", link: "The link couldn't be copied: {error}", reveal: state.words.notices.reveal };
@@ -2614,7 +2641,7 @@ function showDetails() {
   const { hash } = state.details;
   const card = state.raw === null ? { userEmail: null, main: null } : { userEmail: parseUserEmail(state.raw.refs), main: mainRef() };
   details.setCommit(state.details, { labels: labelsOf(hash), agents: agentsOf(hash), isLoaded: (parent) => state.byHash.has(parent), ...card });
-  showCardActions();
+  showVersionActions();
 }
 
 function mainRef() {
@@ -2915,7 +2942,7 @@ function showHistorySelection() {
 function placeDetails() {
   const card = active('timelineCard');
   details.setLayout(card ? 'card' : 'pane');
-  showCardActions();
+  showVersionActions();
   panes.setDetails(!card);
   if (!card) {
     timeline.host(null);

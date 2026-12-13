@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { commitMenu, detailsMenu, diffMenu, fileMenu, joinMenus, narrowReport, refMenu, worktreeMenu } from '../js/menus.js';
+import { commitMenu, detailsMenu, diffMenu, fileActionsMenu, fileMenu, joinMenus, narrowReport, refMenu, worktreeMenu } from '../js/menus.js';
 import { branchRows, labelRow } from '../js/branches.js';
 import { parseLog, parseRefs, parseRemotes, parseTracks, parseUpstreams, parseWorktrees } from '../js/parse.js';
 import { loadFixtures, recorded } from './helpers.js';
@@ -589,6 +589,65 @@ test('fileMenu links a file of a range between two commits to its head against i
   const menu = listed({ place: { kind: 'range', base: hashB, head: hashA } });
 
   assert.deepEqual(menu.actions.get('copy-link'), { kind: 'link', commit: hashA, base: hashB, file: 'src/app.js' });
+});
+
+const offeredActions = {
+  getBack: { source: hashB, path: 'img/a.png', enabled: true, reason: null },
+  saveCopy: { source: hashB, path: 'img/a.png', name: 'a.png', enabled: true, reason: null },
+};
+
+test('fileActionsMenu gets the file back or saves a copy of it from the commit its actions take it from', () => {
+  const menu = fileActionsMenu(offeredActions, git);
+
+  assert.deepEqual(
+    { items: menu.items, actions: actions(menu) },
+    {
+      items: [
+        { id: 'get-back-file', title: 'Restore This File', enabled: true },
+        { id: 'save-copy-file', title: 'Save This File…', enabled: true },
+      ],
+      actions: {
+        'get-back-file': { kind: 'getBack', commit: hashB, file: 'img/a.png' },
+        'save-copy-file': { kind: 'saveCopy', commit: hashB, file: 'img/a.png', name: 'a.png' },
+      },
+    },
+  );
+});
+
+test('fileActionsMenu takes its titles from plain words, and leaves out an action not offered', () => {
+  assert.deepEqual(
+    [titles(fileActionsMenu(offeredActions, WORDS.plainWords)), titles(fileActionsMenu({ ...offeredActions, saveCopy: null }, git))],
+    [['Get This File Back', 'Save a Copy of This File…'], ['Restore This File']],
+  );
+});
+
+test('fileActionsMenu disables the actions the gate blocks', () => {
+  const blocked = (action) => ({ ...action, enabled: false, reason: 'A fetch is running.' });
+  const menu = fileActionsMenu({ getBack: blocked(offeredActions.getBack), saveCopy: blocked(offeredActions.saveCopy) }, git);
+
+  assert.deepEqual([enabled(menu, 'get-back-file'), enabled(menu, 'save-copy-file')], [false, false]);
+});
+
+test('fileMenu puts the file\'s actions after Comment on File, before its separator', () => {
+  const menu = listed({ actions: offeredActions, words: git });
+
+  assert.deepEqual(
+    { titles: titles(menu), getBack: menu.actions.get('get-back-file'), saveCopy: menu.actions.get('save-copy-file') },
+    {
+      titles: ['Send File to Agent', 'Comment on File', 'Restore This File', 'Save This File…', '—', 'Copy Path', 'Copy Link to File'],
+      getBack: { kind: 'getBack', commit: hashB, file: 'img/a.png' },
+      saveCopy: { kind: 'saveCopy', commit: hashB, file: 'img/a.png', name: 'a.png' },
+    },
+  );
+});
+
+test('fileMenu has no file actions where none are offered', () => {
+  const plain = ['Send File to Agent', 'Comment on File', '—', 'Copy Path', 'Copy Link to File'];
+
+  assert.deepEqual(
+    [titles(listed({ actions: null, words: git })), titles(listed({ actions: { getBack: null, saveCopy: null }, words: git }))],
+    [plain, plain],
+  );
 });
 
 test('detailsMenu for a commit is its commit menu, behind Copy and a separator with a text selection', () => {
