@@ -236,11 +236,11 @@ A step is **To do** until its plan is written, **Planned** from then until every
 |---|---|---|---|
 | 1 | [`modes`](../feature-plans/modes/summary.md) | Tools and modes: the tool model, the first-launch choice, a repository's own mode, tools offering themselves, Settings | Done ([#27](https://github.com/trenchrun/heres/pull/27)) |
 | 2.1 | [`timeline`](../feature-plans/timeline/summary.md) | The timeline, plain words, the status in plain words, drafts, Get latest | Done ([#28](https://github.com/trenchrun/heres/pull/28)) |
-| 2.2 | [`agent-commits`](../feature-plans/agent-commits/summary.md) | The instructions asking agents to commit with plain-language messages and to reply to comments without code terms, which the hook and the MCP server follow by the repository's mode | Planned |
+| 2.2 | [`agent-commits`](../feature-plans/agent-commits/summary.md) | The instructions asking agents to commit with plain-language messages and to reply to comments without code terms, which the hook and the MCP server follow by the repository's mode | Done ([#29](https://github.com/trenchrun/heres/pull/29)) |
 | 2.3 | `rendered-changes` | The one scroll of what changed, the prose, Markdown and image renderers, and each file type's choice of renderer, offered in place | To do |
 | 2.4 | `site-previews` | Static website previews | To do |
 | 2.5 | `rendered-comments` | Comments with text, element pins and screenshots | To do |
-| 2.6 | `version-actions` | Save a copy of this version, Get this version back | To do |
+| 2.6 | [`version-actions`](../feature-plans/version-actions/summary.md) | Save a copy of this version, Get this version back | Planned |
 | 2.7 | `setup-without-terminal` | The first-run check for git, Connect to Claude, updates in the app | To do |
 | 3 | `heres-versions` | Heres' own versions, history for folders without git, and Start tracking this folder, once [Open](#open) settles how files settle and how long versions are kept | To do |
 | 4 | `agents-outside-cli` | Reading comments through MCP with "Tell Claude", Copy as message, `Heres.mcpb`, after the second and third tests in [Open](#open) | To do |
