@@ -19,6 +19,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let gitTools = GitToolsInstaller()
     private lazy var settingsBridge = SettingsBridge(fileURL: Self.settingsFile, skills: skills, agentStatus: agentStatus, modes: modes, setup: setupServices())
     private lazy var settingsWindow = SettingsWindowController(bridge: settingsBridge)
+    private var setupWindow: SetupWindowController?
+    // the assistant's reason from before launch opens anything until it shows, so no Open panel shows beside it at launch
+    private var pendingSetup: SetupReason?
     private var openPanel: NSOpenPanel?
     private var opening = 0
 
@@ -37,23 +40,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // without window tabs, AppKit adds no tab items to the View and Window menus
         NSWindow.allowsAutomaticWindowTabbing = false
         NSApp.mainMenu = MainMenu.make()
+        pendingSetup = SetupReason.atLaunch(
+            firstLaunch: !FileManager.default.fileExists(atPath: Self.settingsFile.path), needsModeChoice: modes.needsModeChoice, gitMissing: Self.gitMissing()
+        )
         // the first launch argument, as in `open Heres.app --args <path>`, is a folder to open
         if let path = CommandLine.arguments.dropFirst().first, !path.hasPrefix("-") {
             open(URL(fileURLWithPath: (path as NSString).expandingTildeInPath, isDirectory: true))
         }
     }
 
-    // without a settings file, Heres writes the defaults and it's a first launch; the settings show at a first launch and while no mode is chosen
+    // a first launch writes the default settings, then the assistant shows for the launch's reason
     func applicationDidFinishLaunching(_ notification: Notification) {
-        let isFirstLaunch = !FileManager.default.fileExists(atPath: Self.settingsFile.path)
-        if isFirstLaunch {
+        if pendingSetup == .first {
             do throws(GitError) {
                 try AgentSettings.reset(Self.settingsFile)
             } catch {
                 if case .failure(_, let message) = BridgeReply(error) { NSLog("Heres couldn't write its default settings: %@", message) }
             }
         }
-        if isFirstLaunch || modes.needsModeChoice { settingsWindow.show(first: isFirstLaunch, chooseMode: modes.needsModeChoice) }
+        if let reason = pendingSetup { showSetup(reason) }
+        pendingSetup = nil
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
@@ -72,7 +78,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // AppKit asks at launch without documents and on a Dock click without visible windows
     func applicationShouldOpenUntitledFile(_ sender: NSApplication) -> Bool {
-        windows.isEmpty && opening == 0
+        windows.isEmpty && opening == 0 && pendingSetup == nil && setupWindow?.isVisible != true
     }
 
     func applicationOpenUntitledFile(_ sender: NSApplication) -> Bool {
@@ -138,13 +144,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Shows the Settings window, or brings it forward when it is already showing.
     @objc func showSettings(_ sender: Any?) {
-        settingsWindow.show(first: false, chooseMode: false)
+        settingsWindow.show()
+    }
+
+    /// Shows the setup assistant, or brings it forward when it is already showing.
+    @objc func showSetupAssistant(_ sender: Any?) {
+        showSetup(.menu)
     }
 
     /// Opens the folder an Open Recent item stands for.
     @objc func openRecent(_ sender: NSMenuItem) {
         guard let url = sender.representedObject as? URL else { return }
         open(url)
+    }
+
+    // only Apple's stub without developer tools counts: there is no installer to offer when no git is found at all
+    private static func gitMissing() -> Bool {
+        do throws(GitError) {
+            _ = try GitLocator.find()
+            return false
+        } catch {
+            return error == .developerToolsMissing
+        }
+    }
+
+    private func showSetup(_ reason: SetupReason) {
+        let window = setupWindow ?? SetupWindowController(bridge: settingsBridge)
+        setupWindow = window
+        window.show(reason: reason)
     }
 
     private func setupServices() -> SetupServices {

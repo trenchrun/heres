@@ -1,5 +1,17 @@
 import Foundation
 
+/// Why the setup assistant opens: a first launch, a mode to choose, missing git, or the menu.
+enum SetupReason: String, Sendable {
+    case first, mode, git, menu
+
+    /// The reason to open it at launch, or nil: first launch, then a missing mode, then missing git.
+    static func atLaunch(firstLaunch: Bool, needsModeChoice: Bool, gitMissing: Bool) -> SetupReason? {
+        if firstLaunch { return .first }
+        if needsModeChoice { return .mode }
+        return gitMissing ? .git : nil
+    }
+}
+
 /// Whether Heres runs from a place that stays: not translocated, and not on a read-only volume such as its disk image.
 enum AppLocation: String, Sendable {
     case stable, translocated, readOnly

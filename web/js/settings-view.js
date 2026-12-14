@@ -1,10 +1,5 @@
-/** The Settings page: an introduction at first launch, the Setup and Modes sections, and a row per agent setting with its savings, and their failure states. */
+/** The Settings page: the Setup and Modes sections, and a row per agent setting with its savings, and their failure states. */
 
-const INTRODUCTION_TITLE = 'Welcome to Heres';
-const INTRODUCTION = [
-  'Heres works with coding agents: they link to history in Heres, read what you select and address the reviews you send.',
-  "These settings choose what Heres adds to an agent's context, and Heres ▸ Settings… opens them again.",
-];
 const AGENT_TITLE = 'Agent context';
 const LEGEND = "The savings show how much of an agent's context each setting frees, at most, when turned off or lowered.";
 const FOOTER = [
@@ -13,19 +8,12 @@ const FOOTER = [
 ];
 const SKILLS_FAILURE = "Heres couldn't update its skills:";
 
-/** Creates the page in `root`: the introduction when `first`, the `setup` and `modes` nodes, then the agent settings; `onChange` gets a setting and value. */
-export function createSettingsView(root, { first, setup, modes, onChange, onReset }) {
+/** Creates the page in `root`: the `setup` and `modes` nodes, then the agent settings; `onChange` gets a setting and value. */
+export function createSettingsView(root, { setup, modes, onChange, onReset }) {
   root.classList.add('settings');
   const rows = new Map();
-  const page = [];
-  if (first) {
-    const introduction = element('section', 'settings-introduction');
-    introduction.append(element('h1', null, INTRODUCTION_TITLE), ...INTRODUCTION.map((text) => element('p', null, text)));
-    page.push(introduction);
-  }
   const agent = element('div', 'settings-agent');
-  page.push(setup, modes, element('h1', 'settings-title', AGENT_TITLE), agent);
-  root.replaceChildren(...page);
+  root.replaceChildren(setup, modes, element('h1', 'settings-title', AGENT_TITLE), agent);
   const ready = element('div', 'settings-ready');
   const list = element('div', 'settings-rows');
   ready.append(element('p', 'settings-legend', LEGEND), list, ...FOOTER.map((text) => element('p', 'settings-footer', text)));
@@ -98,14 +86,6 @@ export function createSettingsView(root, { first, setup, modes, onChange, onRese
   }
 
   return {
-    /** Shows `node` alone in place of the page, until `uncover`. */
-    cover(node) {
-      root.replaceChildren(node);
-    },
-    /** Shows the page again. */
-    uncover() {
-      root.replaceChildren(...page);
-    },
     /** Shows the agent settings' state: loading, ready with the rows, unreadable with Reset to Defaults, or failed with a message. */
     show(state) {
       if (state.kind === 'loading') {

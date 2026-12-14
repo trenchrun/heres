@@ -12,6 +12,24 @@ func stubProgram(_ script: String) throws -> (folder: URL, program: URL) {
 }
 
 @Suite struct SetupChecksTests {
+    @Test(arguments: [false, true], [false, true])
+    func aFirstLaunchWins(needsModeChoice: Bool, gitMissing: Bool) {
+        #expect(SetupReason.atLaunch(firstLaunch: true, needsModeChoice: needsModeChoice, gitMissing: gitMissing) == .first)
+    }
+
+    @Test(arguments: [false, true])
+    func aModeToChooseComesBeforeGit(gitMissing: Bool) {
+        #expect(SetupReason.atLaunch(firstLaunch: false, needsModeChoice: true, gitMissing: gitMissing) == .mode)
+    }
+
+    @Test func missingGitOpensTheAssistant() {
+        #expect(SetupReason.atLaunch(firstLaunch: false, needsModeChoice: false, gitMissing: true) == .git)
+    }
+
+    @Test func nothingToSetUpOpensNothing() {
+        #expect(SetupReason.atLaunch(firstLaunch: false, needsModeChoice: false, gitMissing: false) == nil)
+    }
+
     @Test func aTranslocatedBundleIsTranslocated() {
         let bundle = URL(fileURLWithPath: "/private/var/folders/x/T/AppTranslocation/2F3A-41B6/d/Heres.app", isDirectory: true)
 

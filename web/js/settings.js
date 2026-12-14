@@ -1,8 +1,8 @@
-/** The Settings page's entry: asks for a mode while none is chosen, loads the setup, the modes and the agent settings apart, and sends each change. */
+/** The Settings page's entry: loads the setup, the modes and the agent settings apart, and sends each change. */
 
 import { createBridge, latest } from './bridge.js';
 import { modeRows, modeWords, parseModesReply, resetButton } from './modes-model.js';
-import { createModeQuestion, createModesSection } from './modes-view.js';
+import { createModesSection } from './modes-view.js';
 import { parseSettingsReply, settingRows } from './settings-model.js';
 import { createSettingsView } from './settings-view.js';
 import { parseClaudeStatus, parseSetupReply, setupRows } from './setup-model.js';
@@ -11,7 +11,6 @@ import { createSetupSection } from './setup-view.js';
 const POLL_MS = 3000;
 const COPIED_MS = 2000;
 const bridge = createBridge(window.location);
-const query = new URLSearchParams(window.location.search);
 const setupSection = createSetupSection({ onAction: setupAction, onCopy: (id, text) => copy(`command:${id}`, id, text) });
 const section = createModesSection({
   onDefaultMode: (mode) => writeModes('defaultMode', 'setDefaultMode', { mode }),
@@ -21,7 +20,6 @@ const section = createModesSection({
   onResetModes: resetModes,
 });
 const view = createSettingsView(document.querySelector('#settings'), {
-  first: query.has('first'),
   setup: setupSection.node,
   modes: section.node,
   onChange: change,
@@ -258,26 +256,6 @@ function setupAction(id) {
   }
 }
 
-// the question covers the page until a mode is chosen, which becomes the default and the mode whose tools show
-function askForMode() {
-  const question = createModeQuestion({
-    async onChoose(mode) {
-      question.show({ kind: 'saving' });
-      let data;
-      try {
-        data = await bridge.request('setDefaultMode', { mode });
-      } catch (error) {
-        question.show({ kind: 'failed', message: error.message });
-        return;
-      }
-      applyModes(data, mode);
-      view.uncover();
-    },
-  });
-  question.show({ kind: 'asking' });
-  view.cover(question.node);
-}
-
 view.show({ kind: 'loading' });
 section.show({ kind: 'loading' });
 setupSection.show({ kind: 'loading' });
@@ -287,5 +265,4 @@ send('settings', {}, (error) => {
   if (error.code === 'settingsFailed') showUnreadable(error.message, false);
   else view.show({ kind: 'failed', message: error.message });
 });
-if (query.has('chooseMode')) askForMode();
-else loadModes();
+loadModes();

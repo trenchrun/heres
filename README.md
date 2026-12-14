@@ -37,6 +37,8 @@ From Latin *hērēs*, heir: every commit inherits from the ones before it.
 
 Heres needs macOS 14 or later on Apple Silicon, and git 2.36 or later.
 
+At first launch, a setup assistant asks how you will use Heres, installs git with Apple's installer when it's missing, and connects Claude Code.
+
 ### Homebrew
 
 With [Homebrew](https://brew.sh):

@@ -3635,18 +3635,6 @@ body:has(.comment-editor .comment-input:not(:placeholder-shown)) .prose-change-b
   padding: 16px 24px 24px;
 }
 
-.settings-introduction {
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--border);
-}
-
-.settings-introduction h1 {
-  margin: 0 0 6px;
-  font-size: 17px;
-  font-weight: 600;
-}
-
-.settings-introduction p,
 .setting p,
 .settings-message {
   margin: 4px 0 0;

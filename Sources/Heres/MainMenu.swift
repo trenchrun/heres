@@ -124,6 +124,7 @@ enum MainMenu {
         menu.addItem(withTitle: "About Heres", action: #selector(AboutAction.showAboutPanel(_:)), keyEquivalent: "").target = aboutAction
         menu.addItem(.separator())
         menu.addItem(withTitle: "Settings…", action: #selector(AppDelegate.showSettings(_:)), keyEquivalent: ",")
+        menu.addItem(withTitle: "Setup Assistant…", action: #selector(AppDelegate.showSetupAssistant(_:)), keyEquivalent: "")
         menu.addItem(.separator())
         menu.addItem(withTitle: "Hide Heres", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
         menu.addItem(withTitle: "Hide Others", action: #selector(NSApplication.hideOtherApplications(_:)), keyEquivalent: "h")

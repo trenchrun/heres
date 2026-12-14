@@ -1,6 +1,18 @@
 # Settings
 
-Heres shows its settings at first launch, and Heres ▸ Settings… (⌘,) opens them again. They hold the setup, the modes and their tools, then what Heres adds to an agent's context, and each change applies as you make it.
+The setup assistant opens at first launch, and Heres ▸ Settings… (⌘,) opens the settings. They hold the setup, the modes and their tools, then what Heres adds to an agent's context, and each change applies as you make it.
+
+## Setup assistant
+
+The setup assistant opens at launch for a first launch, while no default mode is chosen, or while git is missing, and Heres ▸ Setup Assistant… opens it at any time. While it shows, launch shows no Open panel. Its steps, each shown only when it applies:
+
+- **Mode**, while no default mode is chosen: how you will use Heres. The mode you choose becomes the default. Closing the window without choosing asks again at the next launch.
+- **Where Heres runs from**, while that place won't stay.
+- **Git**, while git is missing, with Skip for Now.
+- **Claude Code**, unless the assistant opened for missing git: Connect…, with Not Now.
+- **Done**: Open Repository… (Open Your Project Folder… in plain words) and Close. In git terms, it also gives the command that links `heres` into `~/.local/bin`, with Copy.
+
+Every step after the mode speaks the chosen mode's words, as the Setup section below does. Closing the window after the mode skips the rest: Settings has the same controls.
 
 ## Setup
 
@@ -44,7 +56,7 @@ A mode is a choice of tool for every region of the window. Engineering mode is f
 - **Screenshots:** a comment on rendered text or a website page carries a picture of what you saw: the part you marked with 100 CSS px around it, cut to the visible area and scaled down to fit 1,200 × 900 pixels. Agents read it before acting on the comment, at up to about 1,400 tokens each. Heres keeps the pictures in a `screenshots` folder beside `settings.json`, deletes a window's when it closes, and removes the folder at quit. It is on in Product mode.
 - **Task commits and Plain replies:** each review an agent reads from a repository in the mode carries instructions. With Plain replies, it asks for replies in plain words, without code, file names or git terms; with Task commits, for a commit once every comment has its reply. Task commits also tells each new agent session that you want a commit after each task, with a subject and body in plain words saying what changed for the project's users, nothing pushed unless you ask, and new branches and worktrees named in a few plain words. Claude Code takes it from the hook, and other MCP clients from the server's instructions; a change applies to new sessions. Neither shows anything in the window.
 
-- **The first-launch question:** while no default mode is chosen, Settings opens at launch and asks how you will use Heres, before the introduction and the settings. The mode you choose becomes the default. Closing the window without choosing asks again at the next launch.
+- **The first mode:** while no default mode is chosen, the setup assistant opens at launch and asks how you will use Heres. The mode you choose becomes the default.
 - **Default mode:** the mode of every repository without its own. View ▸ Mode gives the front window's repository its own mode, and choosing the default's mode there removes it. Every open window applies a change at once.
 - **Tools for:** each region's tools in the mode you pick. Words, History, Details and Changes each use one tool. File views, Working state, Agent and Actions hold switches, and a switch that's off hides its controls, menu items and keys; what it holds, such as review drafts or notes, is kept and shows again when it's turned on. A tool changed from the mode's default is marked Changed, and Reset to Defaults brings back the mode's defaults.
 - **Offers:** when something arrives for a tool that's off in the window's mode (an agent's notes, a range or the uncommitted changes from `heres diff`, review replies, ⌘↩ or ⇧⌘↩), the window offers the tool instead. Turn On turns it on in that mode and shows what arrived, and Dismiss drops it.
