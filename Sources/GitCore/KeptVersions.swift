@@ -225,6 +225,14 @@ extension GitClient {
         return expired.count
     }
 
+    /// The number of Heres versions in the repository, every folder's.
+    public func versionCount() async throws(GitError) -> Int {
+        let output = try await git(.versions)
+        // each record ends in NUL and a newline, which no field holds
+        guard output.isEmpty || output.hasSuffix("\u{0}\n") else { throw Self.malformed("for-each-ref", "each version ending in NUL and a newline") }
+        return output.ranges(of: "\u{0}\n").count
+    }
+
     /// Deletes every Heres version in the repository.
     public func deleteVersions() async throws(GitError) {
         try await delete(try VersionRef.list(parsing: try await git(.versionTimes)))

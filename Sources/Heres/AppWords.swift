@@ -8,6 +8,7 @@ enum AppText: String, CaseIterable, Sendable {
     case getBackAll, getBackAllDetail, getBackFile, getBackFileDetail, getBackSetsAside, getBackButton
     case connectClaude, connectClaudeMarketplace, connectClaudeInstall, connectClaudeUpdate, connectClaudeEnable, connectClaudeDetail
     case connectButton, reconnectButton, gitMissing, gitMissingDetail, installGitTools
+    case keepVersionsItem, keepVersions, keepVersionsDetail, keepVersionsButton, stopVersions, stopVersionsDetail, stopVersionsButton
 }
 
 /// The app's two vocabularies; each text is a template with {placeholders}.
@@ -51,6 +52,14 @@ enum AppWords {
         .gitMissingDetail: "Heres needs git, which comes with Apple's Command Line Developer Tools. Install Command Line Tools opens Apple's installer: "
             + "click Install, agree to the license, and wait while macOS downloads them. Xcode isn't needed. Homebrew's git (brew install git) works too.",
         .installGitTools: "Install Command Line Tools…",
+        .keepVersionsItem: "Keep Versions of This Folder",
+        .keepVersions: "Keep versions of “{name}”?",
+        .keepVersionsDetail: "Heres saves a version in the repository's .git whenever its files settle and after each Claude turn, "
+            + "without changing the files, the index or the branch. Git tools that show every ref, such as git log --all, list these versions.",
+        .keepVersionsButton: "Keep Versions",
+        .stopVersions: "Stop keeping versions of “{name}”?",
+        .stopVersionsDetail: "Heres stops, and deletes the {versions} it kept under refs/heres/. Commits made by you or an agent stay.",
+        .stopVersionsButton: "Stop and Delete",
     ]
 
     static let plainWords: [AppText: String] = [
@@ -94,6 +103,14 @@ enum AppWords {
         .gitMissingDetail: "Heres needs a free download from Apple to read your folder's history. Install Command Line Tools opens Apple's installer: "
             + "click Install, agree to the license, and wait while your Mac downloads it, which can take several minutes. Xcode isn't needed.",
         .installGitTools: "Install Command Line Tools…",
+        .keepVersionsItem: "Keep Versions of This Folder",
+        .keepVersions: "Keep versions of “{name}”?",
+        .keepVersionsDetail: "Heres saves a version in the folder's hidden .git folder whenever its files settle and after each Claude turn, "
+            + "without changing your files or drafts. Other apps that show all of Git's history list these versions too.",
+        .keepVersionsButton: "Keep Versions",
+        .stopVersions: "Stop keeping versions of “{name}”?",
+        .stopVersionsDetail: "Heres stops, and deletes the {versions} it kept. Versions saved by you or an agent stay.",
+        .stopVersionsButton: "Stop and Delete",
     ]
 
     /// The table for a repository's tools: plain words while plainWords is chosen, else git terms, as for no window.
@@ -131,6 +148,17 @@ enum AppWords {
         if plan.enables { detail.append(text(.connectClaudeEnable, tools)) }
         detail.append(text(.connectClaudeDetail, tools, ["command": command]))
         return (text(.connectClaude, tools), detail.joined(separator: " "), text(plan.installed ? .reconnectButton : .connectButton, tools))
+    }
+
+    /// The sheet that turns on keeping versions of a folder: its title, detail and button.
+    static func keepVersionsQuestion(folder: String, _ tools: ResolvedTools?) -> (message: String, detail: String, button: String) {
+        (text(.keepVersions, tools, ["name": folder]), text(.keepVersionsDetail, tools), text(.keepVersionsButton, tools))
+    }
+
+    /// The sheet that turns off keeping versions of a folder, with the count of versions it deletes: its title, detail and button.
+    static func stopVersionsQuestion(folder: String, count: Int, _ tools: ResolvedTools?) -> (message: String, detail: String, button: String) {
+        let versions = count == 1 ? "1 version" : "\(count) versions"
+        return (text(.stopVersions, tools, ["name": folder]), text(.stopVersionsDetail, tools, ["versions": versions]), text(.stopVersionsButton, tools))
     }
 
     /// A text from the table for `tools`, filled from `values`.

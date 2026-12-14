@@ -10,6 +10,7 @@ public enum BridgeRequest: Sendable, Equatable {
     case setReview(Review?, unsent: Int), sendReview(Review, sent: [Int], unsent: Int), takeReplies, agentStatus, takeAutoFetch
     case removeWorktree(WorktreeTarget, agentSession: Bool), cleanUp(CleanupRequest)
     case switchBranch(SwitchRequest), createBranch(name: RefName, start: CommitHash), mode, setTool(String, on: Bool)
+    case keptVersions, setKeptVersions(on: Bool)
     case preview(PreviewRequest), previewCommand(PreviewCommand), chooseSiteFolder, previewPinMode(Bool), previewPins(PreviewPinsRequest)
     case screenshot(ScreenshotRequest), discardScreenshots([String])
     case getBack(GetBackRequest, label: String), undoGetBack(id: String), saveCopy(commit: CommitHash, file: RepoPath?, name: String), revealSaved(id: String)
@@ -159,6 +160,12 @@ public enum BridgeRequest: Sendable, Equatable {
             let tool = try params.string("tool")
             guard ToolCatalog.isSwitch(tool) else { throw .invalidRequest(field: "tool", reason: "expected a switch's id") }
             return .setTool(tool, on: try params.bool("on"))
+        case "keptVersions":
+            try params.rejectingUnknownKeys([])
+            return .keptVersions
+        case "setKeptVersions":
+            try params.rejectingUnknownKeys(["on"])
+            return .setKeptVersions(on: try params.bool("on"))
         case "preview": return .preview(try preview(params))
         case "previewCommand":
             try params.rejectingUnknownKeys(["command"])

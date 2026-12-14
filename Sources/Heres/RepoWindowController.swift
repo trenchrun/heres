@@ -9,6 +9,7 @@ final class RepoWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
     private let selections: SelectionStore
     private let agentStatus: AgentStatusStore
     private let modes: ModeStore
+    private let keeper: VersionKeeper
     private let onClose: @MainActor (RepoKey) -> Void
     private let fallbackName: String
     private let content: NSView
@@ -18,7 +19,8 @@ final class RepoWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
 
     /// Builds the window showing the client's worktree; `onClose` runs once it closes.
     init(
-        client: GitClient, selections: SelectionStore, agentStatus: AgentStatusStore, modes: ModeStore, onClose: @escaping @MainActor (RepoKey) -> Void
+        client: GitClient, selections: SelectionStore, agentStatus: AgentStatusStore, modes: ModeStore, keeper: VersionKeeper,
+        onClose: @escaping @MainActor (RepoKey) -> Void
     ) {
         key = RepoKey(root: client.repo.commonDir)
         fallbackName = client.repo.name
@@ -26,6 +28,7 @@ final class RepoWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
         self.selections = selections
         self.agentStatus = agentStatus
         self.modes = modes
+        self.keeper = keeper
         self.onClose = onClose
 
         let frame = NSRect(x: 0, y: 0, width: 1200, height: 800)
@@ -124,6 +127,25 @@ final class RepoWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
         for page in pages.values { page.send(.modeChanged) }
     }
 
+    /// Tells every page, shown or hidden, that keeping versions was turned on or off, or that its versions or failure changed.
+    func keptVersionsChanged() {
+        for page in pages.values { page.send(.keptVersionsChanged) }
+    }
+
+    /// Turns keeping versions of the repository on or off through the shown page, showing a failure in a sheet.
+    @objc func toggleKeptVersions(_ sender: Any?) {
+        let page = shown, on = !keeper.keeps(repository: key)
+        Task {
+            let reply = await page.setKeptVersions(on)
+            guard case .failure(_, let message) = reply, let window else { return }
+            let alert = NSAlert()
+            alert.alertStyle = .warning
+            alert.messageText = on ? "Heres couldn't keep versions of this folder." : "Heres couldn't stop keeping versions of this folder."
+            alert.informativeText = message
+            _ = await alert.beginSheetModal(for: window)
+        }
+    }
+
     /// Gives the repository the mode a View ▸ Mode item stands for.
     @objc func chooseMode(_ sender: NSMenuItem) {
         guard let raw = sender.representedObject as? String, let mode = Mode(rawValue: raw) else { return }
@@ -139,12 +161,13 @@ final class RepoWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
         }
     }
 
-    /// Checks the repository's mode in View ▸ Mode, and disables the items of tools that aren't active.
+    /// Checks the repository's mode in View ▸ Mode and Keep Versions of This Folder while it keeps them, and disables the items of tools that aren't active.
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         if menuItem.action == #selector(chooseMode(_:)) {
             menuItem.state = menuItem.representedObject as? String == modes.mode(ofRepository: key).mode.rawValue ? .on : .off
             return true
         }
+        if menuItem.action == #selector(toggleKeptVersions(_:)) { menuItem.state = keeper.keeps(repository: key) ? .on : .off }
         guard let action = menuItem.action, let owners = MainMenu.tools(for: action) else { return true }
         return owners.contains(where: tools.isActive)
     }
@@ -255,7 +278,7 @@ final class RepoWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
     @discardableResult
     private func addPage(_ client: GitClient, fetchOnOpen: Bool) -> WorktreePage {
         let page = WorktreePage(
-            client: client, selections: selections, agentStatus: agentStatus, modes: modes, fetchOnOpen: fetchOnOpen,
+            client: client, selections: selections, agentStatus: agentStatus, modes: modes, keeper: keeper, fetchOnOpen: fetchOnOpen,
             onRefsChange: { [weak self] in self?.readWorktrees() },
             showWorktree: { [weak self] path, open in
                 await self?.showWorktree(at: path, open: open) ?? .failure(code: "windowClosed", message: "The window was closed.")

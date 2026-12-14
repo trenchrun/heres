@@ -33,6 +33,7 @@ private func tasks(_ reply: [String: JSONValue]) -> [JSONValue?] {
 
 private final class Calls {
     var keys: [Set<RepoKey>] = []
+    var turns: [Set<String>] = []
 }
 
 private struct Folders {
@@ -325,5 +326,98 @@ private struct Folders {
         store.refresh()
 
         #expect(store.badgeLabel == nil)
+    }
+
+    @Test(arguments: [AgentSession.State.done, .needsYou, .idle])
+    func aWorkingSessionLeavingTheWorkingStateEndsATurnInItsWorktree(state: AgentSession.State) throws {
+        let folders = try Folders()
+        defer { folders.remove() }
+        try folders.record(session("a", worktree: "/repos/one-feature"))
+        let store = folders.store()
+        let calls = Calls()
+        store.onTurnEnded = { calls.turns.append($0) }
+        store.refresh()
+
+        try folders.record(session("a", worktree: "/repos/one-feature", state: state))
+        store.refresh()
+
+        #expect(calls.turns == [["/repos/one-feature"]])
+    }
+
+    @Test func aWorkingSessionsRecordRemovedEndsATurn() throws {
+        let folders = try Folders()
+        defer { folders.remove() }
+        try folders.record(session("a"))
+        let store = folders.store()
+        let calls = Calls()
+        store.onTurnEnded = { calls.turns.append($0) }
+        store.refresh()
+
+        try AgentSession.remove("a", in: folders.sessions)
+        store.refresh()
+
+        #expect(calls.turns == [["/repos/one"]])
+    }
+
+    @Test func aSessionGoingFromIdleToDoneEndsNoTurn() throws {
+        let folders = try Folders()
+        defer { folders.remove() }
+        try folders.record(session("a", state: .idle))
+        let store = folders.store()
+        let calls = Calls()
+        store.onTurnEnded = { calls.turns.append($0) }
+        store.refresh()
+
+        try folders.record(session("a", state: .done))
+        store.refresh()
+
+        #expect(calls.turns.isEmpty)
+    }
+
+    @Test func aSessionStillWorkingEndsNoTurn() throws {
+        let folders = try Folders()
+        defer { folders.remove() }
+        try folders.record(session("a"))
+        let store = folders.store()
+        let calls = Calls()
+        store.onTurnEnded = { calls.turns.append($0) }
+        store.refresh()
+
+        try folders.record(session("a", at: now + 1))
+        store.refresh()
+
+        #expect(calls.turns.isEmpty)
+    }
+
+    @Test func turningAgentStatusOffEndsNoTurn() throws {
+        let folders = try Folders()
+        defer { folders.remove() }
+        try folders.record(session("a"))
+        let store = folders.store()
+        let calls = Calls()
+        store.onTurnEnded = { calls.turns.append($0) }
+        store.refresh()
+
+        try folders.settings(#"{"version": 1, "agentStatus": false}"#)
+        store.refresh()
+
+        #expect(calls.turns.isEmpty)
+        #expect(!store.isWorking(worktree: "/repos/one"))
+    }
+
+    @Test func isWorkingFollowsTheWorktreesWorkingSessions() throws {
+        let folders = try Folders()
+        defer { folders.remove() }
+        try folders.record(session("a", worktree: "/repos/one-feature"))
+        try folders.record(session("b", state: .needsYou))
+        let store = folders.store()
+
+        store.refresh()
+        let before = (feature: store.isWorking(worktree: "/repos/one-feature/"), main: store.isWorking(worktree: "/repos/one"))
+        try folders.record(session("a", worktree: "/repos/one-feature", state: .done))
+        store.refresh()
+
+        #expect(before.feature && !before.main)
+        #expect(!store.isWorking(worktree: "/repos/one-feature"))
     }
 }

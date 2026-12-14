@@ -52,7 +52,9 @@ Plain words:
 The timeline needs versions, and Claude Code commits only when asked. Both sources:
 
 - **Agents commit.** Where Heres' instructions load (the plugin, the MCP server's instructions, a cloud repository's CLAUDE.md), Product mode asks the agent to commit after each task, with a plain-language subject and a body saying what changed for the project's users.
-- **Heres keeps versions**, a tool turned on per folder, for agents that don't commit. When the files settle after changes, Heres records a snapshot in a private ref (`refs/heres/...`) with git plumbing and a temporary index, without touching the branch, the index or the files. It needs a retention limit. A folder without git keeps this history outside it, in Heres' Application Support folder, so the folder itself doesn't change.
+- **Heres keeps versions**, a tool turned on per folder, for agents that don't commit. When the files settle after changes, Heres records a snapshot in a private ref (`refs/heres/...`) with git plumbing and a temporary index, without touching the branch, the index or the files. A folder without git keeps this history outside it, in Heres' Application Support folder, so the folder itself doesn't change.
+  - **When it records:** while Heres runs, for every worktree of a kept folder: a minute after the last file change, at least every 10 minutes while changes go on, and when a Claude Code session working there ends its turn, as its session record shows. While a session works, the first two wait for the turn's end. Launch, and turning a folder on, record the files that differ from the newest version. Nothing records while the window runs an action on the worktree, and a version equal to the one before isn't recorded.
+  - **Retention:** after each version, Heres keeps every version from the last 24 hours, the newest of each hour for 7 days and the newest of each day for 90 days, and deletes the rest.
 
 The timeline shows commits and Heres' versions alike, and "Get this version back" restores either.
 
@@ -220,8 +222,7 @@ Needed:
   1. The plugin in the desktop app's Code tab: whether it installs from Heres' marketplace there, and whether its hook delivers a Send.
   2. A Cowork plugin with Heres' MCP server and hooks.
   3. A `.mcpb` in Claude chat. Claude's documentation says the directory's listings of extensions are deprecated: it lists local servers only inside plugins.
-- How Heres tells that files have settled, and whether it also records a version at the end of an agent's turn where hooks run.
-- The retention of Heres' versions, and the screenshots' size limit.
+- The screenshots' size limit.
 - Quick Look: its views are native, beside the web view, so whether they fit the one scroll, and comments on them take the whole file only.
 
 ## Order

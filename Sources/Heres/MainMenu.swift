@@ -14,6 +14,7 @@ enum MainMenu {
         #selector(RepoWindowController.getLatest(_:)): .getLatest,
         #selector(RepoWindowController.switchBranch(_:)): .switchBranch, #selector(RepoWindowController.newBranch(_:)): .newBranch,
         #selector(RepoWindowController.toggleDiffLayout(_:)): .toggleDiffLayout, #selector(RepoWindowController.toggleUncommitted(_:)): .toggleUncommitted,
+        #selector(RepoWindowController.toggleKeptVersions(_:)): .keepVersionsItem,
     ]
     private static let itemTools: [Selector: Set<String>] = [
         #selector(RepoWindowController.sendSelection(_:)): ["selection"], #selector(RepoWindowController.addComment(_:)): ["reviews"],
@@ -26,6 +27,7 @@ enum MainMenu {
         #selector(RepoWindowController.fetchRemotes(_:)): ["fetch"], #selector(RepoWindowController.pullBranch(_:)): ["pull"],
         #selector(RepoWindowController.getLatest(_:)): ["getLatest"], #selector(RepoWindowController.switchBranch(_:)): ["switch"],
         #selector(RepoWindowController.newBranch(_:)): ["newBranch"], #selector(RepoWindowController.cleanUp(_:)): ["cleanUp"],
+        #selector(RepoWindowController.toggleKeptVersions(_:)): ["keptVersions"],
     ]
 
     /// The modes' names in the app.
@@ -204,6 +206,8 @@ enum MainMenu {
         menu.addItem(withTitle: AppWords.text(.switchBranch, nil), action: #selector(RepoWindowController.switchBranch(_:)), keyEquivalent: "b")
         menu.addItem(withTitle: AppWords.text(.newBranch, nil), action: #selector(RepoWindowController.newBranch(_:)), keyEquivalent: "N")
         menu.addItem(withTitle: "Clean Up…", action: #selector(RepoWindowController.cleanUp(_:)), keyEquivalent: "")
+        menu.addItem(toolSeparator())
+        menu.addItem(withTitle: AppWords.text(.keepVersionsItem, nil), action: #selector(RepoWindowController.toggleKeptVersions(_:)), keyEquivalent: "")
         return menu
     }
 

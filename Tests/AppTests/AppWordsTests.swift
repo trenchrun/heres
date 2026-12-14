@@ -126,4 +126,36 @@ private func tools(words: String?) -> ResolvedTools {
         #expect(text.detail.hasPrefix("It updates Heres' plugin for all your projects. It turns Heres' plugin on. It runs the plugin's command"))
         #expect(text.button == "Reconnect")
     }
+
+    @Test func theKeepVersionsItemReadsTheSameInBothTables() {
+        #expect(AppWords.gitTerms[.keepVersionsItem] == "Keep Versions of This Folder")
+        #expect(AppWords.plainWords[.keepVersionsItem] == "Keep Versions of This Folder")
+    }
+
+    @Test func turningVersionsOnSaysWhereTheyGoAndWhatStaysUnchanged() {
+        let git = AppWords.keepVersionsQuestion(folder: "site", nil)
+        let plain = AppWords.keepVersionsQuestion(folder: "site", tools(words: "plainWords"))
+
+        #expect(git.message == "Keep versions of “site”?")
+        #expect(git.detail == "Heres saves a version in the repository's .git whenever its files settle and after each Claude turn, "
+            + "without changing the files, the index or the branch. Git tools that show every ref, such as git log --all, list these versions.")
+        #expect(git.button == "Keep Versions")
+        #expect(plain.message == "Keep versions of “site”?")
+        #expect(plain.detail == "Heres saves a version in the folder's hidden .git folder whenever its files settle and after each Claude turn, "
+            + "without changing your files or drafts. Other apps that show all of Git's history list these versions too.")
+        #expect(plain.button == "Keep Versions")
+    }
+
+    @Test(arguments: [(1, "1 version"), (3, "3 versions"), (0, "0 versions")])
+    func turningVersionsOffCountsTheVersionsItDeletes(count: Int, phrase: String) {
+        let git = AppWords.stopVersionsQuestion(folder: "site", count: count, nil)
+        let plain = AppWords.stopVersionsQuestion(folder: "site", count: count, tools(words: "plainWords"))
+
+        #expect(git.message == "Stop keeping versions of “site”?")
+        #expect(git.detail == "Heres stops, and deletes the \(phrase) it kept under refs/heres/. Commits made by you or an agent stay.")
+        #expect(git.button == "Stop and Delete")
+        #expect(plain.message == "Stop keeping versions of “site”?")
+        #expect(plain.detail == "Heres stops, and deletes the \(phrase) it kept. Versions saved by you or an agent stay.")
+        #expect(plain.button == "Stop and Delete")
+    }
 }

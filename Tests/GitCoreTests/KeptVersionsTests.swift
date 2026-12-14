@@ -430,6 +430,23 @@ private let utc = calendar("UTC")
         #expect([try repo.revParse("refs/heads/main"), try repo.revParse("refs/heads/feature")] == branches)
     }
 
+    @Test func theVersionCountCountsEveryFoldersVersions() async throws {
+        let repo = try keptRepo()
+        defer { try? repo.remove() }
+        let worktree = repo.builder(forWorktree: try repo.addWorktree(branch: "feature"))
+        let client = try await open(repo)
+        let none = try await client.versionCount()
+        try repo.write("new.txt", "new\n")
+        _ = try #require(try await record(client, repo))
+        try repo.write("a.txt", "a2\n")
+        _ = try #require(try await record(client, repo, at: recordedAt + 60))
+        try worktree.write("new.txt", "new\n")
+        _ = try #require(try await record(try await open(worktree), worktree))
+
+        #expect(none == 0)
+        #expect(try await client.versionCount() == 3)
+    }
+
     @Test func theVersionsRequestRepliesWithEachVersionNewestFirst() async throws {
         let repo = try keptRepo()
         defer { try? repo.remove() }

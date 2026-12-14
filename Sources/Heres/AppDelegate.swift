@@ -17,6 +17,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     )
     private let agentStatus = AgentStatusStore(folder: AgentSession.folder(besides: SelectionSnapshot.fileURL), settingsFile: AppDelegate.settingsFile)
     private let modes = ModeStore(fileURL: ModeSettings.fileURL(besides: SelectionSnapshot.fileURL))
+    private lazy var keeper = VersionKeeper(
+        keptFile: KeptFolders.fileURL(besides: SelectionSnapshot.fileURL), histories: FolderHistory.folderURL,
+        runner: { () throws(GitError) -> GitRunner in GitRunner(git: try GitLocator.find(), environment: ProcessInfo.processInfo.environment) },
+        isWorking: { [agentStatus] in agentStatus.isWorking(worktree: $0) }, clock: ContinuousClock(), now: Date.init, calendar: .autoupdatingCurrent
+    )
     private let gitTools = GitToolsInstaller()
     private lazy var settingsBridge = SettingsBridge(fileURL: Self.settingsFile, skills: skills, agentStatus: agentStatus, modes: modes, setup: setupServices())
     private lazy var settingsWindow = SettingsWindowController(bridge: settingsBridge)
@@ -42,6 +47,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         selections.reset()
         installSkills()
         agentStatus.onChange = { [weak self] keys in self?.agentStatusChanged(keys) }
+        agentStatus.onTurnEnded = { [weak keeper] worktrees in keeper?.turnEnded(worktrees: worktrees) }
+        keeper.onChange = { [weak self] keys in
+            for key in keys { self?.windows[key]?.keptVersionsChanged() }
+        }
         agentStatus.start()
         modes.onChange = { [weak self] in self?.modesChanged() }
         // a window that becomes main while the app is inactive, as when opened in the background, leaves NSApp.mainWindow nil until activation
@@ -73,6 +82,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         if let reason = pendingSetup { showSetup(reason) }
         pendingSetup = nil
+        keeper.start()
         startUpdateChecks()
     }
 
@@ -326,6 +336,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             defer { opening -= 1 }
             do throws(GitError) {
                 let runner = GitRunner(git: try GitLocator.find(), environment: ProcessInfo.processInfo.environment)
+                // git is found now, if it was missing at launch
+                keeper.start()
                 let page = show(try await GitClient.open(target.folder, runner: runner), background: target.background)
                 if let notes {
                     page.showNotes(notes)
@@ -363,7 +375,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             page = existing.show(client)
             if !background { existing.showWindow(nil) }
         } else {
-            let controller = RepoWindowController(client: client, selections: selections, agentStatus: agentStatus, modes: modes) { [weak self] key in
+            let controller = RepoWindowController(
+                client: client, selections: selections, agentStatus: agentStatus, modes: modes, keeper: keeper
+            ) { [weak self] key in
                 self?.windows[key] = nil
             }
             windows[key] = controller

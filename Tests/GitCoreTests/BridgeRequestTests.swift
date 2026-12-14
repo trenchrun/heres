@@ -711,6 +711,29 @@ private func saveCopyParams(name: String = "site-bbbbbbb.zip", extra: [String: J
         #expect { try BridgeRequest.decode(kind: "mode", params: ["mode": .string("product")]) } throws: { invalidField($0) == "mode" }
     }
 
+    @Test func keptVersionsDecodesWithoutParams() throws {
+        #expect(try BridgeRequest.decode(kind: "keptVersions", params: [:]) == .keptVersions)
+    }
+
+    @Test func keptVersionsRejectsAParamNamingIt() {
+        #expect { try BridgeRequest.decode(kind: "keptVersions", params: ["on": .bool(true)]) } throws: { invalidField($0) == "on" }
+    }
+
+    @Test(arguments: [true, false])
+    func setKeptVersionsDecodesOnOrOff(on: Bool) throws {
+        #expect(try BridgeRequest.decode(kind: "setKeptVersions", params: ["on": .bool(on)]) == .setKeptVersions(on: on))
+    }
+
+    @Test(arguments: [
+        ([:], "on"),
+        (["on": JSONValue.string("true")], "on"),
+        (["on": .number(1)], "on"),
+        (["on": .bool(true), "folder": .bool(false)], "folder"),
+    ] as [([String: JSONValue], String)])
+    func setKeptVersionsRefusesNamingItsField(params: [String: JSONValue], field: String) {
+        #expect { try BridgeRequest.decode(kind: "setKeptVersions", params: params) } throws: { invalidField($0) == field }
+    }
+
     @Test(arguments: [("uncommitted", true), ("notes", false), ("selection", true), ("cleanUp", false), ("renderedMarkdown", true), ("svgCompare", false)])
     func setToolDecodesASwitchTurnedOnOrOff(tool: String, on: Bool) throws {
         #expect(try BridgeRequest.decode(kind: "setTool", params: ["tool": .string(tool), "on": .bool(on)]) == .setTool(tool, on: on))
