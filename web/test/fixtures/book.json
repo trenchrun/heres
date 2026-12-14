@@ -1310,6 +1310,7 @@
       "reply" : {
         "data" : {
           "hasCommits" : true,
+          "history" : "git",
           "isShallow" : false,
           "name" : "repo",
           "objectFormat" : "sha1",
@@ -1493,7 +1494,7 @@
                 "hints" : [
 
                 ],
-                "lastActivity" : 1796941607,
+                "lastActivity" : 1797263639,
                 "locked" : null,
                 "main" : true,
                 "overlaps" : [

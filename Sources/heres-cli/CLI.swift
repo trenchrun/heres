@@ -296,7 +296,8 @@ enum CLI {
                 let settings = try readSettings(besides: SelectionSnapshot.fileURL)
                 let result = try await hookOutput(
                     input: input, fileURL: SelectionSnapshot.fileURL, isAppRunning: isAppRunning(), now: Date(), settings: settings,
-                    environment: ProcessInfo.processInfo.environment, process: ProcessLookup.sessionProcess(), repo: repo(of:)
+                    environment: ProcessInfo.processInfo.environment, process: ProcessLookup.sessionProcess(),
+                    repo: { (folder) async throws(GitError) in try await repo(of: folder) }
                 )
                 if let output = result.output { print(output) }
                 for case let failure? in [result.recordingFailure, result.modesFailure] { printError("heres: \(failure.message)") }
@@ -777,13 +778,13 @@ enum CLI {
             try await self.init(folder: folder, currentDirectory: currentDirectory)
         }
 
-        /// Opens the repo containing an absolute folder; `file` reads relative paths from `currentDirectory`, the folder by default.
-        init(folder: URL, currentDirectory: URL? = nil) async throws(CLIError) {
+        /// Opens the repo or history containing an absolute folder; `file` reads relative paths from `currentDirectory`, the folder by default.
+        init(folder: URL, currentDirectory: URL? = nil, histories: URL = FolderHistory.folderURL) async throws(CLIError) {
             self.currentDirectory = currentDirectory ?? folder
             let runner = try reportingGitErrors { () throws(GitError) in
                 GitRunner(git: try GitLocator.find(), environment: ProcessInfo.processInfo.environment)
             }
-            do throws(GitError) { client = try await GitClient.open(folder, runner: runner) } catch { throw CLIError(error) }
+            do throws(GitError) { client = try await GitClient.open(folder, runner: runner, histories: histories) } catch { throw CLIError(error) }
             root = URL(fileURLWithPath: realPath(client.repo.root) ?? client.repo.root, isDirectory: true)
         }
 
@@ -801,15 +802,15 @@ enum CLI {
         }
     }
 
-    /// Checks Heres is running, then returns the common dir of the repo containing an absolute folder; throws outside a repo.
-    static func reviewCommonDir(folder: URL, isAppRunning: Bool) async throws(CLIError) -> String {
+    /// Checks Heres is running, then returns the common dir of the repo or history containing an absolute folder; throws outside both.
+    static func reviewCommonDir(folder: URL, isAppRunning: Bool, histories: URL = FolderHistory.folderURL) async throws(CLIError) -> String {
         guard isAppRunning else { throw CLIError("Heres isn't running.") }
-        return try await Repo(folder: folder).client.repo.commonDir
+        return try await Repo(folder: folder, histories: histories).client.repo.commonDir
     }
 
-    /// The worktree overview of the repo containing an absolute folder, as `heres worktrees` prints it within `limit`; throws outside a repo.
-    static func worktrees(in folder: URL, all: Bool, limit: Int) async throws(CLIError) -> String {
-        let client = try await Repo(folder: folder).client
+    /// The worktree overview of the repo or history containing an absolute folder, as `heres worktrees` prints it within `limit`; throws outside both.
+    static func worktrees(in folder: URL, all: Bool, limit: Int, histories: URL = FolderHistory.folderURL) async throws(CLIError) -> String {
+        let client = try await Repo(folder: folder, histories: histories).client
         do throws(GitError) {
             return worktreesOutput(try await client.worktreeOverview(full: true), all: all, within: limit)
         } catch {
@@ -817,16 +818,16 @@ enum CLI {
         }
     }
 
-    /// The common dir of the repo containing a folder; nil outside a work tree.
+    /// The common dir of the repo or history containing a folder; nil outside both.
     static func commonDir(of folder: URL) async throws(GitError) -> String? {
         try await repo(of: folder)?.commonDir
     }
 
-    /// The top level and common dir of the worktree containing a folder; nil outside a work tree.
-    static func repo(of folder: URL) async throws(GitError) -> (root: String, commonDir: String)? {
+    /// The top level and common dir of the worktree, or of the folder's history, containing a folder; nil outside both.
+    static func repo(of folder: URL, histories: URL = FolderHistory.folderURL) async throws(GitError) -> (root: String, commonDir: String)? {
         let runner = GitRunner(git: try GitLocator.find(), environment: ProcessInfo.processInfo.environment)
         do throws(GitError) {
-            let repo = try await GitClient.open(folder, runner: runner).repo
+            let repo = try await GitClient.open(folder, runner: runner, histories: histories).repo
             return (repo.root, repo.commonDir)
         } catch .notARepository, .bareRepository {
             return nil

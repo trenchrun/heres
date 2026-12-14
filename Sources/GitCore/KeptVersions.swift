@@ -9,7 +9,7 @@ public struct VersionRequest: Sendable, Equatable {
     /// The agent the version is credited to, or nil for Heres.
     public let agent: String?
     public let at: Date
-    /// An existing folder outside the repository, where the temporary index lives while recording.
+    /// An existing folder outside the repository, where the temporary index lives while recording; a folder's history uses its own index.
     public let temporaryFolder: URL
 
     public init(trigger: VersionTrigger, agent: String?, at: Date, temporaryFolder: URL) {
@@ -182,32 +182,38 @@ extension RefName {
 }
 
 extension GitClient {
-    /// Records the worktree's files as a version; nil when they equal the version they compare with.
+    /// Records the worktree's files as a version, which a folder's history makes its HEAD and index; nil when they equal the version they compare with.
     public func recordVersion(_ request: VersionRequest) async throws(GitError) -> KeptVersion? {
-        let folder = RepoKey(root: repo.root)
-        let index = request.temporaryFolder.appendingPathComponent("heres-index-\(UUID().uuidString)")
+        let folder = RepoKey(root: repo.root), inHistory = repo.history == "heres"
+        let index = inHistory
+            ? URL(fileURLWithPath: repo.gitDir).appendingPathComponent("index")
+            : request.temporaryFolder.appendingPathComponent("heres-index-\(UUID().uuidString)")
         defer {
-            for file in [index.path, index.path + ".lock"] { try? FileManager.default.removeItem(atPath: file) }
+            if !inHistory {
+                for file in [index.path, index.path + ".lock"] { try? FileManager.default.removeItem(atPath: file) }
+            }
         }
-        try copyIndex(to: index)
+        if !inHistory { try copyIndex(to: index) }
         let (large, unborn) = try await untrackedToLeaveOut(index: index.path)
         try KeptVersions.checkLeftOut(large + unborn)
         _ = try await git(.addAll(index: index.path, leavingOut: large + unborn))
         let tree = try Self.objectID(try await git(.writeTree(index: index.path)), command: "write-tree")
 
         let head = try await resolveCommit(Revision("HEAD"))
-        let base = try await newestVersion(of: folder, recordedOn: head) ?? head
+        let base = inHistory ? head : try await newestVersion(of: folder, recordedOn: head) ?? head
         let changes = try TreeChange.list(parsing: try await git(.treeChanges(from: base.map(Parent.commit) ?? .emptyTree, to: tree, emptyTree: emptyTree)))
         guard !changes.isEmpty else { return nil }
 
         let message = KeptVersions.message(folder: folder, request: request, changes: changes, leftOut: large.count)
-        let hash = try Self.objectID(try await git(.commitTree(tree, parent: head, message: message, at: request.at)), command: "commit-tree")
+        let parent = inHistory ? nil : head
+        let hash = try Self.objectID(try await git(.commitTree(tree, parent: parent, message: message, at: request.at)), command: "commit-tree")
         let ref = KeptVersions.ref(of: folder, hash)
         _ = try await git(.createRef(ref, at: hash))
+        if inHistory { _ = try await git(.moveHead(to: hash)) }
         return KeptVersion(hash: hash, ref: ref, tree: tree.value, base: base, changeCount: changes.count, leftOut: large.count)
     }
 
-    /// Deletes, per folder, the versions retention doesn't keep; returns how many it deleted.
+    /// Deletes, per folder, the versions retention doesn't keep, then prunes a folder's history; returns how many it deleted.
     public func pruneVersions(now: Date, calendar: Calendar) async throws(GitError) -> Int {
         var expired: [VersionRef] = []
         for folder in Dictionary(grouping: try VersionRef.list(parsing: try await git(.versionTimes)), by: \.folderID).values {
@@ -215,6 +221,7 @@ extension GitClient {
             expired += folder.filter { hashes.contains($0.hash) }
         }
         try await delete(expired)
+        if repo.history == "heres" && !expired.isEmpty { try await collectGarbage() }
         return expired.count
     }
 
@@ -228,6 +235,11 @@ extension GitClient {
             let batch = versions[start..<min(start + KeptVersions.deleteBatch, versions.count)]
             _ = try await git(.deleteRefs(batch.map { (ref: $0.ref, hash: $0.hash) }))
         }
+    }
+
+    private func collectGarbage() async throws(GitError) {
+        precondition(repo.history == "heres", "gc runs only in Heres' histories, never in the user's repositories")
+        _ = try await git(.collectGarbage)
     }
 
     private func copyIndex(to copy: URL) throws(GitError) {
@@ -248,7 +260,7 @@ extension GitClient {
             if let size = try workingSize(path) {
                 if size > KeptVersions.largeFileLimit { large.append(path) }
             } else if Self.attributes(of: path, in: root)?[.type] as? FileAttributeType == .typeDirectory,
-                try await runner.run(.head, in: root.appendingPathComponent(path.value, isDirectory: true)).isEmpty {
+                try await runner.withoutGitDir.run(.head, in: root.appendingPathComponent(path.value, isDirectory: true)).isEmpty {
                 unborn.append(path)
             }
         }

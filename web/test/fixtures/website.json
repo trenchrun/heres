@@ -2113,6 +2113,7 @@
       "reply" : {
         "data" : {
           "hasCommits" : true,
+          "history" : "git",
           "isShallow" : false,
           "name" : "repo",
           "objectFormat" : "sha1",

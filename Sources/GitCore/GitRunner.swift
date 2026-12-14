@@ -12,6 +12,7 @@ public struct GitRunner: Sendable {
     private let environment: [String: String]
     private let timeout: Duration
     private let outputLimit: Int
+    private var gitDir: URL?
 
     /// Creates a runner whose commands see the given environment without its `GIT_*` variables, with an extended PATH, and never take optional locks or prompt.
     public init(git: URL, environment: [String: String], timeout: Duration = .seconds(20), outputLimit: Int = 20 << 20) {
@@ -21,6 +22,20 @@ public struct GitRunner: Sendable {
         ]) { $1 }
         self.timeout = timeout
         self.outputLimit = outputLimit
+    }
+
+    /// A runner that sets `GIT_DIR` for every command, which throws `folderHistoryMissing` once that folder is gone.
+    public func withGitDir(_ gitDir: URL) -> GitRunner {
+        var runner = self
+        runner.gitDir = gitDir
+        return runner
+    }
+
+    /// This runner without the git dir `withGitDir` set, so git finds the repo from the command's directory.
+    var withoutGitDir: GitRunner {
+        var runner = self
+        runner.gitDir = nil
+        return runner
     }
 
     /// Runs a command in a directory and returns its stdout as UTF-8, with invalid bytes replaced.
@@ -47,12 +62,17 @@ public struct GitRunner: Sendable {
     }
 
     private func execute(_ command: GitCommand, in directory: URL, writingTo file: FileHandle?) async throws(GitError) -> Data {
+        var isDirectory: ObjCBool = false
+        if let gitDir, !FileManager.default.fileExists(atPath: gitDir.path, isDirectory: &isDirectory) || !isDirectory.boolValue {
+            throw .folderHistoryMissing(path: gitDir.path)
+        }
         let process = Process()
         process.executableURL = git
         process.arguments = command.arguments
         process.currentDirectoryURL = directory
         // an empty allow list fails every transport, so a read can't fetch a partial clone's missing objects
-        process.environment = (command.writes ? environment : environment.merging(["GIT_ALLOW_PROTOCOL": ""]) { $1 }).merging(command.environment) { $1 }
+        let base = gitDir.map { environment.merging(["GIT_DIR": $0.path]) { $1 } } ?? environment
+        process.environment = (command.writes ? base : base.merging(["GIT_ALLOW_PROTOCOL": ""]) { $1 }).merging(command.environment) { $1 }
         let outputPipe = Pipe(), errorPipe = Pipe()
         process.standardOutput = file ?? outputPipe
         process.standardError = errorPipe

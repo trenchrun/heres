@@ -280,7 +280,7 @@ final class RepoWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
                 client = page.client
             } else {
                 let runner = GitRunner(git: try GitLocator.find(), environment: ProcessInfo.processInfo.environment)
-                client = try await GitClient.open(URL(fileURLWithPath: path, isDirectory: true), runner: runner)
+                client = try await GitClient.open(URL(fileURLWithPath: path, isDirectory: true), runner: runner, histories: FolderHistory.folderURL)
                 guard RepoKey(root: client.repo.commonDir) == key else { return unlisted }
             }
             let folder = URL(fileURLWithPath: client.repo.root, isDirectory: true)

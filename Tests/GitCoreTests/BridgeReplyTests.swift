@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-import GitCore
+@testable import GitCore
 
 private let hashA = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 private let hashB = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
@@ -29,6 +29,8 @@ private let repo = URL(fileURLWithPath: "/tmp/repo")
         (GitError.outputTooLarge, "outputTooLarge"),
         (GitError.failed(exitCode: 128, stderr: "fatal: bad revision"), "gitFailed"),
         (GitError.contentsNotDownloaded, "contentsNotDownloaded"),
+        (GitError.folderTooBig(path: "/Users/me/Book"), "folderTooBig"),
+        (GitError.folderHistoryMissing(path: "/Users/me/Versions/a.git"), "folderHistoryMissing"),
     ])
     func anErrorRepliesWithItsCode(error: GitError, code: String) {
         guard case .object(let reply) = BridgeReply(error).json, case .object(let detail) = reply["error"] else {
@@ -48,6 +50,30 @@ private let repo = URL(fileURLWithPath: "/tmp/repo")
         #expect(BridgeReply(.contentsNotDownloaded) == .failure(
             code: "contentsNotDownloaded", message: "This partial clone doesn't have these files' contents yet; they need downloading from its remote."
         ))
+    }
+
+    @Test func aFolderTooBigNamesTheFolderAndTheLimits() {
+        #expect(BridgeReply(.folderTooBig(path: "/Users/me/My Book")) == .failure(
+            code: "folderTooBig", message: "“My Book” has too many files for Heres to keep versions of: over 20,000 files or 2 GB."
+        ))
+    }
+
+    @Test func aMissingHistoryNamesItsPath() {
+        #expect(BridgeReply(.folderHistoryMissing(path: "/Users/me/Versions/a.git")) == .failure(
+            code: "folderHistoryMissing", message: "The history Heres kept of this folder is gone: /Users/me/Versions/a.git was deleted."
+        ))
+    }
+
+    @Test func theRepoInfoHasWhetherItIsARepositoryOrAFoldersHistoryWithoutTheGitDirs() {
+        let info = RepoInfo(
+            root: "/Users/me/Book", name: "Book", gitDir: "/v/a.git", commonDir: "/v/a.git", objectFormat: "sha1", isShallow: false, hasCommits: false,
+            history: "heres"
+        )
+
+        #expect(BridgeReply.repoInfo(info) == .success([
+            "root": .string("/Users/me/Book"), "name": .string("Book"), "objectFormat": .string("sha1"), "isShallow": .bool(false),
+            "hasCommits": .bool(false), "history": .string("heres"),
+        ]))
     }
 
     @Test func aNavigationToACommitHasOnlyTheCommit() throws {

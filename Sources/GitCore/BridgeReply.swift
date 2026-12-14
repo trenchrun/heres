@@ -21,6 +21,11 @@ public enum BridgeReply: Sendable, Equatable {
             self = .failure(
                 code: "contentsNotDownloaded", message: "This partial clone doesn't have these files' contents yet; they need downloading from its remote."
             )
+        case .folderTooBig(let path):
+            let name = path.split(separator: "/").last.map(String.init) ?? path
+            self = .failure(code: "folderTooBig", message: "“\(name)” has too many files for Heres to keep versions of: over 20,000 files or 2 GB.")
+        case .folderHistoryMissing(let path):
+            self = .failure(code: "folderHistoryMissing", message: "The history Heres kept of this folder is gone: \(path) was deleted.")
         }
     }
 
@@ -28,7 +33,7 @@ public enum BridgeReply: Sendable, Equatable {
     public static func repoInfo(_ repo: RepoInfo) -> BridgeReply {
         .success([
             "root": .string(repo.root), "name": .string(repo.name), "objectFormat": .string(repo.objectFormat),
-            "isShallow": .bool(repo.isShallow), "hasCommits": .bool(repo.hasCommits),
+            "isShallow": .bool(repo.isShallow), "hasCommits": .bool(repo.hasCommits), "history": .string(repo.history),
         ])
     }
 

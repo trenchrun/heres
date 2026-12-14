@@ -8,7 +8,7 @@ public struct GitCommand: Sendable, Hashable {
         case revParse = "rev-parse", revList = "rev-list", forEachRef = "for-each-ref", log, diffTree = "diff-tree", diffIndex = "diff-index", diff
         case catFile = "cat-file", remote, fetch, merge, status, mergeBase = "merge-base", worktree, config, branch, `switch`, stash
         case lsTree = "ls-tree", lsFiles = "ls-files", grep, restore, archive
-        case add, writeTree = "write-tree", commitTree = "commit-tree", updateRef = "update-ref"
+        case add, writeTree = "write-tree", commitTree = "commit-tree", updateRef = "update-ref", `init`, gc
     }
 
     /// Options before every subcommand, overriding the user config that changes output; `stashPush(message:)` leaves out `--literal-pathspecs`.
@@ -49,7 +49,7 @@ public struct GitCommand: Sendable, Hashable {
     public let writes: Bool
     /// Overrides the runner's timeout; set on the action commands only.
     public let timeout: Duration?
-    /// Variables set over the runner's environment for this command only; set on the recording commands only.
+    /// Variables set over the runner's environment for this command only; set on the recording and history commands only.
     public let environment: [String: String]
 
     private init(
@@ -229,6 +229,9 @@ public struct GitCommand: Sendable, Hashable {
     public static let versions = GitCommand(.forEachRef, [
         "--sort=-committerdate", "--format=%(refname)%00%(objectname)%00%(parent)%00%(committerdate:unix)%00%(contents)%00", KeptVersions.refPrefix,
     ])
+
+    /// Prints the user's `init.defaultBranch` followed by a newline, or nothing with exit code 1 when it is unset.
+    public static let defaultBranch = GitCommand(.config, ["--get", "init.defaultBranch"], allowedExitCodes: [0, 1])
 
     /// Prints a blob's bytes.
     public static func blob(_ id: CommitHash) -> GitCommand {
@@ -480,6 +483,37 @@ public struct GitCommand: Sendable, Hashable {
             writes: true, timeout: actionTimeout
         )
     }
+
+    /// Writes: creates a folder's history in the runner's git dir, naming the folder as its `core.worktree`; writes nothing in the folder.
+    public static func initHistory(folder: URL) -> GitCommand {
+        GitCommand(.`init`, ["--quiet"], writes: true, timeout: actionTimeout, environment: ["GIT_WORK_TREE": folder.path])
+    }
+
+    /// Writes: creates a repository in the command's directory, its HEAD on an unborn branch.
+    public static func initRepository(branch: String) -> GitCommand {
+        GitCommand(.`init`, ["--quiet", "--initial-branch=" + branch], writes: true, timeout: actionTimeout)
+    }
+
+    /// Writes: fetches every ref under `refs/heres/` from a folder's history, allowing only local transport, without tags or maintenance.
+    public static func fetchVersions(from history: URL) -> GitCommand {
+        GitCommand(
+            .fetch, ["--quiet", "--no-tags", "--no-write-fetch-head", "--no-auto-maintenance", "--end-of-options", history.path, "refs/heres/*:refs/heres/*"],
+            config: hooksOff, writes: true, timeout: actionTimeout, environment: ["GIT_ALLOW_PROTOCOL": "file"]
+        )
+    }
+
+    /// Writes: detaches HEAD at a commit, without a reflog entry; runs only in a folder's history.
+    public static func moveHead(to commit: CommitHash) -> GitCommand {
+        GitCommand(
+            .updateRef, ["--no-deref", "--end-of-options", "HEAD", commit.value], config: hooksOff + ["-c", "core.logAllRefUpdates=false"],
+            writes: true, timeout: actionTimeout
+        )
+    }
+
+    /// Writes: packs and prunes the objects no ref reaches, at once, when git's automatic thresholds are passed; runs only in a folder's history.
+    public static let collectGarbage = GitCommand(
+        .gc, ["--auto", "--quiet"], config: hooksOff + ["-c", "gc.pruneExpire=now", "-c", "gc.autoDetach=false"], writes: true, timeout: actionTimeout
+    )
 
     /// Returns the empty tree's id for an object format, or nil for an unknown format.
     public static func emptyTree(objectFormat: String) -> String? {

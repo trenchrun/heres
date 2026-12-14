@@ -3,6 +3,8 @@ import Foundation
 /// An opened repo's top level, name, git dirs, object format and state, read once when it opens.
 public struct RepoInfo: Sendable, Codable, Equatable {
     public let root: String, name: String, gitDir: String, commonDir: String, objectFormat: String, isShallow: Bool, hasCommits: Bool
+    /// `git` for a repository; `heres` for a folder's history, whose `root` is the folder and whose git dirs are the history.
+    public let history: String
 }
 
 /// Runs typed read-only requests, and the user's actions, in one repo opened at its top level.
@@ -20,6 +22,20 @@ public struct GitClient: Sendable {
 
     /// Opens the repo containing a folder; throws `notARepository` outside a work tree and `bareRepository` for a bare repo.
     public static func open(_ path: URL, runner: GitRunner) async throws(GitError) -> GitClient {
+        try await open(path, runner: runner, history: "git")
+    }
+
+    /// Opens the repo containing a folder, or a folder's history from `histories` outside any repo.
+    public static func open(_ path: URL, runner: GitRunner, histories: URL?) async throws(GitError) -> GitClient {
+        do {
+            return try await open(path, runner: runner)
+        } catch .notARepository(let outside) {
+            guard let histories, let history = FolderHistory.find(for: path, in: histories) else { throw .notARepository(path: outside) }
+            return try await open(path, runner: runner.withGitDir(history), history: "heres")
+        }
+    }
+
+    static func open(_ path: URL, runner: GitRunner, history: String) async throws(GitError) -> GitClient {
         var isDirectory: ObjCBool = false
         guard FileManager.default.fileExists(atPath: path.path, isDirectory: &isDirectory), isDirectory.boolValue else {
             throw .notARepository(path: path.path)
@@ -49,10 +65,11 @@ public struct GitClient: Sendable {
             throw .failed(exitCode: 0, stderr: "Unsupported object format: \(lines[4])")
         }
         let root = URL(fileURLWithPath: lines[0], isDirectory: true)
-        let anyCommit = try await runner.run(.anyCommit, in: root)
+        // a history's HEAD is its newest version, which isn't a commit of the folder
+        let hasCommits = history == "git" ? !(try await runner.run(.anyCommit, in: root)).isEmpty : false
         let repo = RepoInfo(
             root: lines[0], name: root.lastPathComponent, gitDir: lines[1], commonDir: lines[2], objectFormat: lines[4],
-            isShallow: lines[3] == "true", hasCommits: !anyCommit.isEmpty
+            isShallow: lines[3] == "true", hasCommits: hasCommits, history: history
         )
         return GitClient(repo: repo, runner: runner, root: root, emptyTree: emptyTree)
     }
@@ -77,7 +94,7 @@ public struct GitClient: Sendable {
         case .refs:
             let refs = try await git(.refs), head = try await git(.head), upstreams = try await git(.upstreams), remotes = try await git(.remotes)
             return GitResponse(outputs: [
-                "forEachRef": refs, "head": head, "upstreams": upstreams, "remotes": remotes, "worktrees": try await git(.worktrees),
+                "forEachRef": refs, "head": head, "upstreams": upstreams, "remotes": remotes, "worktrees": try await worktreeList(),
                 "agentPatterns": try await git(.agentPatterns), "userEmail": try await git(.userEmail),
             ])
         case .log(let scope):
@@ -166,7 +183,16 @@ public struct GitClient: Sendable {
 
     /// The repo's worktrees, as `worktree list` gives them.
     public func worktrees() async throws(GitError) -> [Worktree] {
-        try Worktree.list(parsing: try await git(.worktrees))
+        try Worktree.list(parsing: try await worktreeList())
+    }
+
+    // git lists a history's folder at the history's path, which this puts back to the folder
+    private func worktreeList() async throws(GitError) -> String {
+        let output = try await git(.worktrees)
+        guard repo.history == "heres" else { return output }
+        let listed = "worktree \(repo.commonDir)\u{0}"
+        guard output.hasPrefix(listed) else { throw Self.malformed("worktree list", "the history's own entry first, at \(repo.commonDir)") }
+        return "worktree \(repo.root)\u{0}" + output.dropFirst(listed.count)
     }
 
     /// Returns the merge bases of two commits, best first, or none for unrelated histories.

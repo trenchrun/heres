@@ -41,6 +41,7 @@ private func readCommands() throws -> [GitCommand] {
         .mentions(at: hash, root: nil, names: ["a.css"]), .mentions(at: nil, root: try RepoPath("docs"), names: ["a.css"]),
         .unignoredFiles([try RepoPath("a.txt")]), .ignoredPaths, .treePaths(hash), .treePaths(hash, path: try RepoPath("a.txt")),
         .statusSnapshot(path: nil), .statusSnapshot(path: try RepoPath("a.txt")), .newestVersion(of: RepoKey(root: "/work/a")), .versions,
+        .defaultBranch,
     ] + (try uncommittedDiffCommands())
 }
 
@@ -64,7 +65,14 @@ private func actionCommands() throws -> [GitCommand] {
         .restore(from: try CommitHash(commitA), path: nil), .restore(from: try CommitHash(commitA), path: try RepoPath("a.txt")),
         .stashPush(message: "m", path: try RepoPath("a.txt")), .archive(try CommitHash(commitA), prefix: "a", to: "/out/a.zip"),
         .filteredBlob(try CommitHash(commitA), path: try RepoPath("a.txt")),
-    ] + (try recordingCommands())
+    ] + (try recordingCommands()) + (try historyCommands())
+}
+
+private func historyCommands() throws -> [GitCommand] {
+    [
+        .initHistory(folder: URL(fileURLWithPath: "/work/a")), .initRepository(branch: "main"),
+        .fetchVersions(from: URL(fileURLWithPath: "/versions/a.git")), .moveHead(to: try CommitHash(commitA)), .collectGarbage,
+    ]
 }
 
 private func recordingCommands() throws -> [GitCommand] {
@@ -431,9 +439,49 @@ private func stashEntry() throws -> StashEntry {
         #expect(command.input == "delete \(first.value) \(commitA)\ndelete \(second.value) \(commitC)\n")
     }
 
-    @Test func onlyTheRecordingCommandsCarryTheirOwnEnvironment() throws {
+    @Test func onlyTheRecordingCommandsAndTheHistorysInitAndFetchCarryTheirOwnEnvironment() throws {
         #expect(try readCommands().allSatisfy { $0.environment.isEmpty })
-        #expect(try actionCommands().filter { !$0.environment.isEmpty }.count == 4)
+        #expect(try actionCommands().filter { !$0.environment.isEmpty }.map(\.subcommand) == [.status, .add, .writeTree, .commitTree, .`init`, .fetch])
+    }
+
+    @Test func defaultBranchGetsTheUsersInitDefaultBranchAndAllowsExitOneForAnUnsetKey() {
+        #expect(GitCommand.defaultBranch.arguments == global + ["config", "--get", "init.defaultBranch"])
+        #expect(GitCommand.defaultBranch.allowedExitCodes == [0, 1])
+    }
+
+    @Test func initHistoryInitsTheRunnersGitDirWithTheFolderAsItsWorkTree() {
+        let command = GitCommand.initHistory(folder: URL(fileURLWithPath: "/Users/me/Book"))
+        #expect(command.arguments == global + ["init", "--quiet"])
+        #expect(command.environment == ["GIT_WORK_TREE": "/Users/me/Book"])
+    }
+
+    @Test func initRepositoryInitsOnTheBranchAsAnOptionValue() {
+        #expect(GitCommand.initRepository(branch: "-trunk").arguments == global + ["init", "--quiet", "--initial-branch=-trunk"])
+    }
+
+    @Test func fetchVersionsFetchesEveryHeresRefFromTheHistoryOverLocalTransportOnlyAfterEndOfOptions() {
+        let command = GitCommand.fetchVersions(from: URL(fileURLWithPath: "/versions/a.git"))
+        #expect(command.arguments == global + hooksOff + [
+            "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--no-auto-maintenance", "--end-of-options", "/versions/a.git",
+            "refs/heres/*:refs/heres/*",
+        ])
+        #expect(command.environment == ["GIT_ALLOW_PROTOCOL": "file"])
+    }
+
+    @Test func moveHeadDetachesHEADAtTheCommitWithoutAReflogAfterEndOfOptions() throws {
+        #expect(GitCommand.moveHead(to: try CommitHash(commitA)).arguments == global + hooksOff + [
+            "-c", "core.logAllRefUpdates=false", "update-ref", "--no-deref", "--end-of-options", "HEAD", commitA,
+        ])
+    }
+
+    @Test func collectGarbageRunsAutomaticGCInTheForegroundPruningAtOnce() {
+        #expect(GitCommand.collectGarbage.arguments == global + hooksOff + [
+            "-c", "gc.pruneExpire=now", "-c", "gc.autoDetach=false", "gc", "--auto", "--quiet",
+        ])
+    }
+
+    @Test func theHistorysRefAndObjectCommandsRunWithoutHooks() throws {
+        #expect(try historyCommands().filter { $0.subcommand != .`init` }.allSatisfy { $0.arguments.contains("core.hooksPath=/dev/null") })
     }
 
     @Test func everyRecordingCommandRunsWithoutHooks() throws {
