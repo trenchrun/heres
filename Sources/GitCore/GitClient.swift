@@ -140,6 +140,8 @@ public struct GitClient: Sendable {
             return GitResponse(outputs: ["working": working])
         case .mentions(let commit, let root, let names):
             return GitResponse(outputs: ["files": try await git(.mentions(at: commit, root: root, names: names))])
+        case .versions:
+            return GitResponse(outputs: ["versions": try await git(.versions)])
         }
     }
 

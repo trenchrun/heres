@@ -129,6 +129,14 @@ private func saveCopyParams(name: String = "site-bbbbbbb.zip", extra: [String: J
         #expect(try BridgeRequest.decode(kind: "refs", params: [:]) == .git(.refs))
     }
 
+    @Test func versionsDecodesWithoutParams() throws {
+        #expect(try BridgeRequest.decode(kind: "versions", params: [:]) == .git(.versions))
+    }
+
+    @Test func versionsRejectsAParamNamingIt() {
+        #expect { try BridgeRequest.decode(kind: "versions", params: ["folder": .string("/a")]) } throws: { invalidField($0) == "folder" }
+    }
+
     @Test func logDecodesEachScope() throws {
         #expect(try BridgeRequest.decode(kind: "log", params: ["scope": "all"]) == .git(.log(.all(heads: []))))
         #expect(try BridgeRequest.decode(kind: "log", params: ["scope": "head"]) == .git(.log(.head)))

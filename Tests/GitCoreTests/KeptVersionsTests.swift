@@ -4,6 +4,10 @@ import GitCore
 import RepoBuilder
 
 private let recordedAt = 1_800_000_000
+private let hour: TimeInterval = 3_600, day: TimeInterval = 86_400
+// 2026-06-15 12:00:30 UTC
+private let now = Date(timeIntervalSince1970: 1_781_524_830)
+private let utc = calendar("UTC")
 
 @Suite struct KeptVersionsTests {
     @Test func recordingLeavesTheIndexHEADTheBranchesTheFilesAndTheStatusUnchanged() async throws {
@@ -298,6 +302,157 @@ private let recordedAt = 1_800_000_000
         #expect(try Data(contentsOf: repo.root.appendingPathComponent(".git/index")) == mainIndex)
     }
 
+    @Test func retentionKeepsEveryVersionOfTheLast24Hours() throws {
+        #expect(try expired([now - day + 1, now - day + 9]) == [])
+        #expect(try expired([now - day - 1, now - day + 9]) == [0])
+    }
+
+    @Test func retentionKeepsTheNewestVersionOfEachHourFor7Days() throws {
+        #expect(try expired([now - 7 * day + 1, now - 7 * day + 3 * hour]) == [])
+        #expect(try expired([now - 7 * day - 1, now - 7 * day + 3 * hour]) == [0])
+    }
+
+    @Test func retentionKeepsTheNewestVersionOfEachDayFor90Days() throws {
+        #expect(try expired([now - 90 * day + 1]) == [])
+        #expect(try expired([now - 90 * day - 1]) == [0])
+    }
+
+    @Test func retentionDeletesAllButTheNewestOfTwoVersionsInOneHour() throws {
+        #expect(try expired([now - 3 * day - 110 * 60, now - 3 * day - 70 * 60]) == [0])
+    }
+
+    @Test func retentionDeletesAllButTheNewestOfTwoVersionsInOneDay() throws {
+        #expect(try expired([now - 30 * day - 4 * hour, now - 30 * day + 8 * hour]) == [0])
+    }
+
+    @Test func retentionFollowsTheCalendarsDays() throws {
+        let times = [now - 30 * day + 6 * hour, now - 30 * day + 7 * hour]
+
+        #expect(try expired(times) == [0])
+        #expect(try expired(times, calendar: calendar("Asia/Kolkata")) == [])
+    }
+
+    @Test func retentionKeepsAVersionInTheFuture() throws {
+        #expect(try expired([now + 60, now - 200 * day]) == [1])
+    }
+
+    @Test func retentionOfNoVersionsDeletesNothing() throws {
+        #expect(try expired([]) == [])
+    }
+
+    @Test func pruningDeletesOnlyTheExpiredVersionsOfEachFolder() async throws {
+        let repo = try keptRepo()
+        defer { try? repo.remove() }
+        let worktree = repo.builder(forWorktree: try repo.addWorktree(branch: "feature"))
+        let client = try await open(repo), worktreeClient = try await open(worktree)
+        try repo.write("new.txt", "new\n")
+        let older = try #require(try await record(client, repo))
+        try repo.write("a.txt", "a2\n")
+        let newer = try #require(try await record(client, repo, at: recordedAt + 3_600))
+        try worktree.write("new.txt", "new\n")
+        let other = try #require(try await record(worktreeClient, worktree, at: recordedAt + 1_800))
+
+        let deleted = try await client.pruneVersions(now: Date(timeIntervalSince1970: TimeInterval(recordedAt) + 10 * day), calendar: utc)
+
+        #expect(deleted == 1)
+        #expect(throws: RepoBuilderError.self) { try repo.revParse(older.ref.value) }
+        #expect(try repo.revParse(newer.ref.value) == newer.hash.value)
+        #expect(try repo.revParse(other.ref.value) == other.hash.value)
+    }
+
+    @Test func pruningDeletesMoreVersionsThanOneBatchHolds() async throws {
+        let repo = try keptRepo()
+        defer { try? repo.remove() }
+        try repo.write("new.txt", "new\n")
+        let client = try await open(repo)
+        let version = try #require(try await record(client, repo))
+        let folder = KeptVersions.refPrefix + KeptVersions.folderID(RepoKey(root: client.repo.root)) + "/"
+        // loose ref files, written without a git process each
+        for number in 1..<60 { try repo.write(".git/" + folder + String(format: "%040x", number), version.hash.value + "\n") }
+
+        let deleted = try await client.pruneVersions(now: Date(timeIntervalSince1970: TimeInterval(recordedAt) + 200 * day), calendar: utc)
+
+        #expect(deleted == 60)
+        #expect(try await client.run(.versions).outputs["versions"] == "")
+    }
+
+    @Test func pruningNothingExpiredDeletesNothing() async throws {
+        let repo = try keptRepo()
+        defer { try? repo.remove() }
+        try repo.write("new.txt", "new\n")
+        let client = try await open(repo)
+        let version = try #require(try await record(client, repo))
+
+        #expect(try await client.pruneVersions(now: Date(timeIntervalSince1970: TimeInterval(recordedAt) + hour), calendar: utc) == 0)
+        #expect(try repo.revParse(version.ref.value) == version.hash.value)
+    }
+
+    @Test func pruningFailsNamingAVersionsRefItCannotRead() async throws {
+        let repo = try keptRepo()
+        defer { try? repo.remove() }
+        try repo.updateRef("refs/heres/versions/elsewhere/v1", to: "HEAD")
+        let client = try await open(repo)
+
+        await #expect { try await client.pruneVersions(now: now, calendar: utc) } throws: { error in
+            guard case GitError.failed(_, let stderr) = error else { return false }
+            return stderr.contains("refs/heres/versions/elsewhere/v1")
+        }
+    }
+
+    @Test func deletingARefThatMovedSinceItWasListedLeavesIt() async throws {
+        let repo = try keptRepo()
+        defer { try? repo.remove() }
+        try repo.write("new.txt", "new\n")
+        let client = try await open(repo)
+        let version = try #require(try await record(client, repo))
+        let listed = try CommitHash(try repo.revParse("HEAD"))
+
+        await #expect(throws: GitError.self) {
+            try await makeRunner(home: repo.directory).run(.deleteRefs([(version.ref, listed)]), in: repo.root)
+        }
+        #expect(try repo.revParse(version.ref.value) == version.hash.value)
+    }
+
+    @Test func deletingVersionsLeavesNoneInAnyFolderAndTheBranchesAlone() async throws {
+        let repo = try keptRepo()
+        defer { try? repo.remove() }
+        let worktree = repo.builder(forWorktree: try repo.addWorktree(branch: "feature"))
+        let client = try await open(repo)
+        try repo.write("new.txt", "new\n")
+        _ = try #require(try await record(client, repo))
+        try worktree.write("new.txt", "new\n")
+        _ = try #require(try await record(try await open(worktree), worktree))
+        let branches = [try repo.revParse("refs/heads/main"), try repo.revParse("refs/heads/feature")]
+
+        try await client.deleteVersions()
+
+        #expect(try await client.run(.versions).outputs["versions"] == "")
+        #expect([try repo.revParse("refs/heads/main"), try repo.revParse("refs/heads/feature")] == branches)
+    }
+
+    @Test func theVersionsRequestRepliesWithEachVersionNewestFirst() async throws {
+        let repo = try keptRepo()
+        defer { try? repo.remove() }
+        try repo.write("new.txt", "new\n")
+        let client = try await open(repo)
+        let first = try #require(try await record(client, repo))
+        try repo.write("a.txt", "a2\n")
+        let second = try #require(try await record(client, repo, trigger: .turn, agent: "Claude", at: recordedAt + 60))
+        let head = try repo.revParse("HEAD"), folder = RepoKey(root: client.repo.root).path
+        let body = { (trigger: String, agent: String, changes: String) in
+            "Version kept by Heres\n\n{\"heres\":1,\"folder\":\"\(folder)\",\"trigger\":\(trigger),\"agent\":\(agent),"
+                + "\"changes\":\(changes),\"more\":0,\"leftOut\":0}\n"
+        }
+
+        let reply = try await client.run(.versions).outputs
+
+        #expect(reply == [
+            "versions": "\(second.ref.value)\0\(second.hash.value)\0\(head)\0\(recordedAt + 60)\0"
+                + body("\"turn\"", "\"Claude\"", "[[\"M\",\"a.txt\"]]") + "\0\n"
+                + "\(first.ref.value)\0\(first.hash.value)\0\(head)\0\(recordedAt)\0" + body("\"settled\"", "null", "[[\"A\",\"new.txt\"]]") + "\0\n",
+        ])
+    }
+
     @Test func aFolderIDIsTheFNV1aHashOfItsPath() {
         #expect(KeptVersions.folderID(RepoKey(root: "/Users/me/Website")) == "7e3872bc71392013")
         #expect(KeptVersions.folderID(RepoKey(root: "/Users/me/Website/")) == "7e3872bc71392013")
@@ -393,6 +548,18 @@ private func gitFailure(_ error: any Error, contains text: String) -> Bool {
 
 private func open(_ repo: RepoBuilder) async throws -> GitClient {
     try await GitClient.open(repo.root, runner: makeRunner(home: repo.directory))
+}
+
+private func calendar(_ timeZone: String) -> Calendar {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: timeZone) ?? .gmt
+    return calendar
+}
+
+private func expired(_ times: [Date], calendar: Calendar = utc) throws -> Set<Int> {
+    let hashes = try times.indices.map { try CommitHash(String(format: "%040x", $0 + 1)) }
+    let expired = VersionRetention.expired(zip(hashes, times).map { (hash: $0, time: $1) }, now: now, calendar: calendar)
+    return Set(times.indices.filter { expired.contains(hashes[$0]) })
 }
 
 private func makeRunner(home: URL) throws -> GitRunner {

@@ -40,7 +40,7 @@ private func readCommands() throws -> [GitCommand] {
         .treeEntry(hash, path: try RepoPath("a.txt")), .blob(other), .treeEntries(hash, paths: [try RepoPath("a.txt")]),
         .mentions(at: hash, root: nil, names: ["a.css"]), .mentions(at: nil, root: try RepoPath("docs"), names: ["a.css"]),
         .unignoredFiles([try RepoPath("a.txt")]), .ignoredPaths, .treePaths(hash), .treePaths(hash, path: try RepoPath("a.txt")),
-        .statusSnapshot(path: nil), .statusSnapshot(path: try RepoPath("a.txt")), .newestVersion(of: RepoKey(root: "/work/a")),
+        .statusSnapshot(path: nil), .statusSnapshot(path: try RepoPath("a.txt")), .newestVersion(of: RepoKey(root: "/work/a")), .versions,
     ] + (try uncommittedDiffCommands())
 }
 
@@ -73,6 +73,7 @@ private func recordingCommands() throws -> [GitCommand] {
         .treeChanges(from: .emptyTree, to: try CommitHash(commitB), emptyTree: sha1EmptyTree),
         .commitTree(try CommitHash(commitB), parent: nil, message: "m", at: Date(timeIntervalSince1970: 0)),
         .createRef(KeptVersions.ref(of: RepoKey(root: "/work/a"), try CommitHash(commitA)), at: try CommitHash(commitA)),
+        .versionTimes, .deleteRefs([(KeptVersions.ref(of: RepoKey(root: "/work/a"), try CommitHash(commitA)), try CommitHash(commitA))]),
     ]
 }
 
@@ -407,6 +408,27 @@ private func stashEntry() throws -> StashEntry {
         #expect(GitCommand.newestVersion(of: RepoKey(root: "/Users/me/Website")).arguments == global + [
             "for-each-ref", "--count=1", "--sort=-committerdate", "--format=%(objectname)%00%(parent)", "refs/heres/versions/7e3872bc71392013/",
         ])
+    }
+
+    @Test func versionsListEveryHeresVersionNewestFirstWithItsParentTimeAndMessageEachEndingInNULAndANewline() {
+        #expect(GitCommand.versions.arguments == global + [
+            "for-each-ref", "--sort=-committerdate",
+            "--format=%(refname)%00%(objectname)%00%(parent)%00%(committerdate:unix)%00%(contents)%00", "refs/heres/versions/",
+        ])
+    }
+
+    @Test func versionTimesListEveryHeresVersionsRefCommitAndTime() {
+        #expect(GitCommand.versionTimes.arguments == global + hooksOff + [
+            "for-each-ref", "--format=%(refname)%00%(objectname)%00%(committerdate:unix)", "refs/heres/versions/",
+        ])
+    }
+
+    @Test func deleteRefsDeletesEachRefOnStdinOnlyAtTheCommitItNames() throws {
+        let first = KeptVersions.ref(of: RepoKey(root: "/Users/me/Website"), try CommitHash(commitA))
+        let second = KeptVersions.ref(of: RepoKey(root: "/Users/me/Website"), try CommitHash(commitB))
+        let command = GitCommand.deleteRefs([(first, try CommitHash(commitA)), (second, try CommitHash(commitC))])
+        #expect(command.arguments == global + hooksOff + ["update-ref", "--stdin"])
+        #expect(command.input == "delete \(first.value) \(commitA)\ndelete \(second.value) \(commitC)\n")
     }
 
     @Test func onlyTheRecordingCommandsCarryTheirOwnEnvironment() throws {

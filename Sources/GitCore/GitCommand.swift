@@ -225,6 +225,11 @@ public struct GitCommand: Sendable, Hashable {
         ])
     }
 
+    /// Lists every Heres version, newest first, as ref, commit, parent, committer time and message, each ending in NUL, then a newline.
+    public static let versions = GitCommand(.forEachRef, [
+        "--sort=-committerdate", "--format=%(refname)%00%(objectname)%00%(parent)%00%(committerdate:unix)%00%(contents)%00", KeptVersions.refPrefix,
+    ])
+
     /// Prints a blob's bytes.
     public static func blob(_ id: CommitHash) -> GitCommand {
         GitCommand(.catFile, ["blob", id.value])
@@ -460,6 +465,20 @@ public struct GitCommand: Sendable, Hashable {
     /// Writes: creates a ref at a commit; git refuses a ref that exists.
     public static func createRef(_ ref: RefName, at commit: CommitHash) -> GitCommand {
         GitCommand(.updateRef, ["--end-of-options", ref.value, commit.value, ""], config: hooksOff, writes: true, timeout: actionTimeout)
+    }
+
+    /// Lists every Heres version as its ref, commit and committer time, NUL-separated, one per line; reads only, but runs only while deleting versions.
+    public static let versionTimes = GitCommand(
+        .forEachRef, ["--format=%(refname)%00%(objectname)%00%(committerdate:unix)", KeptVersions.refPrefix], config: hooksOff,
+        writes: true, timeout: actionTimeout
+    )
+
+    /// Writes: deletes refs in one transaction, each only while it still points at the commit given with it; git refuses the batch otherwise.
+    public static func deleteRefs(_ refs: [(ref: RefName, hash: CommitHash)]) -> GitCommand {
+        GitCommand(
+            .updateRef, ["--stdin"], config: hooksOff, input: refs.map { "delete \($0.ref.value) \($0.hash.value)\n" }.joined(),
+            writes: true, timeout: actionTimeout
+        )
     }
 
     /// Returns the empty tree's id for an object format, or nil for an unknown format.

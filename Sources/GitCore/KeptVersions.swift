@@ -41,6 +41,8 @@ public enum KeptVersions {
     static let subject = "Version kept by Heres"
     // the leave-out pathspecs' bytes, well within the argument list's limit
     private static let leftOutLimit = 256 << 10
+    // the longest `delete <ref> <hash>` line, with 64-digit hashes, takes 174 bytes of update-ref's stdin
+    static let deleteBatch = GitRunner.inputLimit / 174
 
     /// The 64-bit FNV-1a hash of a folder's RepoKey path, as 16 lowercase hex digits.
     public static func folderID(_ folder: RepoKey) -> String {
@@ -99,6 +101,56 @@ public enum KeptVersions {
     }
 }
 
+/// Which of a folder's versions Heres keeps.
+public enum VersionRetention {
+    private static let day: TimeInterval = 86_400
+
+    /// The versions to delete: all but every one from the last 24 hours, the newest of each hour for 7 days, the newest of each day for 90 days.
+    public static func expired(_ versions: [(hash: CommitHash, time: Date)], now: Date, calendar: Calendar) -> Set<CommitHash> {
+        // versions after now are kept, and don't count as the newest of their hour or day
+        let past = versions.filter { $0.time <= now }.sorted { $0.time != $1.time ? $0.time > $1.time : $0.hash.value > $1.hash.value }
+        var kept = Set(past.filter { now.timeIntervalSince($0.time) <= day }.map(\.hash))
+        kept.formUnion(newest(of: past, within: 7 * day, by: [.era, .year, .month, .day, .hour], now: now, calendar: calendar))
+        kept.formUnion(newest(of: past, within: 90 * day, by: [.era, .year, .month, .day], now: now, calendar: calendar))
+        return Set(past.map(\.hash)).subtracting(kept)
+    }
+
+    // the first of each calendar period among versions sorted newest first, over the span before now
+    private static func newest(
+        of versions: [(hash: CommitHash, time: Date)], within span: TimeInterval, by period: Set<Calendar.Component>, now: Date, calendar: Calendar
+    ) -> [CommitHash] {
+        var periods: Set<DateComponents> = [], newest: [CommitHash] = []
+        for version in versions where now.timeIntervalSince(version.time) <= span {
+            if periods.insert(calendar.dateComponents(period, from: version.time)).inserted { newest.append(version.hash) }
+        }
+        return newest
+    }
+}
+
+/// A Heres version's ref, as `versionTimes` lists it.
+struct VersionRef {
+    let ref: RefName, hash: CommitHash, folderID: String, time: Date
+
+    /// Reads `versionTimes`; throws `failed` naming the ref of a line that isn't a version's.
+    static func list(parsing output: String) throws(GitError) -> [VersionRef] {
+        guard output.isEmpty || output.hasSuffix("\n") else { throw GitClient.malformed("for-each-ref", "each version on a line ending in a newline") }
+        var refs: [VersionRef] = []
+        for line in output.split(separator: "\n") {
+            let fields = line.split(separator: "\u{0}", omittingEmptySubsequences: false)
+            let name = fields[0], parts = name.dropFirst(KeptVersions.refPrefix.utf8.count).split(separator: "/", omittingEmptySubsequences: false)
+            guard name.hasPrefix(KeptVersions.refPrefix), parts.count == 2, parts[0].wholeMatch(of: /[0-9a-f]{16}/) != nil,
+                GitClient.fullHash(parts[1]) != nil, fields.count == 3, let hash = GitClient.fullHash(fields[1]), let seconds = Int(fields[2])
+            else {
+                throw GitClient.malformed("for-each-ref", "a Heres version's ref, commit and committer time, got \(name)")
+            }
+            refs.append(VersionRef(
+                ref: RefName(kept: String(name)), hash: hash, folderID: String(parts[0]), time: Date(timeIntervalSince1970: TimeInterval(seconds))
+            ))
+        }
+        return refs
+    }
+}
+
 /// One path a version changes: git's status letter and the path.
 struct TreeChange: Equatable {
     let status: String
@@ -153,6 +205,29 @@ extension GitClient {
         let ref = KeptVersions.ref(of: folder, hash)
         _ = try await git(.createRef(ref, at: hash))
         return KeptVersion(hash: hash, ref: ref, tree: tree.value, base: base, changeCount: changes.count, leftOut: large.count)
+    }
+
+    /// Deletes, per folder, the versions retention doesn't keep; returns how many it deleted.
+    public func pruneVersions(now: Date, calendar: Calendar) async throws(GitError) -> Int {
+        var expired: [VersionRef] = []
+        for folder in Dictionary(grouping: try VersionRef.list(parsing: try await git(.versionTimes)), by: \.folderID).values {
+            let hashes = VersionRetention.expired(folder.map { (hash: $0.hash, time: $0.time) }, now: now, calendar: calendar)
+            expired += folder.filter { hashes.contains($0.hash) }
+        }
+        try await delete(expired)
+        return expired.count
+    }
+
+    /// Deletes every Heres version in the repository.
+    public func deleteVersions() async throws(GitError) {
+        try await delete(try VersionRef.list(parsing: try await git(.versionTimes)))
+    }
+
+    private func delete(_ versions: [VersionRef]) async throws(GitError) {
+        for start in stride(from: 0, to: versions.count, by: KeptVersions.deleteBatch) {
+            let batch = versions[start..<min(start + KeptVersions.deleteBatch, versions.count)]
+            _ = try await git(.deleteRefs(batch.map { (ref: $0.ref, hash: $0.hash) }))
+        }
     }
 
     private func copyIndex(to copy: URL) throws(GitError) {

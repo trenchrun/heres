@@ -1,0 +1,77 @@
+/** Heres' versions: reading the versions reply, and a version's summary. */
+
+import { changesSummary } from './changes-summary.js';
+
+/** @typedef {{ hash: string, folderId: string, folder: string, base: string|null, time: number, trigger: string, agent: string|null,
+               changes: { status: string, path: string }[], more: number, leftOut: number }} Version */
+
+const REF = /^refs\/heres\/versions\/([0-9a-f]{16})\/(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+const FULL_HASH = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+const SUBJECT = 'Version kept by Heres';
+const TRIGGERS = new Set(['settled', 'continuing', 'turn', 'opened']);
+const STATUSES = new Set(['A', 'D', 'M', 'T']);
+const FIELDS = 5;
+
+/** Reads a versions reply, newest first; throws naming the ref of a record that isn't a Heres version. */
+export function parseVersions({ versions }) {
+  if (versions === '') return [];
+  if (!versions.endsWith('\0\n')) throw malformed('records each ending in NUL and a newline');
+  return versions
+    .slice(0, -2)
+    .split('\0\n')
+    .map(parseVersion)
+    .sort((a, b) => b.time - a.time);
+}
+
+/** A version's one-line summary in the window's words, from its recorded changes, counting those beyond them. */
+export function versionSummary(version, words) {
+  const changes = version.changes.map(({ status, path }) => ({ status, path, oldPath: null }));
+  return changesSummary(changes, words, version.more);
+}
+
+function parseVersion(text) {
+  const fields = text.split('\0');
+  if (fields.length !== FIELDS) throw malformed(`${FIELDS} NUL-separated fields per version, got ${fields.length}`);
+  const [ref, hash, parent, time, message] = fields;
+  const match = REF.exec(ref);
+  if (!match) throw malformed(`a ref under refs/heres/versions/<folder id>/<hash>, got ${JSON.stringify(ref)}`);
+  if (!FULL_HASH.test(hash)) throw malformed(`a full commit hash in ${ref}, got ${JSON.stringify(hash)}`);
+  if (parent !== '' && !FULL_HASH.test(parent)) throw malformed(`one parent or none in ${ref}, got ${JSON.stringify(parent)}`);
+  if (!/^\d+$/.test(time)) throw malformed(`a Unix time in seconds in ${ref}, got ${JSON.stringify(time)}`);
+  const record = readRecord(message, ref);
+  return { hash, folderId: match[1], base: parent || null, time: Number(time), ...record };
+}
+
+// the message's subject, a blank line and one JSON line holding `heres: 1`
+function readRecord(message, ref) {
+  const lines = message.split('\n');
+  let record = null;
+  if (lines.length === 4 && lines[0] === SUBJECT && lines[1] === '' && lines[3] === '') {
+    try {
+      record = JSON.parse(lines[2]);
+    } catch {
+      record = null;
+    }
+  }
+  if (record?.heres !== 1) throw malformed(`a Heres version, got ${ref}`);
+  const { folder, trigger, agent, changes, more, leftOut } = record;
+  check(typeof folder === 'string' && folder !== '', 'folder', 'a path', folder, ref);
+  check(TRIGGERS.has(trigger), 'trigger', 'settled, continuing, turn or opened', trigger, ref);
+  check(agent === null || typeof agent === 'string', 'agent', 'a name or null', agent, ref);
+  check(Array.isArray(changes) && changes.every(isChange), 'changes', 'a list of statuses A, D, M or T with paths', changes, ref);
+  check(Number.isInteger(more) && more >= 0, 'more', 'a count', more, ref);
+  check(Number.isInteger(leftOut) && leftOut >= 0, 'leftOut', 'a count', leftOut, ref);
+  return { folder, trigger, agent, changes: changes.map(([status, path]) => ({ status, path })), more, leftOut };
+}
+
+function isChange(change) {
+  return Array.isArray(change) && change.length === 2 && STATUSES.has(change[0]) && typeof change[1] === 'string' && change[1] !== '';
+}
+
+function check(valid, field, expected, value, ref) {
+  if (!valid) throw malformed(`${field} to be ${expected} in ${ref}, got ${JSON.stringify(value)}`);
+}
+
+function malformed(expected) {
+  return new Error(`parseVersions: expected ${expected}`);
+}
