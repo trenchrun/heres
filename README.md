@@ -94,7 +94,7 @@ The `heres` plugin lets an agent cite history as links that open in Heres, walk 
 
 ## Privacy
 
-Heres has no telemetry and no accounts. It contacts a remote only through git: when you Fetch, Pull, Get Latest or Download, and once when a repository's window opens. With Website preview on, the preview's pages load what they reference from the web, as in a browser.
+Heres has no telemetry and no accounts. It contacts a remote only through git: when you Fetch, Pull, Get Latest or Download, and once when a repository's window opens. Besides git, it asks GitHub for its latest release, at launch and once a day where it can update itself, and from Heres ▸ Check for Updates…; the request sends only Heres' version. With Website preview on, the preview's pages load what they reference from the web, as in a browser.
 
 ## Documentation
 

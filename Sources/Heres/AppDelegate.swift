@@ -22,6 +22,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var setupWindow: SetupWindowController?
     // the assistant's reason from before launch opens anything until it shows, so no Open panel shows beside it at launch
     private var pendingSetup: SetupReason?
+    private lazy var updates = UpdateChecker(
+        feed: UpdateChecker.feed(environment: ProcessInfo.processInfo.environment), current: Self.runningVersion,
+        eligibility: Eligibility.check(
+            bundleURL: Bundle.main.bundleURL, teamID: UpdateChecker.runningTeamID(), caskrooms: Eligibility.caskrooms, fileManager: .default
+        ),
+        defaults: .standard, session: .shared, now: Date.init
+    )
+    private var updateWindow: UpdateWindowController?
+    private var manualUpdateCheck: Task<Void, Never>?
+    // the versions an automatic check has shown in this launch
+    private var offeredUpdates: Set<AppVersion> = []
+    private var updateTimer: Timer?
     private var openPanel: NSOpenPanel?
     private var opening = 0
 
@@ -60,6 +72,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         if let reason = pendingSetup { showSetup(reason) }
         pendingSetup = nil
+        startUpdateChecks()
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
@@ -152,6 +165,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         showSetup(.menu)
     }
 
+    /// Checks for a newer version and shows every outcome in the update window.
+    @objc func checkForUpdates(_ sender: Any?) {
+        manualUpdateCheck?.cancel()
+        let window = updateWindowController()
+        window.show(.checking, automatic: false)
+        manualUpdateCheck = Task {
+            let state: UpdateState
+            do throws(UpdateError) {
+                state = try await updates.check().map { .available($0) } ?? .upToDate
+            } catch {
+                state = .failed(error.message)
+            }
+            guard !Task.isCancelled else { return }
+            manualUpdateCheck = nil
+            window.show(state, automatic: false)
+        }
+    }
+
     /// Opens the folder an Open Recent item stands for.
     @objc func openRecent(_ sender: NSMenuItem) {
         guard let url = sender.representedObject as? URL else { return }
@@ -166,6 +197,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } catch {
             return error == .developerToolsMissing
         }
+    }
+
+    private static var runningVersion: AppVersion {
+        (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String).flatMap(AppVersion.init) ?? AppVersion("0.0.0")!
+    }
+
+    // at launch, then hourly; `checkIfDue` decides whether a check is due
+    private func startUpdateChecks() {
+        Task { await checkForUpdatesIfDue() }
+        updateTimer = Timer.scheduledTimer(withTimeInterval: 3600, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                _ = Task { await self?.checkForUpdatesIfDue() }
+            }
+        }
+    }
+
+    private func checkForUpdatesIfDue() async {
+        guard let release = await updates.checkIfDue(), !offeredUpdates.contains(release.version), updateWindow?.isVisible != true else { return }
+        offeredUpdates.insert(release.version)
+        updateWindowController().show(.available(release), automatic: true)
+    }
+
+    private func updateWindowController() -> UpdateWindowController {
+        if let updateWindow { return updateWindow }
+        let window = UpdateWindowController(updates: updates) { [weak self] in
+            self?.manualUpdateCheck?.cancel()
+            self?.manualUpdateCheck = nil
+        }
+        updateWindow = window
+        return window
     }
 
     private func showSetup(_ reason: SetupReason) {

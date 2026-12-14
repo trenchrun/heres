@@ -122,6 +122,7 @@ enum MainMenu {
     private static func appMenu() -> NSMenu {
         let menu = NSMenu(title: "Heres")
         menu.addItem(withTitle: "About Heres", action: #selector(AboutAction.showAboutPanel(_:)), keyEquivalent: "").target = aboutAction
+        menu.addItem(withTitle: "Check for Updates…", action: #selector(AppDelegate.checkForUpdates(_:)), keyEquivalent: "")
         menu.addItem(.separator())
         menu.addItem(withTitle: "Settings…", action: #selector(AppDelegate.showSettings(_:)), keyEquivalent: ",")
         menu.addItem(withTitle: "Setup Assistant…", action: #selector(AppDelegate.showSetupAssistant(_:)), keyEquivalent: "")
