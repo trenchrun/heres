@@ -34,6 +34,8 @@ export function createDiffView(
     onChooseView = () => {},
     previewOffer = () => false,
     onPreview = () => {},
+    fileActionsOffer = () => false,
+    onFileActions = () => {},
     onActivate = () => {},
     onSelectLines = () => {},
     onSelectNote = () => {},
@@ -72,7 +74,14 @@ export function createDiffView(
   const previewButton = element('button', 'diff-preview');
   previewButton.hidden = true;
   previewButton.addEventListener('click', () => onPreview(headed));
-  header.append(title, chooser, previewButton, commentButton, toggle);
+  const actionsButton = element('button', 'diff-actions', '⋯');
+  actionsButton.hidden = true;
+  actionsButton.addEventListener('mousedown', (event) => event.preventDefault());
+  actionsButton.addEventListener('click', () => {
+    const { left, bottom } = actionsButton.getBoundingClientRect();
+    onFileActions({ x: left, y: bottom });
+  });
+  header.append(title, chooser, previewButton, commentButton, toggle, actionsButton);
   const body = element('div', 'diff-body');
   root.append(header, body);
   const proseRoot = element('div', 'prose-scroll');
@@ -107,6 +116,7 @@ export function createDiffView(
   let currentComment = null;
   let drawnEditor = null;
   let commenting = true;
+  let fileActions = false;
   // the chooser's state, whether its choice waits for the mode, and the prose view's opened folds' rows and highlighted target
   let choice = null;
   let choosing = false;
@@ -152,6 +162,13 @@ export function createDiffView(
     previewButton.hidden = change === null || !previewOffer(change);
     previewButton.textContent = words.site.preview;
     previewButton.title = words.site.previewTitle;
+    showActionsButton();
+  }
+
+  function showActionsButton() {
+    actionsButton.hidden = headed === null || !fileActions || !fileActionsOffer(headed);
+    actionsButton.title = words.versionActions.fileActions;
+    actionsButton.setAttribute('aria-label', words.versionActions.fileActions);
   }
 
   function showChooser() {
@@ -451,6 +468,11 @@ export function createDiffView(
     setCommenting(on) {
       commenting = on;
       commentButton.hidden = !on || current === null;
+    },
+    /** Shows the ⋯ button in the header of a change that offers file actions while `on`, else never. */
+    setFileActions(on) {
+      fileActions = on;
+      showActionsButton();
     },
     /** Highlights the card and quote of comment `key`, or none for null, without redrawing. */
     setCurrentComment(key) {

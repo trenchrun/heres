@@ -18,6 +18,8 @@ export function createChangesScroll(
     onChooseView = () => {},
     previewOffer = () => false,
     onPreview = () => {},
+    fileActionsOffer = () => false,
+    onFileActions = () => {},
     onLayoutChange = () => {},
     onImageLayoutChange = () => {},
     onSelectNote = () => {},
@@ -65,6 +67,7 @@ export function createChangesScroll(
   let currentNote = null;
   let currentComment = null;
   let commenting = false;
+  let fileActions = false;
   // the section at the top of the visible area and its offset from it, kept in place when sections above change height
   let anchor = null;
   let checking = false;
@@ -178,6 +181,8 @@ export function createChangesScroll(
       onChooseView,
       previewOffer,
       onPreview,
+      fileActionsOffer,
+      onFileActions: (point) => onFileActions(entry.key, point),
       onActivate: () => onActivate(entry.key),
       onSelectLines: (positions) => onSelectLines(entry.key, positions),
       onSelectNote,
@@ -191,6 +196,7 @@ export function createChangesScroll(
     view.setLayout(layout);
     view.setImageLayout(imageLayout);
     view.setCommenting(commenting);
+    view.setFileActions(fileActions);
     view.setCurrentNote(currentNote);
     view.setCurrentComment(currentComment);
     view.showLoading(entry.change);
@@ -468,6 +474,11 @@ export function createChangesScroll(
     setCommenting(on) {
       commenting = on;
       for (const view of views()) view.setCommenting(on);
+    },
+    /** Shows the ⋯ button in the loaded sections' headers, of changes that offer file actions, while `on`. */
+    setFileActions(on) {
+      fileActions = on;
+      for (const view of views()) view.setFileActions(on);
     },
     /** Refreshes the loaded sections' choosers, enabled again after a choice. */
     refreshChoosers() {

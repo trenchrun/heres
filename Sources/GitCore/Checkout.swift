@@ -99,7 +99,8 @@ extension GitClient {
         _ = try await git(.createBranch(name, start: start))
     }
 
-    private func checkHead(_ shown: ShownHead) async throws(GitError) -> RefName? {
+    /// Throws a refusal unless HEAD is the commit and branch the page showed; returns the branch.
+    func checkHead(_ shown: ShownHead) async throws(GitError) -> RefName? {
         // an unborn HEAD resolves to no commit, and git can't name its branch
         guard try await resolveCommit(Revision("HEAD")) == shown.commit, try await headBranch() == shown.branch else {
             throw Self.refusal("HEAD moved since the page read it.")
@@ -160,18 +161,7 @@ extension GitClient {
     ) async throws(GitError) -> SwitchResult {
         let from = branch.map { String($0.value.dropFirst("refs/heads/".count)) } ?? String(request.head.commit.value.prefix(7))
         let message = "Heres: \(from) → \(request.target.shortName)"
-        let previous = try await stashEntries().first?.hash
-        _ = try await git(.stashPush(message: message))
-        let unnamed = "Your changes are stashed as “\(message)”; find them with git stash list."
-        let entries: [StashEntry]
-        do throws(GitError) {
-            entries = try await stashEntries()
-        } catch {
-            throw .failed(exitCode: 0, stderr: Self.message(error) + "\n" + unnamed)
-        }
-        guard let stash = entries.first, stash.hash != previous else { throw .failed(exitCode: 1, stderr: refusal) }
-        // another worktree stashed in between, so the newest entry isn't this one
-        guard stash.subject.hasSuffix(message) else { throw Self.refusal(unnamed) }
+        guard let stash = try await pushStash(.stashPush(message: message), message: message) else { throw .failed(exitCode: 1, stderr: refusal) }
 
         let hookError: String?
         do throws(GitError) {
@@ -181,14 +171,32 @@ extension GitClient {
             }
         } catch {
             // HEAD didn't move, so the changes go back where they came from
-            guard case .kept(let name, _) = await restore(stash.hash) else { throw error }
+            guard case .kept(let name, _) = await restoreStash(stash.hash) else { throw error }
             throw .failed(exitCode: 0, stderr: Self.message(error) + "\nYour changes are in \(name).")
         }
         let pullError = request.pull ? await pullError() : nil
-        return SwitchResult(branch: destination, stash: await restore(stash.hash), pullError: pullError, hookError: hookError)
+        return SwitchResult(branch: destination, stash: await restoreStash(stash.hash), pullError: pullError, hookError: hookError)
     }
 
-    private func restore(_ stash: CommitHash) async -> StashOutcome {
+    /// Pushes a stash and returns its entry, found by its message; nil when git stashed nothing; throws naming the message when another stash is newest.
+    func pushStash(_ command: GitCommand, message: String) async throws(GitError) -> StashEntry? {
+        let previous = try await stashEntries().first?.hash
+        _ = try await git(command)
+        let unnamed = "Your changes are stashed as “\(message)”; find them with git stash list."
+        let entries: [StashEntry]
+        do throws(GitError) {
+            entries = try await stashEntries()
+        } catch {
+            throw .failed(exitCode: 0, stderr: Self.message(error) + "\n" + unnamed)
+        }
+        guard let stash = entries.first, stash.hash != previous else { return nil }
+        // another worktree stashed in between, so the newest entry isn't this one
+        guard stash.subject.hasSuffix(message) else { throw Self.refusal(unnamed) }
+        return stash
+    }
+
+    /// Applies a stash with its index and drops it, or keeps it, naming it, when either fails.
+    func restoreStash(_ stash: CommitHash) async -> StashOutcome {
         do throws(GitError) {
             _ = try await git(.stashApply(stash))
         } catch {
@@ -205,7 +213,8 @@ extension GitClient {
         }
     }
 
-    private func stashName(_ stash: CommitHash) async -> String {
+    /// A stash's selector, or its first 7 hash characters when it is no longer listed.
+    func stashName(_ stash: CommitHash) async -> String {
         let entry = try? await stashEntries().first { $0.hash == stash }
         return entry?.name ?? String(stash.value.prefix(7))
     }
@@ -238,7 +247,8 @@ extension GitClient {
         return count
     }
 
-    private func stashEntries() async throws(GitError) -> [StashEntry] {
+    /// The stash's entries, newest first.
+    func stashEntries() async throws(GitError) -> [StashEntry] {
         try StashEntry.list(parsing: try await git(.stashEntries))
     }
 

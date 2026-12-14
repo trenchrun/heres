@@ -3,14 +3,17 @@
 import { shortHash } from './format.js';
 import { fill } from './words.js';
 
+// each running action's busy reason: its words group and key
 const BUSY_REASONS = {
-  fetch: 'busyFetch',
-  pull: 'busyPull',
-  getLatest: 'busyGetLatest',
-  download: 'busyDownload',
-  remove: 'busyRemove',
-  cleanUp: 'busyCleanUp',
-  checkout: 'busyCheckout',
+  fetch: ['sync', 'busyFetch'],
+  pull: ['sync', 'busyPull'],
+  getLatest: ['sync', 'busyGetLatest'],
+  download: ['sync', 'busyDownload'],
+  remove: ['sync', 'busyRemove'],
+  cleanUp: ['sync', 'busyCleanUp'],
+  checkout: ['sync', 'busyCheckout'],
+  getBack: ['versionActions', 'busyGetBack'],
+  saveCopy: ['versionActions', 'busySaveCopy'],
 };
 
 /** The checked-out branch's relation to its upstream. */
@@ -34,10 +37,10 @@ export function trackingLabel(tracking, words) {
   return { text: fill(texts[key], { upstream, ahead, behind }), title: relation(tracking, texts), muted: false };
 }
 
-/** Whether Fetch, Pull, Get latest, Download, Remove, Clean Up and a branch switch can run, with the sync actions' labels, and the reason when they can't. */
+/** Whether each action of the gate can run, with Fetch's, Pull's and Get latest's labels, and the reason when it can't. */
 export function actionStates({ tracking, remotes, running }, words) {
   const texts = words.sync;
-  const busy = running === null ? null : texts[BUSY_REASONS[running]];
+  const busy = running === null ? null : words[BUSY_REASONS[running][0]][BUSY_REASONS[running][1]];
   const behind = tracking.kind === 'tracking' ? (tracking.behind ?? 0) : 0;
   const pullReason = busy ?? pullBlocker(tracking, words);
   const fetchReason = busy ?? (remotes.length === 0 ? texts.noRemotes : null);
@@ -64,6 +67,8 @@ export function actionStates({ tracking, remotes, running }, words) {
     remove: { enabled: busy === null, reason: busy },
     cleanUp: { enabled: busy === null, reason: busy },
     checkout: { enabled: busy === null, reason: busy },
+    getBack: { enabled: busy === null, reason: busy },
+    saveCopy: { enabled: busy === null, reason: busy },
   };
 }
 

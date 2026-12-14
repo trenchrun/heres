@@ -61,14 +61,34 @@ public enum BridgeReply: Sendable, Equatable {
     public static func switchBranch(_ result: SwitchResult?) -> BridgeReply {
         guard let result else { return .success(["switched": .bool(false)]) }
         var data: [String: JSONValue] = ["switched": .bool(true), "branch": .string(result.branch.value)]
-        switch result.stash {
-        case .restored: data["stash"] = .object(["restored": .bool(true)])
-        case .kept(let name, let message): data["stash"] = .object(["restored": .bool(false), "name": .string(name), "message": .string(message)])
-        case nil: break
-        }
+        if let stash = result.stash { data["stash"] = coded(stash) }
         if let pullError = result.pullError { data["pullError"] = .string(pullError) }
         if let hookError = result.hookError { data["hookError"] = .string(hookError) }
         return .success(data)
+    }
+
+    /// The `getBack` reply: `{ gotBack: false }` when an answer cancelled it, else `{ gotBack: true, stash: <name> | null, undo: <id> }`.
+    public static func getBack(_ done: (stash: String?, undo: String)?) -> BridgeReply {
+        guard let done else { return .success(["gotBack": .bool(false)]) }
+        return .success(["gotBack": .bool(true), "stash": done.stash.map(JSONValue.string) ?? .null, "undo": .string(done.undo)])
+    }
+
+    /// The `undoGetBack` reply: `{ stash: null }` without a stash, else `{ stash: { restored, name?, message? } }`.
+    public static func undoGetBack(_ stash: StashOutcome?) -> BridgeReply {
+        .success(["stash": stash.map(coded) ?? .null])
+    }
+
+    /// The `saveCopy` reply: `{ saved: null }` when cancelled, else `{ saved: <id>, name: <the file name written> }`.
+    public static func saveCopy(_ saved: (id: String, name: String)?) -> BridgeReply {
+        guard let saved else { return .success(["saved": .null]) }
+        return .success(["saved": .string(saved.id), "name": .string(saved.name)])
+    }
+
+    private static func coded(_ stash: StashOutcome) -> JSONValue {
+        switch stash {
+        case .restored: .object(["restored": .bool(true)])
+        case .kept(let name, let message): .object(["restored": .bool(false), "name": .string(name), "message": .string(message)])
+        }
     }
 
     /// The keys a navigation and a coded note give what they are on: each present field, and `uncommitted` only when true.

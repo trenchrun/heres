@@ -25,7 +25,7 @@ import { layoutGraph } from './graph.js';
 import { compareState, imageLayout, imageSides, parseContent, resolveImage } from './image-compare.js';
 import { changesOf, detachedHeads, folderName, refLabels, worktreeMarks, worktreeOptions } from './labels.js';
 import { createLogView } from './log-view.js';
-import { commitMenu, detailsMenu, diffMenu, fileMenu, joinMenus, narrowReport, refMenu, worktreeMenu } from './menus.js';
+import { commitMenu, detailsMenu, diffMenu, fileActionsMenu, fileMenu, joinMenus, narrowReport, refMenu, worktreeMenu } from './menus.js';
 import { followTarget, navigationStep } from './navigate.js';
 import { isShowing, keepsRange, notesByPane, notesOn, reportedNote } from './notes.js';
 import { createNewBranchView } from './new-branch-view.js';
@@ -102,6 +102,7 @@ import { layoutTimeline, mainBranch } from './timeline.js';
 import { createTimelineView } from './timeline-view.js';
 import { TOOL_NAMES, activeItems, commandTools, isActive, keyTool, offerText, parseModeReply, shownControls, targetTool } from './tools.js';
 import { followUncommitted, toggleState, uncommittedSummary } from './uncommitted.js';
+import { archiveName, cardActions, fileActions, getBackNotice, offersFileActions, saveNotice, undoNotice, versionLabel } from './version-actions.js';
 import { fill, vocabulary } from './words.js';
 import { createWorktreesView } from './worktrees-view.js';
 
@@ -158,6 +159,7 @@ const agentsToggle = document.querySelector('#agents');
 const websiteToggle = document.querySelector('#website');
 const search = document.querySelector('#search');
 const notice = document.querySelector('#notice');
+const noticeAction = document.querySelector('#notice-action');
 const cleanupOpen = document.querySelector('#cleanup-open');
 const panesRoot = document.querySelector('.panes');
 const detailsPane = document.querySelector('#details');
@@ -170,6 +172,8 @@ const details = createDetailsView(detailsPane, {
   onSelectNote: pickNote,
   onContextMenu: showDetailsMenu,
   commentActions,
+  onGetBack: () => getBack(state.details.hash),
+  onSaveCopy: () => saveCopy(state.details.hash),
 });
 const diff = createDiffView(document.querySelector('#diff'), {
   onLayoutChange: (value) => {
@@ -183,6 +187,8 @@ const diff = createDiffView(document.querySelector('#diff'), {
   onChooseView: chooseView,
   previewOffer: offersPreview,
   onPreview: previewChange,
+  fileActionsOffer: (change) => offersFileActions(change, state.tools),
+  onFileActions: (point) => showFileActions(state.fileLoad?.change ?? null, point),
   onSelectLines: selectLines,
   onSelectNote: pickNote,
   onAddComment: addComment,
@@ -198,6 +204,8 @@ const scroll = createChangesScroll(document.querySelector('#changes'), {
   onChooseView: chooseView,
   previewOffer: offersPreview,
   onPreview: previewChange,
+  fileActionsOffer: (change) => offersFileActions(change, state.tools),
+  onFileActions: (key, point) => showFileActions((shownChanges() ?? []).find((change) => sectionKey(change) === key) ?? null, point),
   onLayoutChange: (value) => {
     diff.setLayout(value);
     saveLayout(value);
@@ -373,6 +381,7 @@ const state = {
   downloading: null,
   finished: null,
   actionError: null,
+  noticeRun: null,
   // whether the page has asked if it fetches on open, which it does once, after its first load that read the refs
   autoFetchTaken: false,
   // what the open Clean Up overlay shows: its phase and that phase's content; null while it is closed
@@ -1015,6 +1024,7 @@ function showSync() {
   if (state.overview !== null) overview.redraw(overviewContent(worktreeStatuses(state.sessions ?? [], state.worktrees)));
   showCleanup();
   showBranches();
+  showVersionActions();
 }
 
 // load() finishes the action: the reload started here, or a refresh that supersedes it; an automatic one keeps the notice it found
@@ -2042,6 +2052,127 @@ async function switchBranch({ target, pull, upstream = null }, { inDialog = fals
   return true;
 }
 
+// the card's buttons, and the ⋯ buttons of a commit's files
+function showVersionActions() {
+  details.setActions(cardActions(state.tools, { kind: state.view }, versionGate()));
+  const files = state.view === 'commit' && (active('getBack') || active('saveCopy'));
+  diff.setFileActions(files);
+  scroll.setFileActions(files);
+}
+
+function versionGate() {
+  const reason = "The history hasn't loaded yet.";
+  return syncStates().actions ?? { getBack: { enabled: false, reason }, saveCopy: { enabled: false, reason } };
+}
+
+// a file's ⋯ menu on the shown commit, a deleted file taken from the parent its changes are compared with
+function showFileActions(change, { x, y }) {
+  const place = shownPlace();
+  const actions = change === null ? null : fileActions(change, { place, parent: place?.parent }, state.tools, versionGate());
+  if (actions !== null) showMenu(fileActionsMenu(actions, state.words), x, y);
+}
+
+// the app asks in a sheet first, for a file only when its changes or an agent's session call for it; a cancelled sheet changes nothing
+async function getBack(hash, file = null) {
+  const blocker = actionBlocker('getBack');
+  if (blocker !== null || state.refs.head.hash === null) {
+    showNotice(blocker ?? state.words.versionActions.unborn);
+    return;
+  }
+  const { head } = state.refs;
+  // a file's label is the shown commit's, even when the file comes from its parent
+  const label = versionLabel(file === null ? state.byHash.get(hash) : state.selected, Date.now(), state.words);
+  const agentSession = worktreeStatuses(state.sessions ?? [], state.worktrees).has(state.root);
+  const busy = startVersionAction('getBack');
+  let reply = null;
+  let error = null;
+  try {
+    const params = { head: { branch: head.ref, commit: head.hash }, source: hash, ...(file !== null && { file }), label, agentSession };
+    reply = await bridge.request('getBack', params);
+  } catch (failure) {
+    error = failure.message;
+  }
+  state.running = null;
+  showSync();
+  const result = error === null ? getBackNotice(reply, label, state.words, file) : { text: error, failure: true, action: null };
+  if (result === null) {
+    // an action clicked while the app asked left the busy reason
+    if (notice.textContent === busy) showNotice('');
+    return;
+  }
+  const undo = result.action === null ? null : { title: result.action.title, run: () => undoGetBack(result.action) };
+  showNotice(result.text, { failure: result.failure, action: undo });
+  reload();
+}
+
+// a blocked Undo keeps its button, so it can run once the other action is done
+async function undoGetBack(action) {
+  const blocker = actionBlocker('getBack');
+  if (blocker !== null) {
+    showNotice(blocker, { action: { title: action.title, run: () => undoGetBack(action) } });
+    return;
+  }
+  startVersionAction('getBack');
+  let outcome;
+  try {
+    outcome = { reply: await bridge.request('undoGetBack', { undo: action.undo }) };
+  } catch (failure) {
+    outcome = { error: failure.message };
+  }
+  state.running = null;
+  showSync();
+  const result = undoNotice(outcome, state.words);
+  showNotice(result.text, { failure: result.failure });
+  reload();
+}
+
+// nothing in the folder changes, so nothing reloads
+async function saveCopy(hash, file = null, name = null) {
+  const blocker = actionBlocker('saveCopy');
+  if (blocker !== null) {
+    showNotice(blocker);
+    return;
+  }
+  const busy = startVersionAction('saveCopy');
+  let reply = null;
+  let error = null;
+  try {
+    const params = file === null ? { commit: hash, name: archiveName(folderName(state.root), hash) } : { commit: hash, file, name };
+    reply = await bridge.request('saveCopy', params);
+  } catch (failure) {
+    error = failure.message;
+  }
+  state.running = null;
+  showSync();
+  if (error !== null) {
+    showNotice(error, { failure: true });
+    return;
+  }
+  const result = saveNotice(reply, state.words);
+  if (result === null) {
+    if (notice.textContent === busy) showNotice('');
+    return;
+  }
+  showNotice(result.text, { action: { title: result.action.title, run: () => revealSaved(result.action.saved) } });
+}
+
+async function revealSaved(saved) {
+  try {
+    await bridge.request('revealSaved', { saved });
+  } catch (error) {
+    showNotice(error.message, { failure: true });
+  }
+}
+
+// marks the action running, with its busy reason in the notice, and returns that reason
+function startVersionAction(name) {
+  Object.assign(state, { running: name, actionError: null });
+  const busy = syncStates().actions[name].reason;
+  showNotice(busy);
+  showSync();
+  return busy;
+}
+
 // the footer button and Repository › Clean Up… open the overlay, unless another action runs
 function openCleanup() {
   if (cleanup.isOpen()) return;
@@ -2138,11 +2269,25 @@ function showChanges() {
 }
 
 // shows `text` in the footer, red when it reports a failure, in full in its tooltip; an empty text clears it, back to the modes' failure if any
-function showNotice(text, { failure = false } = {}) {
+// `action`, { title, run }, puts a button beside it until the next notice
+function showNotice(text, { failure = false, action = null } = {}) {
   if (text === '' && state.modeNotice !== '') [text, failure] = [state.modeNotice, true];
   notice.textContent = text;
   notice.title = text;
   notice.classList.toggle('failure', failure);
+  state.noticeRun = action?.run ?? null;
+  noticeAction.hidden = action === null;
+  noticeAction.textContent = action?.title ?? '';
+  noticeAction.disabled = false;
+}
+
+// runs the notice's action once; the button stays disabled until the notice changes
+function runNoticeAction() {
+  const run = state.noticeRun;
+  if (run === null) return;
+  state.noticeRun = null;
+  noticeAction.disabled = true;
+  run();
 }
 
 function showChangesNotice(error) {
@@ -2170,7 +2315,7 @@ async function showLogMenu({ hash, label, x, y }) {
   let labelMenu = null;
   if (label?.worktreePath != null) labelMenu = labelWorktreeMenu(label);
   else if (label?.ref != null) labelMenu = await labelRefMenu(label);
-  const commitItems = commitMenu(commit, state.words);
+  const commitItems = commitMenu(commit, state.words, { busy: actionBlocker('getBack') });
   showMenu(labelMenu === null ? commitItems : joinMenus(labelMenu, commitItems), x, y);
 }
 
@@ -2237,12 +2382,14 @@ function showSectionMenu(key, { x, y, hasText, header }) {
 
 function showFileMenu({ change, x, y }) {
   const drafts = state.review === null ? 0 : reviewCounts(state.review).drafts;
-  showMenu(fileMenu(change, { place: shownPlace(), drafts }), x, y);
+  const place = shownPlace();
+  const actions = fileActions(change, { place, parent: place?.parent }, state.tools, versionGate());
+  showMenu(fileMenu(change, { place, drafts, actions, words: state.words }), x, y);
 }
 
 function showDetailsMenu({ x, y, hasText }) {
   if (state.view === 'commit' && state.selected === null) return;
-  showMenu(detailsMenu({ place: shownPlace(), commit: state.selected, hasText }, state.words), x, y);
+  showMenu(detailsMenu({ place: shownPlace(), commit: state.selected, hasText, busy: actionBlocker('getBack') }, state.words), x, y);
 }
 
 async function showMenu(menu, x, y) {
@@ -2290,6 +2437,14 @@ async function runMenuAction(action) {
   }
   if (action.kind === 'newBranch') {
     openNewBranch(action.start);
+    return;
+  }
+  if (action.kind === 'getBack') {
+    getBack(action.commit, action.file);
+    return;
+  }
+  if (action.kind === 'saveCopy') {
+    saveCopy(action.commit, action.file, action.name);
     return;
   }
   const failures = { copy: "The text couldn't be copied: {error}", link: "The link couldn't be copied: {error}", reveal: state.words.notices.reveal };
@@ -2451,7 +2606,7 @@ async function showTimelineMenu({ card, track, x, y }) {
     if (card.path !== state.root) showMenu(labelWorktreeMenu({ worktreePath: card.path, count: card.count }), x, y);
   } else if (card !== null) {
     const commit = state.byHash.get(card.hash);
-    if (commit !== undefined) showMenu(commitMenu(commit, state.words), x, y);
+    if (commit !== undefined) showMenu(commitMenu(commit, state.words, { busy: actionBlocker('getBack') }), x, y);
   } else if (track?.kind === 'draft' && track.worktree !== null) {
     showMenu(labelWorktreeMenu({ worktreePath: track.worktree, count: null }), x, y);
   } else if (track?.kind === 'draft') {
@@ -2486,6 +2641,7 @@ function showDetails() {
   const { hash } = state.details;
   const card = state.raw === null ? { userEmail: null, main: null } : { userEmail: parseUserEmail(state.raw.refs), main: mainRef() };
   details.setCommit(state.details, { labels: labelsOf(hash), agents: agentsOf(hash), isLoaded: (parent) => state.byHash.has(parent), ...card });
+  showVersionActions();
 }
 
 function mainRef() {
@@ -2786,6 +2942,7 @@ function showHistorySelection() {
 function placeDetails() {
   const card = active('timelineCard');
   details.setLayout(card ? 'card' : 'pane');
+  showVersionActions();
   panes.setDetails(!card);
   if (!card) {
     timeline.host(null);
@@ -3612,6 +3769,7 @@ rangeClose.addEventListener('click', () => {
 });
 
 cleanupOpen.addEventListener('click', openCleanup);
+noticeAction.addEventListener('click', runNoticeAction);
 
 search.addEventListener('input', applyFilter);
 search.addEventListener('keydown', (event) => {

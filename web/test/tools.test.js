@@ -15,7 +15,10 @@ const engineeringReply = recorded(modes, 'mode', { mode: 'engineering' });
 const productReply = recorded(modes, 'mode', { mode: 'product' });
 const engineering = parseModeReply(engineeringReply);
 const product = parseModeReply(productReply);
-const everySwitch = { ...engineering, on: new Set([...engineering.on, 'plainStatus', 'drafts', 'getLatest', 'taskCommits', 'plainReplies', 'sitePreview']) };
+const everySwitch = {
+  ...engineering,
+  on: new Set([...engineering.on, 'plainStatus', 'drafts', 'getLatest', 'taskCommits', 'plainReplies', 'sitePreview', 'getBack', 'saveCopy']),
+};
 const without = (...off) => ({ ...everySwitch, on: new Set([...everySwitch.on].filter((tool) => !off.includes(tool))) });
 const hidden = (tools) => Object.entries(shownControls(tools)).filter(([, shown]) => !shown).map(([control]) => control);
 const titles = (menu) => menu.items.map((item) => (item.separator ? '—' : item.copy ? '[Copy]' : item.title));
@@ -60,8 +63,8 @@ test('parseModeReply reads the fixture\'s Product reply', () => {
     own: true,
     choices: { changes: 'whatChanged', details: 'timelineCard', history: 'timeline', words: 'plainWords' },
     on: new Set([
-      'drafts', 'getLatest', 'imageCompare', 'notes', 'plainReplies', 'plainStatus', 'readingView', 'renderedMarkdown', 'reviews', 'screenshots',
-      'sitePreview', 'svgCompare', 'taskCommits', 'unsaved',
+      'drafts', 'getBack', 'getLatest', 'imageCompare', 'notes', 'plainReplies', 'plainStatus', 'readingView', 'renderedMarkdown', 'reviews',
+      'saveCopy', 'screenshots', 'sitePreview', 'svgCompare', 'taskCommits', 'unsaved',
     ]),
     error: null,
   });
@@ -249,8 +252,8 @@ test('actionTool covers every action kind the menus emit', () => {
   ];
   const kinds = new Set(menus.flatMap((menu) => [...menu.actions.values()].filter((action) => action !== null).map((action) => action.kind)));
 
-  assert.deepEqual([...kinds].sort(), ['addComment', 'commentFile', 'copy', 'link', 'newBranch', 'remove', 'reveal', 'send', 'sendReview',
-    'sendSelection', 'switch', 'switchBranch', 'uncommitted', 'work']);
+  assert.deepEqual([...kinds].sort(), ['addComment', 'commentFile', 'copy', 'getBack', 'link', 'newBranch', 'remove', 'reveal', 'saveCopy', 'send',
+    'sendReview', 'sendSelection', 'switch', 'switchBranch', 'uncommitted', 'work']);
   for (const kind of kinds) assert.doesNotThrow(() => actionTool({ kind }), kind);
 });
 
@@ -258,19 +261,40 @@ test('actionTool throws naming a kind it doesn\'t know', () => {
   assert.throws(() => actionTool({ kind: 'merge' }), /actionTool: no tool for the menu action kind "merge"/);
 });
 
-test('activeItems on Engineering\'s defaults keeps every item of a joined menu', () => {
+test('activeItems with every switch on keeps every item of a joined menu', () => {
   const menu = joinMenus(labelMenu('refs/heads/b', 'b'), commitMenu(commit, git));
 
-  assert.deepEqual(activeItems(menu, engineering), menu);
+  assert.deepEqual(activeItems(menu, everySwitch), menu);
 });
 
-test('activeItems on Product\'s defaults drops a commit\'s Send and New Branch with the separators after them', () => {
+test('activeItems on Engineering\'s defaults drops a commit\'s Restore and Save, which are off', () => {
+  assert.deepEqual(titles(activeItems(commitMenu(commit, git), engineering)), [
+    'Send Commit to Agent',
+    '—',
+    'New Branch from Here…',
+    '—',
+    'Copy Hash',
+    'Copy Subject',
+    'Copy Link',
+  ]);
+});
+
+test('activeItems on Product\'s defaults drops a commit\'s Send and New Branch with the separator after Send', () => {
   const menu = activeItems(commitMenu(commit, git), product);
 
   assert.deepEqual(
     { titles: titles(menu), ids: [...menu.actions.keys()] },
-    { titles: ['Copy Hash', 'Copy Subject', 'Copy Link'], ids: ['copy-hash', 'copy-subject', 'copy-link'] },
+    {
+      titles: ['Restore Files from This Commit…', 'Save Commit as Zip…', '—', 'Copy Hash', 'Copy Subject', 'Copy Link'],
+      ids: ['get-back', 'save-copy', 'copy-hash', 'copy-subject', 'copy-link'],
+    },
   );
+});
+
+test('activeItems drops Get back and Save a copy each while its tool is off', () => {
+  const kept = (tools) => [...activeItems(commitMenu(commit, git), tools).actions.keys()].filter((id) => id === 'get-back' || id === 'save-copy');
+
+  assert.deepEqual([kept(without('getBack')), kept(without('saveCopy')), kept(without('getBack', 'saveCopy'))], [['save-copy'], ['get-back'], []]);
 });
 
 test('activeItems keeps Show Uncommitted Changes with Unsaved changes and the timeline, and drops it with Unsaved changes and the lane graph', () => {

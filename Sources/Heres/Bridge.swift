@@ -1,5 +1,6 @@
 import AppKit
 import GitCore
+import UniformTypeIdentifiers
 import WebKit
 
 /// Answers a worktree page's bridge requests, keeps its preferences, and sends it events.
@@ -38,6 +39,8 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     private var isClosed = false
     private let screenshotsFolder: URL
     private var screenshots = ScreenshotLedger()
+    private var undoEntry: (id: String, undo: UndoGetBack)?
+    private var savedFiles: [String: URL] = [:]
     /// The page's count of unsent comments, as its latest `setReview` or `sendReview` gave it.
     private(set) var unsentComments = 0
 
@@ -130,10 +133,12 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         send(.replies)
     }
 
-    /// Stops storing the page's selection reports and reviews, and deletes its screenshots, once the page has closed.
+    /// Stops storing the page's selection reports and reviews, deletes its screenshots, and drops its Undo and saved files, once the page has closed.
     func close() {
         isClosed = true
         Screenshots.delete(screenshots.takeAll())
+        undoEntry = nil
+        savedFiles = [:]
     }
 
     private static func decode(_ body: Any) throws(GitError) -> BridgeRequest {
@@ -287,10 +292,89 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         case .discardScreenshots(let paths):
             Screenshots.delete(screenshots.take(paths))
             return .success([:])
+        case .getBack(let request, let label):
+            return await getBack(request, label: label)
+        case .undoGetBack(let id):
+            return await undoGetBack(id)
+        case .saveCopy(let commit, let file, let name):
+            return await saveCopy(commit, file: file, name: name)
+        case .revealSaved(let id):
+            guard !isClosed else { return Self.windowClosed }
+            guard let url = savedFiles[id] else { return Self.unknownID }
+            guard FileManager.default.fileExists(atPath: url.path) else {
+                return .failure(code: "revealFailed", message: "The saved file is no longer there.")
+            }
+            NSWorkspace.shared.activateFileViewerSelecting([url])
+            return .success([:])
         }
     }
 
     private static let windowClosed = BridgeReply.failure(code: "windowClosed", message: "The window was closed.")
+    private static let unknownID = BridgeReply.failure(code: "unknownId", message: "This is no longer available.")
+
+    // a successful Get back replaces the window's Undo entry; one finishing after the window closed keeps none
+    private func getBack(_ request: GetBackRequest, label: String) async -> BridgeReply {
+        guard !isClosed else { return Self.windowClosed }
+        let result: GetBackResult?
+        do throws(GitError) {
+            result = try await client.getBack(request) { question in await self.askGetBack(question, label: label) }
+        } catch {
+            return BridgeReply(error)
+        }
+        guard !isClosed else { return Self.windowClosed }
+        guard let result else { return .getBack(nil) }
+        let id = UUID().uuidString
+        undoEntry = (id, result.undo)
+        return .getBack((stash: result.stashName, undo: id))
+    }
+
+    // the entry is taken while Undo runs, so a second request can't run it too, and put back when Undo fails, since nothing changed
+    private func undoGetBack(_ id: String) async -> BridgeReply {
+        guard !isClosed else { return Self.windowClosed }
+        guard let entry = undoEntry, entry.id == id else { return Self.unknownID }
+        undoEntry = nil
+        do throws(GitError) {
+            return .undoGetBack(try await client.undoGetBack(entry.undo))
+        } catch {
+            if !isClosed, undoEntry == nil { undoEntry = entry }
+            return BridgeReply(error)
+        }
+    }
+
+    // asks Get back's question in a sheet on the window; no window answers no
+    private func askGetBack(_ question: GetBackQuestion, label: String) async -> Bool {
+        guard let window = webView?.window else { return false }
+        let tools = repositoryTools, text = AppWords.getBackQuestion(question, label: label, folder: client.repo.name, tools)
+        let alert = NSAlert()
+        alert.messageText = text.message
+        alert.informativeText = text.detail
+        alert.addButton(withTitle: AppWords.text(.getBackButton, tools))
+        alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
+        return await alert.beginSheetModal(for: window) == .alertFirstButtonReturn
+    }
+
+    // asks where to save in a sheet, then writes the version as a zip or the file there; the panel asks before replacing
+    private func saveCopy(_ commit: CommitHash, file: RepoPath?, name: String) async -> BridgeReply {
+        guard !isClosed, let window = webView?.window else { return Self.windowClosed }
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = name
+        let fileExtension = (name as NSString).pathExtension
+        if !fileExtension.isEmpty, let type = UTType(filenameExtension: fileExtension) { panel.allowedContentTypes = [type] }
+        guard await panel.beginSheetModal(for: window) == .OK, let url = panel.url else { return .saveCopy(nil) }
+        do throws(GitError) {
+            if let file {
+                try await client.saveFile(commit, path: file, to: url)
+            } else {
+                try await client.saveArchive(commit, prefix: GitClient.archivePrefix(fileName: url.lastPathComponent), to: url)
+            }
+        } catch {
+            return BridgeReply(error)
+        }
+        guard !isClosed else { return Self.windowClosed }
+        let id = UUID().uuidString
+        savedFiles[id] = url
+        return .saveCopy((id: id, name: url.lastPathComponent))
+    }
 
     // crops the view around the target and writes the PNG; a page that closed meanwhile gets none
     private func screenshot(_ request: ScreenshotRequest) async -> BridgeReply {
