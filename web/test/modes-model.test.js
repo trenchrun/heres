@@ -142,6 +142,7 @@ test('modeRows gives Engineering a heading per region, a choice row per choice r
     ['fileViews', 'switch', 'sitePreview', false],
     ['workingState', 'switch', 'uncommitted', true],
     ['workingState', 'switch', 'unsaved', false],
+    ['workingState', 'switch', 'keptVersions', false],
     ['workingState', 'switch', 'worktrees', true],
     ['workingState', 'switch', 'drafts', false],
     ['workingState', 'switch', 'ranges', true],
@@ -239,6 +240,23 @@ test('modeRows describes the new switches', () => {
     ],
     ['Plain replies', 'Asks agents to reply to review comments in plain words, without code, file names or git terms.'],
   ]);
+});
+
+test('modeRows names and describes Heres\' versions after Unsaved changes, on in Product and off in Engineering', () => {
+  const row = (mode) => {
+    const rows = modeRows(parseModesReply(reply()), mode).filter((candidate) => candidate.region.id === 'workingState');
+    return rows[rows.findIndex((candidate) => candidate.id === 'unsaved') + 1];
+  };
+
+  assert.deepEqual(['engineering', 'product'].map((mode) => [row(mode).id, row(mode).label, row(mode).value, row(mode).cost]), [
+    ['keptVersions', 'Heres\' versions', false, null],
+    ['keptVersions', 'Heres\' versions', true, null],
+  ]);
+  assert.equal(
+    row('product').description,
+    'Shows the versions Heres keeps of a folder in the timeline, and offers to keep them. Versions are kept per folder, in its .git or, '
+      + 'for a folder without git, in Heres\' own folder. Takes effect with the timeline.',
+  );
 });
 
 test('modeRows gives Task commits and Plain replies their cost lines from the reply\'s costs', () => {

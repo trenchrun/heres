@@ -28,6 +28,7 @@ export const TOOL_NAMES = {
   workingState: 'Working state',
   uncommitted: 'Uncommitted',
   unsaved: 'Unsaved changes',
+  keptVersions: 'Heres\' versions',
   worktrees: 'Worktrees',
   drafts: 'Drafts',
   ranges: 'Ranges',

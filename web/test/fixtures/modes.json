@@ -55,6 +55,7 @@
             "getBack",
             "getLatest",
             "imageCompare",
+            "keptVersions",
             "notes",
             "plainReplies",
             "plainStatus",
@@ -175,6 +176,11 @@
                     {
                       "customized" : false,
                       "id" : "unsaved",
+                      "on" : false
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "keptVersions",
                       "on" : false
                     },
                     {
@@ -375,6 +381,11 @@
                     {
                       "customized" : false,
                       "id" : "unsaved",
+                      "on" : true
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "keptVersions",
                       "on" : true
                     },
                     {
