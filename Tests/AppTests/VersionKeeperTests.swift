@@ -142,6 +142,13 @@ private final class Keeping {
         return keeper
     }
 
+    func book() throws -> URL {
+        let book = folder.appendingPathComponent("book", isDirectory: true)
+        try FileManager.default.createDirectory(at: book, withIntermediateDirectories: true)
+        try Data("one\n".utf8).write(to: book.appendingPathComponent("chapter.txt"))
+        return book
+    }
+
     func changed(_ root: URL) {
         watcher(root)?.onWorkingTreeChange()
     }
@@ -438,6 +445,74 @@ private final class Keeping {
         #expect(try KeptFolders.read(from: keeping.keptFile).repositories == [])
         #expect(!keeper.keeps(repository: RepoKey(root: client.repo.commonDir)))
         #expect(!keeping.watchers.contains { $0.isWatching })
+    }
+
+    @Test func aNewHistoryIsWatchedAndRecordsAfterAnEdit() async throws {
+        let keeping = try Keeping()
+        defer { keeping.remove() }
+        let folder = try keeping.book()
+        let keeper = await keeping.started()
+
+        let history = try await keeper.keepHistory(of: folder)
+        let first = try await history.versionCount()
+        try Data("two\n".utf8).write(to: folder.appendingPathComponent("chapter.txt"))
+        keeping.changed(folder)
+        await keeping.advance(seconds: 60)
+
+        #expect(first == 1)
+        #expect(try await history.versionCount() == 2)
+        #expect(keeper.keeps(repository: RepoKey(root: history.repo.commonDir)))
+    }
+
+    @Test func startTrackingKeepsTheNewRepositoryAndDeletesTheHistory() async throws {
+        let keeping = try Keeping()
+        defer { keeping.remove() }
+        let folder = try keeping.book()
+        let keeper = await keeping.started()
+        let history = try await keeper.keepHistory(of: folder)
+
+        let repository = try await keeper.startTracking(history)
+        await keeper.idle()
+        try Data("two\n".utf8).write(to: folder.appendingPathComponent("chapter.txt"))
+        keeping.changed(folder)
+        await keeping.advance(seconds: 60)
+
+        let key = RepoKey(root: repository.repo.commonDir)
+        #expect(try KeptFolders.read(from: keeping.keptFile).keepsVersions(commonDir: repository.repo.commonDir))
+        #expect(keeper.keeps(repository: key))
+        #expect(!keeper.keeps(repository: RepoKey(root: history.repo.commonDir)))
+        #expect(FolderHistory.find(for: folder, in: keeping.histories) == nil)
+        #expect(try await repository.versionCount() == 2)
+        #expect(keeping.watchers.filter(\.isWatching).count == 1)
+    }
+
+    @Test func afterStoppingAHistoryNothingIsWatched() async throws {
+        let keeping = try Keeping()
+        defer { keeping.remove() }
+        let folder = try keeping.book()
+        let keeper = await keeping.started()
+        let history = try await keeper.keepHistory(of: folder)
+
+        try await keeper.deleteHistory(history)
+        try Data("two\n".utf8).write(to: folder.appendingPathComponent("chapter.txt"))
+        keeping.changed(folder)
+        await keeping.advance(seconds: 60)
+
+        #expect(FolderHistory.find(for: folder, in: keeping.histories) == nil)
+        #expect(!keeper.keeps(repository: RepoKey(root: history.repo.commonDir)))
+        #expect(!keeping.watchers.contains { $0.isWatching })
+        #expect(keeper.failure(of: RepoKey(root: history.repo.commonDir)) == nil)
+    }
+
+    @Test func aRepositorysClientCantStopAHistory() async throws {
+        let (repo, keeping) = try keptRepo()
+        defer { clean(repo, keeping) }
+        let keeper = await keeping.started()
+        let client = try await open(repo, keeping)
+
+        await #expect(throws: GitError.self) { try await keeper.deleteHistory(client) }
+        #expect(FileManager.default.fileExists(atPath: client.repo.gitDir))
+        #expect(keeper.keeps(repository: RepoKey(root: client.repo.commonDir)))
     }
 }
 

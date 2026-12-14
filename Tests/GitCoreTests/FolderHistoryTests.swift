@@ -289,6 +289,31 @@ private let day: TimeInterval = 86_400
         #expect(FileManager.default.fileExists(atPath: scene.folder.appendingPathComponent(".git").path))
     }
 
+    @Test func initRepositoryMakesARepositoryWithoutCommitsOnTheDefaultBranch() async throws {
+        let scene = try Scene()
+        defer { scene.remove() }
+
+        let repository = try await GitClient.initRepository(scene.folder, runner: scene.runner)
+
+        #expect(repository.repo.history == "git")
+        #expect(repository.repo.root == scene.realFolder)
+        #expect(!repository.repo.hasCommits)
+        #expect(try scene.git(["symbolic-ref", "HEAD"], in: scene.folder) == "refs/heads/main\n")
+    }
+
+    @Test func initRepositoryIsRefusedWhenTheFolderHoldsGit() async throws {
+        let scene = try Scene()
+        defer { scene.remove() }
+        try scene.write(".git", "gitdir: elsewhere\n")
+
+        await #expect {
+            try await GitClient.initRepository(scene.folder, runner: scene.runner)
+        } throws: { error in
+            guard case GitError.failed(_, let stderr) = error else { return false }
+            return stderr.contains("“\(scene.folder.path)/.git” already exists")
+        }
+    }
+
     @Test func deletingAHistoryRemovesIt() async throws {
         let scene = try Scene()
         defer { scene.remove() }

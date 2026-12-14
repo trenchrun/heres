@@ -274,6 +274,42 @@ private struct Folder {
         #expect(shown(repository) == ["fetchRemotes:"])
     }
 
+    @Test(arguments: [false, true])
+    func aHistorysWindowSwapsKeepVersionsForStartTrackingAndStop(history: Bool) {
+        let repository = menu([
+            #selector(RepoWindowController.refreshRepo(_:)), nil, #selector(RepoWindowController.toggleKeptVersions(_:)),
+            #selector(RepoWindowController.startTrackingFolder(_:)), #selector(RepoWindowController.stopKeepingFolder(_:)),
+        ])
+
+        MainMenu.showItems(of: ToolCatalog.defaults(.product), in: repository, history: history)
+
+        #expect(shown(repository) == (history
+            ? ["refreshRepo:", "-", "startTrackingFolder:", "stopKeepingFolder:"] : ["refreshRepo:", "-", "toggleKeptVersions:"]))
+    }
+
+    @Test func aHistorysWindowHidesTheItemsOfToolsItsPageHides() {
+        let repository = menu([
+            #selector(RepoWindowController.focusSearch(_:)), #selector(RepoWindowController.fetchRemotes(_:)),
+            #selector(RepoWindowController.pullBranch(_:)), #selector(RepoWindowController.getLatest(_:)),
+            #selector(RepoWindowController.switchBranch(_:)), #selector(RepoWindowController.newBranch(_:)),
+            #selector(RepoWindowController.cleanUp(_:)), #selector(RepoWindowController.addComment(_:)),
+        ])
+        var tools = ToolCatalog.defaults(.engineering)
+        tools.on.formUnion(["laneGraph", "fetch", "pull", "getLatest", "switch", "newBranch", "cleanUp", "reviews"])
+
+        MainMenu.showItems(of: tools, in: repository, history: true)
+
+        #expect(shown(repository) == ["addComment:"])
+    }
+
+    @Test func noWindowShowsNeitherHistoryItem() {
+        let repository = menu([#selector(RepoWindowController.startTrackingFolder(_:)), #selector(RepoWindowController.stopKeepingFolder(_:))])
+
+        MainMenu.showItems(of: nil, in: repository)
+
+        #expect(shown(repository) == [])
+    }
+
     @Test func aSeparatorBetweenHiddenItemsIsHiddenToo() {
         let edit = menu([
             #selector(NSText.copy(_:)), nil, #selector(RepoWindowController.sendSelection(_:)), #selector(RepoWindowController.addComment(_:)), nil,

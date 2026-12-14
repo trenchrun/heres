@@ -338,7 +338,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 let runner = GitRunner(git: try GitLocator.find(), environment: ProcessInfo.processInfo.environment)
                 // git is found now, if it was missing at launch
                 keeper.start()
-                let page = show(try await GitClient.open(target.folder, runner: runner), background: target.background)
+                guard let client = try await client(for: target.folder, runner: runner) else { return }
+                let page = show(client, background: target.background)
                 if let notes {
                     page.showNotes(notes)
                 } else if target.commit != nil || target.uncommitted {
@@ -350,6 +351,73 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 showFailure("Heres can't open “\(target.folder.lastPathComponent)”.", error)
             }
         }
+    }
+
+    // nil when the user chose not to open a folder outside any repository
+    private func client(for folder: URL, runner: GitRunner) async throws(GitError) -> GitClient? {
+        let opened: Result<GitClient, GitError>
+        do throws(GitError) {
+            opened = .success(try await GitClient.open(folder, runner: runner))
+        } catch {
+            opened = .failure(error)
+        }
+        let openError: GitError? = if case .failure(let error) = opened { error } else { nil }
+        switch FolderOpening.decide(folder, openError: openError, histories: FolderHistory.folderURL) {
+        case .repository, .notAFolder: return try opened.get()
+        case .history: return try await GitClient.open(folder, runner: runner, histories: FolderHistory.folderURL)
+        case .ask: return await askToKeep(URL(fileURLWithPath: RepoKey(root: folder.path).path, isDirectory: true), runner: runner)
+        }
+    }
+
+    // the question, in the default mode's words, then the history or repository it asked for; nil when cancelled or failed
+    private func askToKeep(_ folder: URL, runner: GitRunner) async -> GitClient? {
+        let tools = modes.defaultTools, name = folder.lastPathComponent
+        let question = AppWords.folderQuestion(folder: name, tools)
+        let alert = NSAlert()
+        alert.messageText = question.message
+        alert.informativeText = question.detail
+        alert.addButton(withTitle: question.keep)
+        alert.addButton(withTitle: question.startTracking)
+        alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
+        NSApp.activate()
+        switch alert.runModal() {
+        case .alertFirstButtonReturn:
+            do throws(GitError) {
+                return try await keeper.keepHistory(of: folder)
+            } catch {
+                showFailure(AppWords.text(.keepFolderFailed, tools, ["name": name]), error)
+                return nil
+            }
+        case .alertSecondButtonReturn:
+            return await startTracking(folder, runner: runner, tools: tools)
+        default:
+            return nil
+        }
+    }
+
+    // keeps versions of the new repository when the default mode has Heres' versions on
+    private func startTracking(_ folder: URL, runner: GitRunner, tools: ResolvedTools) async -> GitClient? {
+        let question = AppWords.startTrackingQuestion(folder: folder.lastPathComponent, versions: nil, tools)
+        let alert = NSAlert()
+        alert.messageText = question.message
+        alert.informativeText = question.detail
+        alert.addButton(withTitle: question.button)
+        alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
+        guard alert.runModal() == .alertFirstButtonReturn else { return nil }
+        let client: GitClient
+        do throws(GitError) {
+            client = try await GitClient.initRepository(folder, runner: runner)
+        } catch {
+            showFailure("Heres couldn't start tracking “\(folder.lastPathComponent)”.", error)
+            return nil
+        }
+        guard tools.isActive("keptVersions") else { return client }
+        do throws(GitError) {
+            try await keeper.setKeeps(true, client: client)
+        } catch {
+            showFailure("Heres couldn't keep versions of “\(folder.lastPathComponent)”.", error)
+        }
+        return client
     }
 
     private func showReplies(_ id: UUID, in folder: URL) {
@@ -376,7 +444,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if !background { existing.showWindow(nil) }
         } else {
             let controller = RepoWindowController(
-                client: client, selections: selections, agentStatus: agentStatus, modes: modes, keeper: keeper
+                client: client, selections: selections, agentStatus: agentStatus, modes: modes, keeper: keeper,
+                showRepository: { [weak self] repository in _ = self?.show(repository, background: false) }
             ) { [weak self] key in
                 self?.windows[key] = nil
             }

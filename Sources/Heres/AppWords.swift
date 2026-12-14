@@ -9,6 +9,8 @@ enum AppText: String, CaseIterable, Sendable {
     case connectClaude, connectClaudeMarketplace, connectClaudeInstall, connectClaudeUpdate, connectClaudeEnable, connectClaudeDetail
     case connectButton, reconnectButton, gitMissing, gitMissingDetail, installGitTools
     case keepVersionsItem, keepVersions, keepVersionsDetail, keepVersionsButton, stopVersions, stopVersionsDetail, stopVersionsButton
+    case folderQuestionDetail, startTrackingWithGit, keepFolderFailed, stopHistoryDetail
+    case startTracking, startTrackingDetail, startTrackingVersion, startTrackingVersions, startTrackingButton
 }
 
 /// The app's two vocabularies; each text is a template with {placeholders}.
@@ -60,6 +62,17 @@ enum AppWords {
         .stopVersions: "Stop keeping versions of “{name}”?",
         .stopVersionsDetail: "Heres stops, and deletes the {versions} it kept under refs/heres/. Commits made by you or an agent stay.",
         .stopVersionsButton: "Stop and Delete",
+        .folderQuestionDetail: "Heres can keep a version of this folder each time its files settle, in its own folder, without changing anything in yours. "
+            + "Start Tracking creates a Git repository in a hidden .git folder in it instead, which agents and GitHub can use.",
+        .startTrackingWithGit: "Start Tracking with Git…",
+        .keepFolderFailed: "Heres can't keep versions of “{name}”.",
+        .stopHistoryDetail: "Heres deletes the {versions} it kept of this folder. The folder and its files don't change.",
+        .startTracking: "Start tracking “{name}” with Git?",
+        .startTrackingDetail: "Heres runs git init, which creates a repository without commits in a hidden .git folder in “{name}”, "
+            + "which agents and GitHub can use.",
+        .startTrackingVersion: "The 1 version Heres kept comes along, under refs/heres/, and Heres goes on keeping versions of it.",
+        .startTrackingVersions: "The {count} versions Heres kept come along, under refs/heres/, and Heres goes on keeping versions of it.",
+        .startTrackingButton: "Start Tracking",
     ]
 
     static let plainWords: [AppText: String] = [
@@ -111,6 +124,16 @@ enum AppWords {
         .stopVersions: "Stop keeping versions of “{name}”?",
         .stopVersionsDetail: "Heres stops, and deletes the {versions} it kept. Versions saved by you or an agent stay.",
         .stopVersionsButton: "Stop and Delete",
+        .folderQuestionDetail: "Heres can keep a version of this folder each time its files settle, in its own folder, without changing anything in yours. "
+            + "Start Tracking creates a hidden .git folder in it instead, which agents and GitHub can use.",
+        .startTrackingWithGit: "Start Tracking with Git…",
+        .keepFolderFailed: "Heres can't keep versions of “{name}”.",
+        .stopHistoryDetail: "Heres deletes the {versions} it kept of this folder. The folder and its files don't change.",
+        .startTracking: "Start tracking “{name}” with Git?",
+        .startTrackingDetail: "Heres creates a hidden .git folder in “{name}”, which agents and GitHub can use.",
+        .startTrackingVersion: "The 1 version Heres kept comes along, and Heres goes on keeping versions of it.",
+        .startTrackingVersions: "The {count} versions Heres kept come along, and Heres goes on keeping versions of it.",
+        .startTrackingButton: "Start Tracking",
     ]
 
     /// The table for a repository's tools: plain words while plainWords is chosen, else git terms, as for no window.
@@ -159,6 +182,24 @@ enum AppWords {
     static func stopVersionsQuestion(folder: String, count: Int, _ tools: ResolvedTools?) -> (message: String, detail: String, button: String) {
         let versions = count == 1 ? "1 version" : "\(count) versions"
         return (text(.stopVersions, tools, ["name": folder]), text(.stopVersionsDetail, tools, ["versions": versions]), text(.stopVersionsButton, tools))
+    }
+
+    /// The question when opening a folder outside any repository: its title, detail, and the Keep Versions and Start Tracking buttons.
+    static func folderQuestion(folder: String, _ tools: ResolvedTools?) -> (message: String, detail: String, keep: String, startTracking: String) {
+        (text(.keepVersions, tools, ["name": folder]), text(.folderQuestionDetail, tools), text(.keepVersionsButton, tools), text(.startTrackingWithGit, tools))
+    }
+
+    /// The sheet before Start tracking a folder, with the count of its history's versions when it has one: its title, detail and button.
+    static func startTrackingQuestion(folder: String, versions: Int?, _ tools: ResolvedTools?) -> (message: String, detail: String, button: String) {
+        var detail = [text(.startTrackingDetail, tools, ["name": folder])]
+        if let versions { detail.append(text(versions == 1 ? .startTrackingVersion : .startTrackingVersions, tools, ["count": String(versions)])) }
+        return (text(.startTracking, tools, ["name": folder]), detail.joined(separator: " "), text(.startTrackingButton, tools))
+    }
+
+    /// The sheet before deleting a folder's history, with the count of its versions: its title, detail and button.
+    static func stopHistoryQuestion(folder: String, count: Int, _ tools: ResolvedTools?) -> (message: String, detail: String, button: String) {
+        let versions = count == 1 ? "1 version" : "\(count) versions"
+        return (text(.stopVersions, tools, ["name": folder]), text(.stopHistoryDetail, tools, ["versions": versions]), text(.stopVersionsButton, tools))
     }
 
     /// A text from the table for `tools`, filled from `values`.

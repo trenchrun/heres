@@ -142,19 +142,45 @@ final class VersionKeeper {
             kept = try KeptFolders.set(true, commonDir: key.path, in: keptFile)
             if runner != nil { await addRepository(key, reportingFailure: true) }
         } else {
-            let repository = repositories[key]
-            repository?.stopping = true
-            await repository?.last?.value
-            do throws(GitError) {
+            try await retire(key) { () async throws(GitError) in
                 try await client.deleteVersions()
                 kept = try KeptFolders.set(false, commonDir: key.path, in: keptFile)
-            } catch {
-                repository?.stopping = false
-                throw error
             }
-            if let repository { remove(repository) }
-            failures[key] = nil
         }
+        onChange?([key])
+    }
+
+    /// Creates the folder's history, recording its first version, and watches it; throws `folderTooBig` when the folder exceeds a limit.
+    func keepHistory(of folder: URL) async throws(GitError) -> GitClient {
+        start()
+        guard let runner else { throw .failed(exitCode: -1, stderr: "Heres can't keep versions of \(folder.path): it can't run git.") }
+        try createHistories()
+        let client = try await FolderHistory.create(for: folder, in: histories, runner: runner, at: now())
+        addHistory(client, opening: false)
+        onChange?([RepoKey(root: client.repo.commonDir)])
+        return client
+    }
+
+    /// Turns the client's folder history into a Git repository that keeps versions, and stops watching the history; returns the repository.
+    func startTracking(_ client: GitClient) async throws(GitError) -> GitClient {
+        let key = RepoKey(root: client.repo.commonDir)
+        let tracked = try await retire(key) { () async throws(GitError) in try await client.startTracking() }
+        onChange?([key])
+        let trackedKey = RepoKey(root: tracked.repo.commonDir)
+        // the history is gone either way, so a failure to keep the repository's versions shows in its window
+        do throws(GitError) {
+            try await setKeeps(true, client: tracked)
+        } catch {
+            log("Heres can't keep versions of \(tracked.repo.root)", error)
+            fail(trackedKey, error)
+        }
+        return tracked
+    }
+
+    /// Deletes the client's folder history and stops watching it; refuses a repository.
+    func deleteHistory(_ client: GitClient) async throws(GitError) {
+        let key = RepoKey(root: client.repo.commonDir)
+        try await retire(key) { () throws(GitError) in try client.deleteHistory() }
         onChange?([key])
     }
 
@@ -256,7 +282,6 @@ final class VersionKeeper {
 
     private func addHistory(_ history: URL, folder: URL) async {
         guard let runner else { return }
-        let key = RepoKey(root: history.path)
         let client: GitClient
         do throws(GitError) {
             client = try await GitClient.open(folder, runner: runner, histories: histories)
@@ -265,11 +290,17 @@ final class VersionKeeper {
             return
         }
         // a folder now inside a repository opens that repository, which only its own switch keeps
-        guard client.repo.history == "heres", RepoKey(root: client.repo.commonDir) == key, repositories[key] == nil else { return }
+        guard client.repo.history == "heres", RepoKey(root: client.repo.commonDir) == RepoKey(root: history.path) else { return }
+        addHistory(client, opening: true)
+    }
+
+    private func addHistory(_ client: GitClient, opening: Bool) {
+        let key = RepoKey(root: client.repo.commonDir)
+        guard repositories[key] == nil else { return }
         let repository = Repository(key: key, isHistory: true)
         repositories[key] = repository
         watch(client, in: repository)
-        enqueue(.opened, worktree: RepoKey(root: client.repo.root), in: repository)
+        if opening { enqueue(.opened, worktree: RepoKey(root: client.repo.root), in: repository) }
     }
 
     // watches the listed worktrees not yet watched, recording them when `opening`, and stops watching those no longer listed
@@ -320,6 +351,23 @@ final class VersionKeeper {
     private func stop(_ worktree: KeptWorktree) {
         worktree.watcher.stop()
         worktree.cancelTimers()
+    }
+
+    // stops recording the repository while `work` runs, and for good once it succeeds
+    private func retire<T>(_ key: RepoKey, _ work: () async throws(GitError) -> T) async throws(GitError) -> T {
+        let repository = repositories[key]
+        repository?.stopping = true
+        await repository?.last?.value
+        let result: T
+        do throws(GitError) {
+            result = try await work()
+        } catch {
+            repository?.stopping = false
+            throw error
+        }
+        if let repository { remove(repository) }
+        failures[key] = nil
+        return result
     }
 
     private func remove(_ repository: Repository) {

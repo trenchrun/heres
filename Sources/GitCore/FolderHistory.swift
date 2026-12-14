@@ -168,20 +168,23 @@ extension GitClient {
         }
     }
 
+    /// Runs `git init` in a folder outside any repository, on the user's `init.defaultBranch` or `main`, and opens the new repository.
+    public static func initRepository(_ folder: URL, runner: GitRunner) async throws(GitError) -> GitClient {
+        try await initGit(in: folder, runner: runner.withoutGitDir)
+        return try await open(folder, runner: runner.withoutGitDir)
+    }
+
     /// Runs `git init` in the folder, brings the history's versions into it, deletes the history, and opens the new repository.
     public func startTracking() async throws(GitError) -> GitClient {
         try requireHistory()
-        let gitFolder = root.appendingPathComponent(".git")
-        guard (try? FileManager.default.attributesOfItem(atPath: gitFolder.path)) == nil else {
-            throw .failed(exitCode: -1, stderr: "Heres can't start tracking \(repo.root) with Git: “\(gitFolder.path)” already exists.")
-        }
+        try Self.requireNoGit(in: root)
         // the folder's own commands find the new repository from the folder
         let folderRunner = runner.withoutGitDir
         do {
-            let configured = try await folderRunner.run(.defaultBranch, in: root).trimmingCharacters(in: .newlines)
-            _ = try await folderRunner.run(.initRepository(branch: configured.isEmpty ? "main" : configured), in: root)
+            try await Self.initGit(in: root, runner: folderRunner)
             _ = try await folderRunner.run(.fetchVersions(from: URL(fileURLWithPath: repo.gitDir, isDirectory: true)), in: root)
         } catch {
+            let gitFolder = root.appendingPathComponent(".git")
             guard (try? FileManager.default.attributesOfItem(atPath: gitFolder.path)) != nil,
                 case .failure(_, let message) = BridgeReply(error)
             else { throw error }
@@ -189,6 +192,19 @@ extension GitClient {
         }
         try deleteHistory()
         return try await GitClient.open(root, runner: folderRunner)
+    }
+
+    private static func initGit(in root: URL, runner: GitRunner) async throws(GitError) {
+        try requireNoGit(in: root)
+        let configured = try await runner.run(.defaultBranch, in: root).trimmingCharacters(in: .newlines)
+        _ = try await runner.run(.initRepository(branch: configured.isEmpty ? "main" : configured), in: root)
+    }
+
+    private static func requireNoGit(in root: URL) throws(GitError) {
+        let gitFolder = root.appendingPathComponent(".git")
+        guard (try? FileManager.default.attributesOfItem(atPath: gitFolder.path)) == nil else {
+            throw .failed(exitCode: -1, stderr: "Heres can't start tracking \(root.path) with Git: “\(gitFolder.path)” already exists.")
+        }
     }
 
     private func requireHistory() throws(GitError) {
