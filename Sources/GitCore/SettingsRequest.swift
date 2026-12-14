@@ -15,6 +15,8 @@ public enum SettingsRequest: Sendable, Equatable {
     case copyText(String)
     case openFolder
     case closeSetup
+    case setUpdateCheck(Bool)
+    case checkForUpdates
 
     /// The most characters `copyText` takes.
     public static let copyTextLimit = 10_000
@@ -25,7 +27,7 @@ public enum SettingsRequest: Sendable, Equatable {
     ]
     private static let setupKinds: [String: SettingsRequest] = [
         "setup": .setup, "claudeStatus": .claudeStatus, "connectClaude": .connectClaude, "installGitTools": .installGitTools,
-        "openFolder": .openFolder, "closeSetup": .closeSetup,
+        "openFolder": .openFolder, "closeSetup": .closeSetup, "checkForUpdates": .checkForUpdates,
     ]
 
     /// Decodes a payload's kind and params; throws `invalidRequest` naming the field at fault.
@@ -85,6 +87,10 @@ public enum SettingsRequest: Sendable, Equatable {
                 throw .invalidRequest(field: "text", reason: "expected a string of at most \(copyTextLimit) characters")
             }
             return .copyText(text)
+        case "setUpdateCheck":
+            try rejectParams(params, except: ["on"])
+            guard case .bool(let on) = params["on"] else { throw .invalidRequest(field: "on", reason: "expected true or false") }
+            return .setUpdateCheck(on)
         default: throw .invalidRequest(field: "kind", reason: "unknown kind \"\(kind)\"")
         }
     }

@@ -134,6 +134,12 @@ enum Eligibility: Sendable, Equatable {
         self.now = now
     }
 
+    /// The stored switch for automatic checks, on while unset.
+    var checksAutomatically: Bool {
+        get { defaults.object(forKey: Self.checksKey) as? Bool ?? true }
+        set { defaults.set(newValue, forKey: Self.checksKey) }
+    }
+
     /// The feed from `HERES_UPDATE_FEED` in the environment, else `defaultFeed`.
     static func feed(environment: [String: String]) -> URL {
         environment["HERES_UPDATE_FEED"].flatMap { URL(string: $0) } ?? defaultFeed
@@ -141,7 +147,7 @@ enum Eligibility: Sendable, Equatable {
 
     /// The newer release to show, when automatic checks are on, Heres can install, a day has passed, and it isn't skipped.
     func checkIfDue() async -> Release? {
-        guard defaults.object(forKey: Self.checksKey) as? Bool ?? true, eligibility == .canInstall else { return nil }
+        guard checksAutomatically, eligibility == .canInstall else { return nil }
         if let last = defaults.object(forKey: Self.lastCheckKey) as? Date, now().timeIntervalSince(last) < Self.interval { return nil }
         do throws(UpdateError) {
             guard let release = try await check(), release.version.description != defaults.string(forKey: Self.skippedKey) else { return nil }

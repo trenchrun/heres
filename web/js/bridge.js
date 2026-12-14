@@ -99,7 +99,10 @@ const MODES_ERROR = `Invalid tools.product.notes in ${SUPPORT}/modes.json: expec
 const SETTINGS_KINDS = new Set(['settings', 'setSettings', 'resetSettings']);
 const MODES_KINDS = new Set(['modes', 'setDefaultMode', 'setTools', 'resetTools', 'resetModes']);
 const MODES = ['engineering', 'product'];
-const SETUP_KINDS = new Set(['setup', 'claudeStatus', 'connectClaude', 'installGitTools']);
+const SETUP_KINDS = new Set(['setup', 'claudeStatus', 'connectClaude', 'installGitTools', 'setUpdateCheck']);
+// the mock app's version, and ?updateCheckError's failed write of the update switch
+const MOCK_VERSION = '1.0.0';
+const UPDATE_CHECK_ERROR = "Heres couldn't save whether it checks for updates.";
 // the mock app's Contents/Helpers, which the setup reply names
 const MOCK_HELPERS = '/Applications/Heres.app/Contents/Helpers';
 const CLAUDE_CANDIDATES = ['/Users/you/.local/bin/claude', '/opt/homebrew/bin/claude', '/usr/local/bin/claude', '/Users/you/.claude/local/claude'];
@@ -272,7 +275,7 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay, connectD
       await new Promise((done) => setTimeout(done, actionDelay));
       return actionError === 'createBranch' ? failure('gitFailed', createBranchError(params.name)) : { ok: true, data: {} };
     }
-    if (SETUP_KINDS.has(kind)) return setup(kind);
+    if (SETUP_KINDS.has(kind)) return setup(kind, params);
     if (SETTINGS_KINDS.has(kind)) return settings(kind, params);
     if (MODES_KINDS.has(kind)) return modes(kind, params);
     if (kind === 'mode' || kind === 'setTool') return mode(kind, params);
@@ -324,7 +327,7 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay, connectD
     if (kind === 'setReview') globalThis.heres.lastReview = structuredClone(params);
     if (kind === 'sendReview') globalThis.heres.lastReviewSent = structuredClone(params);
     if (kind === 'copyText') globalThis.heres.lastCopied = params.text;
-    if (kind === 'openFolder' || kind === 'closeSetup') globalThis.heres.lastAction = kind;
+    if (kind === 'openFolder' || kind === 'closeSetup' || kind === 'checkForUpdates') globalThis.heres.lastAction = kind;
     if (kind === 'revealInFinder') globalThis.heres.lastRevealed = params.path;
     if (kind === 'showWorktree') globalThis.heres.lastShownWorktree = structuredClone(params);
     if (kind === 'contextMenu') globalThis.heres.lastMenu = structuredClone(params);
@@ -335,7 +338,7 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay, connectD
     }
     if (kind === 'link') return { ok: true, data: { url: mockLink(set, params) } };
     const answered = ['setPrefs', 'copyText', 'setSelection', 'sendSelection', 'setReview', 'sendReview', 'showWorktree', 'revealInFinder'];
-    if (answered.includes(kind) || kind === 'openFolder' || kind === 'closeSetup') return { ok: true, data: {} };
+    if (answered.includes(kind) || kind === 'openFolder' || kind === 'closeSetup' || kind === 'checkForUpdates') return { ok: true, data: {} };
     replies ??= loadReplies(location, set, fetch);
     // the recorded tracks of every branch, narrowed to one branch's line as for-each-ref narrows them
     if (kind === 'tracks' && params.branch != null) {
@@ -547,11 +550,13 @@ function mockModes(location, fetch, query, initialDefault) {
   };
 }
 
-// the setup replies for ?git=missing|installing, ?location=translocated|readOnly and ?claude=<state>; connectClaude answers ?connectReply's
-// outcome after a delay, and installGitTools turns missing git to installing, and found three setups later, unless ?gitToolsError
+// the setup replies for ?git=missing|installing, ?location=translocated|readOnly, ?claude=<state> and ?updates=<eligibility>; connectClaude answers
+// ?connectReply's outcome after a delay, and installGitTools turns missing git to installing, and found three setups later, unless ?gitToolsError
 function mockSetup(query, connectDelay) {
   let git = query.get('git') ?? 'found';
   const location = query.get('location') ?? 'stable';
+  const eligibility = query.get('updates') ?? 'canInstall';
+  let automatic = true;
   let claude = query.get('claude') ?? 'notConnected';
   const connectReply = query.get('connectReply') ?? 'connected';
   let setupsSinceInstall = null;
@@ -562,13 +567,24 @@ function mockSetup(query, connectDelay) {
     terminal: CLAUDE_TERMINAL,
     pasteMessage: PASTE_MESSAGE,
   });
-  return async (kind) => {
+  const setupData = () => ({
+    git: { state: git, path: git === 'found' ? '/usr/bin/git' : null },
+    location,
+    helpers: MOCK_HELPERS,
+    updates: { automatic, version: MOCK_VERSION, eligibility },
+  });
+  return async (kind, params) => {
     if (kind === 'setup') {
       if (setupsSinceInstall !== null && ++setupsSinceInstall === 3) {
         git = 'found';
         setupsSinceInstall = null;
       }
-      return { ok: true, data: { git: { state: git, path: git === 'found' ? '/usr/bin/git' : null }, location, helpers: MOCK_HELPERS } };
+      return { ok: true, data: setupData() };
+    }
+    if (kind === 'setUpdateCheck') {
+      if (query.has('updateCheckError')) return failure('settingsFailed', UPDATE_CHECK_ERROR);
+      automatic = params.on;
+      return { ok: true, data: setupData() };
     }
     if (kind === 'claudeStatus') return { ok: true, data: claudeData() };
     if (kind === 'installGitTools') {

@@ -1,15 +1,15 @@
 /** The setup assistant's page: the mode question, or a step's frame with its title, content, buttons and last failure, and the load's states. */
 
 import { createModeQuestion } from './modes-view.js';
-import { createSetupSection } from './setup-view.js';
+import { createSetupSection, createSwitch } from './setup-view.js';
 
 const TRY_AGAIN = 'Try Again';
 
-/** Creates the page in `root`; `onButton` and `onAction` get a step button's or a row action's id, `onCopy` a block's id and its text. */
-export function createSetupAssistantView(root, { onButton, onAction, onCopy, onChoose, onRetry }) {
+/** Creates the page in `root`; `onButton` and `onAction` get a button's or action's id, `onCopy` a block's id and text, `onToggle` a switch's id and value. */
+export function createSetupAssistantView(root, { onButton, onAction, onCopy, onToggle, onChoose, onRetry }) {
   root.classList.add('setup-assistant');
   const question = createModeQuestion({ onChoose });
-  const rows = createSetupSection({ onAction, onCopy, title: null });
+  const rows = createSetupSection({ onAction, onCopy, onToggle, title: null });
   const frame = element('section', 'setup-step');
   const title = element('h1', 'setup-step-title');
   title.tabIndex = -1;
@@ -47,6 +47,7 @@ export function createSetupAssistantView(root, { onButton, onAction, onCopy, onC
       command.append(element('code', 'setup-command-text', item.text), button(`copy ${item.id}`, item.label, false, () => onCopy(item.id, item.text)));
       return command;
     }
+    if (item.kind === 'toggle') return createSwitch(item, onToggle);
     return element('p', item.kind === 'note' ? 'setup-step-note' : 'setup-step-text', item.text);
   }
 
@@ -70,7 +71,7 @@ export function createSetupAssistantView(root, { onButton, onAction, onCopy, onC
       (controls.find((control) => control.classList.contains('primary')) ?? title).focus();
       return;
     }
-    const target = refocus === null ? null : [...frame.querySelectorAll('button')].find((control) => control.dataset.key === refocus);
+    const target = refocus === null ? null : [...frame.querySelectorAll('button, input')].find((control) => control.dataset.key === refocus);
     if (target === undefined) refocus = null;
     if (target && !target.disabled) {
       target.focus();

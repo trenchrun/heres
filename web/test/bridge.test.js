@@ -1261,7 +1261,44 @@ test('mock setup answers found git where Heres stays, with the app\'s helpers', 
     git: { state: 'found', path: '/usr/bin/git' },
     location: 'stable',
     helpers: '/Applications/Heres.app/Contents/Helpers',
+    updates: { automatic: true, version: '1.0.0', eligibility: 'canInstall' },
   });
+});
+
+test('mock updates sets the setup reply\'s eligibility', async () => {
+  const eligibilities = [];
+  for (const name of ['homebrew', 'unsigned', 'translocated', 'readOnly', 'notWritable']) {
+    eligibilities.push(parseSetupReply(await settingsBridge(`?mock&updates=${name}`).request('setup')).updates.eligibility);
+  }
+
+  assert.deepEqual(eligibilities, ['homebrew', 'unsigned', 'translocated', 'readOnly', 'notWritable']);
+});
+
+test('mock setUpdateCheck answers the setup with the switch, which later setups keep', async () => {
+  const bridge = settingsBridge('?mock&git=missing');
+
+  const reply = parseSetupReply(await bridge.request('setUpdateCheck', { on: false }));
+
+  assert.deepEqual([reply.updates.automatic, reply.git.state], [false, 'missing']);
+  assert.equal((await bridge.request('setup')).updates.automatic, false);
+  assert.equal((await bridge.request('setUpdateCheck', { on: true })).updates.automatic, true);
+  assert.equal((await settingsBridge().request('setup')).updates.automatic, true);
+});
+
+test('mock updateCheckError fails setUpdateCheck with settingsFailed and leaves the switch', async () => {
+  const bridge = settingsBridge('?mock&updateCheckError');
+
+  await assert.rejects(bridge.request('setUpdateCheck', { on: false }), { code: 'settingsFailed', message: /./ });
+  assert.equal((await bridge.request('setup')).updates.automatic, true);
+});
+
+test('mock checkForUpdates replies with nothing and keeps its kind as heres.lastAction, on either page', async () => {
+  for (const bridge of [settingsBridge(), setupBridge()]) {
+    globalThis.heres.lastAction = undefined;
+
+    assert.deepEqual(await bridge.request('checkForUpdates'), {});
+    assert.equal(globalThis.heres.lastAction, 'checkForUpdates');
+  }
 });
 
 test('mock git and location set the setup reply\'s states', async () => {

@@ -3821,6 +3821,17 @@ body:has(.comment-editor .comment-input:not(:placeholder-shown)) .prose-change-b
   color: var(--fg-dim);
 }
 
+.setup-switch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.setup-switch-control {
+  flex: none;
+  margin: 0;
+}
+
 .setup-row .setting-error {
   margin: 4px 0 0;
   align-self: stretch;

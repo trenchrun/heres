@@ -6,6 +6,8 @@ import { WORDS, fill } from './words.js';
 const GIT_STATES = ['found', 'missing', 'installing'];
 const LOCATIONS = ['stable', 'translocated', 'readOnly'];
 const CLAUDE_STATES = ['notFound', 'notConnected', 'disabled', 'connected', 'failed'];
+const ELIGIBILITIES = ['canInstall', 'homebrew', 'unsigned', 'translocated', 'readOnly', 'notWritable'];
+const BREW_UPGRADE = 'brew upgrade heres';
 // git terms show these commands with a Copy button, each after its lead-in as the row's last paragraph
 const HOMEBREW = { lead: "Homebrew's git works too. In a terminal:", text: 'brew install git' };
 const TERMINAL_LEAD = 'Or in a terminal:';
@@ -17,13 +19,17 @@ const WINDOW_TITLES = { first: 'Welcome to Heres', other: 'Set Up Heres' };
 export function parseSetupReply(data) {
   const malformed = expecting('parseSetupReply');
   if (!isObject(data)) throw malformed('the reply', 'an object', data);
-  const { git, location, helpers } = data;
+  const { git, location, helpers, updates } = data;
   if (!isObject(git)) throw malformed('git', 'an object', git);
   if (!GIT_STATES.includes(git.state)) throw malformed('git.state', oneOf(GIT_STATES), git.state);
   if (git.state === 'found' && typeof git.path !== 'string') throw malformed('git.path', 'a string', git.path);
   if (git.state !== 'found' && git.path !== null) throw malformed('git.path', 'null', git.path);
   if (!LOCATIONS.includes(location)) throw malformed('location', oneOf(LOCATIONS), location);
   if (typeof helpers !== 'string') throw malformed('helpers', 'a string', helpers);
+  if (!isObject(updates)) throw malformed('updates', 'an object', updates);
+  if (typeof updates.automatic !== 'boolean') throw malformed('updates.automatic', 'a boolean', updates.automatic);
+  if (typeof updates.version !== 'string') throw malformed('updates.version', 'a string', updates.version);
+  if (!ELIGIBILITIES.includes(updates.eligibility)) throw malformed('updates.eligibility', oneOf(ELIGIBILITIES), updates.eligibility);
   return data;
 }
 
@@ -42,13 +48,18 @@ export function parseClaudeStatus(data) {
   return data;
 }
 
-/** The Setup rows in a vocabulary: location unless stable, git, then Claude Code; `busy` holds the actions in flight and `command:<row id>` copies. */
+/** The Setup rows in a vocabulary: location unless stable, git, Claude Code, then updates; `busy` holds the actions and `command:<row id>` copies in flight. */
 export function setupRows({ setup, claude, words, busy = new Set(), errors = {} }) {
   const texts = WORDS[words]?.setup;
   if (texts === undefined) throw new Error(`setupRows: expected words to be gitTerms or plainWords, got ${JSON.stringify(words)}`);
   const context = { texts, gitTerms: words === 'gitTerms', stable: setup.location === 'stable', busy };
-  const rows = [...(context.stable ? [] : [locationRow(setup.location, context)]), gitRow(setup.git, context), claudeRow(claude, context)];
-  return rows.map((row) => ({ ...row, error: errors[row.id] ?? null }));
+  const rows = [
+    ...(context.stable ? [] : [locationRow(setup.location, context)]),
+    gitRow(setup.git, context),
+    claudeRow(claude, context),
+    updatesRow(setup.updates, context),
+  ];
+  return rows.map((row) => ({ toggle: null, ...row, error: errors[row.id] ?? null }));
 }
 
 /** The assistant's steps for why it opened and what the setup holds, or the mode step alone without words; `shown` keeps a first build's steps. */
@@ -112,9 +123,11 @@ function claudeStep(row, claude, { texts, busy }) {
 function doneStep(setup, { texts, gitTerms, busy }) {
   const link = `ln -s ${shellWord(`${setup.helpers}/heres`)} ~/.local/bin/heres`;
   const command = { kind: 'command', id: 'done', text: link, label: busy.has('command:done') ? texts.copied : texts.copy };
+  const updates = setup.updates.eligibility === 'canInstall' ? [{ kind: 'toggle', ...updateSwitch(setup.updates, { texts, busy }) }] : [];
   const content = [
     text(texts.doneDetail),
     ...(gitTerms ? [text(LINK_LEAD), command] : []),
+    ...(updates.length > 0 ? [...updates, text(texts.updatesAutomaticDetail)] : []),
     text(texts.doneSettings),
     ...(setup.git.state === 'found' ? [] : [{ kind: 'note', text: texts.doneNoGit }]),
   ];
@@ -177,6 +190,28 @@ function claudeRow(claude, context) {
   const actions = [action(id, texts[id], context, stable)];
   if (claude.state === 'notConnected' && gitTerms) return { ...row, status, ...withTerminal(detail, claude, context), actions };
   return { ...row, status, detail, actions, command: null };
+}
+
+// only a copy that can install itself checks automatically, so only it shows the switch
+function updatesRow(updates, context) {
+  const { texts } = context;
+  const row = { id: 'updates', title: texts.updatesTitle, status: fill(texts.updatesVersion, { version: updates.version }) };
+  const actions = [action('checkForUpdates', texts.checkNow, context)];
+  if (updates.eligibility === 'canInstall') {
+    return { ...row, detail: [texts.updatesAutomaticDetail], toggle: updateSwitch(updates, context), actions, command: null };
+  }
+  if (updates.eligibility === 'homebrew') return { ...row, detail: [texts.updatesHomebrew], actions, command: copyable('updates', BREW_UPGRADE, context) };
+  const reasons = {
+    unsigned: texts.updatesUnsigned,
+    translocated: texts.updatesLocation,
+    readOnly: texts.updatesLocation,
+    notWritable: texts.updatesNotWritable,
+  };
+  return { ...row, detail: [reasons[updates.eligibility]], actions, command: null };
+}
+
+function updateSwitch(updates, { texts, busy }) {
+  return { id: 'updates', label: texts.updatesAutomatic, on: updates.automatic, enabled: !busy.has('setUpdateCheck') };
 }
 
 // git terms end the row with the terminal command and its lead-in

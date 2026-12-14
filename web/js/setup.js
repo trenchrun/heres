@@ -13,6 +13,7 @@ const view = createSetupAssistantView(document.querySelector('#setup'), {
   onButton: stepButton,
   onAction: rowAction,
   onCopy: (id, text) => copy(`command:${id}`, id, text),
+  onToggle: (id, on) => setUpdateCheck(on),
   onChoose: chooseMode,
   onRetry: load,
 });
@@ -128,6 +129,19 @@ async function copy(busyId, step, text) {
     busy.delete(busyId);
     show();
   }, COPIED_MS);
+}
+
+// the switch shows its new value while the write is in flight, and its old one after a failure, which shows under the Done step
+function setUpdateCheck(on) {
+  setup = { ...setup, updates: { ...setup.updates, automatic: on } };
+  run('setUpdateCheck', 'done', async () => {
+    try {
+      setup = parseSetupReply(await bridge.request('setUpdateCheck', { on }));
+    } catch (error) {
+      setup = { ...setup, updates: { ...setup.updates, automatic: !on } };
+      throw error;
+    }
+  });
 }
 
 function stepButton(id) {

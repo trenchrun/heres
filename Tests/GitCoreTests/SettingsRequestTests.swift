@@ -113,7 +113,7 @@ private func reply(_ data: [String: JSONValue], _ key: String) -> [String: JSONV
 
     @Test(arguments: [
         ("setup", SettingsRequest.setup), ("claudeStatus", .claudeStatus), ("connectClaude", .connectClaude), ("installGitTools", .installGitTools),
-        ("openFolder", .openFolder), ("closeSetup", .closeSetup),
+        ("openFolder", .openFolder), ("closeSetup", .closeSetup), ("checkForUpdates", .checkForUpdates),
     ])
     func aSetupKindWithoutParamsDecodes(kind: String, request: SettingsRequest) throws {
         #expect(try SettingsRequest.decode(kind: kind, params: [:]) == request)
@@ -123,6 +123,11 @@ private func reply(_ data: [String: JSONValue], _ key: String) -> [String: JSONV
         let text = "claude plugin install heres"
 
         #expect(try SettingsRequest.decode(kind: "copyText", params: ["text": .string(text)]) == .copyText(text))
+    }
+
+    @Test(arguments: [true, false])
+    func setUpdateCheckDecodesItsSwitch(on: Bool) throws {
+        #expect(try SettingsRequest.decode(kind: "setUpdateCheck", params: ["on": .bool(on)]) == .setUpdateCheck(on))
     }
 
     @Test func copyTextTakesTenThousandCharacters() throws {
@@ -142,6 +147,11 @@ private func reply(_ data: [String: JSONValue], _ key: String) -> [String: JSONV
         ("copyText", ["text": .number(1)], "text"),
         ("copyText", ["text": .string(String(repeating: "a", count: 10_001))], "text"),
         ("copyText", ["text": .string("a"), "type": .string("rtf")], "type"),
+        ("setUpdateCheck", [:], "on"),
+        ("setUpdateCheck", ["on": .string("true")], "on"),
+        ("setUpdateCheck", ["on": .number(1)], "on"),
+        ("setUpdateCheck", ["on": .bool(true), "now": .bool(true)], "now"),
+        ("checkForUpdates", ["automatic": .bool(false)], "automatic"),
     ] as [(String, [String: JSONValue], String)])
     func anInvalidSetupRequestThrowsNamingItsField(kind: String, params: [String: JSONValue], field: String) {
         #expect { try SettingsRequest.decode(kind: kind, params: params) } throws: { invalidField($0) == field }

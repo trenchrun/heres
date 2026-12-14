@@ -11,7 +11,11 @@ import { createSetupSection } from './setup-view.js';
 const POLL_MS = 3000;
 const COPIED_MS = 2000;
 const bridge = createBridge(window.location);
-const setupSection = createSetupSection({ onAction: setupAction, onCopy: (id, text) => copy(`command:${id}`, id, text) });
+const setupSection = createSetupSection({
+  onAction: setupAction,
+  onCopy: (id, text) => copy(`command:${id}`, id, text),
+  onToggle: (id, on) => setUpdateCheck(on),
+});
 const section = createModesSection({
   onDefaultMode: (mode) => writeModes('defaultMode', 'setDefaultMode', { mode }),
   onShowMode: showMode,
@@ -238,6 +242,19 @@ async function copy(busyId, row, text) {
   }, COPIED_MS);
 }
 
+// the switch shows its new value while the write is in flight, and its old one after a failure
+function setUpdateCheck(on) {
+  setup = { ...setup, updates: { ...setup.updates, automatic: on } };
+  runSetup('setUpdateCheck', 'updates', async () => {
+    try {
+      setup = parseSetupReply(await bridge.request('setUpdateCheck', { on }));
+    } catch (error) {
+      setup = { ...setup, updates: { ...setup.updates, automatic: !on } };
+      throw error;
+    }
+  });
+}
+
 function setupAction(id) {
   if (id === 'installGitTools') {
     runSetup(id, 'git', async () => {
@@ -253,6 +270,8 @@ function setupAction(id) {
     copy(id, 'claude', claude.pasteMessage);
   } else if (id === 'retry') {
     runSetup(id, 'claude', readClaude);
+  } else if (id === 'checkForUpdates') {
+    runSetup(id, 'updates', () => bridge.request('checkForUpdates'));
   }
 }
 

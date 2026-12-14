@@ -1,9 +1,9 @@
-/** The Setup section: a row per check with its title, status, detail, a command to copy, its actions and the last failure. */
+/** The Setup section: a row per check with its title, status, a switch, detail, a command to copy, its actions and the last failure. */
 
 const TITLE = 'Setup';
 
-/** Creates the section, headed by `title` unless null; `onAction` gets an action's id, `onCopy` a row's id and its command's text. */
-export function createSetupSection({ onAction, onCopy, title: heading = TITLE }) {
+/** Creates the section, headed by `title` unless null; `onAction` gets an action's id, `onCopy` a row's id and its text, `onToggle` a switch's id and value. */
+export function createSetupSection({ onAction, onCopy, onToggle, title: heading = TITLE }) {
   const node = element('section', 'setup');
   const title = heading === null ? null : element('h1', 'settings-title', heading);
   const list = element('div', 'setup-rows');
@@ -26,7 +26,9 @@ export function createSetupSection({ onAction, onCopy, title: heading = TITLE })
     parts.dataset.row = row.id;
     const head = element('div', 'setup-head');
     head.append(element('span', 'setup-title', row.title), element('span', 'setup-status', row.status));
-    parts.append(head, ...row.detail.map((text) => element('p', 'setup-detail', text)));
+    parts.append(head);
+    if (row.toggle !== null) parts.append(createSwitch(row.toggle, onToggle));
+    parts.append(...row.detail.map((text) => element('p', 'setup-detail', text)));
     if (row.command !== null) {
       const command = element('div', 'setup-command');
       const copy = button(`copy ${row.id}`, row.command.label, true, () => onCopy(row.id, row.command.text));
@@ -50,7 +52,7 @@ export function createSetupSection({ onAction, onCopy, title: heading = TITLE })
     const active = document.activeElement;
     if (active !== null && list.contains(active)) refocus = active.dataset.key ?? null;
     list.replaceChildren(...rows.map(rowNode));
-    const target = refocus === null ? null : [...list.querySelectorAll('button')].find((control) => control.dataset.key === refocus);
+    const target = refocus === null ? null : [...list.querySelectorAll('button, input')].find((control) => control.dataset.key === refocus);
     if (target === undefined) refocus = null;
     if (target && !target.disabled) {
       target.focus();
@@ -73,6 +75,20 @@ export function createSetupSection({ onAction, onCopy, title: heading = TITLE })
       }
     },
   };
+}
+
+/** A labelled switch, disabled unless `enabled`; `onToggle` gets its id and its new value. */
+export function createSwitch({ id, label, on, enabled }, onToggle) {
+  const node = element('label', 'setup-switch');
+  const control = element('input', 'setup-switch-control');
+  control.type = 'checkbox';
+  control.setAttribute('switch', '');
+  control.dataset.key = `switch ${id}`;
+  control.checked = on;
+  control.disabled = !enabled;
+  control.addEventListener('change', () => onToggle(id, control.checked));
+  node.append(element('span', 'setup-switch-label', label), control);
+  return node;
 }
 
 function element(tag, className, text) {

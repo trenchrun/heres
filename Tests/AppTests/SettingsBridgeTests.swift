@@ -44,14 +44,17 @@ private struct Folders {
         return (SettingsBridge(fileURL: settingsFile, skills: skills, agentStatus: agentStatus ?? store(), modes: modes, setup: setup ?? services()), skills)
     }
 
-    // nothing is found by default, and Connect's question answers no
-    @MainActor func services(runner: ScriptedRunner = ScriptedRunner([]), confirm: Bool = false) -> SetupServices {
+    // nothing is found by default, Connect's question answers no, and Heres 0.5.0 can install updates
+    @MainActor func services(
+        runner: ScriptedRunner = ScriptedRunner([]), confirm: Bool = false, updates: UpdateChecker = updateChecker().0,
+        checkForUpdates: @escaping () -> Void = {}
+    ) -> SetupServices {
         SetupServices(
             gitCandidates: [tools.appendingPathComponent("git")],
             developerTools: DeveloperTools(environment: [:], selectLink: tools.appendingPathComponent("select"), defaultFolders: []),
             bundleURL: app, home: root, claudeCandidates: [tools.appendingPathComponent("claude")], claudeRunner: { _ in runner },
             gitTools: GitToolsInstaller(xcodeSelect: tools.appendingPathComponent("xcode-select")), pasteboard: NSPasteboard(name: .init("heres-\(UUID())")),
-            openFolder: {}, confirm: { _, _ in confirm })
+            openFolder: {}, confirm: { _, _ in confirm }, updates: updates, checkForUpdates: checkForUpdates)
     }
 
     func tool(_ name: String, _ script: String = "") throws {
@@ -91,6 +94,21 @@ private struct Folders {
     func remove() {
         try? FileManager.default.removeItem(at: root)
     }
+}
+
+@MainActor private func updateChecker(eligibility: Eligibility = .canInstall) -> (UpdateChecker, UserDefaults) {
+    let suite = "heres-settings-updates-\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: suite)!
+    defaults.removePersistentDomain(forName: suite)
+    let checker = UpdateChecker(
+        feed: URL(string: "https://api.github.test/repos/trenchrun/heres/releases/latest")!, current: AppVersion("0.5.0")!, eligibility: eligibility,
+        defaults: defaults, session: .shared, now: { now }
+    )
+    return (checker, defaults)
+}
+
+@MainActor private final class Calls {
+    var count = 0
 }
 
 private func data(_ reply: BridgeReply) throws -> [String: JSONValue] {
@@ -429,7 +447,58 @@ private struct ReplyFailure: Error {
         #expect(reply == [
             "git": .object(["state": .string("found"), "path": .string(folders.tools.appendingPathComponent("git").path)]),
             "location": .string("stable"), "helpers": .string(folders.app.appendingPathComponent("Contents/Helpers").path),
+            "updates": .object(["automatic": .bool(true), "version": .string("0.5.0"), "eligibility": .string("canInstall")]),
         ])
+    }
+
+    @Test(arguments: [
+        (Eligibility.canInstall, "canInstall"), (.homebrew, "homebrew"), (.unsigned, "unsigned"), (.location(.translocated), "translocated"),
+        (.location(.readOnly), "readOnly"), (.notWritable, "notWritable"),
+    ])
+    func setupNamesTheUpdateEligibility(eligibility: Eligibility, name: String) async throws {
+        let folders = try Folders()
+        defer { folders.remove() }
+        let services = folders.services(updates: updateChecker(eligibility: eligibility).0)
+
+        let reply = try data(await folders.bridge(setup: services).0.reply(to: .setup, window: nil))
+
+        #expect(reply["updates"] == .object(["automatic": .bool(true), "version": .string("0.5.0"), "eligibility": .string(name)]))
+    }
+
+    @Test func setupGivesTheStoredUpdateSwitch() async throws {
+        let folders = try Folders()
+        defer { folders.remove() }
+        let (checker, defaults) = updateChecker()
+        defaults.set(false, forKey: "checksForUpdates")
+
+        let reply = try data(await folders.bridge(setup: folders.services(updates: checker)).0.reply(to: .setup, window: nil))
+
+        #expect(reply["updates"] == .object(["automatic": .bool(false), "version": .string("0.5.0"), "eligibility": .string("canInstall")]))
+    }
+
+    @Test(arguments: [false, true])
+    func setUpdateCheckWritesTheKeyAndRepliesWithTheSetup(on: Bool) async throws {
+        let folders = try Folders()
+        defer { folders.remove() }
+        let (checker, defaults) = updateChecker()
+        defaults.set(!on, forKey: "checksForUpdates")
+
+        let reply = try data(await folders.bridge(setup: folders.services(updates: checker)).0.reply(to: .setUpdateCheck(on), window: nil))
+
+        #expect(defaults.object(forKey: "checksForUpdates") as? Bool == on)
+        #expect(reply["updates"] == .object(["automatic": .bool(on), "version": .string("0.5.0"), "eligibility": .string("canInstall")]))
+        #expect(reply["git"] == .object(["state": .string("missing"), "path": .null]))
+    }
+
+    @Test func checkForUpdatesRunsTheManualCheck() async throws {
+        let folders = try Folders()
+        defer { folders.remove() }
+        let calls = Calls()
+
+        let reply = await folders.bridge(setup: folders.services(checkForUpdates: { calls.count += 1 })).0.reply(to: .checkForUpdates, window: nil)
+
+        #expect(reply == .success([:]))
+        #expect(calls.count == 1)
     }
 
     @Test func setupWithoutGitIsMissing() async throws {

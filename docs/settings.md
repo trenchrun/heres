@@ -10,7 +10,7 @@ The setup assistant opens at launch for a first launch, while no default mode is
 - **Where Heres runs from**, while that place won't stay.
 - **Git**, while git is missing, with Skip for Now.
 - **Claude Code**, unless the assistant opened for missing git: Connect…, with Not Now.
-- **Done**: Open Repository… (Open Your Project Folder… in plain words) and Close. In git terms, it also gives the command that links `heres` into `~/.local/bin`, with Copy.
+- **Done**: Open Repository… (Open Your Project Folder… in plain words) and Close. In git terms, it also gives the command that links `heres` into `~/.local/bin`, with Copy. Where Heres can update itself, it also shows the switch for automatic update checks.
 
 Every step after the mode speaks the chosen mode's words, as the Setup section below does. Closing the window after the mode skips the rest: Settings has the same controls.
 
@@ -26,6 +26,11 @@ The Setup section checks what Heres needs and connects Claude Code. It speaks th
   - **Connected**, with the plugin's version in git terms: Reconnect… updates it and links it to this copy of Heres again.
   - **Not found**: Copy Commands copies `/plugin marketplace add trenchrun/heres` and `/plugin install heres@heres`, to enter one at a time in a Claude Code session. Claude Code shows the plugin's command, which links it to the Heres in `/Applications` or `~/Applications`, or the `heres` on its PATH, and you accept it there.
   - **Couldn't check**: Claude Code's message, and Try Again.
+- **Updates**: the running version, and Check Now, which checks GitHub at once and shows the outcome in the update window. Where Heres can update itself, the switch Check for updates automatically, on by default, has it ask GitHub's latest release once a day; turning it on checks at the next hourly tick that's due, not at once. Elsewhere the row says why it doesn't update itself:
+  - installed by Homebrew, which updates it with `brew upgrade heres`, with Copy;
+  - not signed with a Developer ID, as a build of your own;
+  - running from a place that won't stay, until it's in Applications;
+  - in a folder you can't change.
 
 Connect… first shows a sheet of what will change, and changes nothing until you click Connect:
 

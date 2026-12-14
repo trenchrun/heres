@@ -2,7 +2,7 @@ import AppKit
 import GitCore
 import WebKit
 
-/// What the setup requests check, run and show: git's and Claude Code's places, the app's own, the installer, the pasteboard and the app's dialogs.
+/// What the setup requests check, run and show: git's and Claude Code's places, the app's own, the installer, the pasteboard, the app's dialogs and updates.
 @MainActor
 struct SetupServices {
     var gitCandidates: [URL]
@@ -16,6 +16,9 @@ struct SetupServices {
     var openFolder: () -> Void
     /// Asks before Connect changes anything; true goes ahead.
     var confirm: (ConnectPlan, NSWindow?) async -> Bool
+    var updates: UpdateChecker
+    /// Opens the update window on a manual check.
+    var checkForUpdates: () -> Void
 }
 
 /// Answers the Settings and setup pages' requests: the agent settings file, applying its changes to the skills and agent statuses, the modes, and the setup.
@@ -80,6 +83,12 @@ final class SettingsBridge: NSObject, WKScriptMessageHandlerWithReply {
         case .closeSetup:
             window?.close()
             return .success([:])
+        case .setUpdateCheck(let on):
+            setup.updates.checksAutomatically = on
+            return .success(setupData())
+        case .checkForUpdates:
+            setup.checkForUpdates()
+            return .success([:])
         case .read, .update, .reset, .modes, .setDefaultMode, .setTools, .resetTools, .resetModes:
             return reply(to: request)
         }
@@ -115,7 +124,7 @@ final class SettingsBridge: NSObject, WKScriptMessageHandlerWithReply {
                 agentStatus.refresh()
             case .modes, .setDefaultMode, .setTools, .resetTools, .resetModes:
                 return modes.reply(to: request)
-            case .setup, .claudeStatus, .connectClaude, .installGitTools, .copyText, .openFolder, .closeSetup:
+            case .setup, .claudeStatus, .connectClaude, .installGitTools, .copyText, .openFolder, .closeSetup, .setUpdateCheck, .checkForUpdates:
                 return BridgeReply(GitError.invalidRequest(field: "kind", reason: "is a setup request, answered with its window"))
             }
         } catch {
@@ -138,7 +147,24 @@ final class SettingsBridge: NSObject, WKScriptMessageHandlerWithReply {
         } catch {
             git = ["state": .string(setup.gitTools.requested ? "installing" : "missing"), "path": .null]
         }
-        return ["git": .object(git), "location": .string(AppLocation.check(bundleURL: setup.bundleURL).rawValue), "helpers": .string(helpers.path)]
+        let updates: [String: JSONValue] = [
+            "automatic": .bool(setup.updates.checksAutomatically), "version": .string(setup.updates.current.description),
+            "eligibility": .string(Self.name(setup.updates.eligibility)),
+        ]
+        return [
+            "git": .object(git), "location": .string(AppLocation.check(bundleURL: setup.bundleURL).rawValue), "helpers": .string(helpers.path),
+            "updates": .object(updates),
+        ]
+    }
+
+    private static func name(_ eligibility: Eligibility) -> String {
+        switch eligibility {
+        case .canInstall: "canInstall"
+        case .homebrew: "homebrew"
+        case .unsigned: "unsigned"
+        case .location(let location): location.rawValue
+        case .notWritable: "notWritable"
+        }
     }
 
     private func claudeStatusData() async -> [String: JSONValue] {

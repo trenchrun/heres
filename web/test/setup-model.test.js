@@ -6,9 +6,12 @@ const HELPERS = '/Applications/Heres.app/Contents/Helpers';
 const TERMINAL = 'claude plugin install heres --marketplace trenchrun/heres';
 const PASTE = 'Please connect Claude Code to Heres.';
 
-function setupReply({ git = 'found', location = 'stable' } = {}) {
-  return { git: { state: git, path: git === 'found' ? '/usr/bin/git' : null }, location, helpers: HELPERS };
+function setupReply({ git = 'found', location = 'stable', eligibility = 'canInstall', automatic = true } = {}) {
+  const updates = { automatic, version: '1.0.0', eligibility };
+  return { git: { state: git, path: git === 'found' ? '/usr/bin/git' : null }, location, helpers: HELPERS, updates };
 }
+
+const ELIGIBILITIES = ['canInstall', 'homebrew', 'unsigned', 'translocated', 'readOnly', 'notWritable'];
 
 function claudeReply(state = 'notConnected', { version = null, message = null } = {}) {
   return { state, version, message, terminal: TERMINAL, pasteMessage: PASTE };
@@ -46,6 +49,27 @@ const malformedSetup = [
   ['helpers that isn\'t a string', (data) => ({ ...data, helpers: null }), /expected helpers to be a string, got null/],
 ];
 
+test('parseSetupReply accepts each update eligibility and either switch', () => {
+  for (const eligibility of ELIGIBILITIES) {
+    for (const automatic of [true, false]) assert.deepEqual(parseSetupReply(setupReply({ eligibility, automatic })), setupReply({ eligibility, automatic }));
+  }
+});
+
+malformedSetup.push(
+  ['a reply without updates', ({ updates, ...data }) => data, /parseSetupReply: expected updates to be an object, got undefined/],
+  [
+    'a switch that isn\'t a boolean',
+    (data) => ({ ...data, updates: { ...data.updates, automatic: 'on' } }),
+    /expected updates.automatic to be a boolean, got "on"/,
+  ],
+  ['a version that isn\'t a string', (data) => ({ ...data, updates: { ...data.updates, version: 1 } }), /expected updates.version to be a string, got 1/],
+  [
+    'an unknown eligibility',
+    (data) => ({ ...data, updates: { ...data.updates, eligibility: 'stable' } }),
+    /expected updates.eligibility to be canInstall, homebrew, unsigned, translocated, readOnly or notWritable, got "stable"/,
+  ],
+);
+
 for (const [name, change, error] of malformedSetup) {
   test(`parseSetupReply names the field of ${name}`, () => {
     assert.throws(() => parseSetupReply(change(setupReply())), error);
@@ -81,8 +105,9 @@ for (const [name, change, error] of malformedClaude) {
   });
 }
 
-test('the rows are git then Claude Code where Heres runs from a place that stays', () => {
-  assert.deepEqual(rows().map((candidate) => [candidate.id, candidate.title]), [['git', 'Git'], ['claude', 'Claude Code']]);
+test('the rows are git, Claude Code then Updates where Heres runs from a place that stays', () => {
+  assert.deepEqual(rows().map((candidate) => [candidate.id, candidate.title]), [['git', 'Git'], ['claude', 'Claude Code'], ['updates', 'Updates']]);
+  assert.deepEqual(rows({ words: 'plainWords' }).map((candidate) => candidate.title), ['Folder history', 'Claude', 'Updates']);
 });
 
 test('a translocated or read-only Heres adds the location row first, saying to move it to Applications', () => {
@@ -191,6 +216,71 @@ test('a status still loading shows Checking… without actions', () => {
   const claude = row('claude', { claude: null });
 
   assert.deepEqual([claude.status, claude.detail, claude.actions, claude.command], ['Checking…', [], [], null]);
+});
+
+test('Updates where Heres can install shows the version, the switch, what it contacts and Check Now', () => {
+  const updates = row('updates');
+
+  assert.equal(updates.status, 'Heres 1.0.0');
+  assert.deepEqual(updates.toggle, { id: 'updates', label: 'Check for updates automatically', on: true, enabled: true });
+  assert.deepEqual(updates.detail, ['Once a day, Heres checks GitHub Releases for a newer version.']);
+  assert.deepEqual([updates.actions, updates.command], [[{ id: 'checkForUpdates', label: 'Check Now', enabled: true }], null]);
+  assert.equal(row('updates', { setup: setupReply({ automatic: false }) }).toggle.on, false);
+});
+
+test('Updates in plain words asks GitHub whether a new version is out', () => {
+  const updates = row('updates', { words: 'plainWords' });
+
+  assert.deepEqual([updates.status, updates.toggle.label], ['Heres 1.0.0', 'Check for updates automatically']);
+  assert.deepEqual(updates.detail, ['Once a day, Heres asks GitHub whether a new version is out.']);
+});
+
+test('Updates where Heres can\'t install shows the version, why, and Check Now, without the switch, in both vocabularies', () => {
+  const reasons = {
+    homebrew: /^Homebrew updates Heres:$/,
+    unsigned: /isn't signed with a Developer ID, so it doesn't update itself\.$/,
+    translocated: /^Heres updates itself once it's in .*Applications/,
+    readOnly: /^Heres updates itself once it's in .*Applications/,
+    notWritable: /^Heres can't update itself: you can't change the folder it's in\.$/,
+  };
+  for (const words of ['gitTerms', 'plainWords']) {
+    for (const [eligibility, reason] of Object.entries(reasons)) {
+      const updates = row('updates', { setup: setupReply({ eligibility }), words });
+
+      assert.equal(updates.status, 'Heres 1.0.0', eligibility);
+      assert.equal(updates.toggle, null, eligibility);
+      assert.equal(updates.detail.length, 1, eligibility);
+      assert.match(updates.detail[0], reason, `${words} ${eligibility}`);
+      assert.deepEqual(updates.actions.map((action) => action.id), ['checkForUpdates'], eligibility);
+    }
+  }
+});
+
+test('a Homebrew install shows brew upgrade heres with Copy, and only it has a command', () => {
+  for (const words of ['gitTerms', 'plainWords']) {
+    assert.deepEqual(row('updates', { setup: setupReply({ eligibility: 'homebrew' }), words }).command, { text: 'brew upgrade heres', label: 'Copy' }, words);
+  }
+  const busy = new Set(['command:updates']);
+  assert.equal(row('updates', { setup: setupReply({ eligibility: 'homebrew' }), busy }).command.label, 'Copied');
+  for (const eligibility of ['canInstall', 'unsigned', 'translocated', 'readOnly', 'notWritable']) {
+    assert.equal(row('updates', { setup: setupReply({ eligibility }) }).command, null, eligibility);
+  }
+});
+
+test('the update switch is disabled while its write is in flight, and Check Now while it runs; a failed write shows under the row', () => {
+  const writing = row('updates', { busy: new Set(['setUpdateCheck']) });
+  const checking = row('updates', { busy: new Set(['checkForUpdates']) });
+  const failed = rows({ errors: { updates: 'The switch couldn\'t be saved.' } });
+
+  assert.deepEqual([writing.toggle.enabled, writing.actions[0].enabled], [false, true]);
+  assert.deepEqual([checking.toggle.enabled, checking.actions[0]], [true, { id: 'checkForUpdates', label: 'Check Now', enabled: false }]);
+  assert.deepEqual(failed.map((candidate) => candidate.error), [null, null, 'The switch couldn\'t be saved.']);
+});
+
+test('the rows other than Updates have no switch', () => {
+  const all = rows({ setup: setupReply({ git: 'missing', location: 'translocated' }) });
+
+  assert.deepEqual(all.map((candidate) => [candidate.id, candidate.toggle]), [['location', null], ['git', null], ['claude', null], ['updates', all[3].toggle]]);
 });
 
 test('away from a place that stays, Connect… and Reconnect… are disabled and point to the location row', () => {
@@ -398,13 +488,14 @@ test('the Done step in git terms offers Open Repository… and the command that 
   assert.deepEqual(command, { kind: 'command', id: 'done', text: `ln -s ${HELPERS}/heres ~/.local/bin/heres`, label: 'Copy' });
   assert.match(texts(done), /~\/\.local\/bin/);
   assert.match(texts(done), /Heres ▸ Settings… chooses what Heres adds to an agent's context/);
+  assert.match(texts(done), /checks GitHub Releases/);
 });
 
 test('the Done step in plain words offers Open Your Project Folder…, without a command, and where Settings is', () => {
   const done = step('done', { words: 'plainWords' });
 
   assert.deepEqual(done.buttons.map((button) => button.label), ['Close', 'Open Your Project Folder…']);
-  assert.deepEqual(done.content.map((block) => block.kind), ['text', 'text']);
+  assert.deepEqual(done.content.map((block) => block.kind), ['text', 'toggle', 'text', 'text']);
   assert.match(texts(done), /Heres ▸ Settings… changes these choices later/);
 });
 
@@ -425,6 +516,30 @@ test('the Done step says Heres can\'t open folders while git isn\'t found, as af
     assert.match(plain.content.find((block) => block.kind === 'note').text, /can't open folders until/, git);
   }
   assert.equal(step('done').content.some((block) => block.kind === 'note'), false);
+});
+
+test('the Done step shows the update switch and what it contacts, before where Settings is, only where Heres can install', () => {
+  const done = step('done');
+  const plain = step('done', { words: 'plainWords', setup: setupReply({ automatic: false }) });
+  const at = done.content.findIndex((block) => block.kind === 'toggle');
+
+  assert.deepEqual(done.content[at], { kind: 'toggle', id: 'updates', label: 'Check for updates automatically', on: true, enabled: true });
+  assert.deepEqual(done.content[at + 1], { kind: 'text', text: 'Once a day, Heres checks GitHub Releases for a newer version.' });
+  assert.match(done.content[at + 2].text, /^Heres ▸ Settings…/);
+  assert.equal(plain.content.find((block) => block.kind === 'toggle').on, false);
+  assert.match(texts(plain), /Once a day, Heres asks GitHub whether a new version is out\./);
+  for (const eligibility of ['homebrew', 'unsigned', 'translocated', 'readOnly', 'notWritable']) {
+    const other = step('done', { setup: setupReply({ eligibility }) });
+
+    assert.equal(other.content.some((block) => block.kind === 'toggle'), false, eligibility);
+    assert.doesNotMatch(texts(other), /GitHub/, eligibility);
+  }
+});
+
+test('the Done step\'s switch is disabled while its write is in flight', () => {
+  const done = step('done', { busy: new Set(['setUpdateCheck']) });
+
+  assert.equal(done.content.find((block) => block.kind === 'toggle').enabled, false);
 });
 
 test('a step\'s button or copy in flight is disabled or says Copied, and a failed action\'s message shows under its step alone', () => {

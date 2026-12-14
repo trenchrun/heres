@@ -243,7 +243,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             claudeCandidates: ClaudeCode.candidates(home: home),
             claudeRunner: { ProcessClaudeRunner(executable: $0, helpers: helpers, home: home, environment: environment) },
             gitTools: gitTools, pasteboard: .general, openFolder: { [weak self] in self?.openDocument(nil) },
-            confirm: { [modes] plan, window in await SettingsBridge.confirmConnect(plan, tools: modes.defaultTools, window: window) })
+            confirm: { [modes] plan, window in await SettingsBridge.confirmConnect(plan, tools: modes.defaultTools, window: window) },
+            updates: updates, checkForUpdates: { [weak self] in self?.checkForUpdates(nil) })
     }
 
     private func installSkills() {

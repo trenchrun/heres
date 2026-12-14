@@ -37,7 +37,7 @@ scripts/install.sh
 
 ## Updating
 
-Heres checks GitHub Releases for a new version at launch and once a day, and Heres ▸ Check for Updates… checks at any time. A new version opens a window with its release notes and Download…, which opens its disk image; Skip This Version stops the automatic checks from showing it. Automatic checks are off for a copy that can't update itself: installed with Homebrew, built from source, or running from its disk image or a folder you can't change. Check for Updates… then says why.
+Heres checks GitHub Releases for a new version at launch and once a day, unless you turn the switch off in [Settings](settings.md#setup)' Updates row, and Heres ▸ Check for Updates… or that row's Check Now checks at any time. A new version opens a window with its release notes and Download…, which opens its disk image; Skip This Version stops the automatic checks from showing it. Automatic checks are off for a copy that can't update itself: installed with Homebrew, built from source, or running from its disk image or a folder you can't change. Check for Updates… then says why.
 
 `brew upgrade heres`; for a download, the new version's disk image, its app dragged over the old one; or for a build from source, `git pull` and `scripts/install.sh`. The [Claude Code plugin](claude-code.md#claude-code-plugin) follows in the next Claude Code session.
 

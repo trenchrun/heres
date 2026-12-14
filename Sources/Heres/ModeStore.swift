@@ -97,7 +97,8 @@ extension ModeStore {
                 try write { url throws(GitError) in try ModeSettings.resetTools(mode, in: url) }
             case .resetModes:
                 try write { url throws(GitError) in try ModeSettings.resetAll(url) }
-            case .read, .update, .reset, .setup, .claudeStatus, .connectClaude, .installGitTools, .copyText, .openFolder, .closeSetup:
+            case .read, .update, .reset, .setup, .claudeStatus, .connectClaude, .installGitTools, .copyText, .openFolder, .closeSetup, .setUpdateCheck,
+                 .checkForUpdates:
                 return BridgeReply(GitError.invalidRequest(field: "kind", reason: "isn't a modes request"))
             }
         } catch {
