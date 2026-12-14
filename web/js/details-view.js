@@ -1,7 +1,9 @@
-/** The selected commit's details: its message, author and committer, hash, parents and refs; or a summary of the uncommitted changes or a range's. */
+/** The selected commit's details: its message, author and committer, hash, parents and refs; a Heres version's who, when and why;
+    or a summary of the uncommitted changes or a range's. */
 
 import { agentLine } from './agents.js';
 import { formatDate, shortHash } from './format.js';
+import { versionDetails, versionSummary } from './kept-versions.js';
 import { noteLabel } from './notes.js';
 import { noteCard } from './notes-view.js';
 import { splitMessage } from './parse.js';
@@ -11,6 +13,7 @@ import { cardDetails } from './timeline.js';
 import { WORDS, fill } from './words.js';
 
 const COPIED_MS = 1500;
+const FULL_DATE = new Intl.DateTimeFormat(undefined, { dateStyle: 'full', timeStyle: 'short' });
 
 /** Creates the details pane; `onSelectParent` gets a parent's hash, `onCopy` text to copy and returns a promise, the cards' callbacks their number or key. */
 export function createDetailsView(
@@ -218,6 +221,37 @@ export function createDetailsView(
     return content;
   }
 
+  // a version's card holds who, when and why, then the large files left out; never a description
+  function cardVersion(version) {
+    const { who, why, leftOut } = versionDetails(version, words);
+    const content = element('div', 'details-content');
+    const meta = element('dl', 'details-meta');
+    meta.append(element('dt', '', words.card.who), element('dd', '', who), element('dt', '', words.card.when));
+    meta.append(element('dd', '', FULL_DATE.format(version.time * 1000)), element('dt', '', words.keptVersions.why), element('dd', '', why));
+    content.append(meta);
+    if (leftOut !== null) content.append(element('div', 'details-left-out', leftOut));
+    return content;
+  }
+
+  function paneVersion(version, { compared, isLoaded }) {
+    const { who, why, leftOut } = versionDetails(version, words);
+    const texts = words.details;
+    const content = element('div', 'details-content');
+    const message = element('div', 'details-message');
+    message.append(element('div', 'details-subject', versionSummary(version, words)));
+    const meta = element('dl', 'details-meta');
+    const made = element('dd', '', who);
+    const date = element('span', 'details-date', formatDate(version.time, Date.now()));
+    date.title = new Date(version.time * 1000).toLocaleString();
+    made.append(date);
+    meta.append(element('dt', '', texts.author), made, element('dt', '', words.keptVersions.why), element('dd', '', why));
+    if (leftOut !== null) meta.append(element('dt', '', ''), element('dd', 'details-left-out', leftOut));
+    meta.append(element('dt', '', texts.hash), hashValue(version.hash));
+    meta.append(element('dt', '', texts.parent), parentsValue(compared === null ? [] : [compared], isLoaded));
+    content.append(message, meta);
+    return content;
+  }
+
   // a press takes no focus from the timeline
   function actionButton(onPress) {
     const button = element('button', 'details-action');
@@ -306,6 +340,11 @@ export function createDetailsView(
     setCommit(commit, { labels = [], agents = [], isLoaded = () => false, userEmail = null, main = null } = {}) {
       redraw = () => this.setCommit(commit, { labels, agents, isLoaded, userEmail, main });
       show(layout === 'card' ? cardCommit(commit, { labels, agents, userEmail, main }) : paneCommit(commit, { labels, agents, isLoaded }));
+    },
+    /** Shows a Heres version's details; `compared` is what it compares with, null for the empty tree, and `isLoaded` tells whether it's selectable. */
+    setVersion(version, { compared, isLoaded = () => false }) {
+      redraw = () => this.setVersion(version, { compared, isLoaded });
+      show(layout === 'card' ? cardVersion(version) : paneVersion(version, { compared, isLoaded }));
     },
     /** Shows the uncommitted changes' heading, a card's without it, and the summary's two lines, leaving them as they are when they're the same. */
     setUncommitted({ base, counts }) {

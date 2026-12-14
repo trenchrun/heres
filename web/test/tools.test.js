@@ -4,7 +4,7 @@ import {
   MODE_NAMES, TOOL_NAMES, actionTool, activeItems, commandTools, isActive, keyTool, offerText, parseModeReply, shownControls, targetTool,
 } from '../js/tools.js';
 import { branchRows, labelRow } from '../js/branches.js';
-import { commitMenu, detailsMenu, diffMenu, fileMenu, joinMenus, refMenu, worktreeMenu } from '../js/menus.js';
+import { commitMenu, detailsMenu, diffMenu, fileMenu, joinMenus, refMenu, unsavedMenu, worktreeMenu } from '../js/menus.js';
 import { parseLog, parseRefs, parseRemotes, parseTracks, parseUpstreams, parseWorktrees } from '../js/parse.js';
 import { loadFixtures, recorded } from './helpers.js';
 import { WORDS } from '../js/words.js';
@@ -17,7 +17,7 @@ const engineering = parseModeReply(engineeringReply);
 const product = parseModeReply(productReply);
 const everySwitch = {
   ...engineering,
-  on: new Set([...engineering.on, 'plainStatus', 'drafts', 'getLatest', 'taskCommits', 'plainReplies', 'sitePreview', 'getBack', 'saveCopy']),
+  on: new Set([...engineering.on, 'plainStatus', 'drafts', 'getLatest', 'taskCommits', 'plainReplies', 'sitePreview', 'getBack', 'saveCopy', 'keptVersions']),
 };
 const without = (...off) => ({ ...everySwitch, on: new Set([...everySwitch.on].filter((tool) => !off.includes(tool))) });
 const hidden = (tools) => Object.entries(shownControls(tools)).filter(([, shown]) => !shown).map(([control]) => control);
@@ -111,8 +111,9 @@ for (const [id, history, active] of [
   });
 }
 
-test('Engineering\'s defaults show every control but the drafts switcher, the plain status, Get Latest and the Website toggle, whose tools it has off', () => {
-  assert.deepEqual(hidden(engineering), ['draftSwitcher', 'plainStatus', 'getLatest', 'websiteToggle']);
+test('Engineering\'s defaults show every control but the drafts switcher, the plain status, Get Latest, the Website toggle and Heres\' versions, '
+  + 'whose tools it has off', () => {
+  assert.deepEqual(hidden(engineering), ['draftSwitcher', 'plainStatus', 'getLatest', 'websiteToggle', 'keptVersions', 'keepOffer']);
 });
 
 test('Status and Plain status both on show the status badge and the plain status', () => {
@@ -138,6 +139,7 @@ for (const [tool, controls] of [
   ['newBranch', ['newBranch']],
   ['cleanUp', ['cleanUp', 'removeWorktree']],
   ['sitePreview', ['websiteToggle']],
+  ['keptVersions', ['keptVersions', 'keepOffer']],
 ]) {
   test(`${tool} off hides exactly ${controls.length === 0 ? 'no control' : controls.join(' and ')}`, () => {
     assert.deepEqual(hidden(without(tool)), controls);
@@ -423,4 +425,10 @@ test('offerText names what arrived in plain words, and the tool as Settings name
 
 test('offerText throws naming an arrival it doesn\'t know', () => {
   assert.throws(() => offerText({ arrived: 'links', tool: 'notes', mode: 'product' }, git), /offerText: no text for the arrival "links"/);
+});
+
+test('the unsaved card\'s Keep Versions of This Folder… shows only while Heres\' versions is on', () => {
+  const menu = unsavedMenu({ keeps: false }, git);
+
+  assert.deepEqual([titles(activeItems(menu, everySwitch)), titles(activeItems(menu, without('keptVersions')))], [['Keep Versions of This Folder…'], []]);
 });

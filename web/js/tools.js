@@ -67,6 +67,7 @@ const ACTION_TOOLS = {
   newBranch: ['newBranch'],
   getBack: ['getBack'],
   saveCopy: ['saveCopy'],
+  keepVersions: ['keptVersions'],
   copy: null,
   link: null,
   reveal: null,
@@ -139,6 +140,8 @@ export function shownControls(tools) {
     removeWorktree: on('cleanUp'),
     filesPane: !on('whatChanged'),
     websiteToggle: on('sitePreview'),
+    keptVersions: on('keptVersions'),
+    keepOffer: on('keptVersions'),
   };
 }
 

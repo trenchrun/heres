@@ -78,6 +78,13 @@ const WORKTREE_ERROR = "Invalid path: isn't a worktree of this repository.";
 const WORKTREES_ERROR = 'fatal: bad config line 12 in file /fixtures/scripted/.git/config';
 // a failed snapshot, which ?screenshotError replies to screenshot with
 const SCREENSHOT_ERROR = 'The snapshot failed.';
+// git's failure to write a version's objects, which ?keptVersionsFailure replies to keptVersions with
+const KEPT_VERSIONS_FAILURE = [
+  'error: insufficient permission for adding an object to repository database .git/objects',
+  'error: plans.html: failed to insert into database',
+  "error: unable to index file 'plans.html'",
+  'fatal: adding files failed',
+].join('\n');
 // the requests on the working tree, which ?agent's edit replays from the set's edited recording
 const WORKING_TREE_KINDS = new Set(['uncommitted', 'uncommittedDiff', 'untrackedDiff', 'blobs', 'content']);
 // Heres' Application Support folder, which the mock settings failures name
@@ -217,6 +224,9 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay, connectD
   const worktreesError = query.has('worktreesError');
   const menuChoice = query.get('menu');
   const screenshotError = query.has('screenshotError');
+  // whether the repository keeps versions: ?keptVersions=off, else on, until setKeptVersions changes it
+  let keepsVersions = query.get('keptVersions') !== 'off';
+  const keptVersionsFailure = query.has('keptVersionsFailure') ? KEPT_VERSIONS_FAILURE : null;
   // the paths taken and discarded, kept for review in the console
   const screenshots = { taken: [], discarded: [] };
   globalThis.heres.screenshots = screenshots;
@@ -280,6 +290,14 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay, connectD
     if (MODES_KINDS.has(kind)) return modes(kind, params);
     if (kind === 'mode' || kind === 'setTool') return mode(kind, params);
     if (kind === 'agentStatus') return agentStatus();
+    if (kind === 'keptVersions') return { ok: true, data: { on: keepsVersions, folder: false, failure: keepsVersions ? keptVersionsFailure : null } };
+    // the app's sheet is accepted at once; turning off deletes the versions Heres kept
+    if (kind === 'setKeptVersions') {
+      keepsVersions = params.on;
+      setTimeout(() => globalThis.heres.onEvent({ type: 'keptVersionsChanged' }));
+      return { ok: true, data: { on: keepsVersions } };
+    }
+    if (kind === 'versions' && !keepsVersions) return { ok: true, data: { versions: '' } };
     if (kind === 'preview' || kind === 'previewPinMode' || kind === 'previewPins') return preview(kind, params);
     if (kind === 'previewCommand') return { ok: true, data: {} };
     if (kind === 'chooseSiteFolder') return { ok: true, data: { path: query.get('siteFolder') } };

@@ -146,6 +146,11 @@ public enum WebsiteRepo {
         // more thumbnails than a version's record lists, deleted after the version
         try brightRunningFox.write("gallery.html", "<!doctype html>\n<title>Gallery · Paws & Claws</title>\n<h1>Our members' pets</h1>\n")
         for pet in 1...52 { try brightRunningFox.write(String(format: "gallery/pet-%02d.svg", pet), thumbnail(pet)) }
+        // a sparse file over the size limit, which the version leaves out without git reading it
+        try brightRunningFox.write("gallery/walk.mov", bytes: Data())
+        let movie = try FileHandle(forWritingTo: brightRunningFox.root.appendingPathComponent("gallery/walk.mov"))
+        try movie.truncate(atOffset: UInt64(KeptVersions.largeFileLimit + 1))
+        try movie.close()
         versions.append(try await keepVersion(of: brightRunningFox, .turn, agent: "Claude", at: 3300))
         try brightRunningFox.delete("gallery")
 

@@ -1620,3 +1620,43 @@ test('mock chooseSiteFolder answers siteFolder\'s path, else null as a cancel', 
     [{ path: 'docs' }, { path: null }],
   );
 });
+
+test('mock keptVersions says the repository keeps versions, without a failure', async () => {
+  assert.deepEqual(await mockBridge('?mock=website').request('keptVersions'), { on: true, folder: false, failure: null });
+});
+
+test('mock versions replies with the set\'s recorded versions', async () => {
+  assert.deepEqual(await mockBridge('?mock=website').request('versions'), recorded(website, 'versions'));
+});
+
+test('mock keptVersions=off keeps no versions, so versions replies with none', async () => {
+  const bridge = mockBridge('?mock=website&keptVersions=off');
+
+  assert.deepEqual([(await bridge.request('keptVersions')).on, await bridge.request('versions')], [false, { versions: '' }]);
+});
+
+test('mock keptVersionsFailure replies with git\'s message as the failure', async () => {
+  const { failure } = await mockBridge('?mock=website&keptVersionsFailure').request('keptVersions');
+
+  assert.match(failure, /^error: insufficient permission for adding an object to repository database/);
+});
+
+test('mock setKeptVersions on keeps versions, replies with the state, then sends keptVersionsChanged', async () => {
+  const bridge = mockBridge('?mock=website&keptVersions=off');
+  const changed = nextEvent(bridge, 'keptVersionsChanged');
+
+  const reply = await bridge.request('setKeptVersions', { on: true });
+  await changed;
+
+  assert.deepEqual([reply, (await bridge.request('keptVersions')).on, await bridge.request('versions')], [{ on: true }, true, recorded(website, 'versions')]);
+});
+
+test('mock setKeptVersions off stops keeping versions and deletes them', async () => {
+  const bridge = mockBridge('?mock=website');
+  const changed = nextEvent(bridge, 'keptVersionsChanged');
+
+  const reply = await bridge.request('setKeptVersions', { on: false });
+  await changed;
+
+  assert.deepEqual([reply, await bridge.request('versions')], [{ on: false }, { versions: '' }]);
+});

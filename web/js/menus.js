@@ -11,7 +11,8 @@ import { fill } from './words.js';
     | { kind: 'remove', path: string, head: string|null, agentSession: boolean } | { kind: 'sendSelection'|'addComment'|'sendReview' }
     | { kind: 'send', scope: SendScope } | { kind: 'commentFile', path: string }
     | { kind: 'switchBranch', target: SwitchTarget, pull: boolean, upstream?: string } | { kind: 'newBranch', start: string }
-    | { kind: 'getBack', commit: string, file?: string } | { kind: 'saveCopy', commit: string, file?: string, name?: string }} MenuAction */
+    | { kind: 'getBack', commit: string, file?: string } | { kind: 'saveCopy', commit: string, file?: string, name?: string }
+    | { kind: 'keepVersions' }} MenuAction */
 /** @typedef {{ commit: { hash: string, parents: string[] } } | { place: true } | { file: { path: string, oldPath: string | null } }} SendScope */
 /** @typedef {{ items: MenuItem[], actions: Map<string, MenuAction|null> }} Menu */
 
@@ -49,6 +50,13 @@ export function commitMenu({ hash, subject, parents }, words, { busy = null } = 
   menu.add('copy-hash', words.menus.copyHash, { kind: 'copy', text: hash });
   menu.add('copy-subject', words.menus.copySubject, { kind: 'copy', text: subject }, subject !== '');
   menu.add('copy-link', 'Copy Link', { kind: 'link', commit: hash });
+  return menu.result;
+}
+
+/** The shown folder's unsaved card's menu: Keep Versions of This Folder… while the repository doesn't `keeps` them, else nothing. */
+export function unsavedMenu({ keeps }, words) {
+  const menu = builder();
+  if (!keeps) menu.add('keep-versions', words.keptVersions.keep, { kind: 'keepVersions' });
   return menu.result;
 }
 

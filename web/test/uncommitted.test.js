@@ -114,3 +114,14 @@ test('uncommittedSummary in plain words names the draft and new files, without a
 test('toggleState in plain words counts the changes not saved as a version yet', () => {
   assert.equal(toggleState({ changes: [tracked(), tracked(), tracked()], error: null }, WORDS.plainWords).title, '3 changes not saved as a version yet');
 });
+
+test('uncommittedSummary compares with the version Heres kept, by its date, in both vocabularies', () => {
+  const now = Date.UTC(2026, 11, 14, 18, 0);
+  const kept = { hash: OTHER, time: Date.UTC(2026, 11, 14, 17, 5) / 1000 };
+  const base = (words) => uncommittedSummary({ head: HEAD, branch: 'main', changes: [], kept, now, timeZone: 'UTC' }, words).base;
+
+  assert.deepEqual(
+    [base(git), base(WORDS.plainWords)],
+    ['Compared with Heres\' version ffee0011 from Today 17:05', 'Compared with the version Heres kept Today 17:05'],
+  );
+});

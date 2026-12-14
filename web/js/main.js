@@ -25,7 +25,7 @@ import { layoutGraph } from './graph.js';
 import { compareState, imageLayout, imageSides, parseContent, resolveImage } from './image-compare.js';
 import { changesOf, detachedHeads, folderName, refLabels, worktreeMarks, worktreeOptions } from './labels.js';
 import { createLogView } from './log-view.js';
-import { commitMenu, detailsMenu, diffMenu, fileActionsMenu, fileMenu, joinMenus, narrowReport, refMenu, worktreeMenu } from './menus.js';
+import { commitMenu, detailsMenu, diffMenu, fileActionsMenu, fileMenu, joinMenus, narrowReport, refMenu, unsavedMenu, worktreeMenu } from './menus.js';
 import { followTarget, navigationStep } from './navigate.js';
 import { isShowing, keepsRange, notesByPane, notesOn, reportedNote } from './notes.js';
 import { createNewBranchView } from './new-branch-view.js';
@@ -98,6 +98,7 @@ import { commentMark, commentsOnSide, keepEditor, marginOrder, pageCommentFields
 import { createSiteView } from './site-view.js';
 import { actionStates, autoFetchNotice, fetchNotice, getLatestNotice, pullBlocker, pullNotice, pullsAfterFetch, trackingState } from './sync.js';
 import { createSyncView } from './sync-view.js';
+import { compareWith, parseKeptState, parseVersions, unsavedBase, versionEntries } from './kept-versions.js';
 import { layoutTimeline, mainBranch } from './timeline.js';
 import { createTimelineView } from './timeline-view.js';
 import { TOOL_NAMES, activeItems, commandTools, isActive, keyTool, offerText, parseModeReply, shownControls, targetTool } from './tools.js';
@@ -360,6 +361,12 @@ const state = {
   expanded: new Set(),
   timelineTarget: null,
   timeline: null,
+  // whether the repository keeps Heres' versions, from the keptVersions reply, and the versions the timeline shows, newest first
+  kept: null,
+  versions: [],
+  // the notices of a recording failure and of the versions' failed read, while they show
+  keptNotice: null,
+  versionsNotice: null,
   head: null,
   refs: null,
   upstreams: null,
@@ -477,7 +484,7 @@ let fileLoads = 0;
 // an open range's log lists its commits in place of the branch scope's; All branches adds the other worktrees' detached HEADs
 // `full` is the open popover's pending worktrees reply, which then serves the changes marks too
 // the timeline loads All branches, and keeps the branch selector's scope for the lane graph
-const fetchHistory = latest(async (scope, range, full, timelineShown) => {
+const fetchHistory = latest(async (scope, range, full, timelineShown, versionsShown) => {
   const refs = await bridge.request('refs');
   const options = scopeOptions(parseRefs(refs).refs, state.words);
   const available = !timelineShown && options.some((option) => option.value === scope) ? scope : 'all';
@@ -487,10 +494,16 @@ const fetchHistory = latest(async (scope, range, full, timelineShown) => {
   let params = { scope: available };
   if (range !== null) params = { scope: 'range', base: range.base, head: range.head ?? undefined };
   else if (available === 'all' && heads.length > 0) params = { scope: 'all', heads };
-  const [log, changes] = await Promise.all([bridge.request('log', params), otherChanges(worktrees, full)]);
-  return { refs, worktrees, marks, changes, log, options, scope: timelineShown ? scope : available, range };
+  const versions = versionsShown ? bridge.request('versions').catch((error) => ({ error })) : null;
+  const [log, changes, kept] = await Promise.all([bridge.request('log', params), otherChanges(worktrees, full), versions]);
+  return { refs, worktrees, marks, changes, log, versions: kept, options, scope: timelineShown ? scope : available, range };
 });
-const fetchDetails = latest(async (hash) => (hash === null ? null : parseCommit(await bridge.request('commit', { hash }))));
+// a Heres version's details are its record, which the versions reply already holds
+const fetchDetails = latest(async (hash) => {
+  if (hash === null) return null;
+  const kept = state.byHash.get(hash)?.kept;
+  return kept === undefined ? parseCommit(await bridge.request('commit', { hash })) : { hash, kept };
+});
 const fetchChanges = latest(async (hash, parent) => (hash === null ? null : parseChanges(await bridge.request('changes', { hash, parent }))));
 const fetchCounts = latest(async (upstream) => parseAheadBehind(await bridge.request('aheadBehind', { upstream })));
 const fetchTracks = latest(async () => parseTracks(await bridge.request('tracks')));
@@ -498,11 +511,16 @@ const fetchOverview = latest(async (reply) => (await reply).overview);
 const fetchAgentStatus = latest(async () => parseAgentStatus(await bridge.request('agentStatus')));
 const fetchCandidates = latest(async () => (await bridge.request('cleanupCandidates')).candidates);
 const fetchMode = latest(async () => parseModeReply(await bridge.request('mode')));
+const fetchKept = latest(async () => parseKeptState(await bridge.request('keptVersions')));
 const sendSelection = latest((report) => bridge.request('setSelection', report));
 const shareReview = latest((params) => bridge.request('setReview', params));
-const fetchUncommitted = latest(async () => {
-  const reply = await bridge.request('uncommitted');
-  return { ...parseUncommitted(reply), count: statusCount(reply), key: [reply.head, reply.status, reply.diffIndex].join('\0') };
+// the uncommitted changes against HEAD, or against the version Heres `kept`, which they're counted against
+const fetchUncommitted = latest(async (kept) => {
+  const reply = await bridge.request('uncommitted', kept === null ? {} : { base: kept.hash });
+  const parsed = parseUncommitted(reply);
+  const count = kept === null ? statusCount(reply) : parsed.changes.length;
+  const key = [kept?.hash ?? '', reply.head, reply.status, reply.diffIndex, reply.treeDiff ?? ''].join('\0');
+  return { ...parsed, count, kept, key };
 });
 // a range's combined changes: between its ends, or from its base to the working tree
 const fetchRange = latest(async ({ base, head }) => {
@@ -656,6 +674,7 @@ async function start() {
   }
   state.ready = true;
   loadAgentStatus();
+  loadKeptVersions();
   await takeNavigation();
   // focusing clears a selection outside the log, so it comes before the mode's diff can show a target's lines
   historyView().focus();
@@ -700,6 +719,10 @@ function applyTools(tools) {
   showNotes();
   showReviewBar();
   if (!historyChanged && active('timeline') && isActive(before, 'unsaved') !== active('unsaved')) showTimeline();
+  if (isActive(before, 'keptVersions') !== active('keptVersions')) {
+    loadKeptVersions();
+    if (!historyChanged && active('timeline')) load();
+  }
   showToolViews(before);
   showFileView();
   if (isActive(before, 'whatChanged') !== active('whatChanged')) showChangesTool();
@@ -903,9 +926,9 @@ function applyOffered() {
 
 async function load(full = null) {
   try {
-    const history = await fetchHistory(state.scope, listedRange(), full, active('timeline'));
+    const history = await fetchHistory(state.scope, listedRange(), full, active('timeline'), versionsShown());
     const { raw } = state;
-    const same = raw && raw.range === history.range && raw.log === history.log.log;
+    const same = raw && raw.range === history.range && raw.log === history.log.log && raw.versions === (history.versions?.versions ?? null);
     const refsChanged = ['forEachRef', 'head', 'agentPatterns', 'worktrees'].some((key) => raw?.refs[key] !== history.refs[key]);
     state.changesOverview = history.changes.overview;
     showChangesNotice(history.changes.error);
@@ -941,18 +964,84 @@ async function fetchOnOpen() {
   if (fetch && (active('fetch') || active('getLatest')) && syncStates().actions?.fetch.enabled) runAction('fetch', { auto: true });
 }
 
+// whether loads read Heres' versions: while the timeline shows them
+function versionsShown() {
+  return active('timeline') && active('keptVersions');
+}
+
+// the versions reply's versions, or none with its failure's notice
+function readVersions(reply) {
+  if (reply === null) {
+    showFailure('versionsNotice', null);
+    return [];
+  }
+  try {
+    if (reply.error !== undefined) throw reply.error;
+    const versions = parseVersions(reply);
+    showFailure('versionsNotice', null);
+    return versions;
+  } catch (error) {
+    showFailure('versionsNotice', fill(state.words.keptVersions.readFailure, { error: error.message }));
+    return [];
+  }
+}
+
+// the version the folder's unsaved changes compare with: its newest on HEAD while the timeline shows versions, else null for HEAD
+function unsavedVersion() {
+  if (!versionsShown() || state.refs === null) return null;
+  return unsavedBase(state.versions, { folder: state.root, head: state.refs.head.hash });
+}
+
+// asks whether the repository keeps versions while Heres' versions is on, showing a recording failure as a notice until it clears
+async function loadKeptVersions() {
+  if (!active('keptVersions')) {
+    state.kept = null;
+    showFailure('keptNotice', null);
+    return;
+  }
+  try {
+    state.kept = await fetchKept();
+  } catch (error) {
+    state.kept = null;
+    showFailure('keptNotice', fill(state.words.keptVersions.readFailure, { error: error.message }));
+    return;
+  }
+  const { failure } = state.kept;
+  showFailure('keptNotice', failure === null ? null : fill(state.words.keptVersions.failure, { folder: folderName(state.root), error: failure }));
+}
+
+// turns keeping versions on, which the app asks about in a sheet and announces with keptVersionsChanged
+async function keepVersions() {
+  try {
+    await bridge.request('setKeptVersions', { on: true });
+  } catch (error) {
+    showNotice(fill(state.words.keptVersions.keepFailure, { error: error.message }), { failure: true });
+  }
+}
+
+// shows a failure's notice once, held in state[field], and clears it with the failure unless another notice replaced it
+function showFailure(field, text) {
+  const shown = state[field];
+  state[field] = text;
+  if (text === null && shown !== null && notice.textContent === shown) showNotice('');
+  else if (text !== null && text !== shown) showNotice(text, { failure: true });
+}
+
 function showHistory(history) {
   const { refs, head } = parseRefs(history.refs);
   const { commits, truncated } = parseLog(history.log);
   const { patterns, ignored } = parseAgentPatterns(history.refs);
   const agents = logAgents(commits, patterns);
   const graph = layoutGraph(commits);
-  const byHash = new Map(commits.map((commit) => [commit.hash, commit]));
+  const versions = readVersions(history.versions);
+  const byHash = new Map([...commits, ...versionEntries(versions, state.words)].map((commit) => [commit.hash, commit]));
   const positions = new Map(commits.map((commit, index) => [commit.hash, index]));
-  const raw = { refs: history.refs, log: history.log.log, range: history.range };
+  const raw = { refs: history.refs, log: history.log.log, range: history.range, versions: history.versions?.versions ?? null };
   const loaded = { raw, refs: { refs, head }, commits, agents, byHash, positions, truncated, limit: history.log.limit, marks: history.marks };
-  Object.assign(state, { ...loaded, scope: history.scope, loggedRange: history.range });
+  Object.assign(state, { ...loaded, versions, scope: history.scope, loggedRange: history.range });
   state.worktrees = history.worktrees;
+  // the folder's unsaved changes compare with its newest version on HEAD, which this load may have changed
+  if ((unsavedVersion()?.hash ?? null) !== (state.uncommitted?.kept?.hash ?? null)) loadUncommitted();
   showWorktrees(worktreeOptions(history.worktrees, state.root, state.words));
   showAgentStatus();
   showScopes(history.options);
@@ -2447,6 +2536,10 @@ async function runMenuAction(action) {
     saveCopy(action.commit, action.file, action.name);
     return;
   }
+  if (action.kind === 'keepVersions') {
+    keepVersions();
+    return;
+  }
   const failures = { copy: "The text couldn't be copied: {error}", link: "The link couldn't be copied: {error}", reveal: state.words.notices.reveal };
   try {
     if (action.kind === 'copy') await bridge.request('copyText', { text: action.text });
@@ -2558,6 +2651,7 @@ function showTimeline() {
       expanded: state.expanded,
       range: state.loggedRange !== null,
       target: state.timelineTarget,
+      versions: versionsShown() ? state.versions : [],
     },
     state.words,
   );
@@ -2600,10 +2694,12 @@ function expandCombined(hash, expand) {
   if (!expand && timeline.selected() !== selected) timeline.select(hash);
 }
 
-// a card's menu: a version's commit menu, another folder's worktree menu; a draft's header: its worktree's menu, else its branch's
+// a card's menu: a version's commit menu, another folder's worktree menu, the folder's own an offer to keep versions; a draft's header: its
+// worktree's menu, else its branch's
 async function showTimelineMenu({ card, track, x, y }) {
   if (card?.kind === 'unsaved') {
     if (card.path !== state.root) showMenu(labelWorktreeMenu({ worktreePath: card.path, count: card.count }), x, y);
+    else if (state.kept !== null) showMenu(unsavedMenu({ keeps: state.kept.on }, state.words), x, y);
   } else if (card !== null) {
     const commit = state.byHash.get(card.hash);
     if (commit !== undefined) showMenu(commitMenu(commit, state.words, { busy: actionBlocker('getBack') }), x, y);
@@ -2638,7 +2734,13 @@ async function loadDetails(hash) {
 }
 
 function showDetails() {
-  const { hash } = state.details;
+  const { hash, kept } = state.details;
+  if (kept !== undefined) {
+    const compared = compareWith(kept, state.versions);
+    details.setVersion(kept, { compared: compared === 'empty' ? null : compared, isLoaded: (parent) => state.byHash.has(parent) });
+    showVersionActions();
+    return;
+  }
   const card = state.raw === null ? { userEmail: null, main: null } : { userEmail: parseUserEmail(state.raw.refs), main: mainRef() };
   details.setCommit(state.details, { labels: labelsOf(hash), agents: agentsOf(hash), isLoaded: (parent) => state.byHash.has(parent), ...card });
   showVersionActions();
@@ -2867,7 +2969,7 @@ function sameFile(a, b) {
 async function loadUncommitted() {
   const previousCount = state.uncommitted?.changes.length ?? null;
   try {
-    state.uncommitted = await fetchUncommitted();
+    state.uncommitted = await fetchUncommitted(unsavedVersion());
     state.uncommittedError = null;
   } catch (error) {
     state.uncommittedError = error;
@@ -2966,7 +3068,7 @@ function chooseCommit(hash) {
 // shows the latest load in the mode's panes; selects `preferred` when the files pane redraws, and is false when the changes don't list it
 function showUncommitted(preferred = null) {
   const loaded = state.uncommitted;
-  const base = loaded === null ? null : (loaded.head ?? 'empty');
+  const base = loaded === null ? null : (loaded.kept?.hash ?? loaded.head ?? 'empty');
   updateReport({ commit: null, parent: base, uncommitted: true, range: false });
   reportSection({ type: 'changes' });
   showSummary();
@@ -3103,7 +3205,9 @@ function showSummary() {
   const loaded = state.uncommitted;
   const ref = state.refs?.head.ref ?? null;
   const branch = ref === null ? null : ref.replace(/^refs\/heads\//, '');
-  if (loaded !== null) details.setUncommitted(uncommittedSummary({ head: loaded.head, branch, changes: loaded.changes }, state.words));
+  if (loaded !== null) {
+    details.setUncommitted(uncommittedSummary({ head: loaded.head, branch, changes: loaded.changes, kept: loaded.kept, now: Date.now() }, state.words));
+  }
   else if (state.uncommittedError !== null) details.showError(state.uncommittedError.message);
   else details.showLoading();
   showChangesSummary();
@@ -3821,6 +3925,10 @@ document.addEventListener('contextmenu', (event) => {
 bridge.onEvent((event) => {
   if (event.type === 'command' && !(commandTools(event.name)?.some(active) ?? true)) return;
   if (event.type === 'modeChanged') reloadMode();
+  if (event.type === 'keptVersionsChanged' && state.ready) {
+    loadKeptVersions();
+    load();
+  }
   if (event.type === 'refresh' && state.ready) reload();
   if (event.type === 'shown' && state.ready) {
     site.report();

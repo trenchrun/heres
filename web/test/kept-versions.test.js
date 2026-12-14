@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { compareWith, parseVersions, versionSummary } from '../js/kept-versions.js';
+import { compareWith, parseKeptState, parseVersions, unsavedBase, versionDetails, versionEntries, versionSummary } from '../js/kept-versions.js';
 import { WORDS } from '../js/words.js';
 
 const FOLDER_ID = '7e3872bc71392013';
@@ -143,4 +143,70 @@ test('compareWith gives the empty tree for a first version without a base, and t
   const versions = [kept('v2', null, 200), kept('v1', null, 100)];
 
   assert.deepEqual([compareWith(versions[1], versions), compareWith(versions[0], versions)], ['empty', 'v1']);
+});
+
+const full = (fields) => ({
+  hash: hash('b'), folderId: FOLDER_ID, folder: '/Users/me/Website', base: PARENT, time: 1_800_000_000, trigger: 'settled', agent: null,
+  changes: [{ status: 'M', path: 'index.html' }], more: 0, leftOut: 0, ...fields,
+});
+
+test('versionEntries gives each version as a commit whose parent is what it compares with, by Heres or its agent, with its summary', () => {
+  const first = full({ hash: hash('c'), base: null, time: 100 });
+  const second = full({ hash: hash('d'), base: null, time: 200, agent: 'Claude' });
+
+  assert.deepEqual(versionEntries([second, first], WORDS.plainWords), [
+    { hash: hash('d'), parents: [hash('c')], author: 'Claude', time: 200, coauthors: [], subject: 'index.html changed', kept: second },
+    { hash: hash('c'), parents: [], author: 'Heres', time: 100, coauthors: [], subject: 'index.html changed', kept: first },
+  ]);
+});
+
+test('versionDetails says why Heres recorded the version, for each trigger, in both vocabularies', () => {
+  const why = (words) => ['settled', 'continuing', 'turn', 'opened'].map((trigger) => versionDetails(full({ trigger }), words).why);
+  const expected = ['When the files settled', 'While the files kept changing', 'When Claude finished', 'When Heres opened'];
+
+  assert.deepEqual([why(WORDS.gitTerms), why(WORDS.plainWords)], [expected, expected]);
+});
+
+test('versionDetails counts the large files left out, and has no line without any', () => {
+  const leftOut = (count) => versionDetails(full({ leftOut: count }), WORDS.plainWords).leftOut;
+
+  assert.deepEqual([leftOut(0), leftOut(1), leftOut(3)], [null, '1 file over 50 MB wasn\'t kept', '3 files over 50 MB weren\'t kept']);
+});
+
+test('versionDetails credits the version to its agent, else to Heres', () => {
+  const who = (agent) => versionDetails(full({ agent }), WORDS.gitTerms).who;
+
+  assert.deepEqual([who('Claude'), who(null)], ['Claude', 'Heres']);
+});
+
+test('unsavedBase gives the folder\'s newest version recorded on its HEAD', () => {
+  const versions = [
+    full({ hash: hash('f'), folder: '/other', time: 400 }),
+    full({ hash: hash('e'), base: hash('9'), time: 300 }),
+    full({ hash: hash('d'), time: 200 }),
+    full({ hash: hash('c'), time: 100 }),
+  ];
+
+  assert.equal(unsavedBase(versions, { folder: '/Users/me/Website', head: PARENT }).hash, hash('d'));
+});
+
+test('unsavedBase gives null without a version on HEAD, and the newest without a base while HEAD is unborn', () => {
+  const versions = [full({ hash: hash('d'), base: null, time: 200 }), full({ hash: hash('c'), time: 100 })];
+
+  assert.deepEqual(
+    [unsavedBase(versions, { folder: '/Users/me/Website', head: hash('9') }), unsavedBase(versions, { folder: '/Users/me/Website', head: null })?.hash],
+    [null, hash('d')],
+  );
+});
+
+test('parseKeptState reads whether the folder keeps versions, whether it has no git, and the failure', () => {
+  assert.deepEqual(
+    [parseKeptState({ on: true, folder: false, failure: null }), parseKeptState({ on: false, folder: true, failure: 'fatal: no space' })],
+    [{ on: true, folder: false, failure: null }, { on: false, folder: true, failure: 'fatal: no space' }],
+  );
+});
+
+test('parseKeptState rejects a malformed reply, naming the field', () => {
+  assert.throws(() => parseKeptState({ on: 'yes', folder: false, failure: null }), /parseKeptState: expected on to be true or false, got "yes"/);
+  assert.throws(() => parseKeptState({ on: true, folder: false, failure: 3 }), /parseKeptState: expected failure to be a message or null, got 3/);
 });

@@ -2272,6 +2272,22 @@ select {
   flex: none;
 }
 
+/* a version Heres kept: a lighter card with its mark at the end of the line */
+.timeline-card.kept {
+  border-style: dotted;
+  border-left-style: solid;
+}
+
+.timeline-kept {
+  flex: none;
+  margin-left: auto;
+  padding: 0 5px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 10px;
+  line-height: 14px;
+}
+
 .timeline-toggle {
   margin-left: auto;
   padding: 0 6px;

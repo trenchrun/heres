@@ -1,6 +1,7 @@
 /** Heres' versions: reading the versions reply, and a version's summary. */
 
 import { changesSummary } from './changes-summary.js';
+import { fill } from './words.js';
 
 /** @typedef {{ hash: string, folderId: string, folder: string, base: string|null, time: number, trigger: string, agent: string|null,
                changes: { status: string, path: string }[], more: number, leftOut: number }} Version */
@@ -23,6 +24,18 @@ export function parseVersions({ versions }) {
     .sort((a, b) => b.time - a.time);
 }
 
+/** Checks the `keptVersions` reply: whether the folder keeps versions, whether it is a folder without git, and the latest failure or null. */
+export function parseKeptState(reply) {
+  const { on, folder, failure } = reply ?? {};
+  for (const [field, value] of [['on', on], ['folder', folder]]) {
+    if (typeof value !== 'boolean') throw new Error(`parseKeptState: expected ${field} to be true or false, got ${JSON.stringify(value)}`);
+  }
+  if (failure !== null && typeof failure !== 'string') {
+    throw new Error(`parseKeptState: expected failure to be a message or null, got ${JSON.stringify(failure)}`);
+  }
+  return { on, folder, failure };
+}
+
 /** A version's one-line summary in the window's words, from its recorded changes, counting those beyond them. */
 export function versionSummary(version, words) {
   const changes = version.changes.map(({ status, path }) => ({ status, path, oldPath: null }));
@@ -37,6 +50,35 @@ export function compareWith(version, versions) {
   }
   if (previous !== null && previous.base === version.base) return previous.hash;
   return version.base ?? 'empty';
+}
+
+/** The versions as log commits, each with `kept` holding its version: its parent is what it compares with, none for the empty tree. */
+export function versionEntries(versions, words) {
+  return versions.map((version) => {
+    const compared = compareWith(version, versions);
+    const parents = compared === 'empty' ? [] : [compared];
+    const subject = versionSummary(version, words);
+    return { hash: version.hash, parents, author: version.agent ?? words.timeline.heres, time: version.time, coauthors: [], subject, kept: version };
+  });
+}
+
+/** A version's details for its timeline card: who made it, why Heres recorded it, and the large files left out, null without any. */
+export function versionDetails(version, words) {
+  const texts = words.keptVersions;
+  return {
+    who: version.agent ?? words.timeline.heres,
+    why: texts[version.trigger],
+    leftOut: version.leftOut === 0 ? null : fill(texts.leftOut, { count: version.leftOut }),
+  };
+}
+
+/** The folder's newest version recorded on `head`, which its unsaved changes compare with, or null; a null head matches versions without a base. */
+export function unsavedBase(versions, { folder, head }) {
+  let newest = null;
+  for (const version of versions) {
+    if (version.folder === folder && version.base === head && (newest === null || version.time > newest.time)) newest = version;
+  }
+  return newest;
 }
 
 function parseVersion(text) {

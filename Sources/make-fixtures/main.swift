@@ -408,6 +408,11 @@ func recordWebsite() async throws {
     try await recordUncommittedSiteReads(with: recorder)
     try await recorder.record("versions")
     for version in versions { try await recordChanges(of: version.hash.value, against: version.base?.value ?? "empty", with: recorder) }
+    // the main folder's unsaved changes compare with its newest version
+    let mainFolder = KeptVersions.folderID(RepoKey(root: root.path))
+    if let newest = versions.last(where: { $0.ref.value.contains("/\(mainFolder)/") }) {
+        try await recordUncommitted(against: newest.hash.value, with: recorder)
+    }
 
     guard recorder.failures.isEmpty else {
         throw ToolError(description: "Requests failed on the website repo:\n" + recorder.failures.joined(separator: "\n"))
