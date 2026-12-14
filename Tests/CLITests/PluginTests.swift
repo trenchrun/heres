@@ -57,6 +57,60 @@ private func body(_ name: String) throws -> String {
     return String(text[end.upperBound...])
 }
 
+private let scripts = ["heres.sh", "hook.sh", "mcp.sh"]
+private let subcommands = [("hook.sh", "hook"), ("mcp.sh", "mcp")]
+private let marketplaceCommand = #"PATH="$PATH:/Applications/Heres.app/Contents/Helpers:$HOME/Applications/Heres.app/Contents/Helpers" heres plugin path"#
+
+private struct ScriptRun {
+    let status: Int32
+    let stdout: String
+    let stderr: String
+}
+
+private func temporaryFolder() throws -> URL {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("heres-scripts-\(UUID().uuidString)", isDirectory: true)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    return URL(fileURLWithPath: try #require(realpath(folder.path, nil).map { path in defer { free(path) }; return String(cString: path) }))
+}
+
+private func copyScripts(to folder: URL) throws {
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    for script in scripts {
+        try FileManager.default.copyItem(at: pluginFile("scripts/\(script)"), to: folder.appendingPathComponent(script))
+    }
+}
+
+private func writeStub(at url: URL, prefix: String = "") throws {
+    try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try Data("#!/bin/sh\necho \(prefix)\"$@\"\n".utf8).write(to: url)
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
+}
+
+private func linkedScripts(in folder: URL, to target: URL) throws -> URL {
+    let link = folder.appendingPathComponent("cache/scripts", isDirectory: true)
+    try FileManager.default.createDirectory(at: link.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try FileManager.default.createSymbolicLink(at: link, withDestinationURL: target)
+    return link
+}
+
+private func runScript(_ script: URL, path: String) throws -> ScriptRun {
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: "/bin/bash")
+    process.arguments = [script.path]
+    process.currentDirectoryURL = URL(fileURLWithPath: "/")
+    process.environment = ["PATH": path]
+    let stdout = Pipe()
+    let stderr = Pipe()
+    process.standardInput = FileHandle.nullDevice
+    process.standardOutput = stdout
+    process.standardError = stderr
+    try process.run()
+    let out = stdout.fileHandleForReading.readDataToEndOfFile()
+    let err = stderr.fileHandleForReading.readDataToEndOfFile()
+    process.waitUntilExit()
+    return ScriptRun(status: process.terminationStatus, stdout: String(decoding: out, as: UTF8.self), stderr: String(decoding: err, as: UTF8.self))
+}
+
 private func temporaryApp() throws -> URL {
     let app = FileManager.default.temporaryDirectory.appendingPathComponent("heres-plugin-\(UUID().uuidString)/Heres.app", isDirectory: true)
     try FileManager.default.createDirectory(at: app.appendingPathComponent("Contents/Resources/plugin"), withIntermediateDirectories: true)
@@ -145,11 +199,63 @@ private func temporaryApp() throws -> URL {
         #expect(try claudeCodeDoc().contains("claude mcp add --scope user heres -- heres mcp"))
     }
 
-    @Test(arguments: [("hook.sh", "heres hook"), ("mcp.sh", "heres mcp")]) func aScriptReplacesItselfWithItsHeresCommand(_ script: String, _ command: String) throws {
-        let lines = try String(contentsOf: pluginFile("scripts/\(script)"), encoding: .utf8).split(separator: "\n").map(String.init)
+    @Test(arguments: subcommands) func insideAnAppAScriptRunsTheAppsHeresThroughALinkWithoutPATH(_ script: String, _ subcommand: String) throws {
+        let folder = try temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let pluginScripts = folder.appendingPathComponent("Fake.app/Contents/Resources/plugin/scripts", isDirectory: true)
+        try copyScripts(to: pluginScripts)
+        try writeStub(at: folder.appendingPathComponent("Fake.app/Contents/Helpers/heres"))
+        let link = try linkedScripts(in: folder, to: pluginScripts)
 
-        #expect(lines.first == "#!/bin/bash")
-        #expect(lines.filter { !$0.hasPrefix("#") } == ["exec \(command)"])
+        let run = try runScript(link.appendingPathComponent(script), path: "/usr/bin:/bin")
+
+        #expect(run.status == 0, "\(run.stderr)")
+        #expect(run.stdout == "\(subcommand)\n")
+    }
+
+    @Test(arguments: subcommands) func insideAnAppAScriptPrefersTheAppsHeresToPATHs(_ script: String, _ subcommand: String) throws {
+        let folder = try temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let pluginScripts = folder.appendingPathComponent("Fake.app/Contents/Resources/plugin/scripts", isDirectory: true)
+        try copyScripts(to: pluginScripts)
+        try writeStub(at: folder.appendingPathComponent("Fake.app/Contents/Helpers/heres"))
+        try writeStub(at: folder.appendingPathComponent("bin/heres"), prefix: "path ")
+
+        let run = try runScript(pluginScripts.appendingPathComponent(script), path: "\(folder.path)/bin:/usr/bin:/bin")
+
+        #expect(run.status == 0, "\(run.stderr)")
+        #expect(run.stdout == "\(subcommand)\n")
+    }
+
+    @Test(arguments: subcommands) func outsideAnAppAScriptRunsPATHsHeres(_ script: String, _ subcommand: String) throws {
+        let folder = try temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let pluginScripts = folder.appendingPathComponent("plugin/scripts", isDirectory: true)
+        try copyScripts(to: pluginScripts)
+        try writeStub(at: folder.appendingPathComponent("bin/heres"), prefix: "path ")
+
+        let run = try runScript(pluginScripts.appendingPathComponent(script), path: "\(folder.path)/bin:/usr/bin:/bin")
+
+        #expect(run.status == 0, "\(run.stderr)")
+        #expect(run.stdout == "path \(subcommand)\n")
+    }
+
+    @Test(arguments: subcommands) func withoutAnAppOrPATHsHeresAScriptFailsNamingItsResolvedFolder(_ script: String, _ subcommand: String) throws {
+        let folder = try temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let pluginScripts = folder.appendingPathComponent("plugin/scripts", isDirectory: true)
+        try copyScripts(to: pluginScripts)
+        let link = try linkedScripts(in: folder, to: pluginScripts)
+
+        let run = try runScript(link.appendingPathComponent(script), path: "/usr/bin:/bin")
+
+        #expect(run.status == 1)
+        #expect(run.stdout == "")
+        #expect(run.stderr == """
+            Heres isn't in the app this plugin was installed from (\(pluginScripts.path)), and heres isn't on PATH. \
+            Open Heres and choose Connect to Claude, or reinstall the plugin.
+
+            """)
     }
 
     @Test func theMarketplaceIsNamedHeresWithAnOwner() throws {
@@ -160,13 +266,13 @@ private func temporaryApp() throws -> URL {
         #expect(owner != nil && owner != "")
     }
 
-    @Test func theMarketplacesOnePluginIsInstalledByHeresPluginPath() throws {
+    @Test func theMarketplacesOnePluginIsLinkedFromHeresPluginPathWithTheApplicationsFoldersOnPATH() throws {
         let marketplace = try json(root.appendingPathComponent(".claude-plugin/marketplace.json"))
         let plugins = try #require(marketplace["plugins"] as? [[String: Any]])
 
         #expect(plugins.count == 1)
         #expect(try plugins.first?["name"] as? String == json(pluginFile(".claude-plugin/plugin.json"))["name"] as? String)
-        #expect(plugins.first?["source"] as? [String: String] == ["source": "command", "command": "heres plugin path"])
+        #expect(plugins.first?["source"] as? [String: String] == ["source": "command", "command": marketplaceCommand, "mode": "link"])
     }
 
     @Test func outsideAnAppTheFolderIsntFound() {

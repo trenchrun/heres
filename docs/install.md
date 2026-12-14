@@ -18,7 +18,7 @@ If `heres` is on your PATH twice, from `scripts/install.sh`'s link in `~/.local/
 
 Download `heres-<version>-arm64.dmg` from [GitHub Releases](https://github.com/trenchrun/heres/releases/latest), open it and drag Heres to Applications. The app and the disk image are signed with a Developer ID and notarized by Apple, so they open without a warning. Requirements as for Homebrew.
 
-The [Claude Code plugin](claude-code.md#claude-code-plugin) needs the `heres` command on your PATH. It's inside the app; link it into a folder on your PATH, such as `~/.local/bin`:
+The [Claude Code plugin](claude-code.md#claude-code-plugin) runs the `heres` command inside the app. To use `heres` in a terminal, link it into a folder on your PATH, such as `~/.local/bin`:
 
 ```sh
 ln -s /Applications/Heres.app/Contents/Helpers/heres ~/.local/bin/heres
@@ -37,7 +37,9 @@ scripts/install.sh
 
 ## Updating
 
-`brew upgrade heres`; for a download, the new version's disk image, its app dragged over the old one; or for a build from source, `git pull` and `scripts/install.sh`. The [Claude Code plugin](claude-code.md#claude-code-plugin) follows in the next Claude Code session.
+Heres checks GitHub Releases for a new version at launch and once a day, unless you turn the switch off in [Settings](settings.md#setup)' Updates row, and Heres ▸ Check for Updates… or that row's Check Now checks at any time. A new version opens a window with its release notes and Install and Relaunch, which downloads the new version, checks that it is the release GitHub lists and is signed by Heres' developer, replaces Heres with it and reopens it. Heres asks first when windows hold comments not sent yet. Skip This Version stops the automatic checks from showing it. If the install fails, Heres stays as it was and offers Download…, which opens the new version's disk image.
+
+A copy that can't update itself has automatic checks off, and Check for Updates… says why: installed with Homebrew, built from source, or running from its disk image or a folder you can't change. Update it with `brew upgrade heres`; for a download, the new version's disk image, its app dragged over the old one; or for a build from source, `git pull` and `scripts/install.sh`. The [Claude Code plugin](claude-code.md#claude-code-plugin) follows in the next Claude Code session.
 
 ## Uninstalling
 

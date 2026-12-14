@@ -7,7 +7,7 @@ final class SchemeHandler: NSObject, WKURLSchemeHandler {
     static let scheme = AppIdentity.urlScheme
     static let host = "app"
 
-    /// The URL of a page under the web root, such as `index.html` or `settings.html?first`.
+    /// The URL of a page under the web root, such as `index.html` or `setup.html?reason=menu`.
     static func url(_ page: String) -> URL {
         URL(string: "\(scheme)://\(host)/\(page)")!
     }

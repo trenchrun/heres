@@ -9,7 +9,11 @@
       "description": "Connects Claude Code to Heres, the macOS Git client, from the Heres.app installed on this Mac.",
       "homepage": "https://github.com/trenchrun/heres",
       "category": "development",
-      "source": { "source": "command", "command": "heres plugin path" }
+      "source": {
+        "source": "command",
+        "command": "PATH=\"$PATH:/Applications/Heres.app/Contents/Helpers:$HOME/Applications/Heres.app/Contents/Helpers\" heres plugin path",
+        "mode": "link"
+      }
     }
   ]
 }

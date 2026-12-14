@@ -1,13 +1,21 @@
-/** The Settings page's entry: asks for a mode while none is chosen, loads the modes and the agent settings apart, and sends each change as it is made. */
+/** The Settings page's entry: loads the setup, the modes and the agent settings apart, and sends each change. */
 
-import { createBridge } from './bridge.js';
-import { modeRows, parseModesReply, resetButton } from './modes-model.js';
-import { createModeQuestion, createModesSection } from './modes-view.js';
+import { createBridge, latest } from './bridge.js';
+import { modeRows, modeWords, parseModesReply, resetButton } from './modes-model.js';
+import { createModesSection } from './modes-view.js';
 import { parseSettingsReply, settingRows } from './settings-model.js';
 import { createSettingsView } from './settings-view.js';
+import { parseClaudeStatus, parseSetupReply, setupRows } from './setup-model.js';
+import { createSetupSection } from './setup-view.js';
 
+const POLL_MS = 3000;
+const COPIED_MS = 2000;
 const bridge = createBridge(window.location);
-const query = new URLSearchParams(window.location.search);
+const setupSection = createSetupSection({
+  onAction: setupAction,
+  onCopy: (id, text) => copy(`command:${id}`, id, text),
+  onToggle: (id, on) => setUpdateCheck(on),
+});
 const section = createModesSection({
   onDefaultMode: (mode) => writeModes('defaultMode', 'setDefaultMode', { mode }),
   onShowMode: showMode,
@@ -16,7 +24,7 @@ const section = createModesSection({
   onResetModes: resetModes,
 });
 const view = createSettingsView(document.querySelector('#settings'), {
-  first: query.has('first'),
+  setup: setupSection.node,
   modes: section.node,
   onChange: change,
   onReset: reset,
@@ -30,6 +38,16 @@ let modesError = null;
 let modesUnreadable = '';
 // the modes writes in flight, each as the id of its control in the mode it writes
 const inFlight = new Set();
+// whether the modes reply came or failed, so the setup shows in git terms without it
+let modesSettled = false;
+let setup = null;
+let setupFailure = null;
+// the Claude Code status, null while it is read
+let claude = null;
+const setupBusy = new Set();
+const setupErrors = {};
+let poll = null;
+const requestSetup = latest(() => bridge.request('setup'));
 
 // a pending change shows its value, and the savings that follow from it, until the reply replaces it
 function showReady(busy, pending = {}) {
@@ -110,6 +128,7 @@ function applyModes(data, shown) {
   shownMode = [shown, modes.defaultMode, ids[0]].find((id) => ids.includes(id));
   modesError = null;
   showModes();
+  showSetup();
   return true;
 }
 
@@ -152,33 +171,117 @@ async function loadModes() {
     if (error.code === 'modesFailed') showModesUnreadable(error.message, false);
     else section.show({ kind: 'failed', message: error.message });
   }
+  modesSettled = true;
+  showSetup();
 }
 
-// the question covers the page until a mode is chosen, which becomes the default and the mode whose tools show
-function askForMode() {
-  const question = createModeQuestion({
-    async onChoose(mode) {
-      question.show({ kind: 'saving' });
-      let data;
-      try {
-        data = await bridge.request('setDefaultMode', { mode });
-      } catch (error) {
-        question.show({ kind: 'failed', message: error.message });
-        return;
-      }
-      applyModes(data, mode);
-      view.uncover();
-    },
+// the default mode's vocabulary, git terms while none is chosen or the modes are unreadable, null until the modes reply
+function setupWords() {
+  if (modes === null) return modesSettled ? 'gitTerms' : null;
+  return modes.defaultMode === null ? 'gitTerms' : modeWords(modes, modes.defaultMode);
+}
+
+function showSetup() {
+  const words = setupWords();
+  if (setupFailure !== null) setupSection.show({ kind: 'failed', message: setupFailure });
+  else if (setup === null || words === null) setupSection.show({ kind: 'loading' });
+  else setupSection.show({ kind: 'ready', rows: setupRows({ setup, claude, words, busy: setupBusy, errors: setupErrors }) });
+}
+
+// asks again every few seconds while Apple's installer runs, until git's state changes
+async function readSetup() {
+  clearTimeout(poll);
+  try {
+    setup = parseSetupReply(await requestSetup());
+    setupFailure = null;
+  } catch (error) {
+    setupFailure = error.message;
+  }
+  showSetup();
+  if (setup?.git.state === 'installing' && setupFailure === null) poll = setTimeout(readSetup, POLL_MS);
+}
+
+// a status that can't be read shows as a failed status, with Try Again
+async function readClaude() {
+  try {
+    claude = parseClaudeStatus(await bridge.request('claudeStatus'));
+  } catch (error) {
+    claude = { state: 'failed', version: null, message: error.message, terminal: '', pasteMessage: '' };
+  }
+  showSetup();
+}
+
+// runs an action with its button disabled; a failure shows under the row
+async function runSetup(id, row, body) {
+  setupBusy.add(id);
+  delete setupErrors[row];
+  showSetup();
+  try {
+    await body();
+  } catch (error) {
+    setupErrors[row] = error.message;
+  }
+  setupBusy.delete(id);
+  showSetup();
+}
+
+async function copy(busyId, row, text) {
+  delete setupErrors[row];
+  try {
+    await bridge.request('copyText', { text });
+  } catch (error) {
+    setupErrors[row] = error.message;
+    showSetup();
+    return;
+  }
+  setupBusy.add(busyId);
+  showSetup();
+  setTimeout(() => {
+    setupBusy.delete(busyId);
+    showSetup();
+  }, COPIED_MS);
+}
+
+// the switch shows its new value while the write is in flight, and its old one after a failure
+function setUpdateCheck(on) {
+  setup = { ...setup, updates: { ...setup.updates, automatic: on } };
+  runSetup('setUpdateCheck', 'updates', async () => {
+    try {
+      setup = parseSetupReply(await bridge.request('setUpdateCheck', { on }));
+    } catch (error) {
+      setup = { ...setup, updates: { ...setup.updates, automatic: !on } };
+      throw error;
+    }
   });
-  question.show({ kind: 'asking' });
-  view.cover(question.node);
+}
+
+function setupAction(id) {
+  if (id === 'installGitTools') {
+    runSetup(id, 'git', async () => {
+      await bridge.request('installGitTools');
+      await readSetup();
+    });
+  } else if (id === 'connect' || id === 'reconnect') {
+    runSetup(id, 'claude', async () => {
+      const reply = await bridge.request('connectClaude');
+      if (!reply.cancelled) claude = parseClaudeStatus(reply.status);
+    });
+  } else if (id === 'copyMessage') {
+    copy(id, 'claude', claude.pasteMessage);
+  } else if (id === 'retry') {
+    runSetup(id, 'claude', readClaude);
+  } else if (id === 'checkForUpdates') {
+    runSetup(id, 'updates', () => bridge.request('checkForUpdates'));
+  }
 }
 
 view.show({ kind: 'loading' });
 section.show({ kind: 'loading' });
+setupSection.show({ kind: 'loading' });
+readSetup();
+readClaude();
 send('settings', {}, (error) => {
   if (error.code === 'settingsFailed') showUnreadable(error.message, false);
   else view.show({ kind: 'failed', message: error.message });
 });
-if (query.has('chooseMode')) askForMode();
-else loadModes();
+loadModes();

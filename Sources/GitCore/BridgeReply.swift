@@ -8,6 +8,8 @@ public enum BridgeReply: Sendable, Equatable {
         switch error {
         case .invalidRequest(let field, let reason): self = .failure(code: "invalidRequest", message: "Invalid \(field): \(reason).")
         case .gitNotFound(let searched): self = .failure(code: "gitNotFound", message: "Git wasn't found at \(searched.joined(separator: ", ")).")
+        case .developerToolsMissing:
+            self = .failure(code: "developerToolsMissing", message: "Git isn't installed. Heres needs Apple's Command Line Developer Tools, which include git.")
         case .notARepository(let path): self = .failure(code: "notARepository", message: "\(path) isn't in a Git repository.")
         case .bareRepository(let path):
             self = .failure(code: "bareRepository", message: "\(path) is a bare repository, which Heres doesn't support.")

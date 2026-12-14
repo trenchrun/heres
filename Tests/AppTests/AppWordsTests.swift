@@ -105,4 +105,25 @@ private func tools(words: String?) -> ResolvedTools {
         #expect(detail == "Tracked files in “site” change to match this commit, staged. "
             + "Uncommitted changes are stashed first, and Undo brings them back. A Claude Code session is working in “site”.")
     }
+
+    @Test func connectingWithoutAMarketplaceAddsItAndInstalls() {
+        let plan = ConnectPlan(addsMarketplace: true, installed: false, enables: false)
+
+        let text = AppWords.connectQuestion(plan, command: "heres plugin path", nil)
+
+        #expect(text.message == "Connect Claude Code to Heres?")
+        #expect(text.detail == "Claude Code adds the heres marketplace from GitHub (trenchrun/heres). It installs the plugin heres@heres for all projects. "
+            + "It runs the plugin's command, which links the plugin to this copy of Heres:\n\nheres plugin path\n\n"
+            + "Each new Claude Code session then gets Heres' skill, commands, hooks and MCP tools. Heres changes nothing else.")
+        #expect(text.button == "Connect")
+    }
+
+    @Test func reconnectingADisabledPluginUpdatesAndEnablesIt() {
+        let plan = ConnectPlan(addsMarketplace: false, installed: true, enables: true)
+
+        let text = AppWords.connectQuestion(plan, command: "heres plugin path", tools(words: "plainWords"))
+
+        #expect(text.detail.hasPrefix("It updates Heres' plugin for all your projects. It turns Heres' plugin on. It runs the plugin's command"))
+        #expect(text.button == "Reconnect")
+    }
 }

@@ -111,6 +111,52 @@ private func reply(_ data: [String: JSONValue], _ key: String) -> [String: JSONV
         #expect { try SettingsRequest.decode(kind: kind, params: params) } throws: { invalidField($0) == field }
     }
 
+    @Test(arguments: [
+        ("setup", SettingsRequest.setup), ("claudeStatus", .claudeStatus), ("connectClaude", .connectClaude), ("installGitTools", .installGitTools),
+        ("openFolder", .openFolder), ("closeSetup", .closeSetup), ("checkForUpdates", .checkForUpdates),
+    ])
+    func aSetupKindWithoutParamsDecodes(kind: String, request: SettingsRequest) throws {
+        #expect(try SettingsRequest.decode(kind: kind, params: [:]) == request)
+    }
+
+    @Test func copyTextDecodesItsText() throws {
+        let text = "claude plugin install heres"
+
+        #expect(try SettingsRequest.decode(kind: "copyText", params: ["text": .string(text)]) == .copyText(text))
+    }
+
+    @Test(arguments: [true, false])
+    func setUpdateCheckDecodesItsSwitch(on: Bool) throws {
+        #expect(try SettingsRequest.decode(kind: "setUpdateCheck", params: ["on": .bool(on)]) == .setUpdateCheck(on))
+    }
+
+    @Test func copyTextTakesTenThousandCharacters() throws {
+        let text = String(repeating: "é", count: 10_000)
+
+        #expect(try SettingsRequest.decode(kind: "copyText", params: ["text": .string(text)]) == .copyText(text))
+    }
+
+    @Test(arguments: [
+        ("setup", ["all": .bool(true)], "all"),
+        ("claudeStatus", ["refresh": .bool(true)], "refresh"),
+        ("connectClaude", ["scope": .string("project")], "scope"),
+        ("installGitTools", ["force": .bool(true)], "force"),
+        ("openFolder", ["path": .string("/a")], "path"),
+        ("closeSetup", ["window": .number(1)], "window"),
+        ("copyText", [:], "text"),
+        ("copyText", ["text": .number(1)], "text"),
+        ("copyText", ["text": .string(String(repeating: "a", count: 10_001))], "text"),
+        ("copyText", ["text": .string("a"), "type": .string("rtf")], "type"),
+        ("setUpdateCheck", [:], "on"),
+        ("setUpdateCheck", ["on": .string("true")], "on"),
+        ("setUpdateCheck", ["on": .number(1)], "on"),
+        ("setUpdateCheck", ["on": .bool(true), "now": .bool(true)], "now"),
+        ("checkForUpdates", ["automatic": .bool(false)], "automatic"),
+    ] as [(String, [String: JSONValue], String)])
+    func anInvalidSetupRequestThrowsNamingItsField(kind: String, params: [String: JSONValue], field: String) {
+        #expect { try SettingsRequest.decode(kind: kind, params: params) } throws: { invalidField($0) == field }
+    }
+
     @Test func theReplyHoldsTheValues() {
         var settings = AgentSettings.defaults
         settings.links = false
