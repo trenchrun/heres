@@ -243,6 +243,11 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay, connectD
   // ?autoFetch tells the page to fetch on open, once per page load
   let autoFetch = query.has('autoFetch');
   let replies;
+  // whether the set is a folder's history, by its recorded repoInfo: it keeps versions whatever ?keptVersions says
+  const isHistory = async () => {
+    replies ??= loadReplies(location, set, fetch);
+    return (await replies).get(requestKey('repoInfo', {}))?.data?.history === 'heres';
+  };
   let edited = null;
   let agentReplies = [];
   // ?agent edits the working tree one delay after a Send Review, when the set has an edited recording, and replies one delay later
@@ -290,14 +295,18 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay, connectD
     if (MODES_KINDS.has(kind)) return modes(kind, params);
     if (kind === 'mode' || kind === 'setTool') return mode(kind, params);
     if (kind === 'agentStatus') return agentStatus();
-    if (kind === 'keptVersions') return { ok: true, data: { on: keepsVersions, folder: false, failure: keepsVersions ? keptVersionsFailure : null } };
+    if (kind === 'keptVersions') {
+      const folder = await isHistory();
+      const on = folder || keepsVersions;
+      return { ok: true, data: { on, folder, failure: on ? keptVersionsFailure : null } };
+    }
     // the app's sheet is accepted at once; turning off deletes the versions Heres kept
     if (kind === 'setKeptVersions') {
       keepsVersions = params.on;
       setTimeout(() => globalThis.heres.onEvent({ type: 'keptVersionsChanged' }));
       return { ok: true, data: { on: keepsVersions } };
     }
-    if (kind === 'versions' && !keepsVersions) return { ok: true, data: { versions: '' } };
+    if (kind === 'versions' && !keepsVersions && !(await isHistory())) return { ok: true, data: { versions: '' } };
     if (kind === 'preview' || kind === 'previewPinMode' || kind === 'previewPins') return preview(kind, params);
     if (kind === 'previewCommand') return { ok: true, data: {} };
     if (kind === 'chooseSiteFolder') return { ok: true, data: { path: query.get('siteFolder') } };

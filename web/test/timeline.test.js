@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { logAgents, parseAgentPatterns } from '../js/agents.js';
 import { parseVersions } from '../js/kept-versions.js';
 import { changesOf, refLabels } from '../js/labels.js';
-import { parseLog, parseOriginHead, parseRefs, parseUserEmail, parseWorktrees } from '../js/parse.js';
+import { parseLog, parseOriginHead, parseRefs, parseUserEmail, parseWorktrees, statusCount } from '../js/parse.js';
 import { cardDetails, combinedName, layoutTimeline, mainBranch, whoMadeIt } from '../js/timeline.js';
 import { WORDS } from '../js/words.js';
 import { loadFixtures, recorded } from './helpers.js';
@@ -816,4 +816,65 @@ test('the website fixture\'s version cards say who made each, what changed, and 
 
 test('the website fixture\'s layout without versions is the layout with none', () => {
   assert.deepEqual(websiteLayout(plain, []), websiteLayout(plain));
+});
+
+const folder = loadFixtures('folder');
+const folderRefs = recorded(folder, 'refs');
+const folderRoot = recorded(folder, 'repoInfo').root;
+const folderVersions = parseVersions(recorded(folder, 'versions'));
+const folderLayout = (words, { versions = folderVersions, count = statusCount(recorded(folder, 'uncommitted')) } = {}) => {
+  const folderHead = parseRefs(folderRefs).head;
+  return layoutTimeline(
+    {
+      commits: [],
+      agents: [],
+      refs: [],
+      head: folderHead,
+      originHead: parseOriginHead(folderRefs),
+      worktrees: parseWorktrees(folderRefs),
+      root: folderRoot,
+      userEmail: parseUserEmail(folderRefs),
+      unsaved: changesOf(null, folderRoot, { head: folderHead.hash, count }),
+      expanded: new Set(),
+      range: false,
+      target: null,
+      versions,
+    },
+    words,
+  );
+};
+
+test('the folder fixture\'s history shows its unsaved card, then its versions newest first, on one track named after the folder', () => {
+  const timeline = folderLayout(plain);
+
+  assert.deepEqual(
+    [timeline.tracks.map(({ id, name, column }) => ({ id, name, column })), timeline.columns],
+    [[{ id: 'main', name: 'The Lighthouse', column: 0 }], 1],
+  );
+  assert.deepEqual(
+    timeline.cards.map((card) => ({ kind: card.kind, row: card.row, track: card.track, who: card.who, summary: card.summary, trigger: card.trigger })),
+    [
+      { kind: 'unsaved', row: 0, track: 'main', who: undefined, summary: undefined, trigger: undefined },
+      { kind: 'kept', row: 1, track: 'main', who: 'Heres', summary: '02-the-storm changed and lighthouse replaced', trigger: 'settled' },
+      { kind: 'kept', row: 2, track: 'main', who: 'Claude', summary: '01-the-keeper and 02-the-storm changed', trigger: 'turn' },
+      { kind: 'kept', row: 3, track: 'main', who: 'Heres', summary: '01-the-keeper and notes changed', trigger: 'settled' },
+      { kind: 'kept', row: 4, track: 'main', who: 'Heres', summary: '01-the-keeper and notes added and lighthouse added', trigger: 'opened' },
+    ],
+  );
+});
+
+test('the folder fixture\'s versions each compare with the one before, the first with the empty tree', () => {
+  const kept = folderLayout(git).cards.filter((card) => card.kind === 'kept');
+
+  assert.deepEqual(kept.map((card) => card.compareWith), [...kept.slice(1).map((card) => card.hash), 'empty']);
+});
+
+test('a folder\'s history without changes since its only version shows that version\'s card alone', () => {
+  const first = folderVersions.at(-1);
+  const timeline = folderLayout(git, { versions: [first], count: 0 });
+
+  assert.deepEqual(
+    [timeline.tracks.map(({ name }) => name), timeline.cards.map(({ kind, hash, row }) => ({ kind, hash, row }))],
+    [['HEAD'], [{ kind: 'kept', hash: first.hash, row: 0 }]],
+  );
 });

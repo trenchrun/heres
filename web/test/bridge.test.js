@@ -1660,3 +1660,33 @@ test('mock setKeptVersions off stops keeping versions and deletes them', async (
 
   assert.deepEqual([reply, await bridge.request('versions')], [{ on: false }, { versions: '' }]);
 });
+
+const folder = loadFixtures('folder');
+
+test('mock folder serves a folder\'s history: its repoInfo, refs, versions and unsaved changes', async () => {
+  const bridge = mockBridge('?mock=folder');
+  const kinds = ['repoInfo', 'refs', 'versions', 'uncommitted'];
+
+  assert.deepEqual(await Promise.all(kinds.map((kind) => bridge.request(kind))), kinds.map((kind) => recorded(folder, kind)));
+  assert.deepEqual((await bridge.request('repoInfo')).history, 'heres');
+});
+
+test('the folder set records no log, which the page doesn\'t request for a history', async () => {
+  assert.equal(folder.requests.some((request) => request.kind === 'log'), false);
+  await assert.rejects(mockBridge('?mock=folder').request('log', { scope: 'all' }), { code: 'notRecorded' });
+});
+
+test('mock keptVersions in a folder\'s history keeps versions as a folder, whatever keptVersions=off says', async () => {
+  const bridge = mockBridge('?mock=folder&keptVersions=off');
+
+  assert.deepEqual(
+    [await bridge.request('keptVersions'), await bridge.request('versions')],
+    [{ on: true, folder: true, failure: null }, recorded(folder, 'versions')],
+  );
+});
+
+test('mock keptVersionsFailure in a folder\'s history replies with git\'s message as the failure', async () => {
+  const { failure } = await mockBridge('?mock=folder&keptVersionsFailure').request('keptVersions');
+
+  assert.match(failure, /^error: insufficient permission/);
+});

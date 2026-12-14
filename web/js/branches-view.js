@@ -233,12 +233,12 @@ export function createBranchesView(button, root, { onOpen = () => {}, onPick = (
       if (isOpen()) focusFirst();
       else root.showPopover();
     },
-    /** Shows the head on the button, hidden while the checkout `action` is null or HEAD is unborn, the rows, the counts' failure and the `shown` tools. */
-    show({ head, action, switching, rows, countsError, shown = { switching: true, newBranch: true, pull: true } }) {
+    /** Shows the head on the button, hidden by a false `shown.branch`, a null checkout `action` or an unborn HEAD; the rows, counts' failure and `shown`. */
+    show({ head, action, switching, rows, countsError, shown = { switching: true, newBranch: true, pull: true, branch: true } }) {
       facts = { head, action, switching, rows, countsError, shown };
       controls = shown;
       const popover = shown.switching || shown.newBranch;
-      button.hidden = action === null || head.hash === null;
+      button.hidden = !shown.branch || action === null || head.hash === null;
       if (popover) button.setAttribute('popovertarget', root.id);
       else button.removeAttribute('popovertarget');
       button.classList.toggle('name-only', !popover);

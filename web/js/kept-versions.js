@@ -72,8 +72,9 @@ export function versionDetails(version, words) {
   };
 }
 
-/** The folder's newest version recorded on `head`, which its unsaved changes compare with, or null; a null head matches versions without a base. */
-export function unsavedBase(versions, { folder, head }) {
+/** The version a folder's unsaved changes compare with, or null: its newest on `head`, a null head matching no base, or a history's (`heres`) HEAD. */
+export function unsavedBase(versions, { folder, head, history = 'git' }) {
+  if (history === 'heres') return versions.find((version) => version.hash === head) ?? null;
   let newest = null;
   for (const version of versions) {
     if (version.folder === folder && version.base === head && (newest === null || version.time > newest.time)) newest = version;

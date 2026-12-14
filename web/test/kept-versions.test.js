@@ -199,6 +199,13 @@ test('unsavedBase gives null without a version on HEAD, and the newest without a
   );
 });
 
+test('unsavedBase in a folder\'s history gives the version its HEAD is, its newest, or null when none is', () => {
+  const versions = [full({ hash: hash('d'), base: null, time: 200 }), full({ hash: hash('c'), base: null, time: 100 })];
+  const base = (head) => unsavedBase(versions, { folder: '/Users/me/Website', head, history: 'heres' });
+
+  assert.deepEqual([base(hash('d'))?.hash, base(hash('c'))?.hash, base(hash('9'))], [hash('d'), hash('c'), null]);
+});
+
 test('parseKeptState reads whether the folder keeps versions, whether it has no git, and the failure', () => {
   assert.deepEqual(
     [parseKeptState({ on: true, folder: false, failure: null }), parseKeptState({ on: false, folder: true, failure: 'fatal: no space' })],

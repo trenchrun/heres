@@ -1,0 +1,604 @@
+{
+  "name" : "folder",
+  "requests" : [
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "198eeda7f21b11ce0495c2268aab363df9543dd5",
+          "afaae60e546d9f198ab2c9ae96ee3548e9b141c3"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "198eeda7f21b11ce0495c2268aab363df9543dd5 blob 219\nafaae60e546d9f198ab2c9ae96ee3548e9b141c3 blob 247\n",
+          "small" : "198eeda7f21b11ce0495c2268aab363df9543dd5 blob 219\n# The Storm\n\nThe storm came in from the west on the third night of March.\n\nMara wound the clockwork twice before midnight, and twice more before dawn.\nTam's letter was still on the table.\n\nBy morning the boat was gone.\n\nafaae60e546d9f198ab2c9ae96ee3548e9b141c3 blob 247\n# The Storm\n\nThe storm came in from the north-west on the third night of March.\n\nMara wound the clockwork twice before midnight, and twice more before dawn.\nTam's letter was still on the table.\n\nBy morning the boat was gone, and so was the jetty.\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "198eeda7f21b11ce0495c2268aab363df9543dd5"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "198eeda7f21b11ce0495c2268aab363df9543dd5 blob 219\n",
+          "small" : "198eeda7f21b11ce0495c2268aab363df9543dd5 blob 219\n# The Storm\n\nThe storm came in from the west on the third night of March.\n\nMara wound the clockwork twice before midnight, and twice more before dawn.\nTam's letter was still on the table.\n\nBy morning the boat was gone.\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "340975fc99fa978db45f61fb4500731c4da672b9",
+          "853f6f9618d707c442e0445ca8f7b200b7d1c222"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "340975fc99fa978db45f61fb4500731c4da672b9 blob 348\n853f6f9618d707c442e0445ca8f7b200b7d1c222 blob 378\n",
+          "small" : "340975fc99fa978db45f61fb4500731c4da672b9 blob 348\n# The Keeper\n\nThe lighthouse on Skerry Rock had one window that faced the town, and Mara kept it clean.\n\nShe had kept the light for eleven winters. The town sent oil, bread and the occasional letter,\nand in return the light turned every night from dusk until the gulls woke.\n\nHer brother had said she would tire of it. She had not tired of it yet.\n\n853f6f9618d707c442e0445ca8f7b200b7d1c222 blob 378\n# The Keeper\n\nThe lighthouse on Skerry Rock had one window that faced the town, and Mara kept it clean.\n\nShe had kept the light for eleven winters, and never once let it go out. The town sent oil, bread and the occasional letter,\nand in return the light turned every night from dusk until the gulls woke.\n\nHer brother had said she would tire of it. She had not tired of it yet.\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "340975fc99fa978db45f61fb4500731c4da672b9"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "340975fc99fa978db45f61fb4500731c4da672b9 blob 348\n",
+          "small" : "340975fc99fa978db45f61fb4500731c4da672b9 blob 348\n# The Keeper\n\nThe lighthouse on Skerry Rock had one window that faced the town, and Mara kept it clean.\n\nShe had kept the light for eleven winters. The town sent oil, bread and the occasional letter,\nand in return the light turned every night from dusk until the gulls woke.\n\nHer brother had said she would tire of it. She had not tired of it yet.\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "4931f8141ba4a116f427d7a0c4a78a21ed17c290",
+          "3e90d2f136ed3c2a5de714eb90335afb9cba3703"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "4931f8141ba4a116f427d7a0c4a78a21ed17c290 blob 73\n3e90d2f136ed3c2a5de714eb90335afb9cba3703 blob 112\n",
+          "small" : "4931f8141ba4a116f427d7a0c4a78a21ed17c290 blob 73\nMara keeps the light on Skerry Rock.\nThe supply boat comes on Thursdays.\n\n3e90d2f136ed3c2a5de714eb90335afb9cba3703 blob 112\nMara keeps the light on Skerry Rock.\nThe supply boat comes on Thursdays.\nHer brother Tam left for the mainland.\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "4931f8141ba4a116f427d7a0c4a78a21ed17c290"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "4931f8141ba4a116f427d7a0c4a78a21ed17c290 blob 73\n",
+          "small" : "4931f8141ba4a116f427d7a0c4a78a21ed17c290 blob 73\nMara keeps the light on Skerry Rock.\nThe supply boat comes on Thursdays.\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "853f6f9618d707c442e0445ca8f7b200b7d1c222",
+          "cec37f8f960c46b283e5b4272caa765c865c5c1a"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "853f6f9618d707c442e0445ca8f7b200b7d1c222 blob 378\ncec37f8f960c46b283e5b4272caa765c865c5c1a blob 391\n",
+          "small" : "853f6f9618d707c442e0445ca8f7b200b7d1c222 blob 378\n# The Keeper\n\nThe lighthouse on Skerry Rock had one window that faced the town, and Mara kept it clean.\n\nShe had kept the light for eleven winters, and never once let it go out. The town sent oil, bread and the occasional letter,\nand in return the light turned every night from dusk until the gulls woke.\n\nHer brother had said she would tire of it. She had not tired of it yet.\n\ncec37f8f960c46b283e5b4272caa765c865c5c1a blob 391\n# Chapter One: The Keeper\n\nThe lighthouse on Skerry Rock had one window that faced the town, and Mara kept it clean.\n\nShe had kept the light for eleven winters, and never once let it go out. The town sent oil, bread and the occasional letter,\nand in return the light turned every night from dusk until the gulls woke.\n\nHer brother had said she would tire of it. She had not tired of it yet.\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "afaae60e546d9f198ab2c9ae96ee3548e9b141c3"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "afaae60e546d9f198ab2c9ae96ee3548e9b141c3 blob 247\n",
+          "small" : "afaae60e546d9f198ab2c9ae96ee3548e9b141c3 blob 247\n# The Storm\n\nThe storm came in from the north-west on the third night of March.\n\nMara wound the clockwork twice before midnight, and twice more before dawn.\nTam's letter was still on the table.\n\nBy morning the boat was gone, and so was the jetty.\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "c5f7b254a3a03e77accc7ce42138c567951aacb9",
+          "0f9ac0c5808527d2d24684f24712a0a58ec81e7a"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "c5f7b254a3a03e77accc7ce42138c567951aacb9 blob 163\n0f9ac0c5808527d2d24684f24712a0a58ec81e7a blob 159\n",
+          "small" : "c5f7b254a3a03e77accc7ce42138c567951aacb9 blob 163\n�PNG\r\n\u001a\n\u0000\u0000\u0000\rIHDR\u0000\u0000\u00000\u0000\u0000\u0000@\b\u0002\u0000\u0000\u0000�Bc\u0011\u0000\u0000\u0000jIDATx��ձ\r� \u0010�Q&��v\bkk�`N�p\bk*\u00160���\b��\r��Ҷ�P%      �@�v��\u0001\u0001��r\u001e\u0006\u0004\u0004�\u0007�|8   ;\u0004\u0004�\u0001\u0001�ev\b\b�\u000e\u0001\u0001�e3��RC\u0005\u0004\u0004�\u001c�\u0003���G�\u0002�K\u0000\u0000\u0000\u0000IEND�B`�\n0f9ac0c5808527d2d24684f24712a0a58ec81e7a blob 159\n�PNG\r\n\u001a\n\u0000\u0000\u0000\rIHDR\u0000\u0000\u00000\u0000\u0000\u0000@\b\u0002\u0000\u0000\u0000�Bc\u0011\u0000\u0000\u0000fIDATx���A\r� \u0010\u0004@䜒�@D�h��ʩ\u0003��Є�5�e\u0005��v�s�T)@@@@@@@�@}p@@��\u0011�\u0000\u0001\u0001-���\u0003\u0002\u0002�C@@�\f\bȖ�!  =\u0004\u0004d�~\u0000:�*@@@ہ^b}&���K�\u0000\u0000\u0000\u0000IEND�B`�\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "c5f7b254a3a03e77accc7ce42138c567951aacb9"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "c5f7b254a3a03e77accc7ce42138c567951aacb9 blob 163\n",
+          "small" : "c5f7b254a3a03e77accc7ce42138c567951aacb9 blob 163\n�PNG\r\n\u001a\n\u0000\u0000\u0000\rIHDR\u0000\u0000\u00000\u0000\u0000\u0000@\b\u0002\u0000\u0000\u0000�Bc\u0011\u0000\u0000\u0000jIDATx��ձ\r� \u0010�Q&��v\bkk�`N�p\bk*\u00160���\b��\r��Ҷ�P%      �@�v��\u0001\u0001��r\u001e\u0006\u0004\u0004�\u0007�|8   ;\u0004\u0004�\u0001\u0001�ev\b\b�\u000e\u0001\u0001�e3��RC\u0005\u0004\u0004�\u001c�\u0003���G�\u0002�K\u0000\u0000\u0000\u0000IEND�B`�\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "changes",
+      "params" : {
+        "hash" : "c1692acbec72d2e5919d8ec2c06506395e0911ba",
+        "parent" : "f64e94e33431a487e4d98f119c8f704e40fc6c28"
+      },
+      "reply" : {
+        "data" : {
+          "diffTree" : ":100644 100644 853f6f9618d707c442e0445ca8f7b200b7d1c222 cec37f8f960c46b283e5b4272caa765c865c5c1a M\u0000chapters/01-the-keeper.md\u0000:000000 100644 0000000000000000000000000000000000000000 198eeda7f21b11ce0495c2268aab363df9543dd5 A\u0000chapters/02-the-storm.md\u00001\t1\tchapters/01-the-keeper.md\u00008\t0\tchapters/02-the-storm.md\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "changes",
+      "params" : {
+        "hash" : "dfdf6bb4e9c97c3aaeae1b385d23faa40d7d5d2f",
+        "parent" : "empty"
+      },
+      "reply" : {
+        "data" : {
+          "diffTree" : ":000000 100644 0000000000000000000000000000000000000000 340975fc99fa978db45f61fb4500731c4da672b9 A\u0000chapters/01-the-keeper.md\u0000:000000 100644 0000000000000000000000000000000000000000 c5f7b254a3a03e77accc7ce42138c567951aacb9 A\u0000images/lighthouse.png\u0000:000000 100644 0000000000000000000000000000000000000000 4931f8141ba4a116f427d7a0c4a78a21ed17c290 A\u0000notes.txt\u00008\t0\tchapters/01-the-keeper.md\u0000-\t-\timages/lighthouse.png\u00002\t0\tnotes.txt\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "changes",
+      "params" : {
+        "hash" : "e060ea4ab4bbf2656879aeabf96a42652145de13",
+        "parent" : "c1692acbec72d2e5919d8ec2c06506395e0911ba"
+      },
+      "reply" : {
+        "data" : {
+          "diffTree" : ":100644 100644 198eeda7f21b11ce0495c2268aab363df9543dd5 afaae60e546d9f198ab2c9ae96ee3548e9b141c3 M\u0000chapters/02-the-storm.md\u0000:100644 100644 c5f7b254a3a03e77accc7ce42138c567951aacb9 0f9ac0c5808527d2d24684f24712a0a58ec81e7a M\u0000images/lighthouse.png\u00002\t2\tchapters/02-the-storm.md\u0000-\t-\timages/lighthouse.png\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "changes",
+      "params" : {
+        "hash" : "f64e94e33431a487e4d98f119c8f704e40fc6c28",
+        "parent" : "dfdf6bb4e9c97c3aaeae1b385d23faa40d7d5d2f"
+      },
+      "reply" : {
+        "data" : {
+          "diffTree" : ":100644 100644 340975fc99fa978db45f61fb4500731c4da672b9 853f6f9618d707c442e0445ca8f7b200b7d1c222 M\u0000chapters/01-the-keeper.md\u0000:100644 100644 4931f8141ba4a116f427d7a0c4a78a21ed17c290 3e90d2f136ed3c2a5de714eb90335afb9cba3703 M\u0000notes.txt\u00001\t1\tchapters/01-the-keeper.md\u00001\t0\tnotes.txt\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "content",
+      "params" : {
+        "hash" : "c1692acbec72d2e5919d8ec2c06506395e0911ba",
+        "path" : "images/lighthouse.png"
+      },
+      "reply" : {
+        "data" : {
+          "content" : "iVBORw0KGgoAAAANSUhEUgAAADAAAABACAIAAADTQmMRAAAAaklEQVR42u3VsQ2AIBCGUSaxpnYIa2uGYE6HcAhrKhYwwcTmCO/yDfCq/9K2l1AlICAgICAgoECgdp+vAQGNu3IeBgQE9Af0fDggICA7BATklwEB+WV2CAjIDgEB+WUzgI5SQwUEBLQcqAP2nPVHuwKJSwAAAABJRU5ErkJggg==",
+          "entry" : "100644 blob c5f7b254a3a03e77accc7ce42138c567951aacb9 163\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "content",
+      "params" : {
+        "hash" : "dfdf6bb4e9c97c3aaeae1b385d23faa40d7d5d2f",
+        "path" : "images/lighthouse.png"
+      },
+      "reply" : {
+        "data" : {
+          "content" : "iVBORw0KGgoAAAANSUhEUgAAADAAAABACAIAAADTQmMRAAAAaklEQVR42u3VsQ2AIBCGUSaxpnYIa2uGYE6HcAhrKhYwwcTmCO/yDfCq/9K2l1AlICAgICAgoECgdp+vAQGNu3IeBgQE9Af0fDggICA7BATklwEB+WV2CAjIDgEB+WUzgI5SQwUEBLQcqAP2nPVHuwKJSwAAAABJRU5ErkJggg==",
+          "entry" : "100644 blob c5f7b254a3a03e77accc7ce42138c567951aacb9 163\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "content",
+      "params" : {
+        "hash" : "e060ea4ab4bbf2656879aeabf96a42652145de13",
+        "path" : "images/lighthouse.png"
+      },
+      "reply" : {
+        "data" : {
+          "content" : "iVBORw0KGgoAAAANSUhEUgAAADAAAABACAIAAADTQmMRAAAAZklEQVR42u3VQQ3AIBAEQOSckopARN9oqpLKqQOqgNCEzzXMZQXM53bLc7VUKUBAQEBAQECJQH1wQEDz3BHTAAEBLb39lwMCAtJDQEC2DAjIlukhICA9BARky34AOuqZKkBAQNuBXmJ9Jqqys0v6AAAAAElFTkSuQmCC",
+          "entry" : "100644 blob 0f9ac0c5808527d2d24684f24712a0a58ec81e7a 159\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "full" : true,
+        "hash" : "c1692acbec72d2e5919d8ec2c06506395e0911ba",
+        "parent" : "f64e94e33431a487e4d98f119c8f704e40fc6c28",
+        "path" : "chapters/01-the-keeper.md"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/chapters/01-the-keeper.md b/chapters/01-the-keeper.md\nindex 853f6f9..cec37f8 100644\n--- a/chapters/01-the-keeper.md\n+++ b/chapters/01-the-keeper.md\n@@ -1,8 +1,8 @@\n-# The Keeper\n+# Chapter One: The Keeper\n \n The lighthouse on Skerry Rock had one window that faced the town, and Mara kept it clean.\n \n She had kept the light for eleven winters, and never once let it go out. The town sent oil, bread and the occasional letter,\n and in return the light turned every night from dusk until the gulls woke.\n \n Her brother had said she would tire of it. She had not tired of it yet.\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "full" : true,
+        "hash" : "c1692acbec72d2e5919d8ec2c06506395e0911ba",
+        "parent" : "f64e94e33431a487e4d98f119c8f704e40fc6c28",
+        "path" : "chapters/02-the-storm.md"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/chapters/02-the-storm.md b/chapters/02-the-storm.md\nnew file mode 100644\nindex 0000000..198eeda\n--- /dev/null\n+++ b/chapters/02-the-storm.md\n@@ -0,0 +1,8 @@\n+# The Storm\n+\n+The storm came in from the west on the third night of March.\n+\n+Mara wound the clockwork twice before midnight, and twice more before dawn.\n+Tam's letter was still on the table.\n+\n+By morning the boat was gone.\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "full" : true,
+        "hash" : "dfdf6bb4e9c97c3aaeae1b385d23faa40d7d5d2f",
+        "parent" : "empty",
+        "path" : "chapters/01-the-keeper.md"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/chapters/01-the-keeper.md b/chapters/01-the-keeper.md\nnew file mode 100644\nindex 0000000..340975f\n--- /dev/null\n+++ b/chapters/01-the-keeper.md\n@@ -0,0 +1,8 @@\n+# The Keeper\n+\n+The lighthouse on Skerry Rock had one window that faced the town, and Mara kept it clean.\n+\n+She had kept the light for eleven winters. The town sent oil, bread and the occasional letter,\n+and in return the light turned every night from dusk until the gulls woke.\n+\n+Her brother had said she would tire of it. She had not tired of it yet.\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "full" : true,
+        "hash" : "dfdf6bb4e9c97c3aaeae1b385d23faa40d7d5d2f",
+        "parent" : "empty",
+        "path" : "notes.txt"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/notes.txt b/notes.txt\nnew file mode 100644\nindex 0000000..4931f81\n--- /dev/null\n+++ b/notes.txt\n@@ -0,0 +1,2 @@\n+Mara keeps the light on Skerry Rock.\n+The supply boat comes on Thursdays.\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "full" : true,
+        "hash" : "e060ea4ab4bbf2656879aeabf96a42652145de13",
+        "parent" : "c1692acbec72d2e5919d8ec2c06506395e0911ba",
+        "path" : "chapters/02-the-storm.md"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/chapters/02-the-storm.md b/chapters/02-the-storm.md\nindex 198eeda..afaae60 100644\n--- a/chapters/02-the-storm.md\n+++ b/chapters/02-the-storm.md\n@@ -1,8 +1,8 @@\n # The Storm\n \n-The storm came in from the west on the third night of March.\n+The storm came in from the north-west on the third night of March.\n \n Mara wound the clockwork twice before midnight, and twice more before dawn.\n Tam's letter was still on the table.\n \n-By morning the boat was gone.\n+By morning the boat was gone, and so was the jetty.\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "full" : true,
+        "hash" : "f64e94e33431a487e4d98f119c8f704e40fc6c28",
+        "parent" : "dfdf6bb4e9c97c3aaeae1b385d23faa40d7d5d2f",
+        "path" : "chapters/01-the-keeper.md"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/chapters/01-the-keeper.md b/chapters/01-the-keeper.md\nindex 340975f..853f6f9 100644\n--- a/chapters/01-the-keeper.md\n+++ b/chapters/01-the-keeper.md\n@@ -1,8 +1,8 @@\n # The Keeper\n \n The lighthouse on Skerry Rock had one window that faced the town, and Mara kept it clean.\n \n-She had kept the light for eleven winters. The town sent oil, bread and the occasional letter,\n+She had kept the light for eleven winters, and never once let it go out. The town sent oil, bread and the occasional letter,\n and in return the light turned every night from dusk until the gulls woke.\n \n Her brother had said she would tire of it. She had not tired of it yet.\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "full" : true,
+        "hash" : "f64e94e33431a487e4d98f119c8f704e40fc6c28",
+        "parent" : "dfdf6bb4e9c97c3aaeae1b385d23faa40d7d5d2f",
+        "path" : "notes.txt"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/notes.txt b/notes.txt\nindex 4931f81..3e90d2f 100644\n--- a/notes.txt\n+++ b/notes.txt\n@@ -1,2 +1,3 @@\n Mara keeps the light on Skerry Rock.\n The supply boat comes on Thursdays.\n+Her brother Tam left for the mainland.\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "c1692acbec72d2e5919d8ec2c06506395e0911ba",
+        "parent" : "f64e94e33431a487e4d98f119c8f704e40fc6c28",
+        "path" : "chapters/01-the-keeper.md"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/chapters/01-the-keeper.md b/chapters/01-the-keeper.md\nindex 853f6f9..cec37f8 100644\n--- a/chapters/01-the-keeper.md\n+++ b/chapters/01-the-keeper.md\n@@ -1,4 +1,4 @@\n-# The Keeper\n+# Chapter One: The Keeper\n \n The lighthouse on Skerry Rock had one window that faced the town, and Mara kept it clean.\n \n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "c1692acbec72d2e5919d8ec2c06506395e0911ba",
+        "parent" : "f64e94e33431a487e4d98f119c8f704e40fc6c28",
+        "path" : "chapters/02-the-storm.md"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/chapters/02-the-storm.md b/chapters/02-the-storm.md\nnew file mode 100644\nindex 0000000..198eeda\n--- /dev/null\n+++ b/chapters/02-the-storm.md\n@@ -0,0 +1,8 @@\n+# The Storm\n+\n+The storm came in from the west on the third night of March.\n+\n+Mara wound the clockwork twice before midnight, and twice more before dawn.\n+Tam's letter was still on the table.\n+\n+By morning the boat was gone.\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "dfdf6bb4e9c97c3aaeae1b385d23faa40d7d5d2f",
+        "parent" : "empty",
+        "path" : "chapters/01-the-keeper.md"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/chapters/01-the-keeper.md b/chapters/01-the-keeper.md\nnew file mode 100644\nindex 0000000..340975f\n--- /dev/null\n+++ b/chapters/01-the-keeper.md\n@@ -0,0 +1,8 @@\n+# The Keeper\n+\n+The lighthouse on Skerry Rock had one window that faced the town, and Mara kept it clean.\n+\n+She had kept the light for eleven winters. The town sent oil, bread and the occasional letter,\n+and in return the light turned every night from dusk until the gulls woke.\n+\n+Her brother had said she would tire of it. She had not tired of it yet.\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "dfdf6bb4e9c97c3aaeae1b385d23faa40d7d5d2f",
+        "parent" : "empty",
+        "path" : "images/lighthouse.png"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/images/lighthouse.png b/images/lighthouse.png\nnew file mode 100644\nindex 0000000..c5f7b25\nBinary files /dev/null and b/images/lighthouse.png differ\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "dfdf6bb4e9c97c3aaeae1b385d23faa40d7d5d2f",
+        "parent" : "empty",
+        "path" : "notes.txt"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/notes.txt b/notes.txt\nnew file mode 100644\nindex 0000000..4931f81\n--- /dev/null\n+++ b/notes.txt\n@@ -0,0 +1,2 @@\n+Mara keeps the light on Skerry Rock.\n+The supply boat comes on Thursdays.\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "e060ea4ab4bbf2656879aeabf96a42652145de13",
+        "parent" : "c1692acbec72d2e5919d8ec2c06506395e0911ba",
+        "path" : "chapters/02-the-storm.md"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/chapters/02-the-storm.md b/chapters/02-the-storm.md\nindex 198eeda..afaae60 100644\n--- a/chapters/02-the-storm.md\n+++ b/chapters/02-the-storm.md\n@@ -1,8 +1,8 @@\n # The Storm\n \n-The storm came in from the west on the third night of March.\n+The storm came in from the north-west on the third night of March.\n \n Mara wound the clockwork twice before midnight, and twice more before dawn.\n Tam's letter was still on the table.\n \n-By morning the boat was gone.\n+By morning the boat was gone, and so was the jetty.\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "e060ea4ab4bbf2656879aeabf96a42652145de13",
+        "parent" : "c1692acbec72d2e5919d8ec2c06506395e0911ba",
+        "path" : "images/lighthouse.png"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/images/lighthouse.png b/images/lighthouse.png\nindex c5f7b25..0f9ac0c 100644\nBinary files a/images/lighthouse.png and b/images/lighthouse.png differ\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "f64e94e33431a487e4d98f119c8f704e40fc6c28",
+        "parent" : "dfdf6bb4e9c97c3aaeae1b385d23faa40d7d5d2f",
+        "path" : "chapters/01-the-keeper.md"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/chapters/01-the-keeper.md b/chapters/01-the-keeper.md\nindex 340975f..853f6f9 100644\n--- a/chapters/01-the-keeper.md\n+++ b/chapters/01-the-keeper.md\n@@ -2,7 +2,7 @@\n \n The lighthouse on Skerry Rock had one window that faced the town, and Mara kept it clean.\n \n-She had kept the light for eleven winters. The town sent oil, bread and the occasional letter,\n+She had kept the light for eleven winters, and never once let it go out. The town sent oil, bread and the occasional letter,\n and in return the light turned every night from dusk until the gulls woke.\n \n Her brother had said she would tire of it. She had not tired of it yet.\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "f64e94e33431a487e4d98f119c8f704e40fc6c28",
+        "parent" : "dfdf6bb4e9c97c3aaeae1b385d23faa40d7d5d2f",
+        "path" : "notes.txt"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/notes.txt b/notes.txt\nindex 4931f81..3e90d2f 100644\n--- a/notes.txt\n+++ b/notes.txt\n@@ -1,2 +1,3 @@\n Mara keeps the light on Skerry Rock.\n The supply boat comes on Thursdays.\n+Her brother Tam left for the mainland.\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "refs",
+      "params" : {
+
+      },
+      "reply" : {
+        "data" : {
+          "agentPatterns" : "",
+          "forEachRef" : "",
+          "head" : "e060ea4ab4bbf2656879aeabf96a42652145de13\n",
+          "remotes" : "",
+          "upstreams" : "",
+          "userEmail" : "",
+          "worktrees" : "worktree /fixtures/The Lighthouse\u0000HEAD e060ea4ab4bbf2656879aeabf96a42652145de13\u0000detached\u0000\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "repoInfo",
+      "params" : {
+
+      },
+      "reply" : {
+        "data" : {
+          "hasCommits" : false,
+          "history" : "heres",
+          "isShallow" : false,
+          "name" : "The Lighthouse",
+          "objectFormat" : "sha1",
+          "root" : "/fixtures/The Lighthouse"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "uncommitted",
+      "params" : {
+        "base" : "e060ea4ab4bbf2656879aeabf96a42652145de13"
+      },
+      "reply" : {
+        "data" : {
+          "diffIndex" : ":100644 100644 afaae60e546d9f198ab2c9ae96ee3548e9b141c3 0000000000000000000000000000000000000000 M\u0000chapters/02-the-storm.md\u00001\t1\tchapters/02-the-storm.md\u0000",
+          "head" : "e060ea4ab4bbf2656879aeabf96a42652145de13\n",
+          "status" : "1 .M N... 100644 100644 100644 afaae60e546d9f198ab2c9ae96ee3548e9b141c3 afaae60e546d9f198ab2c9ae96ee3548e9b141c3 chapters/02-the-storm.md\u0000? chapters/03-the-light.md\u0000",
+          "treeDiff" : ""
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "uncommitted",
+      "params" : {
+
+      },
+      "reply" : {
+        "data" : {
+          "diffIndex" : ":100644 100644 afaae60e546d9f198ab2c9ae96ee3548e9b141c3 0000000000000000000000000000000000000000 M\u0000chapters/02-the-storm.md\u00001\t1\tchapters/02-the-storm.md\u0000",
+          "head" : "e060ea4ab4bbf2656879aeabf96a42652145de13\n",
+          "status" : "1 .M N... 100644 100644 100644 afaae60e546d9f198ab2c9ae96ee3548e9b141c3 afaae60e546d9f198ab2c9ae96ee3548e9b141c3 chapters/02-the-storm.md\u0000? chapters/03-the-light.md\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "uncommittedDiff",
+      "params" : {
+        "full" : true,
+        "parent" : "e060ea4ab4bbf2656879aeabf96a42652145de13",
+        "path" : "chapters/02-the-storm.md"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/chapters/02-the-storm.md b/chapters/02-the-storm.md\nindex afaae60..91a9d42 100644\n--- a/chapters/02-the-storm.md\n+++ b/chapters/02-the-storm.md\n@@ -1,8 +1,8 @@\n # The Storm\n \n The storm came in from the north-west on the third night of March.\n \n Mara wound the clockwork twice before midnight, and twice more before dawn.\n-Tam's letter was still on the table.\n+Tam's letter was still on the table, unopened.\n \n By morning the boat was gone, and so was the jetty.\n",
+          "working" : "257\n# The Storm\n\nThe storm came in from the north-west on the third night of March.\n\nMara wound the clockwork twice before midnight, and twice more before dawn.\nTam's letter was still on the table, unopened.\n\nBy morning the boat was gone, and so was the jetty.\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "uncommittedDiff",
+      "params" : {
+        "parent" : "e060ea4ab4bbf2656879aeabf96a42652145de13",
+        "path" : "chapters/02-the-storm.md"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/chapters/02-the-storm.md b/chapters/02-the-storm.md\nindex afaae60..91a9d42 100644\n--- a/chapters/02-the-storm.md\n+++ b/chapters/02-the-storm.md\n@@ -3,6 +3,6 @@\n The storm came in from the north-west on the third night of March.\n \n Mara wound the clockwork twice before midnight, and twice more before dawn.\n-Tam's letter was still on the table.\n+Tam's letter was still on the table, unopened.\n \n By morning the boat was gone, and so was the jetty.\n",
+          "working" : "257\n# The Storm\n\nThe storm came in from the north-west on the third night of March.\n\nMara wound the clockwork twice before midnight, and twice more before dawn.\nTam's letter was still on the table, unopened.\n\nBy morning the boat was gone, and so was the jetty.\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "untrackedDiff",
+      "params" : {
+        "path" : "chapters/03-the-light.md"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/chapters/03-the-light.md b/chapters/03-the-light.md\nnew file mode 100644\nindex 0000000..a01ac0c\n--- /dev/null\n+++ b/chapters/03-the-light.md\n@@ -0,0 +1,3 @@\n+# The Light\n+\n+When the lamp failed, Mara climbed the tower with a candle.\n",
+          "working" : "73\n# The Light\n\nWhen the lamp failed, Mara climbed the tower with a candle.\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "versions",
+      "params" : {
+
+      },
+      "reply" : {
+        "data" : {
+          "versions" : "refs/heres/versions/38a33ae1cc2e3eea/e060ea4ab4bbf2656879aeabf96a42652145de13\u0000e060ea4ab4bbf2656879aeabf96a42652145de13\u0000\u00001700010800\u0000Version kept by Heres\n\n{\"heres\":1,\"folder\":\"/fixtures/The Lighthouse\",\"trigger\":\"settled\",\"agent\":null,\"changes\":[[\"M\",\"chapters/02-the-storm.md\"],[\"M\",\"images/lighthouse.png\"]],\"more\":0,\"leftOut\":0}\n\u0000\nrefs/heres/versions/38a33ae1cc2e3eea/c1692acbec72d2e5919d8ec2c06506395e0911ba\u0000c1692acbec72d2e5919d8ec2c06506395e0911ba\u0000\u00001700007200\u0000Version kept by Heres\n\n{\"heres\":1,\"folder\":\"/fixtures/The Lighthouse\",\"trigger\":\"turn\",\"agent\":\"Claude\",\"changes\":[[\"M\",\"chapters/01-the-keeper.md\"],[\"A\",\"chapters/02-the-storm.md\"]],\"more\":0,\"leftOut\":0}\n\u0000\nrefs/heres/versions/38a33ae1cc2e3eea/f64e94e33431a487e4d98f119c8f704e40fc6c28\u0000f64e94e33431a487e4d98f119c8f704e40fc6c28\u0000\u00001700003600\u0000Version kept by Heres\n\n{\"heres\":1,\"folder\":\"/fixtures/The Lighthouse\",\"trigger\":\"settled\",\"agent\":null,\"changes\":[[\"M\",\"chapters/01-the-keeper.md\"],[\"M\",\"notes.txt\"]],\"more\":0,\"leftOut\":0}\n\u0000\nrefs/heres/versions/38a33ae1cc2e3eea/dfdf6bb4e9c97c3aaeae1b385d23faa40d7d5d2f\u0000dfdf6bb4e9c97c3aaeae1b385d23faa40d7d5d2f\u0000\u00001700000000\u0000Version kept by Heres\n\n{\"heres\":1,\"folder\":\"/fixtures/The Lighthouse\",\"trigger\":\"opened\",\"agent\":null,\"changes\":[[\"A\",\"chapters/01-the-keeper.md\"],[\"A\",\"images/lighthouse.png\"],[\"A\",\"notes.txt\"]],\"more\":0,\"leftOut\":0}\n\u0000\n"
+        },
+        "ok" : true
+      }
+    }
+  ],
+  "version" : 1
+}

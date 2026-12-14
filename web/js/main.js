@@ -101,7 +101,9 @@ import { createSyncView } from './sync-view.js';
 import { compareWith, parseKeptState, parseVersions, unsavedBase, versionEntries } from './kept-versions.js';
 import { layoutTimeline, mainBranch } from './timeline.js';
 import { createTimelineView } from './timeline-view.js';
-import { TOOL_NAMES, activeItems, commandTools, isActive, keyTool, offerText, parseModeReply, shownControls, targetTool } from './tools.js';
+import {
+  TOOL_NAMES, activeItems, commandTools, folderRefusal, hiddenInFolder, isActive, keyTool, offerText, parseModeReply, shownControls, targetTool, windowTools,
+} from './tools.js';
 import { followUncommitted, toggleState, uncommittedSummary } from './uncommitted.js';
 import { archiveName, cardActions, fileActions, getBackNotice, offersFileActions, saveNotice, undoNotice, versionLabel } from './version-actions.js';
 import { fill, vocabulary } from './words.js';
@@ -115,6 +117,8 @@ const LINES = { kind: 'lines' };
 const DOCUMENTS = new Set(['markdown', 'text']);
 const IMAGES = new Set(['image', 'svg']);
 const STATUS_INTERVAL = 60_000;
+// the log reply of a folder's history, which holds no commits
+const NO_LOG = { log: '', limit: 0 };
 const NO_SELECTION = { commit: null, parent: null, file: null, lines: [], truncated: false, uncommitted: false, range: false, note: null };
 const SENT_NOTICE = 'Selection sent to your agent.';
 const NO_RANGE_CHANGES = 'No changes in this range';
@@ -340,8 +344,9 @@ const state = {
   modeNotice: '',
   // the offer of a tool that's off: what arrived, the tool, the bar's phase and failure, and what shows once the tool is on
   offer: null,
-  // the repo's top level, which tells the window's own worktree from the others
+  // the repo's top level, which tells the window's own worktree from the others, and its history: git, or heres for a folder's history
   root: null,
+  history: 'git',
   scope: 'all',
   raw: null,
   commits: [],
@@ -495,8 +500,10 @@ const fetchHistory = latest(async (scope, range, full, timelineShown, versionsSh
   if (range !== null) params = { scope: 'range', base: range.base, head: range.head ?? undefined };
   else if (available === 'all' && heads.length > 0) params = { scope: 'all', heads };
   const versions = versionsShown ? bridge.request('versions').catch((error) => ({ error })) : null;
-  const [log, changes, kept] = await Promise.all([bridge.request('log', params), otherChanges(worktrees, full), versions]);
-  return { refs, worktrees, marks, changes, log, versions: kept, options, scope: timelineShown ? scope : available, range };
+  // a folder's history has no commits: its HEAD is its newest version, which the versions hold
+  const log = state.history === 'heres' ? NO_LOG : bridge.request('log', params);
+  const [logged, changes, kept] = await Promise.all([log, otherChanges(worktrees, full), versions]);
+  return { refs, worktrees, marks, changes, log: logged, versions: kept, options, scope: timelineShown ? scope : available, range };
 });
 // a Heres version's details are its record, which the versions reply already holds
 const fetchDetails = latest(async (hash) => {
@@ -656,6 +663,7 @@ async function start() {
   log.showLoading();
   try {
     const [info, prefs, mode] = await Promise.all([bridge.request('repoInfo'), bridge.request('prefs'), bridge.request('mode')]);
+    state.history = info.history;
     applyTools(parseModeReply(mode));
     document.title = info.name;
     state.root = info.root;
@@ -686,8 +694,10 @@ function active(id) {
   return isActive(state.tools, id);
 }
 
-// applies the mode's tools: a tool turned off hides its controls, closes its dialog and leaves its view, keeping its state for when it's back on
-function applyTools(tools) {
+// applies the mode's tools, as the window uses them: a tool turned off hides its controls, closes its dialog and leaves its view, keeping its state for
+// when it's back on
+function applyTools(modeTools) {
+  const tools = windowTools(modeTools, state.history);
   const before = state.tools;
   const words = vocabulary(tools);
   const wordsChanged = words !== state.words;
@@ -871,8 +881,12 @@ function showModeNotice(error) {
 }
 
 // offers the tool something that arrived needs, replacing an earlier offer; `kind` is navigation, replies or key, and `apply` shows what arrived
-// false, as a target that needs no loads
+// false, as a target that needs no loads; a tool a folder's history hides gets a notice, since turning it on wouldn't show it
 function offer(fields) {
+  if (state.tools.folder && hiddenInFolder(fields.tool)) {
+    showNotice(folderRefusal(fields, state.words));
+    return false;
+  }
   state.offer = { kind: 'key', apply: null, ...fields, phase: 'offering', message: null };
   showOffer();
   return false;
@@ -986,10 +1000,10 @@ function readVersions(reply) {
   }
 }
 
-// the version the folder's unsaved changes compare with: its newest on HEAD while the timeline shows versions, else null for HEAD
+// the version the folder's unsaved changes compare with: its newest on HEAD, or a history's HEAD, while the timeline shows versions, else null for HEAD
 function unsavedVersion() {
   if (!versionsShown() || state.refs === null) return null;
-  return unsavedBase(state.versions, { folder: state.root, head: state.refs.head.hash });
+  return unsavedBase(state.versions, { folder: state.root, head: state.refs.head.hash, history: state.history });
 }
 
 // asks whether the repository keeps versions while Heres' versions is on, showing a recording failure as a notice until it clears
@@ -2043,7 +2057,7 @@ function showBranches() {
     switching: state.running === 'checkout',
     rows: actions === null ? { local: [], remote: [] } : branchRows({ ...branchFacts(state.tracks), busy: actions.checkout.reason }, state.words),
     countsError: state.tracksError,
-    shown: { switching: active('switch'), newBranch: active('newBranch'), pull: active('pull') },
+    shown: { switching: active('switch'), newBranch: active('newBranch'), pull: active('pull'), branch: shownControls(state.tools).branch },
   });
   newBranch.update({ refs: state.refs?.refs ?? [], busy: actionBlocker('checkout') });
 }
@@ -2699,7 +2713,7 @@ function expandCombined(hash, expand) {
 async function showTimelineMenu({ card, track, x, y }) {
   if (card?.kind === 'unsaved') {
     if (card.path !== state.root) showMenu(labelWorktreeMenu({ worktreePath: card.path, count: card.count }), x, y);
-    else if (state.kept !== null) showMenu(unsavedMenu({ keeps: state.kept.on }, state.words), x, y);
+    else if (state.kept !== null && shownControls(state.tools).keepOffer) showMenu(unsavedMenu({ keeps: state.kept.on }, state.words), x, y);
   } else if (card !== null) {
     const commit = state.byHash.get(card.hash);
     if (commit !== undefined) showMenu(commitMenu(commit, state.words, { busy: actionBlocker('getBack') }), x, y);
