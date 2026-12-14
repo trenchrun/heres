@@ -243,12 +243,8 @@ private func failure(_ body: () async throws(SetupError) -> Void) async -> Strin
         #expect(source["mode"] == .string("link"))
     }
 
-    @Test func thePasteMessageInstallsWithTheQuotedHelpersFirstOnPATH() {
-        let message = ClaudeCode.pasteMessage(helpers: URL(fileURLWithPath: "/Users/a b/Apps/Heres's.app/Contents/Helpers", isDirectory: true))
-
-        let command = #"PATH='/Users/a b/Apps/Heres'\''s.app/Contents/Helpers':"$PATH" "#
-            + "claude plugin install heres --marketplace trenchrun/heres --scope user --yes"
-        #expect(message.contains(command))
+    @Test func thePasteMessageIsTheTwoPluginCommands() {
+        #expect(ClaudeCode.pasteMessage == "/plugin marketplace add trenchrun/heres\n/plugin install heres@heres")
     }
 
     @Test func theCandidatesAreTheDefaultInstallsInOrder() {

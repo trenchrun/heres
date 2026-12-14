@@ -471,7 +471,7 @@ private struct ReplyFailure: Error {
 
         #expect(reply == [
             "state": .string("notFound"), "version": .null, "message": .null, "terminal": .string("claude plugin install heres --marketplace trenchrun/heres"),
-            "pasteMessage": .string(ClaudeCode.pasteMessage(helpers: folders.app.appendingPathComponent("Contents/Helpers"))),
+            "pasteMessage": .string("/plugin marketplace add trenchrun/heres\n/plugin install heres@heres"),
         ])
     }
 

@@ -1,4 +1,4 @@
-/** The Settings page: an introduction at first launch, the Modes section, and a row for each agent setting with its savings, and their failure states. */
+/** The Settings page: an introduction at first launch, the Setup and Modes sections, and a row per agent setting with its savings, and their failure states. */
 
 const INTRODUCTION_TITLE = 'Welcome to Heres';
 const INTRODUCTION = [
@@ -13,8 +13,8 @@ const FOOTER = [
 ];
 const SKILLS_FAILURE = "Heres couldn't update its skills:";
 
-/** Creates the page in `root`: the introduction when `first`, the `modes` node, then the agent settings; `onChange` gets a setting's id and value. */
-export function createSettingsView(root, { first, modes, onChange, onReset }) {
+/** Creates the page in `root`: the introduction when `first`, the `setup` and `modes` nodes, then the agent settings; `onChange` gets a setting and value. */
+export function createSettingsView(root, { first, setup, modes, onChange, onReset }) {
   root.classList.add('settings');
   const rows = new Map();
   const page = [];
@@ -24,7 +24,7 @@ export function createSettingsView(root, { first, modes, onChange, onReset }) {
     page.push(introduction);
   }
   const agent = element('div', 'settings-agent');
-  page.push(modes, element('h1', 'settings-title', AGENT_TITLE), agent);
+  page.push(setup, modes, element('h1', 'settings-title', AGENT_TITLE), agent);
   root.replaceChildren(...page);
   const ready = element('div', 'settings-ready');
   const list = element('div', 'settings-rows');

@@ -1,6 +1,28 @@
 # Settings
 
-Heres shows its settings at first launch, and Heres ▸ Settings… (⌘,) opens them again. They hold the modes and their tools, then what Heres adds to an agent's context, and each change applies as you make it.
+Heres shows its settings at first launch, and Heres ▸ Settings… (⌘,) opens them again. They hold the setup, the modes and their tools, then what Heres adds to an agent's context, and each change applies as you make it.
+
+## Setup
+
+The Setup section checks what Heres needs and connects Claude Code. It speaks the default mode's words: git terms in Engineering, plain words in Product.
+
+- **Where Heres runs from**, shown only when Heres runs from a place that won't stay: a temporary copy macOS made because Heres wasn't moved after downloading, or its disk image. Quit Heres, drag it to Applications and open it from there. Until then, Connect… and Reconnect… are off.
+- **Git**, Folder history in plain words: Installed with git's path, or Ready. Without git, Install Command Line Tools… (Install… in plain words) opens Apple's installer for its Command Line Developer Tools, which include git: click Install, agree to the license, and wait while macOS downloads them; Xcode isn't needed. The row then waits for the installer and checks for git every 3 seconds. Cancelling Apple's dialog changes nothing, and Open Installer Again opens it again. In git terms, the row also gives `brew install git`, Homebrew's git, with Copy.
+- **Claude Code**: whether Heres' plugin is connected, read with `claude plugin list`. Heres looks for `claude` at `~/.local/bin/claude`, `/opt/homebrew/bin/claude`, `/usr/local/bin/claude` and `~/.claude/local/claude`.
+  - **Not connected**: Connect… connects it. In git terms, the row also gives the terminal command, `claude plugin install heres --marketplace trenchrun/heres`, with Copy.
+  - **Disabled**: the plugin is installed but off, and Connect… turns it on.
+  - **Connected**, with the plugin's version in git terms: Reconnect… updates it and links it to this copy of Heres again.
+  - **Not found**: Copy Commands copies `/plugin marketplace add trenchrun/heres` and `/plugin install heres@heres`, to enter one at a time in a Claude Code session. Claude Code shows the plugin's command, which links it to the Heres in `/Applications` or `~/Applications`, or the `heres` on its PATH, and you accept it there.
+  - **Couldn't check**: Claude Code's message, and Try Again.
+
+Connect… first shows a sheet of what will change, and changes nothing until you click Connect:
+
+- Claude Code adds the `heres` marketplace from GitHub (`trenchrun/heres`), when it isn't added yet.
+- It installs the Heres plugin for all projects, or updates it when it's installed, and turns it on when it's off.
+- It runs the plugin's command, shown in full, which links the plugin to this copy of Heres. Heres accepts that command for Claude Code only when it's the one the sheet showed, and stops with an error naming any other.
+- Each new Claude Code session then gets Heres' skill, commands, hooks and tools. Heres changes nothing else.
+
+The plugin links to the copy of Heres that connected it: after moving or replacing that copy, Reconnect… links it again. The Claude desktop app's Code tab reads the same plugins, but Heres hasn't been tested there yet. A failed action shows its message under its row.
 
 ## Modes
 

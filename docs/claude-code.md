@@ -6,7 +6,9 @@ Two Claude Code skills come with Heres. `heres` loads only when you ask for Here
 
 ## Claude Code plugin
 
-The `heres` plugin connects Claude Code to Heres. In Claude Code, run:
+The `heres` plugin connects Claude Code to Heres. In Heres, open Heres ▸ Settings… and click Connect… in the Claude Code row of [Setup](settings.md#setup). A sheet says what will change: Claude Code adds the `heres` marketplace from GitHub when it isn't added yet, installs the plugin for all projects, and runs the plugin's command, which links it to this copy of Heres. Heres accepts only the command the sheet showed. When Heres doesn't find a `claude` command, Copy Commands copies `/plugin marketplace add trenchrun/heres` and `/plugin install heres@heres`: enter them one at a time in a Claude Code session, and accept the plugin's command when Claude Code shows it.
+
+From Claude Code, run:
 
 ```
 /plugin marketplace add trenchrun/heres
@@ -21,7 +23,7 @@ PATH="$PATH:/Applications/Heres.app/Contents/Helpers:$HOME/Applications/Heres.ap
 
 It runs the `heres` on Claude Code's PATH, else the one in Heres in `/Applications`, then in `~/Applications`. Claude Code installs the plugin in link mode, as links into that folder. The plugin's hooks and server follow the links and run the `heres` inside the same app, so `heres` needn't be on the PATH Claude Code runs with. Outside an app, as with `claude --plugin-dir plugin` in a checkout, they run `heres` from PATH.
 
-A plugin installed before link mode is a copy that runs `heres` from PATH. Claude Code stops updating it until you accept the changed command once, with `claude plugin update heres@heres`.
+A plugin installed before link mode is a copy that runs `heres` from PATH. Claude Code stops updating it until you accept the changed command once, with `claude plugin update heres@heres` or Reconnect… in Settings.
 
 The plugin holds:
 

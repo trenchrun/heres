@@ -161,7 +161,7 @@ final class SettingsBridge: NSObject, WKScriptMessageHandlerWithReply {
     private func claudeData(state: String, version: String? = nil, message: String? = nil) -> [String: JSONValue] {
         [
             "state": .string(state), "version": version.map(JSONValue.string) ?? .null, "message": message.map(JSONValue.string) ?? .null,
-            "terminal": .string(ClaudeCode.terminalCommand), "pasteMessage": .string(ClaudeCode.pasteMessage(helpers: helpers)),
+            "terminal": .string(ClaudeCode.terminalCommand), "pasteMessage": .string(ClaudeCode.pasteMessage),
         ]
     }
 

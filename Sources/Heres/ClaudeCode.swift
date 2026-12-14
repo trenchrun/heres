@@ -37,18 +37,8 @@ struct ClaudeCode: Sendable {
         }
     }
 
-    /// The message for a Claude Code session to install the plugin itself, with `helpers` first on PATH.
-    static func pasteMessage(helpers: URL) -> String {
-        let quoted = "'" + helpers.path.replacingOccurrences(of: "'", with: #"'\''"#) + "'"
-        return """
-            Please connect Claude Code to Heres, the Git client on this Mac, by installing its plugin. Run this command with your Bash tool:
-
-            PATH=\(quoted):"$PATH" claude plugin install heres --marketplace \(marketplaceSource) --scope user --yes
-
-            It adds the heres marketplace from GitHub and installs the plugin for all projects. Then tell me whether it worked, \
-            and that new Claude Code sessions get Heres' skill, commands, hooks and tools.
-            """
-    }
+    /// The commands a user enters in a Claude Code session, one at a time, to add the marketplace and install the plugin.
+    static let pasteMessage = "/plugin marketplace add \(marketplaceSource)\n/plugin install \(pluginID)"
 
     func status() async throws(SetupError) -> ClaudeStatus {
         guard let entry = try await entry() else { return .notConnected }

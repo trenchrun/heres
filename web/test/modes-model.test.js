@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { QUESTION, modeRows, parseModesReply, resetButton } from '../js/modes-model.js';
+import { QUESTION, modeRows, modeWords, parseModesReply, resetButton } from '../js/modes-model.js';
 import { loadFixtures, recorded } from './helpers.js';
 
 const fixture = recorded(loadFixtures('modes'), 'modes');
@@ -341,4 +341,16 @@ test('modeRows names and describes Get this version back and Save a copy after C
     ],
     ['Save a copy', true, "Save a Copy… on a version's card and menu, and Save a Copy of This File… in a file's ⋯ menu."],
   ]);
+});
+
+test('modeWords gives Engineering git terms and Product plain words', () => {
+  assert.deepEqual([modeWords(reply(), 'engineering'), modeWords(reply(), 'product')], ['gitTerms', 'plainWords']);
+});
+
+test('modeWords follows a customized Words choice', () => {
+  assert.equal(modeWords(withTool(reply(), 'engineering', 'words', { value: 'plainWords', customized: true }), 'engineering'), 'plainWords');
+});
+
+test('modeWords throws for a mode the reply doesn\'t hold', () => {
+  assert.throws(() => modeWords({ ...reply(), modes: [] }, 'product'), /modeWords: no mode "product" in the reply/);
 });

@@ -81,7 +81,7 @@ You can also open a folder from the app's File menu. [Usage](docs/cli.md) covers
 
 ## Works with Claude Code
 
-The `heres` plugin lets an agent cite history as links that open in Heres, walk you through its changes with notes, read what you've selected and take your review. In Claude Code, run:
+The `heres` plugin lets an agent cite history as links that open in Heres, walk you through its changes with notes, read what you've selected and take your review. To connect it, click Connect… under Setup in Heres ▸ Settings…: a sheet says what Claude Code will change before anything does. Or enter these in Claude Code, one at a time; Copy Commands there copies them when Heres doesn't find a `claude` command:
 
 ```
 /plugin marketplace add trenchrun/heres

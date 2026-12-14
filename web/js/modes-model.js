@@ -113,6 +113,15 @@ export function modeRows(reply, modeId) {
   });
 }
 
+/** A mode's Words tool, `gitTerms` or `plainWords`: the value of its `words` region. */
+export function modeWords(reply, modeId) {
+  const mode = reply.modes.find((candidate) => candidate.id === modeId);
+  if (mode === undefined) throw new Error(`modeWords: no mode ${JSON.stringify(modeId)} in the reply`);
+  const words = mode.regions.find((region) => region.id === 'words');
+  if (words === undefined) throw new Error(`modeWords: no words region in mode ${JSON.stringify(modeId)}`);
+  return words.value;
+}
+
 /** The mode's Reset to Defaults button: its title, enabled while the mode is customized. */
 export function resetButton(reply, modeId) {
   const mode = reply.modes.find((candidate) => candidate.id === modeId);

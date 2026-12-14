@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { createBridge, latest } from '../js/bridge.js';
 import { parseLog } from '../js/parse.js';
+import { parseClaudeStatus, parseSetupReply } from '../js/setup-model.js';
 import { loadFixtures, recorded, recordedDiff } from './helpers.js';
 
 const page = new URL('../index.html', import.meta.url);
@@ -63,7 +64,7 @@ function deferred() {
 const settled = () => new Promise((done) => setImmediate(done));
 
 function settingsBridge(search = '?mock') {
-  return createBridge(new URL(search, settingsPage), { fetch: readWebFile });
+  return createBridge(new URL(search, settingsPage), { fetch: readWebFile, connectDelay: 0 });
 }
 
 function withSettings(settings) {
@@ -1240,6 +1241,124 @@ test('mock modesSaveError fails every modes write with modesFailed and still ans
   const codes = await Promise.all(writes.map(([kind, params]) => bridge.request(kind, params).then(() => 'ok', (error) => error.code)));
 
   assert.deepEqual([codes, await bridge.request('modes')], [['modesFailed', 'modesFailed', 'modesFailed', 'modesFailed'], defaultModes]);
+});
+
+test('mock defaultMode sets the modes reply\'s default mode', async () => {
+  const replies = await Promise.all(['engineering', 'product'].map((mode) => settingsBridge(`?mock&defaultMode=${mode}`).request('modes')));
+
+  assert.deepEqual(replies.map((reply) => reply.defaultMode), ['engineering', 'product']);
+});
+
+test('mock setup answers found git where Heres stays, with the app\'s helpers', async () => {
+  const reply = await settingsBridge().request('setup');
+
+  assert.deepEqual(parseSetupReply(reply), {
+    git: { state: 'found', path: '/usr/bin/git' },
+    location: 'stable',
+    helpers: '/Applications/Heres.app/Contents/Helpers',
+  });
+});
+
+test('mock git and location set the setup reply\'s states', async () => {
+  const states = [];
+  for (const search of ['?mock&git=missing', '?mock&git=installing&location=translocated', '?mock&location=readOnly']) {
+    const { git, location } = parseSetupReply(await settingsBridge(search).request('setup'));
+    states.push([git.state, location]);
+  }
+
+  assert.deepEqual(states, [['missing', 'stable'], ['installing', 'translocated'], ['found', 'readOnly']]);
+});
+
+test('mock claudeStatus answers notConnected, with the terminal command and the /plugin commands to paste', async () => {
+  const reply = parseClaudeStatus(await settingsBridge().request('claudeStatus'));
+
+  assert.deepEqual([reply.state, reply.terminal], ['notConnected', 'claude plugin install heres --marketplace trenchrun/heres']);
+  assert.equal(reply.pasteMessage, '/plugin marketplace add trenchrun/heres\n/plugin install heres@heres');
+});
+
+test('mock claude sets the status, with a version when installed and a message when failed', async () => {
+  const replies = [];
+  for (const state of ['notFound', 'notConnected', 'disabled', 'connected', 'failed']) {
+    replies.push(parseClaudeStatus(await settingsBridge(`?mock&claude=${state}`).request('claudeStatus')));
+  }
+
+  assert.deepEqual(
+    replies.map(({ state, version, message }) => [state, version, message === null ? null : typeof message]),
+    [
+      ['notFound', null, null],
+      ['notConnected', null, null],
+      ['disabled', '0.3.1-19a512511f84', null],
+      ['connected', '0.3.1-19a512511f84', null],
+      ['failed', null, 'string'],
+    ],
+  );
+});
+
+test('mock connectClaude connects by default, which the next status holds', async () => {
+  const bridge = settingsBridge('?mock&claude=disabled');
+
+  const reply = await bridge.request('connectClaude');
+
+  assert.deepEqual([reply.cancelled, parseClaudeStatus(reply.status).state], [false, 'connected']);
+  assert.equal((await bridge.request('claudeStatus')).state, 'connected');
+});
+
+test('mock connectReply=cancelled answers cancelled with the status unchanged', async () => {
+  const bridge = settingsBridge('?mock&connectReply=cancelled');
+
+  const reply = await bridge.request('connectClaude');
+
+  assert.deepEqual([reply.cancelled, reply.status.state, (await bridge.request('claudeStatus')).state], [true, 'notConnected', 'notConnected']);
+});
+
+test('mock connectReply=differentCommand and failed fail with claudeFailed and leave the status', async () => {
+  for (const [name, message] of [['differentCommand', /a command Heres didn't show you: .+\. Heres didn't accept it\./], ['failed', /github\.com/]]) {
+    const bridge = settingsBridge(`?mock&connectReply=${name}`);
+
+    await assert.rejects(bridge.request('connectClaude'), { code: 'claudeFailed', message }, name);
+    assert.equal((await bridge.request('claudeStatus')).state, 'notConnected', name);
+  }
+});
+
+test('mock connectClaude answers after the connect delay', async () => {
+  const bridge = createBridge(new URL('?mock', settingsPage), { fetch: readWebFile, connectDelay: 20 });
+  const started = Date.now();
+
+  await bridge.request('connectClaude');
+
+  assert.ok(Date.now() - started >= 15);
+});
+
+test('mock connectClaude refuses away from a place that stays, and without claude, as the app does', async () => {
+  await assert.rejects(settingsBridge('?mock&location=translocated').request('connectClaude'), {
+    code: 'cantConnectHere',
+    message: "Heres is running from a place that won't stay. Quit Heres, drag it to Applications and open it from there.",
+  });
+  await assert.rejects(settingsBridge('?mock&claude=notFound').request('connectClaude'), { code: 'claudeNotFound', message: /^Claude Code wasn't found at / });
+});
+
+test('mock installGitTools turns missing git to installing, and the third setup after it answers found', async () => {
+  const bridge = settingsBridge('?mock&git=missing');
+
+  assert.deepEqual(await bridge.request('installGitTools'), {});
+  const states = [];
+  for (let index = 0; index < 4; index += 1) states.push(parseSetupReply(await bridge.request('setup')).git.state);
+
+  assert.deepEqual(states, ['installing', 'installing', 'found', 'found']);
+});
+
+test('mock gitToolsError fails installGitTools with gitToolsFailed and leaves git missing', async () => {
+  const bridge = settingsBridge('?mock&git=missing&gitToolsError');
+
+  await assert.rejects(bridge.request('installGitTools'), { code: 'gitToolsFailed', message: /no install could be requested/ });
+  assert.equal((await bridge.request('setup')).git.state, 'missing');
+});
+
+test('mock copyText on the Settings page replies with nothing and keeps the text as heres.lastCopied', async () => {
+  const bridge = settingsBridge();
+
+  assert.deepEqual(await bridge.request('copyText', { text: 'brew install git' }), {});
+  assert.equal(globalThis.heres.lastCopied, 'brew install git');
 });
 
 test('the WebKit bridge posts the kind and params and resolves with the reply data', async () => {
