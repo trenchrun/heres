@@ -13,7 +13,15 @@ The `heres` plugin connects Claude Code to Heres. In Claude Code, run:
 /plugin install heres@heres
 ```
 
-From a shell, `claude plugin install heres --marketplace trenchrun/heres` does both. Claude Code asks once to accept the command `heres plugin path`, which prints the plugin's folder in the installed Heres, and installs a copy of that folder. `heres` must be on the PATH Claude Code runs with.
+From a shell, `claude plugin install heres --marketplace trenchrun/heres` does both. Claude Code asks once to accept the marketplace's command, which prints the plugin's folder in the installed Heres:
+
+```
+PATH="$PATH:/Applications/Heres.app/Contents/Helpers:$HOME/Applications/Heres.app/Contents/Helpers" heres plugin path
+```
+
+It runs the `heres` on Claude Code's PATH, else the one in Heres in `/Applications`, then in `~/Applications`. Claude Code installs the plugin in link mode, as links into that folder. The plugin's hooks and server follow the links and run the `heres` inside the same app, so `heres` needn't be on the PATH Claude Code runs with. Outside an app, as with `claude --plugin-dir plugin` in a checkout, they run `heres` from PATH.
+
+A plugin installed before link mode is a copy that runs `heres` from PATH. Claude Code stops updating it until you accept the changed command once, with `claude plugin update heres@heres`.
 
 The plugin holds:
 
@@ -30,7 +38,7 @@ The plugin holds:
 - the [hooks](#claude-code-hooks) that record agent status and deliver Sends;
 - the [MCP server](mcp.md), listed in `/mcp` as `plugin:heres:heres`, with tools named `mcp__plugin_heres_heres__<tool>`. `@plugin:heres:heres:heres://selection` in a prompt attaches the selection.
 
-Updates follow Heres itself: after `brew upgrade heres` or `install.sh`, Claude Code installs the new copy in the next session.
+Updates follow Heres itself: after `brew upgrade heres` or `install.sh`, new sessions load the updated app's plugin through its links.
 
 For [push](mcp.md#push), start Claude Code with `claude --dangerously-load-development-channels plugin:heres@heres`. Notices arrive as `<channel source="plugin:heres:heres">`.
 
@@ -44,7 +52,7 @@ Until then, the hooks and the MCP server run twice, each Send still arriving onc
 
 ### Uninstalling
 
-Before removing Heres, run `claude plugin uninstall heres@heres` and `claude plugin marketplace remove heres`. Without `heres` on the PATH, each of the plugin's hook events reports an error.
+Before removing Heres, run `claude plugin uninstall heres@heres` and `claude plugin marketplace remove heres`. Without the app it was installed from or `heres` on the PATH, each of the plugin's hook events reports an error.
 
 ## Without the plugin
 

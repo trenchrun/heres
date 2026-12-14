@@ -49,7 +49,7 @@ It links the `heres` command, and `brew upgrade heres` updates it.
 
 ### Download
 
-Download the disk image from the [latest release](https://github.com/trenchrun/heres/releases/latest), open it and drag Heres to Applications. For the `heres` command and the Claude Code plugin, link the command into a folder on your PATH, such as `~/.local/bin`:
+Download the disk image from the [latest release](https://github.com/trenchrun/heres/releases/latest), open it and drag Heres to Applications. To use the `heres` command in a terminal, link it into a folder on your PATH, such as `~/.local/bin`:
 
 ```sh
 ln -s /Applications/Heres.app/Contents/Helpers/heres ~/.local/bin/heres

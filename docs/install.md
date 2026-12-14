@@ -18,7 +18,7 @@ If `heres` is on your PATH twice, from `scripts/install.sh`'s link in `~/.local/
 
 Download `heres-<version>-arm64.dmg` from [GitHub Releases](https://github.com/trenchrun/heres/releases/latest), open it and drag Heres to Applications. The app and the disk image are signed with a Developer ID and notarized by Apple, so they open without a warning. Requirements as for Homebrew.
 
-The [Claude Code plugin](claude-code.md#claude-code-plugin) needs the `heres` command on your PATH. It's inside the app; link it into a folder on your PATH, such as `~/.local/bin`:
+The [Claude Code plugin](claude-code.md#claude-code-plugin) runs the `heres` command inside the app. To use `heres` in a terminal, link it into a folder on your PATH, such as `~/.local/bin`:
 
 ```sh
 ln -s /Applications/Heres.app/Contents/Helpers/heres ~/.local/bin/heres
