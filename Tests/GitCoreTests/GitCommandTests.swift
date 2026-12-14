@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 import GitCore
 
@@ -16,6 +17,11 @@ private let commitB = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 private let commitC = "cccccccccccccccccccccccccccccccccccccccc"
 private let fetchOptions = ["--prune", "--no-auto-maintenance", "--no-write-fetch-head", "--recurse-submodules=no", "--no-progress"]
 private let lfsOff = ["-c", "filter.lfs.process=", "-c", "filter.lfs.clean=", "-c", "filter.lfs.required=false"]
+private let hooksOff = ["-c", "core.hooksPath=/dev/null"]
+private let heresIdentity = [
+    "-c", "author.name=Heres", "-c", "author.email=versions@heres.invalid", "-c", "committer.name=Heres", "-c", "committer.email=versions@heres.invalid",
+    "-c", "i18n.commitEncoding=UTF-8",
+]
 
 private func readCommands() throws -> [GitCommand] {
     let hash = try CommitHash(commitA), other = try CommitHash(commitB)
@@ -34,7 +40,7 @@ private func readCommands() throws -> [GitCommand] {
         .treeEntry(hash, path: try RepoPath("a.txt")), .blob(other), .treeEntries(hash, paths: [try RepoPath("a.txt")]),
         .mentions(at: hash, root: nil, names: ["a.css"]), .mentions(at: nil, root: try RepoPath("docs"), names: ["a.css"]),
         .unignoredFiles([try RepoPath("a.txt")]), .ignoredPaths, .treePaths(hash), .treePaths(hash, path: try RepoPath("a.txt")),
-        .statusSnapshot(path: nil), .statusSnapshot(path: try RepoPath("a.txt")),
+        .statusSnapshot(path: nil), .statusSnapshot(path: try RepoPath("a.txt")), .newestVersion(of: RepoKey(root: "/work/a")),
     ] + (try uncommittedDiffCommands())
 }
 
@@ -58,6 +64,15 @@ private func actionCommands() throws -> [GitCommand] {
         .restore(from: try CommitHash(commitA), path: nil), .restore(from: try CommitHash(commitA), path: try RepoPath("a.txt")),
         .stashPush(message: "m", path: try RepoPath("a.txt")), .archive(try CommitHash(commitA), prefix: "a", to: "/out/a.zip"),
         .filteredBlob(try CommitHash(commitA), path: try RepoPath("a.txt")),
+    ] + (try recordingCommands())
+}
+
+private func recordingCommands() throws -> [GitCommand] {
+    [
+        .untrackedStatus(index: "/tmp/index"), .addAll(index: "/tmp/index", leavingOut: []), .writeTree(index: "/tmp/index"),
+        .treeChanges(from: .emptyTree, to: try CommitHash(commitB), emptyTree: sha1EmptyTree),
+        .commitTree(try CommitHash(commitB), parent: nil, message: "m", at: Date(timeIntervalSince1970: 0)),
+        .createRef(KeptVersions.ref(of: RepoKey(root: "/work/a"), try CommitHash(commitA)), at: try CommitHash(commitA)),
     ]
 }
 
@@ -77,8 +92,8 @@ private func stashEntry() throws -> StashEntry {
         ])
     }
 
-    @Test func openingLooksForAnyCommit() {
-        #expect(GitCommand.anyCommit.arguments == global + ["rev-list", "-n", "1", "--all"])
+    @Test func openingLooksForAnyCommitLeavingOutHeresVersions() {
+        #expect(GitCommand.anyCommit.arguments == global + ["rev-list", "-n", "1", "--exclude=refs/heres/*", "--all"])
     }
 
     @Test func refsListBranchesRemotesAndTags() {
@@ -334,6 +349,73 @@ private func stashEntry() throws -> StashEntry {
         #expect(GitCommand.filteredBlob(try CommitHash(commitA), path: try RepoPath("-a.txt")).arguments == global + [
             "cat-file", "--filters", "--end-of-options", "\(commitA):-a.txt",
         ])
+    }
+
+    @Test func untrackedStatusListsEachUntrackedFileOnTheTemporaryIndexWithoutSubmodulesOrRenames() {
+        let command = GitCommand.untrackedStatus(index: "/tmp/index")
+        #expect(command.arguments == global + hooksOff + [
+            "status", "--porcelain=v2", "-z", "--untracked-files=all", "--ignore-submodules=all", "--no-renames",
+        ])
+        #expect(command.environment == ["GIT_INDEX_FILE": "/tmp/index"])
+    }
+
+    @Test func addAllStagesTheWholeTreeIntoTheTemporaryIndexWithoutLiteralPathspecsLeavingOutEachPathLiterally() throws {
+        let command = GitCommand.addAll(index: "/tmp/index", leavingOut: [try RepoPath("-big.bin"), try RepoPath("media/*.mov")])
+        #expect(command.arguments == global.filter { $0 != "--literal-pathspecs" } + hooksOff + [
+            "-c", "core.splitIndex=false", "-c", "advice.addEmbeddedRepo=false",
+            "add", "--all", "--", ".", ":(exclude,literal)-big.bin", ":(exclude,literal)media/*.mov",
+        ])
+        #expect(command.environment == ["GIT_INDEX_FILE": "/tmp/index"])
+    }
+
+    @Test func writeTreeWritesTheTemporaryIndexAsATree() {
+        let command = GitCommand.writeTree(index: "/tmp/index")
+        #expect(command.arguments == global + hooksOff + ["write-tree"])
+        #expect(command.environment == ["GIT_INDEX_FILE": "/tmp/index"])
+    }
+
+    @Test func treeChangesListEachPathsStatusBetweenTheBaseAndTheTreeWithoutRenamesAfterEndOfOptions() throws {
+        let fromCommit = GitCommand.treeChanges(from: .commit(try CommitHash(commitA)), to: try CommitHash(commitB), emptyTree: sha1EmptyTree)
+        let fromNothing = GitCommand.treeChanges(from: .emptyTree, to: try CommitHash(commitB), emptyTree: sha1EmptyTree)
+        #expect(fromCommit.arguments == global + hooksOff + ["diff-tree", "-r", "-z", "--name-status", "--no-renames", "--end-of-options", commitA, commitB])
+        #expect(fromNothing.arguments == global + hooksOff + [
+            "diff-tree", "-r", "-z", "--name-status", "--no-renames", "--end-of-options", sha1EmptyTree, commitB,
+        ])
+    }
+
+    @Test func commitTreeCommitsTheTreeOnTheParentAsHeresAtTheTimeWithTheMessageOnStdinUnsigned() throws {
+        let time = Date(timeIntervalSince1970: 1_700_000_000.9)
+        let command = GitCommand.commitTree(try CommitHash(commitB), parent: try CommitHash(commitA), message: "-m\n", at: time)
+        #expect(command.arguments == global + hooksOff + heresIdentity + ["commit-tree", "--no-gpg-sign", commitB, "-p", commitA, "-F", "-"])
+        #expect(command.input == "-m\n")
+        #expect(command.environment == ["GIT_AUTHOR_DATE": "@1700000000 +0000", "GIT_COMMITTER_DATE": "@1700000000 +0000"])
+    }
+
+    @Test func commitTreeWithoutAParentCommitsARootCommit() throws {
+        let command = GitCommand.commitTree(try CommitHash(commitB), parent: nil, message: "m", at: Date(timeIntervalSince1970: 0))
+        #expect(command.arguments == global + hooksOff + heresIdentity + ["commit-tree", "--no-gpg-sign", commitB, "-F", "-"])
+    }
+
+    @Test func createRefCreatesTheVersionsRefOnlyWhenItDoesNotExistAfterEndOfOptions() throws {
+        let ref = KeptVersions.ref(of: RepoKey(root: "/Users/me/Website"), try CommitHash(commitA))
+        #expect(GitCommand.createRef(ref, at: try CommitHash(commitA)).arguments == global + hooksOff + [
+            "update-ref", "--end-of-options", "refs/heres/versions/7e3872bc71392013/\(commitA)", commitA, "",
+        ])
+    }
+
+    @Test func newestVersionListsTheFoldersVersionWithTheLatestCommitterDateWithItsParent() {
+        #expect(GitCommand.newestVersion(of: RepoKey(root: "/Users/me/Website")).arguments == global + [
+            "for-each-ref", "--count=1", "--sort=-committerdate", "--format=%(objectname)%00%(parent)", "refs/heres/versions/7e3872bc71392013/",
+        ])
+    }
+
+    @Test func onlyTheRecordingCommandsCarryTheirOwnEnvironment() throws {
+        #expect(try readCommands().allSatisfy { $0.environment.isEmpty })
+        #expect(try actionCommands().filter { !$0.environment.isEmpty }.count == 4)
+    }
+
+    @Test func everyRecordingCommandRunsWithoutHooks() throws {
+        #expect(try recordingCommands().allSatisfy { $0.arguments.contains("core.hooksPath=/dev/null") })
     }
 
     @Test func ignoredPathsListIgnoredFoldersAsOneEntry() {

@@ -1,0 +1,197 @@
+import Foundation
+
+/// Why Heres recorded a version: the files settled, kept changing, a Claude Code turn ended, or the folder was opened or turned on.
+public enum VersionTrigger: String, Sendable, Codable { case settled, continuing, turn, opened }
+
+/// A recording as the keeper asks for it.
+public struct VersionRequest: Sendable, Equatable {
+    public let trigger: VersionTrigger
+    /// The agent the version is credited to, or nil for Heres.
+    public let agent: String?
+    public let at: Date
+    /// An existing folder outside the repository, where the temporary index lives while recording.
+    public let temporaryFolder: URL
+
+    public init(trigger: VersionTrigger, agent: String?, at: Date, temporaryFolder: URL) {
+        self.trigger = trigger
+        self.agent = agent
+        self.at = at
+        self.temporaryFolder = temporaryFolder
+    }
+}
+
+/// A version just recorded.
+public struct KeptVersion: Sendable, Equatable {
+    public let hash: CommitHash, ref: RefName, tree: String
+    /// The version or commit it was compared with; nil for the empty tree.
+    public let base: CommitHash?
+    /// The number of paths that differ from the base.
+    public let changeCount: Int
+    /// The number of untracked files left out for their size.
+    public let leftOut: Int
+}
+
+/// Heres' versions: commits of a worktree's files under `refs/heres/versions/<folder id>/<hash>`.
+public enum KeptVersions {
+    public static let refPrefix = "refs/heres/versions/"
+    /// The size in bytes above which an untracked file is left out of a version.
+    public static let largeFileLimit = 50 << 20
+    /// The most changes a version's message lists; it counts the rest.
+    public static let recordedChanges = 50
+    static let subject = "Version kept by Heres"
+    // the leave-out pathspecs' bytes, well within the argument list's limit
+    private static let leftOutLimit = 256 << 10
+
+    /// The 64-bit FNV-1a hash of a folder's RepoKey path, as 16 lowercase hex digits.
+    public static func folderID(_ folder: RepoKey) -> String {
+        var hash: UInt64 = 0xcbf2_9ce4_8422_2325
+        for byte in folder.path.utf8 { hash = (hash ^ UInt64(byte)) &* 0x100_0000_01b3 }
+        let digits = String(hash, radix: 16)
+        return String(repeating: "0", count: 16 - digits.count) + digits
+    }
+
+    /// The ref that keeps a folder's version.
+    public static func ref(of folder: RepoKey, _ version: CommitHash) -> RefName {
+        RefName(kept: refPrefix + folderID(folder) + "/" + version.value)
+    }
+
+    /// The version's message: the subject, then one JSON line, its changes cut to what fits git's stdin.
+    static func message(folder: RepoKey, request: VersionRequest, changes: [TreeChange], leftOut: Int) -> String {
+        let head = "\(subject)\n\n{\"heres\":1,\"folder\":\(json(folder.path)),\"trigger\":\(json(request.trigger.rawValue)),"
+            + "\"agent\":\(request.agent.map(json) ?? "null"),\"changes\":["
+        // the tail with every change counted as more is the longest it gets
+        let longestTail = "],\"more\":\(changes.count),\"leftOut\":\(leftOut)}\n".utf8.count
+        var listed: [String] = [], size = head.utf8.count + longestTail
+        for change in changes.prefix(recordedChanges) {
+            let entry = "[\(json(change.status)),\(json(change.path))]"
+            let added = entry.utf8.count + (listed.isEmpty ? 0 : 1)
+            guard size + added <= GitRunner.inputLimit else { break }
+            listed.append(entry)
+            size += added
+        }
+        return head + listed.joined(separator: ",") + "],\"more\":\(changes.count - listed.count),\"leftOut\":\(leftOut)}\n"
+    }
+
+    /// Throws `failed` naming the first path whose pathspec would take the leave-out arguments past their limit.
+    static func checkLeftOut(_ paths: [RepoPath]) throws(GitError) {
+        var size = 0
+        for path in paths {
+            size += ":(exclude,literal)".utf8.count + path.value.utf8.count + 1
+            guard size <= leftOutLimit else {
+                throw .failed(exitCode: 0, stderr: "Heres couldn't leave out “\(path.value)” from the version: too many large files to leave out.")
+            }
+        }
+    }
+
+    private static func json(_ text: String) -> String {
+        var escaped = "\""
+        for scalar in text.unicodeScalars {
+            switch scalar {
+            case "\"": escaped += "\\\""
+            case "\\": escaped += "\\\\"
+            case "\n": escaped += "\\n"
+            case "\t": escaped += "\\t"
+            case _ where scalar.value < 0x20: escaped += String(format: "\\u%04x", scalar.value)
+            default: escaped.unicodeScalars.append(scalar)
+            }
+        }
+        return escaped + "\""
+    }
+}
+
+/// One path a version changes: git's status letter and the path.
+struct TreeChange: Equatable {
+    let status: String
+    let path: String
+
+    /// Reads `diff-tree -z --name-status --no-renames`; throws `failed` naming what was expected.
+    static func list(parsing output: String) throws(GitError) -> [TreeChange] {
+        var fields = output.split(separator: "\u{0}", omittingEmptySubsequences: false)
+        guard fields.removeLast().isEmpty, fields.count.isMultiple(of: 2) else {
+            throw GitClient.malformed("diff-tree", "a status and a path, each ending in NUL")
+        }
+        var changes: [TreeChange] = []
+        for index in stride(from: 0, to: fields.count, by: 2) {
+            let (status, path) = (fields[index], fields[index + 1])
+            guard ["A", "D", "M", "T"].contains(status), !path.isEmpty else {
+                throw GitClient.malformed("diff-tree", "a status A, D, M or T and a path, got \(status) \(path)")
+            }
+            changes.append(TreeChange(status: String(status), path: String(path)))
+        }
+        return changes
+    }
+}
+
+extension RefName {
+    // GitCore's own refs, named from hex digits
+    fileprivate init(kept value: String) {
+        self.value = value
+    }
+}
+
+extension GitClient {
+    /// Records the worktree's files as a version; nil when they equal the version they compare with.
+    public func recordVersion(_ request: VersionRequest) async throws(GitError) -> KeptVersion? {
+        let folder = RepoKey(root: repo.root)
+        let index = request.temporaryFolder.appendingPathComponent("heres-index-\(UUID().uuidString)")
+        defer {
+            for file in [index.path, index.path + ".lock"] { try? FileManager.default.removeItem(atPath: file) }
+        }
+        try copyIndex(to: index)
+        let (large, unborn) = try await untrackedToLeaveOut(index: index.path)
+        try KeptVersions.checkLeftOut(large + unborn)
+        _ = try await git(.addAll(index: index.path, leavingOut: large + unborn))
+        let tree = try Self.objectID(try await git(.writeTree(index: index.path)), command: "write-tree")
+
+        let head = try await resolveCommit(Revision("HEAD"))
+        let base = try await newestVersion(of: folder, recordedOn: head) ?? head
+        let changes = try TreeChange.list(parsing: try await git(.treeChanges(from: base.map(Parent.commit) ?? .emptyTree, to: tree, emptyTree: emptyTree)))
+        guard !changes.isEmpty else { return nil }
+
+        let message = KeptVersions.message(folder: folder, request: request, changes: changes, leftOut: large.count)
+        let hash = try Self.objectID(try await git(.commitTree(tree, parent: head, message: message, at: request.at)), command: "commit-tree")
+        let ref = KeptVersions.ref(of: folder, hash)
+        _ = try await git(.createRef(ref, at: hash))
+        return KeptVersion(hash: hash, ref: ref, tree: tree.value, base: base, changeCount: changes.count, leftOut: large.count)
+    }
+
+    private func copyIndex(to copy: URL) throws(GitError) {
+        let index = URL(fileURLWithPath: repo.gitDir).appendingPathComponent("index")
+        guard FileManager.default.fileExists(atPath: index.path) else { return }
+        do {
+            try FileManager.default.copyItem(at: index, to: copy)
+        } catch {
+            throw .failed(exitCode: -1, stderr: "Could not copy the index to \(copy.path): \(error.localizedDescription)")
+        }
+    }
+
+    // untracked files over the limit, and embedded repositories without a commit, which `add` refuses
+    private func untrackedToLeaveOut(index: String) async throws(GitError) -> (large: [RepoPath], unborn: [RepoPath]) {
+        var large: [RepoPath] = [], unborn: [RepoPath] = []
+        for record in try StatusRecord.list(parsing: try await git(.untrackedStatus(index: index))) where record.kind == .untracked {
+            let path = try RepoPath(record.path)
+            if let size = try workingSize(path) {
+                if size > KeptVersions.largeFileLimit { large.append(path) }
+            } else if Self.attributes(of: path, in: root)?[.type] as? FileAttributeType == .typeDirectory,
+                try await runner.run(.head, in: root.appendingPathComponent(path.value, isDirectory: true)).isEmpty {
+                unborn.append(path)
+            }
+        }
+        return (large, unborn)
+    }
+
+    private func newestVersion(of folder: RepoKey, recordedOn head: CommitHash?) async throws(GitError) -> CommitHash? {
+        let output = try await git(.newestVersion(of: folder))
+        guard !output.isEmpty else { return nil }
+        let fields = output.dropLast().split(separator: "\u{0}", omittingEmptySubsequences: false)
+        guard output.hasSuffix("\n"), fields.count == 2, let version = Self.fullHash(fields[0]), fields[1].isEmpty || Self.fullHash(fields[1]) != nil else {
+            throw Self.malformed("for-each-ref", "a version's hash, NUL and its parent on one line")
+        }
+        return String(fields[1]) == (head?.value ?? "") ? version : nil
+    }
+
+    private static func objectID(_ output: String, command: String) throws(GitError) -> CommitHash {
+        guard output.hasSuffix("\n"), let id = fullHash(output.dropLast()) else { throw malformed(command, "an object id on one line") }
+        return id
+    }
+}

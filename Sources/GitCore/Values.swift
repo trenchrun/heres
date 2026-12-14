@@ -12,7 +12,8 @@ public struct CommitHash: Sendable, Hashable {
     }
 }
 
-/// A full ref name under `refs/heads/`, `refs/remotes/` or `refs/tags/`, validated so git can only read it as one ref.
+/// A full ref name under `refs/heads/`, `refs/remotes/` or `refs/tags/`, validated so git can only read it as one ref;
+/// GitCore also names Heres' versions under `refs/heres/versions/`.
 public struct RefName: Sendable, Hashable {
     private static let prefixes = ["refs/heads/", "refs/remotes/", "refs/tags/"]
 
