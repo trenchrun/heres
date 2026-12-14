@@ -17,7 +17,7 @@ Reference user: works in marketing and builds a pet insurance website as a side 
 - A **tool** is one view or action: the lane graph, the timeline, a diff renderer, the agent's status, Fetch, "Get this version back".
 - A **mode** is a choice of tool for each region of the window, with defaults. Neither mode is a subset of the other: Engineering mode can turn on the rendered and image diffs too.
 - Two built-in modes. Customizing changes a mode's choices, kept per mode, with Reset to Defaults. Users don't define their own modes; the data model allows more built-in ones later.
-- First launch asks for a mode, before the Settings page it shows today. It becomes the app's default, and each repository can use the other mode.
+- First launch asks for a mode, in the [setup assistant](#setup-without-a-terminal). It becomes the app's default, and each repository can use the other mode.
 - People rarely switch modes; they turn on one tool from the other mode. So each tool offers itself where it applies: a Markdown file's diff offers Rendered, an image offers Compare, and the choice sticks for that file type in the current mode. Settings lists every tool. View ▸ Mode switches the whole set.
 - Panes don't move freely, as in Photoshop or Blender workspaces: each region's choices are designed layouts.
 
@@ -189,8 +189,9 @@ Setup:
 - **Never changes your work unasked.**
   - Restoring a version writes files, "Start tracking this folder" runs `git init`, and combining a draft merges. Each is an explicit action, like Fetch and Pull. "Save a copy of this version" writes a new file and leaves history alone.
   - Heres' own versions write objects and a private ref in `.git` without a press each time, only in folders where that tool is on.
-  - Start Preview runs a project's own command, the first that isn't git, only from its button and only as `launch.json` names it.
-- **Git must be installed.** On a fresh Mac, `/usr/bin/git` is a stub that opens Apple's Command Line Tools installer. Heres either explains that dialog before it appears or bundles git.
+  - Start Preview runs a project's own command, the first project command Heres runs, only from its button and only as `launch.json` names it.
+  - Besides git, Heres runs `xcode-select --install` from the setup's Install button, the user's `claude` to connect its plugin after saying what changes, and `tar` to unpack an update. It contacts GitHub to check for updates, and replaces its own app only from Install and Relaunch.
+- **Git must be installed.** On a fresh Mac, `/usr/bin/git` is a stub that opens Apple's Command Line Tools installer. Heres tells the stub from a real git by checking files, never runs it without the tools behind it, and explains the dialog before its Install button opens it.
 
 ## Setup without a terminal
 
@@ -205,12 +206,12 @@ The Mac App Store doesn't fit: its sandbox conflicts with running git, writing C
 
 Needed:
 
-- **A first-run screen** that asks for a mode, then checks for git and explains the Command Line Tools installer if git is missing.
+- **A setup assistant** at first launch that asks for a mode, then checks for git and explains the Command Line Tools installer if git is missing, then offers Connect to Claude. Its words and steps follow the chosen mode, and Settings keeps the same controls.
 - **A "Connect to Claude" button** that does what `install.sh` and the `/plugin` commands do, after saying what it will change.
-  - The plugin runs the command inside the app (`Heres.app/Contents/Helpers/heres`) instead of finding it on PATH: nobody in this audience edits a shell profile, and apps opened from the Dock may not see the shell's PATH.
+  - The plugin runs the command inside the app (`Heres.app/Contents/Helpers/heres`) instead of finding it on PATH: nobody in this audience edits a shell profile, and apps opened from the Dock may not see the shell's PATH. Claude Code's link mode installs the plugin as links into the app, which its scripts follow.
   - When Heres can't find Claude Code to install the plugin itself, the button copies a message to paste into Claude, which installs it while the user clicks Allow.
   - For Claude chat, it opens `Heres.mcpb`.
-- **Updates in the app.** Without Homebrew, users never update. A check against GitHub Releases with a "Download update" link is cheap; replacing the app in place is more work, and Sparkle would break the no-dependencies rule.
+- **Updates in the app.** Without Homebrew, users never update. Heres checks GitHub Releases and installs a new version in place, after checking its checksum and that its Developer ID team is the running app's, without Sparkle, which would break the no-dependencies rule. Homebrew installs stay Homebrew's.
 
 ## Open
 
@@ -240,8 +241,8 @@ A step is **To do** until its plan is written, **Planned** from then until every
 | 2.3 | [`rendered-changes`](../feature-plans/rendered-changes/summary.md) | The one scroll of what changed, the prose, Markdown and image renderers, and each file type's choice of renderer, offered in place | Done ([#30](https://github.com/trenchrun/heres/pull/30)) |
 | 2.4 | [`site-previews`](../feature-plans/site-previews/summary.md) | Static website previews | Done ([#31](https://github.com/trenchrun/heres/pull/31)) |
 | 2.5 | [`rendered-comments`](../feature-plans/rendered-comments/summary.md) | Comments with text, element pins and screenshots | Done ([#32](https://github.com/trenchrun/heres/pull/32)) |
-| 2.6 | [`version-actions`](../feature-plans/version-actions/summary.md) | Save a copy of this version, Get this version back | Planned |
-| 2.7 | `setup-without-terminal` | The first-run check for git, Connect to Claude, updates in the app | To do |
+| 2.6 | [`version-actions`](../feature-plans/version-actions/summary.md) | Save a copy of this version, Get this version back | Done ([#35](https://github.com/trenchrun/heres/pull/35)) |
+| 2.7 | [`setup-without-terminal`](../feature-plans/setup-without-terminal/summary.md) | The setup assistant with the check for git and Connect to Claude, and updates installed in place | Planned |
 | 3 | `heres-versions` | Heres' own versions, history for folders without git, and Start tracking this folder, once [Open](#open) settles how files settle and how long versions are kept | To do |
 | 4 | `agents-outside-cli` | Reading comments through MCP with "Tell Claude", Copy as message, `Heres.mcpb`, after the second and third tests in [Open](#open) | To do |
 | 5.1 | `data-renderers` | A zip reader with the table, settings and notebook renderers | To do |
