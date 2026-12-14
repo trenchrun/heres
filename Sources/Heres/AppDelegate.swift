@@ -16,7 +16,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     )
     private let agentStatus = AgentStatusStore(folder: AgentSession.folder(besides: SelectionSnapshot.fileURL), settingsFile: AppDelegate.settingsFile)
     private let modes = ModeStore(fileURL: ModeSettings.fileURL(besides: SelectionSnapshot.fileURL))
-    private lazy var settingsBridge = SettingsBridge(fileURL: Self.settingsFile, skills: skills, agentStatus: agentStatus, modes: modes)
+    private let gitTools = GitToolsInstaller()
+    private lazy var settingsBridge = SettingsBridge(fileURL: Self.settingsFile, skills: skills, agentStatus: agentStatus, modes: modes, setup: setupServices())
     private lazy var settingsWindow = SettingsWindowController(bridge: settingsBridge)
     private var openPanel: NSOpenPanel?
     private var opening = 0
@@ -146,6 +147,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         open(url)
     }
 
+    private func setupServices() -> SetupServices {
+        let home = FileManager.default.homeDirectoryForCurrentUser, bundle = Bundle.main.bundleURL
+        let helpers = bundle.appendingPathComponent("Contents/Helpers", isDirectory: true), environment = ProcessInfo.processInfo.environment
+        return SetupServices(
+            gitCandidates: GitLocator.defaultCandidates, developerTools: .system, bundleURL: bundle, home: home,
+            claudeCandidates: ClaudeCode.candidates(home: home),
+            claudeRunner: { ProcessClaudeRunner(executable: $0, helpers: helpers, home: home, environment: environment) },
+            gitTools: gitTools, pasteboard: .general, openFolder: { [weak self] in self?.openDocument(nil) },
+            confirm: { [modes] plan, window in await SettingsBridge.confirmConnect(plan, tools: modes.defaultTools, window: window) })
+    }
+
     private func installSkills() {
         let links: Bool
         do throws(GitError) {
@@ -199,6 +211,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 } else if target.commit != nil || target.uncommitted {
                     page.navigate(to: target)
                 }
+            } catch .developerToolsMissing {
+                showGitMissing()
             } catch {
                 showFailure("Heres can't open “\(target.folder.lastPathComponent)”.", error)
             }
@@ -238,6 +252,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !background { NSApp.activate() }
         NSDocumentController.shared.noteNewRecentDocumentURL(URL(fileURLWithPath: client.repo.root, isDirectory: true))
         return page
+    }
+
+    // offers Apple's installer; once it is requested, Settings shows
+    private func showGitMissing() {
+        let tools = modes.defaultTools
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = AppWords.text(.gitMissing, tools)
+        alert.informativeText = AppWords.text(.gitMissingDetail, tools)
+        alert.addButton(withTitle: AppWords.text(.installGitTools, tools))
+        alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
+        NSApp.activate()
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        Task {
+            do throws(SetupError) {
+                try await gitTools.request()
+                showSettings(nil)
+            } catch {
+                showFailure("Heres couldn't open Apple's installer.", message: error.message)
+            }
+        }
     }
 
     private func showFailure(_ title: String, _ error: GitError) {

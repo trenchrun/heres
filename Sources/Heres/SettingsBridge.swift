@@ -1,8 +1,24 @@
-import Foundation
+import AppKit
 import GitCore
 import WebKit
 
-/// Answers the Settings page's requests: reads and writes the agent settings file, applying its changes to the skills and agent statuses, and the modes.
+/// What the setup requests check, run and show: git's and Claude Code's places, the app's own, the installer, the pasteboard and the app's dialogs.
+@MainActor
+struct SetupServices {
+    var gitCandidates: [URL]
+    var developerTools: DeveloperTools
+    var bundleURL: URL
+    var home: URL
+    var claudeCandidates: [URL]
+    var claudeRunner: (URL) -> any ClaudeRunner
+    var gitTools: GitToolsInstaller
+    var pasteboard: NSPasteboard
+    var openFolder: () -> Void
+    /// Asks before Connect changes anything; true goes ahead.
+    var confirm: (ConnectPlan, NSWindow?) async -> Bool
+}
+
+/// Answers the Settings and setup pages' requests: the agent settings file, applying its changes to the skills and agent statuses, the modes, and the setup.
 @MainActor
 final class SettingsBridge: NSObject, WKScriptMessageHandlerWithReply {
     private static let agentStatusKeys: Set = ["agentStatus", "taskDescriptions", "dockBadge"]
@@ -11,28 +27,77 @@ final class SettingsBridge: NSObject, WKScriptMessageHandlerWithReply {
     private let skills: AgentSkills
     private let agentStatus: AgentStatusStore
     private let modes: ModeStore
+    private let setup: SetupServices
 
-    init(fileURL: URL, skills: AgentSkills, agentStatus: AgentStatusStore, modes: ModeStore) {
+    init(fileURL: URL, skills: AgentSkills, agentStatus: AgentStatusStore, modes: ModeStore, setup: SetupServices) {
         self.fileURL = fileURL
         self.skills = skills
         self.agentStatus = agentStatus
         self.modes = modes
+        self.setup = setup
     }
 
     func userContentController(
         _ userContentController: WKUserContentController, didReceive message: WKScriptMessage,
         replyHandler: @escaping @MainActor @Sendable (Any?, String?) -> Void
     ) {
-        let reply: BridgeReply
+        let request: SettingsRequest
         do throws(GitError) {
-            reply = self.reply(to: try Self.decode(message.body))
+            request = try Self.decode(message.body)
         } catch {
-            reply = BridgeReply(error)
+            replyHandler(Bridge.foundationObject(BridgeReply(error).json), nil)
+            return
         }
-        replyHandler(Bridge.foundationObject(reply.json), nil)
+        let window = message.webView?.window
+        Task {
+            replyHandler(Bridge.foundationObject(await reply(to: request, window: window).json), nil)
+        }
     }
 
-    /// The reply to one decoded request.
+    /// The reply to one decoded request from a page in `window`.
+    func reply(to request: SettingsRequest, window: NSWindow?) async -> BridgeReply {
+        switch request {
+        case .setup:
+            return .success(setupData())
+        case .claudeStatus:
+            return .success(await claudeStatusData())
+        case .connectClaude:
+            return await connectClaude(window: window)
+        case .installGitTools:
+            do throws(SetupError) {
+                try await setup.gitTools.request()
+            } catch {
+                return .failure(code: "gitToolsFailed", message: error.message)
+            }
+            return .success([:])
+        case .copyText(let text):
+            setup.pasteboard.clearContents()
+            setup.pasteboard.setString(text, forType: .string)
+            return .success([:])
+        case .openFolder:
+            setup.openFolder()
+            return .success([:])
+        case .closeSetup:
+            window?.close()
+            return .success([:])
+        case .read, .update, .reset, .modes, .setDefaultMode, .setTools, .resetTools, .resetModes:
+            return reply(to: request)
+        }
+    }
+
+    /// Asks Connect's question in a sheet on the window, in the vocabulary of `tools`; no window answers no.
+    static func confirmConnect(_ plan: ConnectPlan, tools: ResolvedTools, window: NSWindow?) async -> Bool {
+        guard let window else { return false }
+        let text = AppWords.connectQuestion(plan, command: ClaudeCode.marketplaceCommand, tools)
+        let alert = NSAlert()
+        alert.messageText = text.message
+        alert.informativeText = text.detail
+        alert.addButton(withTitle: text.button)
+        alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
+        return await alert.beginSheetModal(for: window) == .alertFirstButtonReturn
+    }
+
+    /// The reply to one decoded settings or modes request.
     func reply(to request: SettingsRequest) -> BridgeReply {
         let settings: AgentSettings
         do throws(GitError) {
@@ -50,6 +115,8 @@ final class SettingsBridge: NSObject, WKScriptMessageHandlerWithReply {
                 agentStatus.refresh()
             case .modes, .setDefaultMode, .setTools, .resetTools, .resetModes:
                 return modes.reply(to: request)
+            case .setup, .claudeStatus, .connectClaude, .installGitTools, .copyText, .openFolder, .closeSetup:
+                return BridgeReply(GitError.invalidRequest(field: "kind", reason: "is a setup request, answered with its window"))
             }
         } catch {
             var message = "\(error)"
@@ -57,6 +124,62 @@ final class SettingsBridge: NSObject, WKScriptMessageHandlerWithReply {
             return .failure(code: "settingsFailed", message: message)
         }
         return .success(settings.replyData(skillsFailure: skills.failure))
+    }
+
+    private var helpers: URL {
+        setup.bundleURL.appendingPathComponent("Contents/Helpers", isDirectory: true)
+    }
+
+    private func setupData() -> [String: JSONValue] {
+        let git: [String: JSONValue]
+        do throws(GitError) {
+            let path = try GitLocator.find(candidates: setup.gitCandidates, developerTools: setup.developerTools)
+            git = ["state": .string("found"), "path": .string(path.path)]
+        } catch {
+            git = ["state": .string(setup.gitTools.requested ? "installing" : "missing"), "path": .null]
+        }
+        return ["git": .object(git), "location": .string(AppLocation.check(bundleURL: setup.bundleURL).rawValue), "helpers": .string(helpers.path)]
+    }
+
+    private func claudeStatusData() async -> [String: JSONValue] {
+        guard let executable = ClaudeCode.find(candidates: setup.claudeCandidates, fileManager: .default) else { return claudeData(state: "notFound") }
+        do throws(SetupError) {
+            return claudeData(try await ClaudeCode(runner: setup.claudeRunner(executable)).status())
+        } catch {
+            return claudeData(state: "failed", message: error.message)
+        }
+    }
+
+    private func claudeData(_ status: ClaudeStatus) -> [String: JSONValue] {
+        switch status {
+        case .notConnected: claudeData(state: "notConnected")
+        case .disabled(let version): claudeData(state: "disabled", version: version)
+        case .connected(let version): claudeData(state: "connected", version: version)
+        }
+    }
+
+    private func claudeData(state: String, version: String? = nil, message: String? = nil) -> [String: JSONValue] {
+        [
+            "state": .string(state), "version": version.map(JSONValue.string) ?? .null, "message": message.map(JSONValue.string) ?? .null,
+            "terminal": .string(ClaudeCode.terminalCommand), "pasteMessage": .string(ClaudeCode.pasteMessage(helpers: helpers)),
+        ]
+    }
+
+    // refused before anything runs outside a stable place or without claude; the sheet comes after the plan, before any change
+    private func connectClaude(window: NSWindow?) async -> BridgeReply {
+        guard AppLocation.check(bundleURL: setup.bundleURL) == .stable else { return .failure(code: "cantConnectHere", message: AppLocation.refusal) }
+        guard let executable = ClaudeCode.find(candidates: setup.claudeCandidates, fileManager: .default) else {
+            let places = setup.claudeCandidates.map(\.path).joined(separator: ", ")
+            return .failure(code: "claudeNotFound", message: "Claude Code wasn't found at \(places).")
+        }
+        let claude = ClaudeCode(runner: setup.claudeRunner(executable))
+        do throws(SetupError) {
+            let plan = try await claude.plan()
+            guard await setup.confirm(plan, window) else { return .success(["cancelled": .bool(true), "status": .object(await claudeStatusData())]) }
+            return .success(["cancelled": .bool(false), "status": .object(claudeData(try await claude.connect(plan)))])
+        } catch {
+            return .failure(code: "claudeFailed", message: error.message)
+        }
     }
 
     private static func decode(_ body: Any) throws(GitError) -> SettingsRequest {
