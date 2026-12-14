@@ -655,7 +655,7 @@ select {
   margin-left: auto;
 }
 
-/* the status bar: the notice, then the tracking state, Fetch and Pull */
+/* the status bar: the notice and its button, then the tracking state, Fetch and Pull */
 
 .statusbar {
   display: flex;
@@ -1230,6 +1230,7 @@ select {
 }
 
 .sync-action,
+.details-action,
 .sync-error-dismiss {
   padding: 1px 10px;
   border: 1px solid var(--border);
@@ -1239,7 +1240,8 @@ select {
   white-space: nowrap;
 }
 
-.sync-action:disabled {
+.sync-action:disabled,
+.details-action:disabled {
   color: var(--fg-dim);
 }
 
@@ -2428,6 +2430,19 @@ select {
   padding: 0 8px 8px;
 }
 
+/* a card's Get back and Save a copy buttons, in one row while the card is wide enough */
+.details-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 8px 8px;
+}
+
+.details-actions .details-action {
+  padding: 1px 6px;
+  font-size: 11px;
+}
+
 .details.card-layout > .pane-message {
   height: auto;
   padding: 8px;
@@ -2615,7 +2630,8 @@ select {
   padding-left: 0;
 }
 
-.diff-comment {
+.diff-comment,
+.diff-actions {
   flex: none;
   padding: 1px 8px;
   border: 1px solid var(--border);
@@ -2625,7 +2641,12 @@ select {
   font-size: 11px;
 }
 
-.diff-comment[hidden] {
+.diff-actions {
+  padding: 1px 6px;
+}
+
+.diff-comment[hidden],
+.diff-actions[hidden] {
   display: none;
 }
 

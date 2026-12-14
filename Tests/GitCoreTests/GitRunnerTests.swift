@@ -143,6 +143,46 @@ import GitCore
         }
     }
 
+    @Test func streamingToAFileWritesEveryBytePastTheOutputLimit() async throws {
+        try await withTemporaryDirectory { dir in
+            let source = dir.appendingPathComponent("source.bin"), destination = dir.appendingPathComponent("saved.bin")
+            var bytes = Data(count: 25 << 20)
+            for index in stride(from: 0, to: bytes.count, by: 4093) { bytes[index] = UInt8(truncatingIfNeeded: index / 4093) }
+            try bytes.write(to: source)
+            let cat = try makeScript(in: dir, body: "exec /bin/cat '\(source.path)'")
+            let runner = GitRunner(git: cat, environment: [:])
+
+            try await runner.run(.filteredBlob(try CommitHash("abcd"), path: try RepoPath("a.bin")), in: dir, writingTo: destination)
+
+            #expect(try Data(contentsOf: destination) == bytes)
+        }
+    }
+
+    @Test func streamingToAFileReplacesWhatTheFileHeld() async throws {
+        try await withTemporaryDirectory { dir in
+            let destination = dir.appendingPathComponent("saved.txt")
+            try Data("an older and longer content\n".utf8).write(to: destination)
+            let printer = try makeScript(in: dir, body: "printf 'new'")
+            let runner = GitRunner(git: printer, environment: [:])
+
+            try await runner.run(.filteredBlob(try CommitHash("abcd"), path: try RepoPath("a.txt")), in: dir, writingTo: destination)
+
+            #expect(try Data(contentsOf: destination) == Data("new".utf8))
+        }
+    }
+
+    @Test func streamingToAFileThrowsTheExitCodeAndStderrOfAFailedCommand() async throws {
+        try await withTemporaryDirectory { dir in
+            let failing = try makeScript(in: dir, body: "echo 'fatal: bad object' >&2; exit 128")
+            let runner = GitRunner(git: failing, environment: [:])
+
+            await #expect(throws: GitError.failed(exitCode: 128, stderr: "fatal: bad object")) {
+                let command = GitCommand.filteredBlob(try CommitHash("abcd"), path: try RepoPath("a.txt"))
+                try await runner.run(command, in: dir, writingTo: dir.appendingPathComponent("saved"))
+            }
+        }
+    }
+
     @Test func anInheritedAllowedProtocolListReachesNoCommand() async throws {
         try await withTemporaryDirectory { dir in
             let env = try makeScript(in: dir, body: "exec /usr/bin/env")

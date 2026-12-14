@@ -17,12 +17,12 @@ private func stored(_ url: URL) throws -> [String: JSONValue] {
 
 private let switches = [
     "uncommitted", "unsaved", "worktrees", "drafts", "ranges", "status", "plainStatus", "notes", "selection", "reviews", "taskCommits", "plainReplies",
-    "fetch", "pull", "getLatest", "switch", "newBranch", "cleanUp",
+    "fetch", "pull", "getLatest", "switch", "newBranch", "cleanUp", "getBack", "saveCopy",
 ]
 private let defaultChoices: [ToolRegion: String] = [.words: "gitTerms", .history: "laneGraph", .details: "commitPane", .changes: "lineDiff"]
-private let engineeringOff: Set = ["unsaved", "drafts", "plainStatus", "getLatest", "taskCommits", "plainReplies"]
+private let engineeringOff: Set = ["unsaved", "drafts", "plainStatus", "getLatest", "taskCommits", "plainReplies", "getBack", "saveCopy"]
 private let engineeringOn = Set(switches).subtracting(engineeringOff)
-private let productOff = engineeringOff.subtracting(["unsaved", "drafts", "plainStatus", "getLatest", "taskCommits", "plainReplies"])
+private let productOff = engineeringOff.subtracting(["unsaved", "drafts", "plainStatus", "getLatest", "taskCommits", "plainReplies", "getBack", "saveCopy"])
     .union(["uncommitted", "worktrees", "ranges", "status", "selection", "fetch", "pull", "switch", "newBranch", "cleanUp"])
 private let productChoices: [ToolRegion: String] = [.words: "plainWords", .history: "timeline", .details: "timelineCard", .changes: "lineDiff"]
 
@@ -32,7 +32,7 @@ private let productChoices: [ToolRegion: String] = [.words: "plainWords", .histo
         #expect(ToolCatalog.tools.map(\.region) == [
             .words, .words, .history, .history, .details, .details, .changes,
             .workingState, .workingState, .workingState, .workingState, .workingState, .agent, .agent, .agent, .agent, .agent, .agent, .agent,
-            .actions, .actions, .actions, .actions, .actions, .actions,
+            .actions, .actions, .actions, .actions, .actions, .actions, .actions, .actions,
         ])
     }
 
@@ -64,6 +64,13 @@ private let productChoices: [ToolRegion: String] = [.words: "plainWords", .histo
 
     @Test func productChoosesPlainWordsTheTimelineAndTheTimelineCard() {
         #expect(ToolCatalog.defaults(.product).choices == productChoices)
+    }
+
+    @Test func getBackAndSaveCopyFollowCleanUpInTheActionsRegionOnInProductOnly() {
+        let actions = ToolCatalog.tools.filter { $0.region == .actions }.map(\.id)
+
+        #expect(actions.suffix(3) == ["cleanUp", "getBack", "saveCopy"])
+        #expect(Mode.allCases.map { ToolCatalog.defaults($0).on.intersection(["getBack", "saveCopy"]) } == [[], ["getBack", "saveCopy"]])
     }
 
     @Test func aChosenToolAndAnOnSwitchAreActive() {
@@ -150,6 +157,14 @@ private let productChoices: [ToolRegion: String] = [.words: "plainWords", .histo
 
             #expect(resolved.choices == productChoices)
             #expect(resolved.on == Set(switches).subtracting(productOff).union(["ranges"]).subtracting(["getLatest"]))
+        }
+    }
+
+    @Test func aFileTurningGetBackOffInProductKeepsSaveCopyOn() throws {
+        try withModesFile(#"{"version":1,"tools":{"product":{"getBack":false}}}"#) { url in
+            let resolved = try ModeSettings.read(from: url).resolved(.product)
+
+            #expect([resolved.isActive("getBack"), resolved.isActive("saveCopy")] == [false, true])
         }
     }
 
@@ -379,7 +394,7 @@ private let productChoices: [ToolRegion: String] = [.words: "plainWords", .histo
                 "choices": .object([
                     "words": .string("plainWords"), "history": .string("timeline"), "details": .string("timelineCard"), "changes": .string("lineDiff"),
                 ]),
-                "on": .array(["drafts", "getLatest", "plainReplies", "plainStatus", "reviews", "taskCommits", "unsaved"].map(JSONValue.string)),
+                "on": .array(["drafts", "getBack", "getLatest", "plainReplies", "plainStatus", "reviews", "saveCopy", "taskCommits", "unsaved"].map(JSONValue.string)),
                 "error": .null,
             ])
         }
@@ -430,7 +445,7 @@ private let productChoices: [ToolRegion: String] = [.words: "plainWords", .histo
                     choice("details", ["commitPane", "timelineCard"], choices[.details]!), choice("changes", ["lineDiff"], choices[.changes]!),
                     region("workingState", tools(["uncommitted", "unsaved", "worktrees", "drafts", "ranges"])),
                     region("agent", tools(["status", "plainStatus", "notes", "selection", "reviews", "taskCommits", "plainReplies"])),
-                    region("actions", tools(["fetch", "pull", "getLatest", "switch", "newBranch", "cleanUp"])),
+                    region("actions", tools(["fetch", "pull", "getLatest", "switch", "newBranch", "cleanUp", "getBack", "saveCopy"])),
                 ])])
             }
             #expect(reply == [

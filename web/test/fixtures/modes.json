@@ -52,11 +52,13 @@
           "mode" : "product",
           "on" : [
             "drafts",
+            "getBack",
             "getLatest",
             "notes",
             "plainReplies",
             "plainStatus",
             "reviews",
+            "saveCopy",
             "taskCommits",
             "unsaved"
           ],
@@ -227,6 +229,16 @@
                       "customized" : false,
                       "id" : "cleanUp",
                       "on" : true
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "getBack",
+                      "on" : false
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "saveCopy",
+                      "on" : false
                     }
                   ]
                 }
@@ -380,6 +392,16 @@
                       "customized" : false,
                       "id" : "cleanUp",
                       "on" : false
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "getBack",
+                      "on" : true
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "saveCopy",
+                      "on" : true
                     }
                   ]
                 }

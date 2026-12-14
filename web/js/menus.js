@@ -10,7 +10,8 @@ import { fill } from './words.js';
     | { kind: 'link', commit: string, base?: string, file?: string, lines?: { side: 'old'|'new', start: number, end: number } }
     | { kind: 'remove', path: string, head: string|null, agentSession: boolean } | { kind: 'sendSelection'|'addComment'|'sendReview' }
     | { kind: 'send', scope: SendScope } | { kind: 'commentFile', path: string }
-    | { kind: 'switchBranch', target: SwitchTarget, pull: boolean, upstream?: string } | { kind: 'newBranch', start: string }} MenuAction */
+    | { kind: 'switchBranch', target: SwitchTarget, pull: boolean, upstream?: string } | { kind: 'newBranch', start: string }
+    | { kind: 'getBack', commit: string, file?: string } | { kind: 'saveCopy', commit: string, file?: string, name?: string }} MenuAction */
 /** @typedef {{ commit: { hash: string, parents: string[] } } | { place: true } | { file: { path: string, oldPath: string | null } }} SendScope */
 /** @typedef {{ items: MenuItem[], actions: Map<string, MenuAction|null> }} Menu */
 
@@ -36,12 +37,14 @@ export function worktreeMenu({ path, branch, prunable, head = null }, { root, ba
   return menu.result;
 }
 
-/** A commit's menu: Send Commit to Agent, New Branch from Here…, then its full hash, its subject and its `heres://open` link to copy. */
-export function commitMenu({ hash, subject, parents }, words) {
+/** A commit's menu: Send to Agent, New Branch, Get back and Save a copy, disabled while `busy`, then its hash, subject and `heres://open` link to copy. */
+export function commitMenu({ hash, subject, parents }, words, { busy = null } = {}) {
   const menu = builder();
   menu.add('send-commit', words.menus.sendCommit, { kind: 'send', scope: { commit: { hash, parents } } });
   menu.separator();
   menu.add('new-branch', words.menus.newBranch, { kind: 'newBranch', start: hash });
+  menu.add('get-back', words.menus.getBack, { kind: 'getBack', commit: hash }, busy === null);
+  menu.add('save-copy', words.menus.saveCopy, { kind: 'saveCopy', commit: hash }, busy === null);
   menu.separator();
   menu.add('copy-hash', words.menus.copyHash, { kind: 'copy', text: hash });
   menu.add('copy-subject', words.menus.copySubject, { kind: 'copy', text: subject }, subject !== '');
@@ -87,11 +90,19 @@ export function diffMenu({ place, file, lines, column, hasText, drafts }) {
   return menu.result;
 }
 
-/** A changed file's menu, acting on that file in the shown place without selecting it. */
-export function fileMenu({ path, oldPath }, { place, drafts }) {
+/** A file's ⋯ menu: Get This File Back and Save a Copy of This File…, as `fileActions` offers them. */
+export function fileActionsMenu(actions, words) {
+  const menu = builder();
+  addFileActions(menu, actions, words);
+  return menu.result;
+}
+
+/** A changed file's menu, acting on that file in the shown place without selecting it, with the file's `actions` from `fileActions` when given. */
+export function fileMenu({ path, oldPath }, { place, drafts, actions = null, words = null }) {
   const menu = builder();
   menu.add('send-file', 'Send File to Agent', { kind: 'send', scope: { file: { path, oldPath } } });
   menu.add('comment-file', 'Comment on File', { kind: 'commentFile', path });
+  if (actions !== null) addFileActions(menu, actions, words);
   if (drafts > 0) menu.add('send-review', 'Send Review to Agent', { kind: 'sendReview' }, true, 'sendReview');
   menu.separator();
   menu.add('copy-path', 'Copy Path', { kind: 'copy', text: path });
@@ -100,9 +111,9 @@ export function fileMenu({ path, oldPath }, { place, drafts }) {
   return menu.result;
 }
 
-/** The details pane's menu: Copy with a text selection, then the commit's menu, or a Send of the uncommitted changes or the range. */
-export function detailsMenu({ place, commit, hasText }, words) {
-  const shown = place?.kind === 'uncommitted' || place?.kind === 'range' ? placeMenu(place, words) : commitMenu(commit, words);
+/** The details pane's menu: Copy with a text selection, then the commit's menu with the gate's `busy`, or a Send of the uncommitted changes or the range. */
+export function detailsMenu({ place, commit, hasText, busy = null }, words) {
+  const shown = place?.kind === 'uncommitted' || place?.kind === 'range' ? placeMenu(place, words) : commitMenu(commit, words, { busy });
   if (!hasText) return shown;
   const copy = builder();
   copy.copy();
@@ -139,6 +150,14 @@ export function joinMenus(...menus) {
     }
   });
   return joined.result;
+}
+
+function addFileActions(menu, { getBack, saveCopy }, words) {
+  if (getBack !== null) menu.add('get-back-file', words.menus.getBackFile, { kind: 'getBack', commit: getBack.source, file: getBack.path }, getBack.enabled);
+  if (saveCopy !== null) {
+    const action = { kind: 'saveCopy', commit: saveCopy.source, file: saveCopy.path, name: saveCopy.name };
+    menu.add('save-copy-file', words.menus.saveCopyFile, action, saveCopy.enabled);
+  }
 }
 
 function placeMenu(place, words) {

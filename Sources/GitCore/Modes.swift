@@ -45,6 +45,7 @@ public enum ToolCatalog {
         Tool(id: "plainReplies", region: .agent),
         Tool(id: "fetch", region: .actions), Tool(id: "pull", region: .actions), Tool(id: "getLatest", region: .actions),
         Tool(id: "switch", region: .actions), Tool(id: "newBranch", region: .actions), Tool(id: "cleanUp", region: .actions),
+        Tool(id: "getBack", region: .actions), Tool(id: "saveCopy", region: .actions),
     ]
 
     private static let switches = Set(tools.filter { kind(of: $0.region) == .switches }.map(\.id))
@@ -52,11 +53,12 @@ public enum ToolCatalog {
         ids(in: region).first.map { (region, $0) }
     })
 
-    private static let engineeringSwitches = switches.subtracting(["unsaved", "drafts", "plainStatus", "getLatest", "taskCommits", "plainReplies"])
+    private static let engineeringSwitches = switches
+        .subtracting(["unsaved", "drafts", "plainStatus", "getLatest", "taskCommits", "plainReplies", "getBack", "saveCopy"])
     private static let productChoices = firstChoices.merging([.words: "plainWords", .history: "timeline", .details: "timelineCard"]) { $1 }
     private static let productSwitches = engineeringSwitches
         .subtracting(["uncommitted", "worktrees", "ranges", "status", "selection", "fetch", "pull", "switch", "newBranch", "cleanUp"])
-        .union(["unsaved", "drafts", "plainStatus", "getLatest", "taskCommits", "plainReplies"])
+        .union(["unsaved", "drafts", "plainStatus", "getLatest", "taskCommits", "plainReplies", "getBack", "saveCopy"])
 
     public static func defaults(_ mode: Mode) -> ResolvedTools {
         switch mode {

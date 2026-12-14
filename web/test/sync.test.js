@@ -238,7 +238,36 @@ test('actionStates disables every action while a branch switch runs, saying so a
       remove: { enabled: false, label: undefined, reason: 'A branch switch is running.' },
       cleanUp: { enabled: false, label: undefined, reason: 'A branch switch is running.' },
       checkout: { enabled: false, label: undefined, reason: 'A branch switch is running.' },
+      getBack: { enabled: false, label: undefined, reason: 'A branch switch is running.' },
+      saveCopy: { enabled: false, label: undefined, reason: 'A branch switch is running.' },
     },
+  );
+});
+
+test('actionStates enables Get back and Save a copy when nothing runs, whatever the tracking and remotes', () => {
+  const { getBack, saveCopy } = actionStates({ tracking: { kind: 'detached' }, remotes: [], running: null }, git);
+
+  assert.deepEqual([getBack, saveCopy], [{ enabled: true, reason: null }, { enabled: true, reason: null }]);
+});
+
+test('actionStates disables Get back and Save a copy while any action runs, with its reason', () => {
+  const states = ['fetch', 'pull', 'getLatest', 'download', 'remove', 'cleanUp', 'checkout', 'getBack', 'saveCopy'].map((running) => {
+    const { getBack, saveCopy } = actionStates({ tracking: tracking(0, 0), remotes, running }, git);
+    return [getBack.enabled, saveCopy.enabled, getBack.reason === saveCopy.reason];
+  });
+
+  assert.deepEqual(states, Array(9).fill([false, false, true]));
+});
+
+test('actionStates disables every action while Get back or Save a copy runs, saying so in either vocabulary', () => {
+  const reasons = (running, words) => {
+    const states = actionStates({ tracking: tracking(0, 3), remotes, running }, words);
+    return [...new Set(Object.values(states).map(({ enabled, reason }) => `${enabled} ${reason}`))];
+  };
+
+  assert.deepEqual(
+    [reasons('getBack', git), reasons('saveCopy', git), reasons('getBack', plain), reasons('saveCopy', plain)],
+    [['false Restoring files.'], ['false Saving a copy.'], ['false Getting the version back.'], ['false Saving a copy.']],
   );
 });
 
@@ -465,6 +494,8 @@ test('actionStates gives Get Latest its busy label while it runs and every actio
       remove: { enabled: false, label: undefined, reason: 'Get Latest is running.' },
       cleanUp: { enabled: false, label: undefined, reason: 'Get Latest is running.' },
       checkout: { enabled: false, label: undefined, reason: 'Get Latest is running.' },
+      getBack: { enabled: false, label: undefined, reason: 'Get Latest is running.' },
+      saveCopy: { enabled: false, label: undefined, reason: 'Get Latest is running.' },
     },
   );
   assert.equal(states.getLatest.emphasised, false);

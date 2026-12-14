@@ -13,7 +13,7 @@ public struct GitClient: Sendable {
 
     public let repo: RepoInfo
     let runner: GitRunner
-    private let root: URL
+    let root: URL
     let emptyTree: String
 
     /// Opens the repo containing a folder; throws `notARepository` outside a work tree and `bareRepository` for a bare repo.

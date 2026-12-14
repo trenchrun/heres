@@ -23,6 +23,8 @@ export function createDiffView(
   root,
   {
     onLayoutChange = () => {},
+    fileActionsOffer = () => false,
+    onFileActions = () => {},
     onSelectLines = () => {},
     onSelectNote = () => {},
     onAddComment = () => {},
@@ -51,7 +53,14 @@ export function createDiffView(
   // takes no focus, so the selected lines stay selected
   commentButton.addEventListener('mousedown', (event) => event.preventDefault());
   commentButton.addEventListener('click', () => onAddComment());
-  header.append(title, commentButton, toggle);
+  const actionsButton = element('button', 'diff-actions', '⋯');
+  actionsButton.hidden = true;
+  actionsButton.addEventListener('mousedown', (event) => event.preventDefault());
+  actionsButton.addEventListener('click', () => {
+    const { left, bottom } = actionsButton.getBoundingClientRect();
+    onFileActions({ x: left, y: bottom });
+  });
+  header.append(title, commentButton, toggle, actionsButton);
   const body = element('div', 'diff-body');
   root.append(header, body);
 
@@ -73,6 +82,7 @@ export function createDiffView(
   let currentComment = null;
   let drawnEditor = null;
   let commenting = true;
+  let fileActions = false;
 
   // cards under rows take their scroller's visible width, which leaves out a scroll bar, and their heights follow it
   const fitting = new ResizeObserver((entries) => {
@@ -104,6 +114,13 @@ export function createDiffView(
     headed = change;
     header.hidden = change === null;
     title.replaceChildren(...(change === null ? [] : headerContent(change, words)));
+    showActionsButton();
+  }
+
+  function showActionsButton() {
+    actionsButton.hidden = headed === null || !fileActions || !fileActionsOffer(headed);
+    actionsButton.title = words.versionActions.fileActions;
+    actionsButton.setAttribute('aria-label', words.versionActions.fileActions);
   }
 
   function showMessage(change, text, error = false) {
@@ -297,6 +314,11 @@ export function createDiffView(
     setCommenting(on) {
       commenting = on;
       commentButton.hidden = !on || current === null;
+    },
+    /** Shows the ⋯ button in the header of a change that offers file actions while `on`, else never. */
+    setFileActions(on) {
+      fileActions = on;
+      showActionsButton();
     },
     /** Highlights the card of comment `key`, or none for null, without redrawing. */
     setCurrentComment(key) {

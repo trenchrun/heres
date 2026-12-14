@@ -5,6 +5,7 @@ enum AppText: String, CaseIterable, Sendable {
     case repositoryMenu, fetch, pull, getLatest, switchBranch, newBranch, toggleDiffLayout, toggleUncommitted
     case leaveCommit, leaveCommits, leaveCommitDetail, leaveCommitsDetail, bringChangesDetail
     case removeWorktree, removeWorktreeDetail, modeFailed, refreshOffWorktree, refreshOffRepository
+    case getBackAll, getBackAllDetail, getBackFile, getBackFileDetail, getBackSetsAside, getBackButton
 }
 
 /// The app's two vocabularies; each text is a template with {placeholders}.
@@ -29,6 +30,12 @@ enum AppWords {
         .modeFailed: "Heres couldn't change this repository's mode.",
         .refreshOffWorktree: "Automatic refresh is off for this worktree.",
         .refreshOffRepository: "Automatic refresh is off for this repository.",
+        .getBackAll: "Restore files from {label}?",
+        .getBackAllDetail: "Tracked files in “{folder}” change to match this commit, staged.",
+        .getBackFile: "Restore {file} from {label}?",
+        .getBackFileDetail: "{file} changes to match this commit, staged.",
+        .getBackSetsAside: "Uncommitted changes are stashed first, and Undo brings them back.",
+        .getBackButton: "Restore",
     ]
 
     static let plainWords: [AppText: String] = [
@@ -53,6 +60,12 @@ enum AppWords {
         .modeFailed: "Heres couldn't change this folder's mode.",
         .refreshOffWorktree: "Automatic refresh is off for this draft's folder.",
         .refreshOffRepository: "Automatic refresh is off for this folder.",
+        .getBackAll: "Get back the version {label}?",
+        .getBackAllDetail: "The files in “{folder}” change to how they were in this version.",
+        .getBackFile: "Get back {file} as it was in {label}?",
+        .getBackFileDetail: "{file} changes to how it was in this version.",
+        .getBackSetsAside: "Changes not saved as a version yet are set aside first, and Undo puts them back.",
+        .getBackButton: "Get Back",
     ]
 
     /// The table for a repository's tools: plain words while plainWords is chosen, else git terms, as for no window.
@@ -63,6 +76,23 @@ enum AppWords {
     /// Fills a template's {placeholders} in one pass, leaving a placeholder without a value as it is.
     static func fill(_ template: String, _ values: [String: String]) -> String {
         template.replacing(/\{(\w+)\}/) { match in values[String(match.output.1)] ?? String(match.output.0) }
+    }
+
+    /// Get back's question: its title, and its detail with the set-aside line when it applies and the agent line when a session works in the folder.
+    static func getBackQuestion(_ question: GetBackQuestion, label: String, folder: String, _ tools: ResolvedTools?) -> (message: String, detail: String) {
+        let message: String
+        var detail: [String]
+        switch question.scope {
+        case .all:
+            message = text(.getBackAll, tools, ["label": label])
+            detail = [text(.getBackAllDetail, tools, ["folder": folder]), text(.getBackSetsAside, tools)]
+        case .file(let path):
+            message = text(.getBackFile, tools, ["file": path.value, "label": label])
+            detail = [text(.getBackFileDetail, tools, ["file": path.value])]
+            if question.setsAside { detail.append(text(.getBackSetsAside, tools)) }
+        }
+        if question.agentSession { detail.append("A Claude Code session is working in “\(folder)”.") }
+        return (message, detail.joined(separator: " "))
     }
 
     /// A text from the table for `tools`, filled from `values`.

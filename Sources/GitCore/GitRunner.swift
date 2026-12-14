@@ -25,6 +25,23 @@ public struct GitRunner: Sendable {
 
     /// Runs a command in a directory and returns its stdout as UTF-8, with invalid bytes replaced.
     public func run(_ command: GitCommand, in directory: URL) async throws(GitError) -> String {
+        String(decoding: try await execute(command, in: directory, writingTo: nil), as: UTF8.self)
+    }
+
+    /// Runs a command like `run`, writing stdout to `file`, created or truncated, with no output limit; a failed command leaves what it wrote.
+    public func run(_ command: GitCommand, in directory: URL, writingTo file: URL) async throws(GitError) {
+        let handle: FileHandle
+        do {
+            guard FileManager.default.createFile(atPath: file.path, contents: nil) else { throw CocoaError(.fileWriteUnknown) }
+            handle = try FileHandle(forWritingTo: file)
+        } catch {
+            throw .failed(exitCode: -1, stderr: "Could not write \(file.path): \(error.localizedDescription)")
+        }
+        defer { try? handle.close() }
+        _ = try await execute(command, in: directory, writingTo: handle)
+    }
+
+    private func execute(_ command: GitCommand, in directory: URL, writingTo file: FileHandle?) async throws(GitError) -> Data {
         let process = Process()
         process.executableURL = git
         process.arguments = command.arguments
@@ -32,7 +49,7 @@ public struct GitRunner: Sendable {
         // an empty allow list fails every transport, so a read can't fetch a partial clone's missing objects
         process.environment = command.writes ? environment : environment.merging(["GIT_ALLOW_PROTOCOL": ""]) { $1 }
         let outputPipe = Pipe(), errorPipe = Pipe()
-        process.standardOutput = outputPipe
+        process.standardOutput = file ?? outputPipe
         process.standardError = errorPipe
         process.standardInput = try Self.standardInput(command.input)
         let (exits, exited) = AsyncStream.makeStream(of: Int32.self)
@@ -43,10 +60,13 @@ public struct GitRunner: Sendable {
             throw .failed(exitCode: -1, stderr: "Could not run \(git.path): \(error.localizedDescription)")
         }
 
-        let output = Self.chunks(of: outputPipe.fileHandleForReading), errors = Self.chunks(of: errorPipe.fileHandleForReading)
+        let output = file == nil ? Self.chunks(of: outputPipe.fileHandleForReading) : nil, errors = Self.chunks(of: errorPipe.fileHandleForReading)
         let (timeout, outputLimit) = (command.timeout ?? self.timeout, self.outputLimit)
         let outcome = await withTaskGroup(of: Event.self) { group in
-            group.addTask { await Self.collectOutput(output, limit: outputLimit) }
+            group.addTask {
+                guard let output else { return .output(Data()) }
+                return await Self.collectOutput(output, limit: outputLimit)
+            }
             group.addTask { await Self.collectErrors(errors) }
             group.addTask {
                 for await status in exits { return .exited(status) }
@@ -78,7 +98,7 @@ public struct GitRunner: Sendable {
             guard command.allowedExitCodes.contains(status) else {
                 throw .failed(exitCode: status, stderr: String(decoding: stderr, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines))
             }
-            return String(decoding: stdout, as: UTF8.self)
+            return stdout
         case .failed(let error):
             if process.isRunning { process.terminate() }
             throw error

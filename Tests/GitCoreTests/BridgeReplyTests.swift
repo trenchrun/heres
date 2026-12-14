@@ -164,6 +164,41 @@ private let repo = URL(fileURLWithPath: "/tmp/repo")
         ]))
     }
 
+    @Test func aCancelledGetBackRepliesNotGotBack() {
+        #expect(BridgeReply.getBack(nil) == .success(["gotBack": .bool(false)]))
+    }
+
+    @Test func aGetBackWithoutChangesRepliesWithANullStashAndItsUndo() {
+        #expect(BridgeReply.getBack((stash: nil, undo: "U1")) == .success(["gotBack": .bool(true), "stash": .null, "undo": .string("U1")]))
+    }
+
+    @Test func aGetBackThatSetChangesAsideRepliesWithTheStashsName() {
+        #expect(BridgeReply.getBack((stash: "stash@{0}", undo: "U1"))
+            == .success(["gotBack": .bool(true), "stash": .string("stash@{0}"), "undo": .string("U1")]))
+    }
+
+    @Test func anUndoWithoutAStashRepliesWithANullStash() {
+        #expect(BridgeReply.undoGetBack(nil) == .success(["stash": .null]))
+    }
+
+    @Test func anUndoThatRestoredItsStashRepliesWithRestored() {
+        #expect(BridgeReply.undoGetBack(.restored) == .success(["stash": .object(["restored": .bool(true)])]))
+    }
+
+    @Test func anUndoThatKeptItsStashRepliesWithItsNameAndGitsMessage() {
+        #expect(BridgeReply.undoGetBack(.kept(name: "stash@{0}", gitMessage: "CONFLICT (content): a.txt")) == .success([
+            "stash": .object(["restored": .bool(false), "name": .string("stash@{0}"), "message": .string("CONFLICT (content): a.txt")]),
+        ]))
+    }
+
+    @Test func aCancelledSaveCopyRepliesWithANullSaved() {
+        #expect(BridgeReply.saveCopy(nil) == .success(["saved": .null]))
+    }
+
+    @Test func aSaveCopyRepliesWithItsIDAndTheNameWritten() {
+        #expect(BridgeReply.saveCopy((id: "S1", name: "site 2.zip")) == .success(["saved": .string("S1"), "name": .string("site 2.zip")]))
+    }
+
     @Test func aCleanUpRepliesWithEachItemAndItsErrorInTheRequestsOrder() throws {
         let request = CleanupRequest(
             worktrees: [WorktreeTarget(path: "/work/b", head: nil), WorktreeTarget(path: "/work/a", head: try CommitHash(hashA))],

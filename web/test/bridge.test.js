@@ -254,7 +254,7 @@ test('mock mode answers the fixture\'s reply for mode=engineering and mode=produ
 test('mock off removes the switches it names from the mode\'s reply', async () => {
   const reply = await mockBridge('?mock&mode=product&off=notes,plainStatus').request('mode');
 
-  assert.deepEqual(reply, { ...recorded(modes, 'mode', { mode: 'product' }), on: ['drafts', 'getLatest', 'plainReplies', 'reviews', 'taskCommits', 'unsaved'] });
+  assert.deepEqual(reply, { ...recorded(modes, 'mode', { mode: 'product' }), on: ['drafts', 'getBack', 'getLatest', 'plainReplies', 'reviews', 'saveCopy', 'taskCommits', 'unsaved'] });
 });
 
 test('mock mode fails with invalidRequest for a mode other than engineering or product', async () => {
@@ -275,7 +275,7 @@ test('mock on turns on the switches it names in the mode\'s reply', async () => 
   const reply = await mockBridge('?mock&mode=product&on=worktrees,status').request('mode');
 
   assert.deepEqual(reply.on.toSorted(), [
-    'drafts', 'getLatest', 'notes', 'plainReplies', 'plainStatus', 'reviews', 'status', 'taskCommits', 'unsaved', 'worktrees',
+    'drafts', 'getBack', 'getLatest', 'notes', 'plainReplies', 'plainStatus', 'reviews', 'saveCopy', 'status', 'taskCommits', 'unsaved', 'worktrees',
   ]);
 });
 
@@ -291,7 +291,7 @@ test('mock on chooses the choice tools it names in their regions', async () => {
 test('mock on applies after off', async () => {
   const reply = await mockBridge('?mock&mode=product&off=notes,plainStatus&on=notes').request('mode');
 
-  assert.deepEqual(reply.on.toSorted(), ['drafts', 'getLatest', 'notes', 'plainReplies', 'reviews', 'taskCommits', 'unsaved']);
+  assert.deepEqual(reply.on.toSorted(), ['drafts', 'getBack', 'getLatest', 'notes', 'plainReplies', 'reviews', 'saveCopy', 'taskCommits', 'unsaved']);
 });
 
 for (const id of ['filmstrip', 'history']) {
@@ -312,7 +312,7 @@ test('mock turnOnTool answers {}, then sends modeChanged with the tool on in the
 
   assert.deepEqual([reply, (await bridge.request('mode')).on.toSorted()], [
     {},
-    ['drafts', 'getLatest', 'plainReplies', 'plainStatus', 'ranges', 'reviews', 'taskCommits', 'unsaved'],
+    ['drafts', 'getBack', 'getLatest', 'plainReplies', 'plainStatus', 'ranges', 'reviews', 'saveCopy', 'taskCommits', 'unsaved'],
   ]);
 });
 
@@ -873,6 +873,74 @@ test('mock switchReply with an unknown outcome fails switchBranch, naming switch
     code: 'invalidRequest',
     message: 'Invalid switchReply: expected stashKept, pullFailed or hookFailed.',
   });
+});
+
+const getBackParams = { head: { branch: 'refs/heads/main', commit: scriptedHead }, source: scriptedHead, label: 'a version', agentSession: false };
+
+test('mock getBack replies that it got the version back, nothing set aside, with an Undo id; undoGetBack then has no stash', async () => {
+  const bridge = mockBridge();
+
+  assert.deepEqual(await bridge.request('getBack', getBackParams), { gotBack: true, stash: null, undo: 'mock-undo' });
+  assert.deepEqual(await bridge.request('undoGetBack', { undo: 'mock-undo' }), { stash: null });
+});
+
+test('mock getBackReply=stashed sets the changes aside, and undoGetBack restores them', async () => {
+  const bridge = mockBridge('?mock&getBackReply=stashed');
+
+  assert.deepEqual(await bridge.request('getBack', getBackParams), { gotBack: true, stash: 'stash@{0}', undo: 'mock-undo' });
+  assert.deepEqual(await bridge.request('undoGetBack', { undo: 'mock-undo' }), { stash: { restored: true } });
+});
+
+test('mock getBackReply=cancelled replies that the sheet cancelled it', async () => {
+  assert.deepEqual(await mockBridge('?mock&getBackReply=cancelled').request('getBack', getBackParams), { gotBack: false });
+});
+
+test('mock getBackReply with an unknown reply fails getBack, naming getBackReply', async () => {
+  await assert.rejects(mockBridge('?mock&getBackReply=other').request('getBack', getBackParams), {
+    code: 'invalidRequest',
+    message: 'Invalid getBackReply: expected clean, stashed or cancelled.',
+  });
+});
+
+test('mock actionError=getBack and undoGetBack fail each with its refusal, leaving the other succeeding', async () => {
+  const failingGetBack = mockBridge('?mock&actionError=getBack');
+  const failingUndo = mockBridge('?mock&actionError=undoGetBack');
+
+  await assert.rejects(failingGetBack.request('getBack', getBackParams), {
+    code: 'gitFailed',
+    message: 'Ignored files are where this version writes: build/.',
+  });
+  assert.deepEqual(await failingGetBack.request('undoGetBack', { undo: 'mock-undo' }), { stash: null });
+  assert.deepEqual(await failingUndo.request('getBack', getBackParams), { gotBack: true, stash: null, undo: 'mock-undo' });
+  await assert.rejects(failingUndo.request('undoGetBack', { undo: 'mock-undo' }), {
+    code: 'gitFailed',
+    message: 'Files changed since Heres got the version back. Your earlier changes are in stash@{0}.',
+  });
+});
+
+test('mock saveCopy replies with a saved id and the default name, and revealSaved with nothing', async () => {
+  const bridge = mockBridge();
+
+  assert.deepEqual(await bridge.request('saveCopy', { commit: scriptedHead, name: 'scripted-1234567.zip' }), {
+    saved: 'mock-saved',
+    name: 'scripted-1234567.zip',
+  });
+  assert.deepEqual(await bridge.request('revealSaved', { saved: 'mock-saved' }), {});
+});
+
+test('mock actionError=saveCopy fails saveCopy with its refusal', async () => {
+  await assert.rejects(mockBridge('?mock&actionError=saveCopy').request('saveCopy', { commit: scriptedHead, name: 'a.zip' }), {
+    code: 'gitFailed',
+    message: 'The saved file is no longer there.',
+  });
+});
+
+test('mock getBack leaves the recorded replies as they were', async () => {
+  const bridge = mockBridge();
+  const before = await Promise.all([bridge.request('log', { scope: 'all' }), bridge.request('uncommitted', {})]);
+  await bridge.request('getBack', getBackParams);
+
+  assert.deepEqual(await Promise.all([bridge.request('log', { scope: 'all' }), bridge.request('uncommitted', {})]), before);
 });
 
 test('mock download succeeds with nothing', async () => {
