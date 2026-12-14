@@ -243,7 +243,7 @@ A step is **To do** until its plan is written, **Planned** from then until every
 | 2.5 | [`rendered-comments`](../feature-plans/rendered-comments/summary.md) | Comments with text, element pins and screenshots | Done ([#32](https://github.com/trenchrun/heres/pull/32)) |
 | 2.6 | [`version-actions`](../feature-plans/version-actions/summary.md) | Save a copy of this version, Get this version back | Done ([#35](https://github.com/trenchrun/heres/pull/35)) |
 | 2.7 | [`setup-without-terminal`](../feature-plans/setup-without-terminal/summary.md) | The setup assistant with the check for git and Connect to Claude, and updates installed in place | Planned |
-| 3 | `heres-versions` | Heres' own versions, history for folders without git, and Start tracking this folder, once [Open](#open) settles how files settle and how long versions are kept | To do |
+| 3 | [`heres-versions`](../feature-plans/heres-versions/summary.md) | Heres' own versions, history for folders without git, and Start tracking this folder | Planned |
 | 4 | `agents-outside-cli` | Reading comments through MCP with "Tell Claude", Copy as message, `Heres.mcpb`, after the second and third tests in [Open](#open) | To do |
 | 5.1 | `data-renderers` | A zip reader with the table, settings and notebook renderers | To do |
 | 5.2 | `document-renderers` | The Word document, PDF and slide renderers | To do |
