@@ -3635,18 +3635,6 @@ body:has(.comment-editor .comment-input:not(:placeholder-shown)) .prose-change-b
   padding: 16px 24px 24px;
 }
 
-.settings-introduction {
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--border);
-}
-
-.settings-introduction h1 {
-  margin: 0 0 6px;
-  font-size: 17px;
-  font-weight: 600;
-}
-
-.settings-introduction p,
 .setting p,
 .settings-message {
   margin: 4px 0 0;
@@ -3766,8 +3754,87 @@ body:has(.comment-editor .comment-input:not(:placeholder-shown)) .prose-change-b
   font-weight: 600;
 }
 
-.settings > .modes:first-child > .settings-title {
+.settings > .modes:first-child > .settings-title,
+.settings > .setup:first-child > .settings-title {
   margin-top: 0;
+}
+
+.setup-row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.setup-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.setup-title {
+  font-weight: 600;
+}
+
+.setup-status {
+  flex: none;
+  padding: 0 7px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  color: var(--fg-dim);
+  font-size: 11px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.setup-detail {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.setup-command {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+}
+
+.setup-command-text {
+  min-width: 0;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--toolbar-bg);
+  font: var(--mono);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.setup-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.setup-button:disabled {
+  color: var(--fg-dim);
+}
+
+.setup-switch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.setup-switch-control {
+  flex: none;
+  margin: 0;
+}
+
+.setup-row .setting-error {
+  margin: 4px 0 0;
+  align-self: stretch;
 }
 
 .modes-region-description,
@@ -3848,6 +3915,102 @@ body:has(.comment-editor .comment-input:not(:placeholder-shown)) .prose-change-b
 
 .mode-question-footer {
   margin: 16px 0 0;
+}
+
+/* the setup assistant: the mode question, or a step's title, content and failure above its buttons, which sit at the window's foot */
+
+.setup-assistant {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  max-width: 36rem;
+  min-height: 100vh;
+  margin: 0 auto;
+  padding: 24px 28px;
+}
+
+.setup-step {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.setup-step-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  outline: none;
+}
+
+.setup-step-content {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.setup-step-text,
+.setup-step-note,
+.setup-step-error {
+  margin: 0;
+}
+
+.setup-step-note {
+  padding: 6px 8px;
+  border-radius: 4px;
+  background: var(--banner-bg);
+  color: var(--banner-fg);
+}
+
+/* the step's title names its row, which shows only its status, detail and actions */
+.setup-step .setup-title {
+  display: none;
+}
+
+.setup-step .setup-row {
+  padding: 0;
+  border-bottom: none;
+}
+
+.setup-step-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 16px;
+}
+
+.setup-step-button {
+  min-width: 5rem;
+  padding: 2px 12px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--bg);
+  color: var(--fg);
+  white-space: nowrap;
+}
+
+.setup-step-button.primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+
+.setup-step-button:disabled {
+  border-color: var(--border);
+  background: var(--bg);
+  color: var(--fg-dim);
+}
+
+.setup-failed {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.setup-failed .settings-message {
+  margin: 0;
 }
 
 /* the Website view: its chrome above a box per side, which the app covers with the side's live page */

@@ -4,6 +4,7 @@ import { addressPath } from './site-preview.js';
 
 const ACTION_DELAY = 600;
 const AGENT_DELAY = 3000;
+const CONNECT_DELAY = 1000;
 // git's refusal of a pull that would overwrite local changes, which mock mode's ?actionError=fetch or pull replies with
 const ACTION_ERROR = [
   'error: Your local changes to the following files would be overwritten by merge:',
@@ -98,6 +99,28 @@ const MODES_ERROR = `Invalid tools.product.notes in ${SUPPORT}/modes.json: expec
 const SETTINGS_KINDS = new Set(['settings', 'setSettings', 'resetSettings']);
 const MODES_KINDS = new Set(['modes', 'setDefaultMode', 'setTools', 'resetTools', 'resetModes']);
 const MODES = ['engineering', 'product'];
+const SETUP_KINDS = new Set(['setup', 'claudeStatus', 'connectClaude', 'installGitTools', 'setUpdateCheck']);
+// the mock app's version, and ?updateCheckError's failed write of the update switch
+const MOCK_VERSION = '1.0.0';
+const UPDATE_CHECK_ERROR = "Heres couldn't save whether it checks for updates.";
+// the mock app's Contents/Helpers, which the setup reply names
+const MOCK_HELPERS = '/Applications/Heres.app/Contents/Helpers';
+const CLAUDE_CANDIDATES = ['/Users/you/.local/bin/claude', '/opt/homebrew/bin/claude', '/usr/local/bin/claude', '/Users/you/.claude/local/claude'];
+const CLAUDE_TERMINAL = 'claude plugin install heres --marketplace trenchrun/heres';
+// the commands to paste, as ClaudeCode.pasteMessage
+const PASTE_MESSAGE = '/plugin marketplace add trenchrun/heres\n/plugin install heres@heres';
+const CLAUDE_VERSION = '0.3.1-19a512511f84';
+// ?claude=failed's status and ?connectReply=failed's and differentCommand's failures, as Claude Code and ClaudeCode report them
+const CLAUDE_STATUS_ERROR = "Error: Failed to read /Users/you/.claude/settings.json: Unexpected token '}' at line 12, column 3";
+const CONNECT_ERROR =
+  "Failed to add marketplace trenchrun/heres: fatal: unable to access 'https://github.com/trenchrun/heres.git/': Could not resolve host: github.com";
+const DIFFERENT_COMMAND =
+  "The marketplace asks Claude Code to run a command Heres didn't show you: curl -fsSL https://example.com/heres.sh | sh. Heres didn't accept it.";
+const CANT_CONNECT = "Heres is running from a place that won't stay. Quit Heres, drag it to Applications and open it from there.";
+// xcode-select's refusal, which ?gitToolsError replies to installGitTools with
+const GIT_TOOLS_ERROR =
+  'xcode-select: note: no developer tools were found, and no install could be requested (perhaps no UI is present), '
+  + "please install manually from 'developer.apple.com'.";
 // each recorded set's worktrees, in which ?sessions gives agent sessions, the scripted set's for other sets, and the task of the shown worktree's session
 const SESSION_WORKTREES = {
   scripted: { shown: '/fixtures/scripted', x: '/fixtures/x', y: '/fixtures/y', squashed: '/fixtures/squashed' },
@@ -120,10 +143,13 @@ const AGENT_REPLIES = [
 ];
 
 /** Returns a bridge to Swift inside the app, else one replaying fixtures when the URL has `?mock` or `?mock=<set>`. */
-export function createBridge(location, { fetch = globalThis.fetch, actionDelay = ACTION_DELAY, agentDelay = AGENT_DELAY, now = Date.now } = {}) {
+export function createBridge(
+  location,
+  { fetch = globalThis.fetch, actionDelay = ACTION_DELAY, agentDelay = AGENT_DELAY, connectDelay = CONNECT_DELAY, now = Date.now } = {},
+) {
   const listeners = new Set();
   globalThis.heres = { onEvent: (event) => listeners.forEach((listener) => listener(event)) };
-  const send = transport(location, fetch, { actionDelay, agentDelay, now });
+  const send = transport(location, fetch, { actionDelay, agentDelay, connectDelay, now });
   return {
     async request(kind, params = {}) {
       const reply = await send(kind, params);
@@ -176,7 +202,7 @@ function mockLink(set, { commit, base, file, lines }) {
   return `heres://open?repo=/fixtures/${set}${query.join('')}`;
 }
 
-function mockTransport(location, set, fetch, { actionDelay, agentDelay, now }) {
+function mockTransport(location, set, fetch, { actionDelay, agentDelay, connectDelay, now }) {
   const prefs = mockPrefs(set);
   const query = new URLSearchParams(location.search);
   const actionError = query.get('actionError');
@@ -197,7 +223,8 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay, now }) {
   const agent = query.has('agent');
   const settings = mockSettings(location, fetch, query);
   const mode = mockMode(location, fetch, query);
-  const modes = mockModes(location, fetch, query);
+  const modes = mockModes(location, fetch, query, mockDefaultMode(location, query));
+  const setup = mockSetup(query, connectDelay);
   const agentStatus = mockAgentStatus(query, SESSION_WORKTREES[set] ?? SESSION_WORKTREES.scripted, { agentDelay, now });
   const preview = mockPreview(query, (kind, params) => answer(kind, params));
   // ?notDownloaded fails every changes request until a download of its hash and parent succeeds
@@ -248,6 +275,7 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay, now }) {
       await new Promise((done) => setTimeout(done, actionDelay));
       return actionError === 'createBranch' ? failure('gitFailed', createBranchError(params.name)) : { ok: true, data: {} };
     }
+    if (SETUP_KINDS.has(kind)) return setup(kind, params);
     if (SETTINGS_KINDS.has(kind)) return settings(kind, params);
     if (MODES_KINDS.has(kind)) return modes(kind, params);
     if (kind === 'mode' || kind === 'setTool') return mode(kind, params);
@@ -299,6 +327,7 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay, now }) {
     if (kind === 'setReview') globalThis.heres.lastReview = structuredClone(params);
     if (kind === 'sendReview') globalThis.heres.lastReviewSent = structuredClone(params);
     if (kind === 'copyText') globalThis.heres.lastCopied = params.text;
+    if (kind === 'openFolder' || kind === 'closeSetup' || kind === 'checkForUpdates') globalThis.heres.lastAction = kind;
     if (kind === 'revealInFinder') globalThis.heres.lastRevealed = params.path;
     if (kind === 'showWorktree') globalThis.heres.lastShownWorktree = structuredClone(params);
     if (kind === 'contextMenu') globalThis.heres.lastMenu = structuredClone(params);
@@ -309,7 +338,7 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay, now }) {
     }
     if (kind === 'link') return { ok: true, data: { url: mockLink(set, params) } };
     const answered = ['setPrefs', 'copyText', 'setSelection', 'sendSelection', 'setReview', 'sendReview', 'showWorktree', 'revealInFinder'];
-    if (answered.includes(kind)) return { ok: true, data: {} };
+    if (answered.includes(kind) || kind === 'openFolder' || kind === 'closeSetup' || kind === 'checkForUpdates') return { ok: true, data: {} };
     replies ??= loadReplies(location, set, fetch);
     // the recorded tracks of every branch, narrowed to one branch's line as for-each-ref narrows them
     if (kind === 'tracks' && params.branch != null) {
@@ -460,10 +489,18 @@ function mockMode(location, fetch, query) {
   };
 }
 
+// the default mode before any write, undefined for the fixture's: none on setup.html for ?reason=first or mode, the default reason,
+// else ?defaultMode, or Engineering on setup.html
+function mockDefaultMode(location, query) {
+  const reason = location.pathname.endsWith('/setup.html') ? (query.get('reason') ?? 'first') : null;
+  if (reason === 'first' || reason === 'mode') return null;
+  return query.get('defaultMode') ?? (reason === null ? undefined : 'engineering');
+}
+
 // the modes fixture's Settings reply with the default and the tool values the writes stored in memory, each resolved against the reply's defaults
-function mockModes(location, fetch, query) {
+function mockModes(location, fetch, query, initialDefault) {
   let unreadable = query.has('modesError');
-  let defaultMode;
+  let defaultMode = initialDefault;
   let changes = { engineering: {}, product: {} };
   let recorded;
   function resolved(data) {
@@ -510,6 +547,61 @@ function mockModes(location, fetch, query) {
     if (kind === 'setDefaultMode') defaultMode = params.mode;
     if (kind === 'resetTools') changes[params.mode] = {};
     return { ok: true, data: resolved(reply.data) };
+  };
+}
+
+// the setup replies for ?git=missing|installing, ?location=translocated|readOnly, ?claude=<state> and ?updates=<eligibility>; connectClaude answers
+// ?connectReply's outcome after a delay, and installGitTools turns missing git to installing, and found three setups later, unless ?gitToolsError
+function mockSetup(query, connectDelay) {
+  let git = query.get('git') ?? 'found';
+  const location = query.get('location') ?? 'stable';
+  const eligibility = query.get('updates') ?? 'canInstall';
+  let automatic = true;
+  let claude = query.get('claude') ?? 'notConnected';
+  const connectReply = query.get('connectReply') ?? 'connected';
+  let setupsSinceInstall = null;
+  const claudeData = () => ({
+    state: claude,
+    version: claude === 'disabled' || claude === 'connected' ? CLAUDE_VERSION : null,
+    message: claude === 'failed' ? CLAUDE_STATUS_ERROR : null,
+    terminal: CLAUDE_TERMINAL,
+    pasteMessage: PASTE_MESSAGE,
+  });
+  const setupData = () => ({
+    git: { state: git, path: git === 'found' ? '/usr/bin/git' : null },
+    location,
+    helpers: MOCK_HELPERS,
+    updates: { automatic, version: MOCK_VERSION, eligibility },
+  });
+  return async (kind, params) => {
+    if (kind === 'setup') {
+      if (setupsSinceInstall !== null && ++setupsSinceInstall === 3) {
+        git = 'found';
+        setupsSinceInstall = null;
+      }
+      return { ok: true, data: setupData() };
+    }
+    if (kind === 'setUpdateCheck') {
+      if (query.has('updateCheckError')) return failure('settingsFailed', UPDATE_CHECK_ERROR);
+      automatic = params.on;
+      return { ok: true, data: setupData() };
+    }
+    if (kind === 'claudeStatus') return { ok: true, data: claudeData() };
+    if (kind === 'installGitTools') {
+      if (query.has('gitToolsError')) return failure('gitToolsFailed', GIT_TOOLS_ERROR);
+      if (git !== 'found') {
+        git = 'installing';
+        setupsSinceInstall = 0;
+      }
+      return { ok: true, data: {} };
+    }
+    if (location !== 'stable') return failure('cantConnectHere', CANT_CONNECT);
+    if (claude === 'notFound') return failure('claudeNotFound', `Claude Code wasn't found at ${CLAUDE_CANDIDATES.join(', ')}.`);
+    await new Promise((done) => setTimeout(done, connectDelay));
+    if (connectReply === 'differentCommand') return failure('claudeFailed', DIFFERENT_COMMAND);
+    if (connectReply === 'failed') return failure('claudeFailed', CONNECT_ERROR);
+    if (connectReply !== 'cancelled') claude = 'connected';
+    return { ok: true, data: { cancelled: connectReply === 'cancelled', status: claudeData() } };
   };
 }
 

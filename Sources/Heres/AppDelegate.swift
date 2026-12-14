@@ -8,6 +8,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private static let repliesFolder = ReviewReplies.folder(besides: SelectionSnapshot.fileURL)
     private static let settingsFile = AgentSettings.fileURL(besides: SelectionSnapshot.fileURL)
     private static let screenshotsFolder = Screenshots.folder(besides: SelectionSnapshot.fileURL)
+    private static let teamID = UpdateChecker.runningTeamID()
 
     private var windows: [RepoKey: RepoWindowController] = [:]
     private let selections = SelectionStore()
@@ -16,8 +17,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     )
     private let agentStatus = AgentStatusStore(folder: AgentSession.folder(besides: SelectionSnapshot.fileURL), settingsFile: AppDelegate.settingsFile)
     private let modes = ModeStore(fileURL: ModeSettings.fileURL(besides: SelectionSnapshot.fileURL))
-    private lazy var settingsBridge = SettingsBridge(fileURL: Self.settingsFile, skills: skills, agentStatus: agentStatus, modes: modes)
+    private let gitTools = GitToolsInstaller()
+    private lazy var settingsBridge = SettingsBridge(fileURL: Self.settingsFile, skills: skills, agentStatus: agentStatus, modes: modes, setup: setupServices())
     private lazy var settingsWindow = SettingsWindowController(bridge: settingsBridge)
+    private var setupWindow: SetupWindowController?
+    // the assistant's reason from before launch opens anything until it shows, so no Open panel shows beside it at launch
+    private var pendingSetup: SetupReason?
+    private lazy var updates = UpdateChecker(
+        feed: UpdateChecker.feed(environment: ProcessInfo.processInfo.environment), current: Self.runningVersion,
+        eligibility: Eligibility.check(bundleURL: Bundle.main.bundleURL, teamID: Self.teamID, caskrooms: Eligibility.caskrooms, fileManager: .default),
+        defaults: .standard, session: .shared, now: Date.init
+    )
+    private var updateWindow: UpdateWindowController?
+    private var manualUpdateCheck: Task<Void, Never>?
+    // the versions an automatic check has shown in this launch
+    private var offeredUpdates: Set<AppVersion> = []
+    private var updateTimer: Timer?
+    // the updated bundle to open once Quit's cleanup is done; set, Quit asks nothing
+    private var relaunchURL: URL?
     private var openPanel: NSOpenPanel?
     private var opening = 0
 
@@ -36,23 +53,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // without window tabs, AppKit adds no tab items to the View and Window menus
         NSWindow.allowsAutomaticWindowTabbing = false
         NSApp.mainMenu = MainMenu.make()
+        pendingSetup = SetupReason.atLaunch(
+            firstLaunch: !FileManager.default.fileExists(atPath: Self.settingsFile.path), needsModeChoice: modes.needsModeChoice, gitMissing: Self.gitMissing()
+        )
         // the first launch argument, as in `open Heres.app --args <path>`, is a folder to open
         if let path = CommandLine.arguments.dropFirst().first, !path.hasPrefix("-") {
             open(URL(fileURLWithPath: (path as NSString).expandingTildeInPath, isDirectory: true))
         }
     }
 
-    // without a settings file, Heres writes the defaults and it's a first launch; the settings show at a first launch and while no mode is chosen
+    // a first launch writes the default settings, then the assistant shows for the launch's reason
     func applicationDidFinishLaunching(_ notification: Notification) {
-        let isFirstLaunch = !FileManager.default.fileExists(atPath: Self.settingsFile.path)
-        if isFirstLaunch {
+        if pendingSetup == .first {
             do throws(GitError) {
                 try AgentSettings.reset(Self.settingsFile)
             } catch {
                 if case .failure(_, let message) = BridgeReply(error) { NSLog("Heres couldn't write its default settings: %@", message) }
             }
         }
-        if isFirstLaunch || modes.needsModeChoice { settingsWindow.show(first: isFirstLaunch, chooseMode: modes.needsModeChoice) }
+        if let reason = pendingSetup { showSetup(reason) }
+        pendingSetup = nil
+        startUpdateChecks()
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
@@ -71,7 +92,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // AppKit asks at launch without documents and on a Dock click without visible windows
     func applicationShouldOpenUntitledFile(_ sender: NSApplication) -> Bool {
-        windows.isEmpty && opening == 0
+        windows.isEmpty && opening == 0 && pendingSetup == nil && setupWindow?.isVisible != true
     }
 
     func applicationOpenUntitledFile(_ sender: NSApplication) -> Bool {
@@ -84,15 +105,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        let unsent = windows.values.flatMap(\.unsentPages).sorted { $0.name < $1.name }
-        guard !unsent.isEmpty else { return .terminateNow }
-        let alert = NSAlert()
-        alert.messageText = "Quit Heres and discard unsent comments?"
-        alert.informativeText = unsent.map { "\($0.name): \(RepoWindowController.unsentPhrase($0.count))" }.joined(separator: "\n")
-        alert.addButton(withTitle: "Quit")
-        alert.addButton(withTitle: "Cancel")
-        NSApp.activate()
-        return alert.runModal() == .alertFirstButtonReturn ? .terminateNow : .terminateCancel
+        relaunchURL != nil || confirmDiscardingUnsent() ? .terminateNow : .terminateCancel
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -112,6 +125,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } catch {
             NSLog("Heres couldn't remove its screenshots: %@", error.localizedDescription)
         }
+        if let relaunchURL { Self.relaunch(relaunchURL) }
     }
 
     /// Shows the Open panel for one folder, or brings it forward when it is already showing.
@@ -137,13 +151,132 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Shows the Settings window, or brings it forward when it is already showing.
     @objc func showSettings(_ sender: Any?) {
-        settingsWindow.show(first: false, chooseMode: false)
+        settingsWindow.show()
+    }
+
+    /// Shows the setup assistant, or brings it forward when it is already showing.
+    @objc func showSetupAssistant(_ sender: Any?) {
+        showSetup(.menu)
+    }
+
+    /// Checks for a newer version and shows every outcome in the update window.
+    @objc func checkForUpdates(_ sender: Any?) {
+        manualUpdateCheck?.cancel()
+        let window = updateWindowController()
+        window.show(.checking, automatic: false)
+        manualUpdateCheck = Task {
+            let state: UpdateState
+            do throws(UpdateError) {
+                state = try await updates.check().map { .available($0) } ?? .upToDate
+            } catch {
+                state = .failed(error.message)
+            }
+            guard !Task.isCancelled else { return }
+            manualUpdateCheck = nil
+            window.show(state, automatic: false)
+        }
     }
 
     /// Opens the folder an Open Recent item stands for.
     @objc func openRecent(_ sender: NSMenuItem) {
         guard let url = sender.representedObject as? URL else { return }
         open(url)
+    }
+
+    // only Apple's stub without developer tools counts: there is no installer to offer when no git is found at all
+    private static func gitMissing() -> Bool {
+        do throws(GitError) {
+            _ = try GitLocator.find()
+            return false
+        } catch {
+            return error == .developerToolsMissing
+        }
+    }
+
+    private static var runningVersion: AppVersion {
+        (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String).flatMap(AppVersion.init) ?? AppVersion("0.0.0")!
+    }
+
+    // at launch, then hourly; `checkIfDue` decides whether a check is due
+    private func startUpdateChecks() {
+        Task { await checkForUpdatesIfDue() }
+        updateTimer = Timer.scheduledTimer(withTimeInterval: 3600, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                _ = Task { await self?.checkForUpdatesIfDue() }
+            }
+        }
+    }
+
+    private func checkForUpdatesIfDue() async {
+        guard let release = await updates.checkIfDue(), !offeredUpdates.contains(release.version), updateWindow?.isVisible != true else { return }
+        offeredUpdates.insert(release.version)
+        updateWindowController().show(.available(release), automatic: true)
+    }
+
+    private func updateWindowController() -> UpdateWindowController {
+        if let updateWindow { return updateWindow }
+        var install: UpdateInstall?
+        if updates.eligibility == .canInstall, let teamID = Self.teamID {
+            let installer = UpdateInstaller(
+                bundleURL: Bundle.main.bundleURL, current: updates.current, teamID: teamID, session: .shared, verifier: SignatureVerifier()
+            )
+            install = UpdateInstall(
+                installer: installer, confirm: { [weak self] in self?.confirmDiscardingUnsent() ?? false },
+                relaunch: { [weak self] in
+                    self?.relaunchURL = Bundle.main.bundleURL
+                    NSApp.terminate(nil)
+                }
+            )
+        }
+        let window = UpdateWindowController(updates: updates, install: install) { [weak self] in
+            self?.manualUpdateCheck?.cancel()
+            self?.manualUpdateCheck = nil
+        }
+        updateWindow = window
+        return window
+    }
+
+    // asked by Quit and before an update's swap; true without unsent comments or when the user discards them
+    private func confirmDiscardingUnsent() -> Bool {
+        let unsent = windows.values.flatMap(\.unsentPages).sorted { $0.name < $1.name }
+        guard !unsent.isEmpty else { return true }
+        let alert = NSAlert()
+        alert.messageText = "Quit Heres and discard unsent comments?"
+        alert.informativeText = unsent.map { "\($0.name): \(RepoWindowController.unsentPhrase($0.count))" }.joined(separator: "\n")
+        alert.addButton(withTitle: "Quit")
+        alert.addButton(withTitle: "Cancel")
+        NSApp.activate()
+        return alert.runModal() == .alertFirstButtonReturn
+    }
+
+    // a new instance, since this one still runs; the open request's completion arrives on another queue, so waiting here can't deadlock
+    private static func relaunch(_ app: URL) {
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.createsNewApplicationInstance = true
+        let requested = DispatchSemaphore(value: 0)
+        NSWorkspace.shared.openApplication(at: app, configuration: configuration) { _, error in
+            if let error { NSLog("Heres couldn't open its update: %@", error.localizedDescription) }
+            requested.signal()
+        }
+        if requested.wait(timeout: .now() + 5) == .timedOut { NSLog("Heres asked macOS to open its update and heard nothing back within 5 seconds.") }
+    }
+
+    private func showSetup(_ reason: SetupReason) {
+        let window = setupWindow ?? SetupWindowController(bridge: settingsBridge)
+        setupWindow = window
+        window.show(reason: reason)
+    }
+
+    private func setupServices() -> SetupServices {
+        let home = FileManager.default.homeDirectoryForCurrentUser, bundle = Bundle.main.bundleURL
+        let helpers = bundle.appendingPathComponent("Contents/Helpers", isDirectory: true), environment = ProcessInfo.processInfo.environment
+        return SetupServices(
+            gitCandidates: GitLocator.defaultCandidates, developerTools: .system, bundleURL: bundle, home: home,
+            claudeCandidates: ClaudeCode.candidates(home: home),
+            claudeRunner: { ProcessClaudeRunner(executable: $0, helpers: helpers, home: home, environment: environment) },
+            gitTools: gitTools, pasteboard: .general, openFolder: { [weak self] in self?.openDocument(nil) },
+            confirm: { [modes] plan, window in await SettingsBridge.confirmConnect(plan, tools: modes.defaultTools, window: window) },
+            updates: updates, checkForUpdates: { [weak self] in self?.checkForUpdates(nil) })
     }
 
     private func installSkills() {
@@ -199,6 +332,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 } else if target.commit != nil || target.uncommitted {
                     page.navigate(to: target)
                 }
+            } catch .developerToolsMissing {
+                showGitMissing()
             } catch {
                 showFailure("Heres can't open “\(target.folder.lastPathComponent)”.", error)
             }
@@ -238,6 +373,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !background { NSApp.activate() }
         NSDocumentController.shared.noteNewRecentDocumentURL(URL(fileURLWithPath: client.repo.root, isDirectory: true))
         return page
+    }
+
+    // offers Apple's installer; once it is requested, Settings shows
+    private func showGitMissing() {
+        let tools = modes.defaultTools
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = AppWords.text(.gitMissing, tools)
+        alert.informativeText = AppWords.text(.gitMissingDetail, tools)
+        alert.addButton(withTitle: AppWords.text(.installGitTools, tools))
+        alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
+        NSApp.activate()
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        Task {
+            do throws(SetupError) {
+                try await gitTools.request()
+                showSettings(nil)
+            } catch {
+                showFailure("Heres couldn't open Apple's installer.", message: error.message)
+            }
+        }
     }
 
     private func showFailure(_ title: String, _ error: GitError) {

@@ -571,6 +571,19 @@ import Testing
     }
 }
 
+@Suite struct CLIErrorTests {
+    @Test func missingDeveloperToolsSayHowToInstallThem() {
+        #expect(CLIError(.developerToolsMissing).message == """
+            Git isn't installed. Heres needs Apple's Command Line Developer Tools, which include git.
+            Install them with: xcode-select --install
+            """)
+    }
+
+    @Test func anotherGitErrorIsTheAppsMessage() {
+        #expect(CLIError(.notARepository(path: "/tmp")).message == "/tmp isn't in a Git repository.")
+    }
+}
+
 private func open(_ path: String = ".", commit: String? = nil, file: String? = nil, lines: LineRange? = nil, background: Bool = false) -> CLICommand {
     .open(OpenArguments(path: path, commit: commit, file: file, lines: lines), background: background)
 }

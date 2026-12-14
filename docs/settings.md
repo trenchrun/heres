@@ -1,6 +1,45 @@
 # Settings
 
-Heres shows its settings at first launch, and Heres ▸ Settings… (⌘,) opens them again. They hold the modes and their tools, then what Heres adds to an agent's context, and each change applies as you make it.
+The setup assistant opens at first launch, and Heres ▸ Settings… (⌘,) opens the settings. They hold the setup, the modes and their tools, then what Heres adds to an agent's context, and each change applies as you make it.
+
+## Setup assistant
+
+The setup assistant opens at launch for a first launch, while no default mode is chosen, or while git is missing, and Heres ▸ Setup Assistant… opens it at any time. While it shows, launch shows no Open panel. Its steps, each shown only when it applies:
+
+- **Mode**, while no default mode is chosen: how you will use Heres. The mode you choose becomes the default. Closing the window without choosing asks again at the next launch.
+- **Where Heres runs from**, while that place won't stay.
+- **Git**, while git is missing, with Skip for Now.
+- **Claude Code**, unless the assistant opened for missing git: Connect…, with Not Now.
+- **Done**: Open Repository… (Open Your Project Folder… in plain words) and Close. In git terms, it also gives the command that links `heres` into `~/.local/bin`, with Copy. Where Heres can update itself, it also shows the switch for automatic update checks.
+
+Every step after the mode speaks the chosen mode's words, as the Setup section below does. Closing the window after the mode skips the rest: Settings has the same controls.
+
+## Setup
+
+The Setup section checks what Heres needs and connects Claude Code. It speaks the default mode's words: git terms in Engineering, plain words in Product.
+
+- **Where Heres runs from**, shown only when Heres runs from a place that won't stay: a temporary copy macOS made because Heres wasn't moved after downloading, or its disk image. Quit Heres, drag it to Applications and open it from there. Until then, Connect… and Reconnect… are off.
+- **Git**, Folder history in plain words: Installed with git's path, or Ready. Without git, Install Command Line Tools… (Install… in plain words) opens Apple's installer for its Command Line Developer Tools, which include git: click Install, agree to the license, and wait while macOS downloads them; Xcode isn't needed. The row then waits for the installer and checks for git every 3 seconds. Cancelling Apple's dialog changes nothing, and Open Installer Again opens it again. In git terms, the row also gives `brew install git`, Homebrew's git, with Copy.
+- **Claude Code**: whether Heres' plugin is connected, read with `claude plugin list`. Heres looks for `claude` at `~/.local/bin/claude`, `/opt/homebrew/bin/claude`, `/usr/local/bin/claude` and `~/.claude/local/claude`.
+  - **Not connected**: Connect… connects it. In git terms, the row also gives the terminal command, `claude plugin install heres --marketplace trenchrun/heres`, with Copy.
+  - **Disabled**: the plugin is installed but off, and Connect… turns it on.
+  - **Connected**, with the plugin's version in git terms: Reconnect… updates it and links it to this copy of Heres again.
+  - **Not found**: Copy Commands copies `/plugin marketplace add trenchrun/heres` and `/plugin install heres@heres`, to enter one at a time in a Claude Code session. Claude Code shows the plugin's command, which links it to the Heres in `/Applications` or `~/Applications`, or the `heres` on its PATH, and you accept it there.
+  - **Couldn't check**: Claude Code's message, and Try Again.
+- **Updates**: the running version, and Check Now, which checks GitHub at once and shows the outcome in the update window. Where Heres can update itself, the switch Check for updates automatically, on by default, has it ask GitHub's latest release once a day; turning it on checks at the next hourly tick that's due, not at once. Elsewhere the row says why it doesn't update itself:
+  - installed by Homebrew, which updates it with `brew upgrade heres`, with Copy;
+  - not signed with a Developer ID, as a build of your own;
+  - running from a place that won't stay, until it's in Applications;
+  - in a folder you can't change.
+
+Connect… first shows a sheet of what will change, and changes nothing until you click Connect:
+
+- Claude Code adds the `heres` marketplace from GitHub (`trenchrun/heres`), when it isn't added yet.
+- It installs the Heres plugin for all projects, or updates it when it's installed, and turns it on when it's off.
+- It runs the plugin's command, shown in full, which links the plugin to this copy of Heres. Heres accepts that command for Claude Code only when it's the one the sheet showed, and stops with an error naming any other.
+- Each new Claude Code session then gets Heres' skill, commands, hooks and tools. Heres changes nothing else.
+
+The plugin links to the copy of Heres that connected it: after moving or replacing that copy, Reconnect… links it again. The Claude desktop app's Code tab reads the same plugins, but Heres hasn't been tested there yet. A failed action shows its message under its row.
 
 ## Modes
 
@@ -22,7 +61,7 @@ A mode is a choice of tool for every region of the window. Engineering mode is f
 - **Screenshots:** a comment on rendered text or a website page carries a picture of what you saw: the part you marked with 100 CSS px around it, cut to the visible area and scaled down to fit 1,200 × 900 pixels. Agents read it before acting on the comment, at up to about 1,400 tokens each. Heres keeps the pictures in a `screenshots` folder beside `settings.json`, deletes a window's when it closes, and removes the folder at quit. It is on in Product mode.
 - **Task commits and Plain replies:** each review an agent reads from a repository in the mode carries instructions. With Plain replies, it asks for replies in plain words, without code, file names or git terms; with Task commits, for a commit once every comment has its reply. Task commits also tells each new agent session that you want a commit after each task, with a subject and body in plain words saying what changed for the project's users, nothing pushed unless you ask, and new branches and worktrees named in a few plain words. Claude Code takes it from the hook, and other MCP clients from the server's instructions; a change applies to new sessions. Neither shows anything in the window.
 
-- **The first-launch question:** while no default mode is chosen, Settings opens at launch and asks how you will use Heres, before the introduction and the settings. The mode you choose becomes the default. Closing the window without choosing asks again at the next launch.
+- **The first mode:** while no default mode is chosen, the setup assistant opens at launch and asks how you will use Heres. The mode you choose becomes the default.
 - **Default mode:** the mode of every repository without its own. View ▸ Mode gives the front window's repository its own mode, and choosing the default's mode there removes it. Every open window applies a change at once.
 - **Tools for:** each region's tools in the mode you pick. Words, History, Details and Changes each use one tool. File views, Working state, Agent and Actions hold switches, and a switch that's off hides its controls, menu items and keys; what it holds, such as review drafts or notes, is kept and shows again when it's turned on. A tool changed from the mode's default is marked Changed, and Reset to Defaults brings back the mode's defaults.
 - **Offers:** when something arrives for a tool that's off in the window's mode (an agent's notes, a range or the uncommitted changes from `heres diff`, review replies, ⌘↩ or ⇧⌘↩), the window offers the tool instead. Turn On turns it on in that mode and shows what arrived, and Dismiss drops it.

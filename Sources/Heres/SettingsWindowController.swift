@@ -32,14 +32,10 @@ final class SettingsWindowController: NSWindowController {
         fatalError("SettingsWindowController is created in code")
     }
 
-    /// Loads the page afresh, with a query item for each flag that is true, and brings the window to the front; only brings it forward when visible.
-    func show(first: Bool, chooseMode: Bool) {
+    /// Loads the page afresh and brings the window to the front; only brings it forward when visible.
+    func show() {
         guard let window else { return }
-        if !window.isVisible {
-            let flags = [(first, "first"), (chooseMode, "chooseMode")].filter(\.0).map(\.1)
-            let page = flags.isEmpty ? "settings.html" : "settings.html?" + flags.joined(separator: "&")
-            webView.load(URLRequest(url: SchemeHandler.url(page)))
-        }
+        if !window.isVisible { webView.load(URLRequest(url: SchemeHandler.url("settings.html"))) }
         showWindow(nil)
     }
 }

@@ -114,6 +114,22 @@ private struct Folder {
         #expect(store.tools(forRepository: repository) == ToolCatalog.defaults(.engineering))
     }
 
+    @Test func theDefaultToolsAreEngineeringsWhileNoModeIsChosen() throws {
+        let folder = try Folder()
+        defer { folder.remove() }
+
+        #expect(folder.store().defaultTools == ToolCatalog.defaults(.engineering))
+    }
+
+    @Test func theDefaultToolsAreTheDefaultModesWithItsChanges() throws {
+        let folder = try Folder(#"{"version": 1, "defaultMode": "product", "tools": {"product": {"switch": true}}}"#)
+        defer { folder.remove() }
+        var expected = ToolCatalog.defaults(.product)
+        expected.on.insert("switch")
+
+        #expect(folder.store().defaultTools == expected)
+    }
+
     @Test func anUnreadableFilesFailureNamesTheKeyAndTheFile() throws {
         let folder = try Folder(#"{"version": 1, "defaultMode": 3}"#)
         defer { folder.remove() }

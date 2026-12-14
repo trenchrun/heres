@@ -209,7 +209,7 @@ Needed:
 - **A setup assistant** at first launch that asks for a mode, then checks for git and explains the Command Line Tools installer if git is missing, then offers Connect to Claude. Its words and steps follow the chosen mode, and Settings keeps the same controls.
 - **A "Connect to Claude" button** that does what `install.sh` and the `/plugin` commands do, after saying what it will change.
   - The plugin runs the command inside the app (`Heres.app/Contents/Helpers/heres`) instead of finding it on PATH: nobody in this audience edits a shell profile, and apps opened from the Dock may not see the shell's PATH. Claude Code's link mode installs the plugin as links into the app, which its scripts follow.
-  - When Heres can't find Claude Code to install the plugin itself, the button copies a message to paste into Claude, which installs it while the user clicks Allow.
+  - When Heres can't find Claude Code to install the plugin itself, the button copies the `/plugin` commands, which the user enters in Claude Code and accepts the plugin's command. Claude Code ignores `--yes` and `--accept-command` inside a session, so an agent can't install it.
   - For Claude chat, it opens `Heres.mcpb`.
 - **Updates in the app.** Without Homebrew, users never update. Heres checks GitHub Releases and installs a new version in place, after checking its checksum and that its Developer ID team is the running app's, without Sparkle, which would break the no-dependencies rule. Homebrew installs stay Homebrew's.
 

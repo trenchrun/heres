@@ -6,6 +6,8 @@ enum AppText: String, CaseIterable, Sendable {
     case leaveCommit, leaveCommits, leaveCommitDetail, leaveCommitsDetail, bringChangesDetail
     case removeWorktree, removeWorktreeDetail, modeFailed, refreshOffWorktree, refreshOffRepository
     case getBackAll, getBackAllDetail, getBackFile, getBackFileDetail, getBackSetsAside, getBackButton
+    case connectClaude, connectClaudeMarketplace, connectClaudeInstall, connectClaudeUpdate, connectClaudeEnable, connectClaudeDetail
+    case connectButton, reconnectButton, gitMissing, gitMissingDetail, installGitTools
 }
 
 /// The app's two vocabularies; each text is a template with {placeholders}.
@@ -36,6 +38,19 @@ enum AppWords {
         .getBackFileDetail: "{file} changes to match this commit, staged.",
         .getBackSetsAside: "Uncommitted changes are stashed first, and Undo brings them back.",
         .getBackButton: "Restore",
+        .connectClaude: "Connect Claude Code to Heres?",
+        .connectClaudeMarketplace: "Claude Code adds the heres marketplace from GitHub (trenchrun/heres).",
+        .connectClaudeInstall: "It installs the plugin heres@heres for all projects.",
+        .connectClaudeUpdate: "It updates the plugin heres@heres for all projects.",
+        .connectClaudeEnable: "It enables heres@heres.",
+        .connectClaudeDetail: "It runs the plugin's command, which links the plugin to this copy of Heres:\n\n{command}\n\n"
+            + "Each new Claude Code session then gets Heres' skill, commands, hooks and MCP tools. Heres changes nothing else.",
+        .connectButton: "Connect",
+        .reconnectButton: "Reconnect",
+        .gitMissing: "Git isn't installed.",
+        .gitMissingDetail: "Heres needs git, which comes with Apple's Command Line Developer Tools. Install Command Line Tools opens Apple's installer: "
+            + "click Install, agree to the license, and wait while macOS downloads them. Xcode isn't needed. Homebrew's git (brew install git) works too.",
+        .installGitTools: "Install Command Line Tools…",
     ]
 
     static let plainWords: [AppText: String] = [
@@ -66,6 +81,19 @@ enum AppWords {
         .getBackFileDetail: "{file} changes to how it was in this version.",
         .getBackSetsAside: "Changes not saved as a version yet are set aside first, and Undo puts them back.",
         .getBackButton: "Get Back",
+        .connectClaude: "Connect Claude to Heres?",
+        .connectClaudeMarketplace: "Claude Code adds the Heres plugin's listing from GitHub (trenchrun/heres).",
+        .connectClaudeInstall: "It installs Heres' plugin for all your projects.",
+        .connectClaudeUpdate: "It updates Heres' plugin for all your projects.",
+        .connectClaudeEnable: "It turns Heres' plugin on.",
+        .connectClaudeDetail: "It runs the plugin's command, which links the plugin to this copy of Heres:\n\n{command}\n\n"
+            + "This lets Claude read your comments and show what it's doing in Heres, from each new Claude Code session. Heres changes nothing else.",
+        .connectButton: "Connect",
+        .reconnectButton: "Reconnect",
+        .gitMissing: "Heres needs a free download from Apple.",
+        .gitMissingDetail: "Heres needs a free download from Apple to read your folder's history. Install Command Line Tools opens Apple's installer: "
+            + "click Install, agree to the license, and wait while your Mac downloads it, which can take several minutes. Xcode isn't needed.",
+        .installGitTools: "Install Command Line Tools…",
     ]
 
     /// The table for a repository's tools: plain words while plainWords is chosen, else git terms, as for no window.
@@ -93,6 +121,16 @@ enum AppWords {
         }
         if question.agentSession { detail.append("A Claude Code session is working in “\(folder)”.") }
         return (message, detail.joined(separator: " "))
+    }
+
+    /// Connect's question: its title, its detail with a line for each change the plan makes and the command in full, and its button.
+    static func connectQuestion(_ plan: ConnectPlan, command: String, _ tools: ResolvedTools?) -> (message: String, detail: String, button: String) {
+        var detail: [String] = []
+        if plan.addsMarketplace { detail.append(text(.connectClaudeMarketplace, tools)) }
+        detail.append(text(plan.installed ? .connectClaudeUpdate : .connectClaudeInstall, tools))
+        if plan.enables { detail.append(text(.connectClaudeEnable, tools)) }
+        detail.append(text(.connectClaudeDetail, tools, ["command": command]))
+        return (text(.connectClaude, tools), detail.joined(separator: " "), text(plan.installed ? .reconnectButton : .connectButton, tools))
     }
 
     /// A text from the table for `tools`, filled from `values`.

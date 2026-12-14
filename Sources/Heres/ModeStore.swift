@@ -56,6 +56,12 @@ extension ModeStore {
         settings?.mode(ofRepository: key.path) ?? (.engineering, false)
     }
 
+    /// The default mode's tools; Engineering's while none is chosen or the file can't be read.
+    var defaultTools: ResolvedTools {
+        guard let settings else { return ToolCatalog.defaults(.engineering) }
+        return settings.resolved(settings.defaultMode ?? .engineering)
+    }
+
     /// The repository's tools; Engineering's defaults while the file can't be read.
     func tools(forRepository key: RepoKey) -> ResolvedTools {
         guard let settings else { return ToolCatalog.defaults(.engineering) }
@@ -91,7 +97,8 @@ extension ModeStore {
                 try write { url throws(GitError) in try ModeSettings.resetTools(mode, in: url) }
             case .resetModes:
                 try write { url throws(GitError) in try ModeSettings.resetAll(url) }
-            case .read, .update, .reset:
+            case .read, .update, .reset, .setup, .claudeStatus, .connectClaude, .installGitTools, .copyText, .openFolder, .closeSetup, .setUpdateCheck,
+                 .checkForUpdates:
                 return BridgeReply(GitError.invalidRequest(field: "kind", reason: "isn't a modes request"))
             }
         } catch {

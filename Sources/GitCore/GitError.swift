@@ -2,6 +2,8 @@
 public enum GitError: Error, Equatable, Sendable {
     /// No candidate path was an executable file.
     case gitNotFound(searched: [String])
+    /// Only Apple's git stub was found, and no developer folder behind it holds git.
+    case developerToolsMissing
     /// A request value failed validation.
     case invalidRequest(field: String, reason: String)
     /// The path is not inside a git work tree.

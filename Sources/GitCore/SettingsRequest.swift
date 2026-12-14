@@ -8,14 +8,34 @@ public enum SettingsRequest: Sendable, Equatable {
     case setTools(mode: Mode, changes: [String: JSONValue])
     case resetTools(Mode)
     case resetModes
+    case setup
+    case claudeStatus
+    case connectClaude
+    case installGitTools
+    case copyText(String)
+    case openFolder
+    case closeSetup
+    case setUpdateCheck(Bool)
+    case checkForUpdates
+
+    /// The most characters `copyText` takes.
+    public static let copyTextLimit = 10_000
 
     private static let toggles: Set = [
         "links", "promptHook", "quotedLines", "mcpPush", "mcpPlaceTools", "mcpSelectionTools", "mcpReviewTools", "mcpWorktreeTools", "agentStatus",
         "taskDescriptions", "dockBadge",
     ]
+    private static let setupKinds: [String: SettingsRequest] = [
+        "setup": .setup, "claudeStatus": .claudeStatus, "connectClaude": .connectClaude, "installGitTools": .installGitTools,
+        "openFolder": .openFolder, "closeSetup": .closeSetup, "checkForUpdates": .checkForUpdates,
+    ]
 
     /// Decodes a payload's kind and params; throws `invalidRequest` naming the field at fault.
     public static func decode(kind: String, params: [String: JSONValue]) throws(GitError) -> SettingsRequest {
+        if let request = setupKinds[kind] {
+            try rejectParams(params)
+            return request
+        }
         switch kind {
         case "settings":
             try rejectParams(params)
@@ -61,6 +81,16 @@ public enum SettingsRequest: Sendable, Equatable {
         case "resetModes":
             try rejectParams(params)
             return .resetModes
+        case "copyText":
+            try rejectParams(params, except: ["text"])
+            guard case .string(let text) = params["text"], text.count <= copyTextLimit else {
+                throw .invalidRequest(field: "text", reason: "expected a string of at most \(copyTextLimit) characters")
+            }
+            return .copyText(text)
+        case "setUpdateCheck":
+            try rejectParams(params, except: ["on"])
+            guard case .bool(let on) = params["on"] else { throw .invalidRequest(field: "on", reason: "expected true or false") }
+            return .setUpdateCheck(on)
         default: throw .invalidRequest(field: "kind", reason: "unknown kind \"\(kind)\"")
         }
     }
