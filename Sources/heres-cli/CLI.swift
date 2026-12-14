@@ -64,10 +64,10 @@ struct CLIError: Error, Equatable {
         self.message = message
     }
 
-    /// The message the app shows for a GitCore error.
+    /// The message the app shows for a GitCore error, with the install command when the developer tools are missing.
     init(_ error: GitError) {
         guard case .failure(_, let message) = BridgeReply(error) else { preconditionFailure("BridgeReply(GitError) is always a failure") }
-        self.message = message
+        self.message = error == .developerToolsMissing ? message + "\nInstall them with: xcode-select --install" : message
     }
 }
 

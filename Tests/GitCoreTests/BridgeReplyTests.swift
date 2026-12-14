@@ -22,6 +22,7 @@ private let repo = URL(fileURLWithPath: "/tmp/repo")
     @Test(arguments: [
         (GitError.invalidRequest(field: "hash", reason: "is missing"), "invalidRequest"),
         (GitError.gitNotFound(searched: ["/usr/bin/git"]), "gitNotFound"),
+        (GitError.developerToolsMissing, "developerToolsMissing"),
         (GitError.notARepository(path: "/tmp"), "notARepository"),
         (GitError.bareRepository(path: "/tmp/a.git"), "bareRepository"),
         (GitError.timeout, "timeout"),
