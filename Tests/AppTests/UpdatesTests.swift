@@ -323,7 +323,7 @@ final class StubFeed: URLProtocol {
     func aLoneButtonSitsAtTheTrailingEdge(state: UpdateState, title: String) throws {
         _ = NSApplication.shared
         let (checker, _) = checker()
-        let controller = UpdateWindowController(updates: checker, onClose: {})
+        let controller = UpdateWindowController(updates: checker, install: nil, onClose: {})
         controller.display(state)
         let content = try #require(controller.window?.contentView)
         content.layoutSubtreeIfNeeded()

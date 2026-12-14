@@ -51,7 +51,7 @@ It links the `heres` command, and `brew upgrade heres` updates it.
 
 ### Download
 
-Download the disk image from the [latest release](https://github.com/trenchrun/heres/releases/latest), open it and drag Heres to Applications. To use the `heres` command in a terminal, link it into a folder on your PATH, such as `~/.local/bin`:
+Download the disk image from the [latest release](https://github.com/trenchrun/heres/releases/latest), open it and drag Heres to Applications. Heres then updates itself. To use the `heres` command in a terminal, link it into a folder on your PATH, such as `~/.local/bin`:
 
 ```sh
 ln -s /Applications/Heres.app/Contents/Helpers/heres ~/.local/bin/heres
@@ -94,7 +94,7 @@ The `heres` plugin lets an agent cite history as links that open in Heres, walk 
 
 ## Privacy
 
-Heres has no telemetry and no accounts. It contacts a remote only through git: when you Fetch, Pull, Get Latest or Download, and once when a repository's window opens. Besides git, it asks GitHub for its latest release, at launch and once a day where it can update itself while the switch for it in Settings is on, and from Heres ▸ Check for Updates… or Settings' Check Now; the request sends only Heres' version. With Website preview on, the preview's pages load what they reference from the web, as in a browser.
+Heres has no telemetry and no accounts. It contacts a remote only through git: when you Fetch, Pull, Get Latest or Download, and once when a repository's window opens. Besides git, it asks GitHub for its latest release, at launch and once a day where it can update itself while the switch for it in Settings is on, and from Heres ▸ Check for Updates… or Settings' Check Now; the request sends only Heres' version. Install and Relaunch downloads the new version from GitHub. With Website preview on, the preview's pages load what they reference from the web, as in a browser.
 
 ## Documentation
 

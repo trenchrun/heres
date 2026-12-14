@@ -8,6 +8,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private static let repliesFolder = ReviewReplies.folder(besides: SelectionSnapshot.fileURL)
     private static let settingsFile = AgentSettings.fileURL(besides: SelectionSnapshot.fileURL)
     private static let screenshotsFolder = Screenshots.folder(besides: SelectionSnapshot.fileURL)
+    private static let teamID = UpdateChecker.runningTeamID()
 
     private var windows: [RepoKey: RepoWindowController] = [:]
     private let selections = SelectionStore()
@@ -24,9 +25,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var pendingSetup: SetupReason?
     private lazy var updates = UpdateChecker(
         feed: UpdateChecker.feed(environment: ProcessInfo.processInfo.environment), current: Self.runningVersion,
-        eligibility: Eligibility.check(
-            bundleURL: Bundle.main.bundleURL, teamID: UpdateChecker.runningTeamID(), caskrooms: Eligibility.caskrooms, fileManager: .default
-        ),
+        eligibility: Eligibility.check(bundleURL: Bundle.main.bundleURL, teamID: Self.teamID, caskrooms: Eligibility.caskrooms, fileManager: .default),
         defaults: .standard, session: .shared, now: Date.init
     )
     private var updateWindow: UpdateWindowController?
@@ -34,6 +33,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // the versions an automatic check has shown in this launch
     private var offeredUpdates: Set<AppVersion> = []
     private var updateTimer: Timer?
+    // the updated bundle to open once Quit's cleanup is done; set, Quit asks nothing
+    private var relaunchURL: URL?
     private var openPanel: NSOpenPanel?
     private var opening = 0
 
@@ -104,15 +105,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        let unsent = windows.values.flatMap(\.unsentPages).sorted { $0.name < $1.name }
-        guard !unsent.isEmpty else { return .terminateNow }
-        let alert = NSAlert()
-        alert.messageText = "Quit Heres and discard unsent comments?"
-        alert.informativeText = unsent.map { "\($0.name): \(RepoWindowController.unsentPhrase($0.count))" }.joined(separator: "\n")
-        alert.addButton(withTitle: "Quit")
-        alert.addButton(withTitle: "Cancel")
-        NSApp.activate()
-        return alert.runModal() == .alertFirstButtonReturn ? .terminateNow : .terminateCancel
+        relaunchURL != nil || confirmDiscardingUnsent() ? .terminateNow : .terminateCancel
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -132,6 +125,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } catch {
             NSLog("Heres couldn't remove its screenshots: %@", error.localizedDescription)
         }
+        if let relaunchURL { Self.relaunch(relaunchURL) }
     }
 
     /// Shows the Open panel for one folder, or brings it forward when it is already showing.
@@ -221,12 +215,50 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func updateWindowController() -> UpdateWindowController {
         if let updateWindow { return updateWindow }
-        let window = UpdateWindowController(updates: updates) { [weak self] in
+        var install: UpdateInstall?
+        if updates.eligibility == .canInstall, let teamID = Self.teamID {
+            let installer = UpdateInstaller(
+                bundleURL: Bundle.main.bundleURL, current: updates.current, teamID: teamID, session: .shared, verifier: SignatureVerifier()
+            )
+            install = UpdateInstall(
+                installer: installer, confirm: { [weak self] in self?.confirmDiscardingUnsent() ?? false },
+                relaunch: { [weak self] in
+                    self?.relaunchURL = Bundle.main.bundleURL
+                    NSApp.terminate(nil)
+                }
+            )
+        }
+        let window = UpdateWindowController(updates: updates, install: install) { [weak self] in
             self?.manualUpdateCheck?.cancel()
             self?.manualUpdateCheck = nil
         }
         updateWindow = window
         return window
+    }
+
+    // asked by Quit and before an update's swap; true without unsent comments or when the user discards them
+    private func confirmDiscardingUnsent() -> Bool {
+        let unsent = windows.values.flatMap(\.unsentPages).sorted { $0.name < $1.name }
+        guard !unsent.isEmpty else { return true }
+        let alert = NSAlert()
+        alert.messageText = "Quit Heres and discard unsent comments?"
+        alert.informativeText = unsent.map { "\($0.name): \(RepoWindowController.unsentPhrase($0.count))" }.joined(separator: "\n")
+        alert.addButton(withTitle: "Quit")
+        alert.addButton(withTitle: "Cancel")
+        NSApp.activate()
+        return alert.runModal() == .alertFirstButtonReturn
+    }
+
+    // a new instance, since this one still runs; the open request's completion arrives on another queue, so waiting here can't deadlock
+    private static func relaunch(_ app: URL) {
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.createsNewApplicationInstance = true
+        let requested = DispatchSemaphore(value: 0)
+        NSWorkspace.shared.openApplication(at: app, configuration: configuration) { _, error in
+            if let error { NSLog("Heres couldn't open its update: %@", error.localizedDescription) }
+            requested.signal()
+        }
+        if requested.wait(timeout: .now() + 5) == .timedOut { NSLog("Heres asked macOS to open its update and heard nothing back within 5 seconds.") }
     }
 
     private func showSetup(_ reason: SetupReason) {

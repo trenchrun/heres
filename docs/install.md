@@ -37,9 +37,9 @@ scripts/install.sh
 
 ## Updating
 
-Heres checks GitHub Releases for a new version at launch and once a day, unless you turn the switch off in [Settings](settings.md#setup)' Updates row, and Heres ▸ Check for Updates… or that row's Check Now checks at any time. A new version opens a window with its release notes and Download…, which opens its disk image; Skip This Version stops the automatic checks from showing it. Automatic checks are off for a copy that can't update itself: installed with Homebrew, built from source, or running from its disk image or a folder you can't change. Check for Updates… then says why.
+Heres checks GitHub Releases for a new version at launch and once a day, unless you turn the switch off in [Settings](settings.md#setup)' Updates row, and Heres ▸ Check for Updates… or that row's Check Now checks at any time. A new version opens a window with its release notes and Install and Relaunch, which downloads the new version, checks that it is the release GitHub lists and is signed by Heres' developer, replaces Heres with it and reopens it. Heres asks first when windows hold comments not sent yet. Skip This Version stops the automatic checks from showing it. If the install fails, Heres stays as it was and offers Download…, which opens the new version's disk image.
 
-`brew upgrade heres`; for a download, the new version's disk image, its app dragged over the old one; or for a build from source, `git pull` and `scripts/install.sh`. The [Claude Code plugin](claude-code.md#claude-code-plugin) follows in the next Claude Code session.
+A copy that can't update itself has automatic checks off, and Check for Updates… says why: installed with Homebrew, built from source, or running from its disk image or a folder you can't change. Update it with `brew upgrade heres`; for a download, the new version's disk image, its app dragged over the old one; or for a build from source, `git pull` and `scripts/install.sh`. The [Claude Code plugin](claude-code.md#claude-code-plugin) follows in the next Claude Code session.
 
 ## Uninstalling
 
