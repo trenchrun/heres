@@ -345,6 +345,7 @@ export const WORDS = {
     },
     timeline: {
       you: 'You',
+      heres: 'Heres',
       combined: 'Merged {name}',
       range: 'Commits in the range',
       combining: 'Merge',
@@ -858,6 +859,7 @@ export const WORDS = {
     },
     timeline: {
       you: 'You',
+      heres: 'Heres',
       combined: 'Combined {name}',
       range: 'Versions in the range',
       combining: 'Combined',

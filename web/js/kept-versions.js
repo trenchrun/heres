@@ -29,6 +29,16 @@ export function versionSummary(version, words) {
   return changesSummary(changes, words, version.more);
 }
 
+/** The hash a version compares with: the folder's version recorded just before it on the same base, else its base, else 'empty'. */
+export function compareWith(version, versions) {
+  let previous = null;
+  for (const other of versions) {
+    if (other.folderId === version.folderId && other.time < version.time && (previous === null || other.time > previous.time)) previous = other;
+  }
+  if (previous !== null && previous.base === version.base) return previous.hash;
+  return version.base ?? 'empty';
+}
+
 function parseVersion(text) {
   const fields = text.split('\0');
   if (fields.length !== FIELDS) throw malformed(`${FIELDS} NUL-separated fields per version, got ${fields.length}`);

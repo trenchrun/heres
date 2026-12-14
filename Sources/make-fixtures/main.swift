@@ -95,6 +95,8 @@ final class Recorder {
             reply = .success(data)
         case .git(.refs):
             reply = recordingPaths(await BridgeReply.run(.refs, on: client))
+        case .git(.versions):
+            reply = recordingPaths(inData: await BridgeReply.run(.versions, on: client))
         case .worktrees(let full):
             reply = recordingPaths(inData: await BridgeReply.worktrees(full: full, on: client))
         case .cleanupCandidates:
@@ -376,16 +378,19 @@ func recordScripted() async throws {
     print("Wrote \(editedFile.path)")
 }
 
-/// Records the website repo's history, worktrees and uncommitted changes into the committed fixtures.
+/// Records the website repo's history, worktrees, uncommitted changes and Heres' versions into the committed fixtures.
 @MainActor
 func recordWebsite() async throws {
-    let repo = try WebsiteRepo.make()
+    let (repo, versions) = try await WebsiteRepo.make()
     defer { try? repo.remove() }
     let client = try await isolatedClient(repo)
     let root = URL(fileURLWithPath: client.repo.root)
-    let recorder = Recorder(
-        client: client, name: "website", paths: [root.path: "/fixtures/website", root.deletingLastPathComponent().path: "/fixtures"]
-    )
+    let folders = root.deletingLastPathComponent().path
+    // versions name their folders by RepoKey, whose path can differ from git's, such as /tmp for /private/tmp
+    let paths = [
+        (root.path, "/fixtures/website"), (folders, "/fixtures"), (RepoKey(root: root.path).path, "/fixtures/website"), (RepoKey(root: folders).path, "/fixtures"),
+    ]
+    let recorder = Recorder(client: client, name: "website", paths: Dictionary(paths) { first, _ in first })
 
     try await recorder.record("repoInfo")
     try await recorder.record("refs")
@@ -401,6 +406,8 @@ func recordWebsite() async throws {
     }
     try await recordUncommitted(with: recorder)
     try await recordUncommittedSiteReads(with: recorder)
+    try await recorder.record("versions")
+    for version in versions { try await recordChanges(of: version.hash.value, against: version.base?.value ?? "empty", with: recorder) }
 
     guard recorder.failures.isEmpty else {
         throw ToolError(description: "Requests failed on the website repo:\n" + recorder.failures.joined(separator: "\n"))

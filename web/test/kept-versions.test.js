@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseVersions, versionSummary } from '../js/kept-versions.js';
+import { compareWith, parseVersions, versionSummary } from '../js/kept-versions.js';
 import { WORDS } from '../js/words.js';
 
 const FOLDER_ID = '7e3872bc71392013';
@@ -117,4 +117,30 @@ test('versionSummary counts the changes beyond those recorded as other files, in
   const summaries = ['3 files changed', 'a changed and 1 other file changed', 'a changed and 5 other files changed', '1 file changed', '3 files changed'];
 
   for (const words of [WORDS.gitTerms, WORDS.plainWords]) assert.deepEqual(versions.map((each) => versionSummary(each, words)), summaries);
+});
+
+const kept = (hash, base, time, folderId = FOLDER_ID) => ({ hash, folderId, base, time });
+
+test('compareWith gives the folder\'s version recorded just before, when it was recorded on the same base', () => {
+  const versions = [kept('v3', 'c1', 300), kept('v2', 'c1', 200), kept('w1', 'c1', 250, 'ffffffffffffffff'), kept('v1', 'c1', 100)];
+
+  assert.deepEqual([compareWith(versions[0], versions), compareWith(versions[1], versions)], ['v2', 'v1']);
+});
+
+test('compareWith gives the base when the folder\'s version recorded just before is on another base', () => {
+  const versions = [kept('v2', 'c2', 200), kept('v1', 'c1', 100)];
+
+  assert.equal(compareWith(versions[0], versions), 'c2');
+});
+
+test('compareWith gives the base for a folder\'s first version', () => {
+  const versions = [kept('v1', 'c1', 100), kept('w1', 'c1', 50, 'ffffffffffffffff')];
+
+  assert.equal(compareWith(versions[0], versions), 'c1');
+});
+
+test('compareWith gives the empty tree for a first version without a base, and the version before for a later one', () => {
+  const versions = [kept('v2', null, 200), kept('v1', null, 100)];
+
+  assert.deepEqual([compareWith(versions[1], versions), compareWith(versions[0], versions)], ['empty', 'v1']);
 });

@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { logAgents, parseAgentPatterns } from '../js/agents.js';
+import { parseVersions } from '../js/kept-versions.js';
 import { changesOf, refLabels } from '../js/labels.js';
 import { parseLog, parseOriginHead, parseRefs, parseUserEmail, parseWorktrees } from '../js/parse.js';
 import { cardDetails, combinedName, layoutTimeline, mainBranch, whoMadeIt } from '../js/timeline.js';
@@ -47,12 +48,19 @@ function layout(commits, options = {}, words = git) {
       expanded: options.expanded ?? new Set(),
       range: options.range ?? false,
       target: options.target ?? null,
+      versions: options.versions ?? [],
     },
     words,
   );
 }
 
-const cardKey = (card) => (card.kind === 'version' ? card.hash : card.kind === 'unsaved' ? `unsaved:${card.path}` : `pinned:${card.hash}`);
+const KEYS = {
+  version: (card) => card.hash,
+  unsaved: (card) => `unsaved:${card.path}`,
+  kept: (card) => `kept:${card.hash}`,
+  pinned: (card) => `pinned:${card.hash}`,
+};
+const cardKey = (card) => KEYS[card.kind](card);
 const placed = (timeline) => timeline.cards.map((card) => `${cardKey(card)}@${card.column}`);
 const trackSpans = (timeline) => timeline.tracks.map(({ id, column, rows, start }) => ({ id, column, rows, start }));
 const cardOf = (timeline, hash) => timeline.cards.find((card) => card.hash === hash);
@@ -379,6 +387,169 @@ test('a detached HEAD without a main branch is the main track, named HEAD in git
   assert.deepEqual([placed(timeline), timeline.tracks[0].name, timeline.tracks[0].worktree], [['B@0', 'A@0'], 'HEAD', null]);
 });
 
+const FOLDER_ID = '7e3872bc71392013';
+const kept = (hash, base, time, fields = {}) => ({
+  hash,
+  folderId: FOLDER_ID,
+  folder: ROOT,
+  base,
+  time,
+  trigger: 'settled',
+  agent: null,
+  changes: [{ status: 'M', path: 'index.html' }],
+  more: 0,
+  leftOut: 0,
+  ...fields,
+});
+const elsewhere = (path) => ({ folder: path, folderId: path });
+
+test('versions on a shown commit take the rows right above its card, newest first, on their folder\'s track', () => {
+  const versions = [kept('v1', 'B', 100), kept('v3', 'B', 300, { trigger: 'turn', leftOut: 2 }), kept('v2', 'B', 200)];
+  const timeline = layout(history('C B', 'B A', 'A'), { versions });
+
+  assert.deepEqual(placed(timeline), ['C@0', 'kept:v3@0', 'kept:v2@0', 'kept:v1@0', 'B@0', 'A@0']);
+  assert.deepEqual(timeline.cards[1], {
+    kind: 'kept',
+    hash: 'v3',
+    track: 'main',
+    row: 1,
+    column: 0,
+    who: 'Heres',
+    agent: null,
+    time: 300,
+    summary: 'index.html changed',
+    folder: ROOT,
+    compareWith: 'v2',
+    trigger: 'turn',
+    leftOut: 2,
+  });
+  assert.deepEqual([timeline.tracks[0].rows, timeline.rows.get('v1'), timeline.rows.get('B')], [[0, 5], 3, 4]);
+});
+
+test('a version of a worktree whose draft has commits goes on the draft\'s track', () => {
+  const commits = history('F2 F1', 'F1 B', 'C B', 'B A', 'A');
+  const worktrees = [worktree(ROOT, 'C', { branch: 'refs/heads/main' }), worktree('/repo/feature', 'F2', { branch: 'refs/heads/feature' })];
+  const versions = [kept('v1', 'F2', 100, elsewhere('/repo/feature'))];
+  const timeline = layout(commits, { refs: [branch('main', 'C', true), branch('feature', 'F2')], worktrees, versions });
+
+  assert.deepEqual(placed(timeline), ['kept:v1@1', 'F2@1', 'F1@1', 'C@0', 'B@0', 'A@0']);
+  assert.deepEqual(trackSpans(timeline)[1], { id: 'draft:refs/heads/feature', column: 1, rows: [0, 4], start: 'B' });
+});
+
+test('a version of a worktree whose draft has no commits starts the draft\'s track, which gets its column', () => {
+  const commits = history('C B', 'B A', 'A');
+  const worktrees = [worktree(ROOT, 'C', { branch: 'refs/heads/main' }), worktree('/repo/new-idea', 'C', { branch: 'refs/heads/worktree-new-idea' })];
+  const versions = [kept('v1', 'C', 100, elsewhere('/repo/new-idea')), kept('m1', 'C', 50)];
+  const timeline = layout(commits, { refs: [branch('main', 'C', true), branch('worktree-new-idea', 'C')], worktrees, versions });
+
+  assert.deepEqual(placed(timeline), ['kept:v1@1', 'kept:m1@0', 'C@0', 'B@0', 'A@0']);
+  assert.deepEqual(trackSpans(timeline), [
+    { id: 'main', column: 0, rows: [1, 4], start: null },
+    { id: 'draft:refs/heads/worktree-new-idea', column: 1, rows: [0, 2], start: 'C' },
+  ]);
+  assert.equal(timeline.columns, 2);
+});
+
+test('a version on a commit outside its folder\'s track, or of a folder without a track, goes on the commit\'s track', () => {
+  const commits = history('F1 B', 'C B', 'B A', 'A');
+  const worktrees = [worktree(ROOT, 'C', { branch: 'refs/heads/main' }), worktree('/repo/feature', 'F1', { branch: 'refs/heads/feature' })];
+  const versions = [kept('f1', 'A', 100, elsewhere('/repo/feature')), kept('g1', 'F1', 200, elsewhere('/repo/gone'))];
+  const timeline = layout(commits, { refs: [branch('main', 'C', true), branch('feature', 'F1')], worktrees, versions });
+
+  assert.deepEqual(placed(timeline), ['kept:g1@1', 'F1@1', 'C@0', 'B@0', 'kept:f1@0', 'A@0']);
+  assert.deepEqual([cardOf(timeline, 'f1').track, cardOf(timeline, 'g1').track], ['main', 'draft:refs/heads/feature']);
+});
+
+test('a version on a commit inside a collapsed combined draft shows on the draft\'s track once it expands', () => {
+  const commits = withSubjects(history('M B F2', 'F2 F1', 'F1 A', 'B A', 'A'), { M: "Merge branch 'new-footer'" });
+  const versions = [kept('v1', 'F1', 100)];
+
+  assert.deepEqual(placed(layout(commits, { versions })), ['M@0', 'B@0', 'A@0']);
+  const expanded = layout(commits, { versions, expanded: new Set(['M']) });
+  assert.deepEqual(placed(expanded), ['M@0', 'F2@1', 'kept:v1@1', 'F1@1', 'B@0', 'A@0']);
+  assert.equal(cardOf(expanded, 'v1').track, 'combined:M');
+});
+
+test('a version on a commit that isn\'t shown or isn\'t loaded is left out', () => {
+  const commits = history('R1 C', 'C B', 'B');
+  const versions = [kept('v1', 'R1', 100), kept('v2', 'Z', 200)];
+
+  assert.deepEqual(placed(layout(commits, { refs: [branch('main', 'C', true), remote('origin/main', 'R1')], versions })), ['C@0', 'B@0']);
+});
+
+test('a version target whose commit isn\'t shown or isn\'t loaded is a pinned card at the top', () => {
+  const commits = history('R1 C', 'C B', 'B');
+  const refs = [branch('main', 'C', true), remote('origin/main', 'R1')];
+  const versions = [kept('v1', 'R1', 100, { agent: 'Claude' }), kept('v2', 'Z', 200)];
+  const timeline = layout(commits, { refs, versions, target: 'v1' });
+
+  assert.deepEqual(placed(timeline), ['pinned:v1@0', 'C@0', 'B@0']);
+  assert.deepEqual(timeline.cards[0], { kind: 'pinned', hash: 'v1', row: 0, column: 0, who: 'Claude', agents: [], time: 100, summary: 'index.html changed' });
+  assert.deepEqual(placed(layout(commits, { refs, versions, target: 'v2' })), ['pinned:v2@0', 'C@0', 'B@0']);
+});
+
+test('a version target on a commit inside a combined draft expands it', () => {
+  const commits = withSubjects(history('M B F2', 'F2 F1', 'F1 A', 'B A', 'A'), { M: "Merge branch 'new-footer'" });
+
+  assert.deepEqual(placed(layout(commits, { versions: [kept('v1', 'F1', 100)], target: 'v1' })), ['M@0', 'F2@1', 'kept:v1@1', 'F1@1', 'B@0', 'A@0']);
+});
+
+test('versions without a commit go on their folders\' tracks after the unsaved cards, newest first', () => {
+  const commits = history('C B', 'B A', 'A');
+  const worktrees = [worktree(ROOT, 'C', { branch: 'refs/heads/main' }), worktree('/repo/new-idea', 'C', { branch: 'refs/heads/worktree-new-idea' })];
+  const versions = [
+    kept('n1', null, 100),
+    kept('n2', null, 200),
+    kept('n3', null, 150, elsewhere('/repo/new-idea')),
+    kept('n4', null, 50, elsewhere('/repo/gone')),
+  ];
+  const unsaved = [{ hash: 'C', path: ROOT, count: 1 }];
+  const timeline = layout(commits, { refs: [branch('main', 'C', true), branch('worktree-new-idea', 'C')], worktrees, unsaved, versions });
+
+  assert.deepEqual(placed(timeline), [`unsaved:${ROOT}@0`, 'kept:n2@0', 'kept:n3@1', 'kept:n1@0', 'kept:n4@0', 'C@0', 'B@0', 'A@0']);
+  assert.deepEqual([cardOf(timeline, 'n1').compareWith, cardOf(timeline, 'n2').compareWith], ['empty', 'n1']);
+});
+
+test('without commits, versions are one main track after the unsaved cards, named as the main track', () => {
+  const versions = [kept('n2', null, 200), kept('n1', null, 100)];
+  const timelineIn = (words) =>
+    layoutTimeline(
+      {
+        commits: [], agents: [], refs: [], head: { hash: null, ref: 'refs/heads/main' }, originHead: null,
+        worktrees: [worktree(ROOT, null, { branch: 'refs/heads/main' })], root: ROOT, userEmail: null,
+        unsaved: [{ hash: null, path: ROOT, count: 2 }], expanded: new Set(), range: false, target: null, versions,
+      },
+      words,
+    );
+  const timeline = timelineIn(plain);
+
+  assert.deepEqual(timeline.tracks, [
+    { id: 'main', kind: 'main', name: 'site', ref: 'refs/heads/main', worktree: ROOT, column: 0, rows: [0, 2], start: null, combinedBy: null },
+  ]);
+  assert.deepEqual(
+    { placed: placed(timeline), columns: timeline.columns, rows: [...timeline.rows], folders: [...timeline.folders] },
+    { placed: [`unsaved:${ROOT}@0`, 'kept:n2@0', 'kept:n1@0'], columns: 1, rows: [['n2', 1], ['n1', 2]], folders: [[ROOT, 'main']] },
+  );
+  assert.equal(timelineIn(git).tracks[0].name, 'HEAD');
+});
+
+test('with a range open, versions aren\'t shown', () => {
+  assert.deepEqual(placed(layout(history('C B', 'B A', 'A'), { range: true, versions: [kept('v1', 'B', 100), kept('n1', null, 50)] })), ['C@0', 'B@0', 'A@0']);
+});
+
+test('a version card is by its agent, else by Heres, in both vocabularies, with the summary of its changes', () => {
+  const images = [{ status: 'A', path: 'images/a.png' }, { status: 'A', path: 'images/b.png' }];
+  const versions = [kept('v2', 'B', 200, { agent: 'Claude' }), kept('v1', 'B', 100, { changes: images })];
+  const cards = (words) => layout(history('B A', 'A'), { versions }, words).cards.filter((card) => card.kind === 'kept');
+
+  for (const words of [git, plain]) {
+    assert.deepEqual(
+      cards(words).map(({ who, agent, summary }) => ({ who, agent, summary })),
+      [{ who: 'Claude', agent: 'Claude', summary: 'index.html changed' }, { who: 'Heres', agent: null, summary: '2 images added' }],
+    );
+  }
+});
+
 const someone = { name: 'x', short: 'x', kind: 'branch', current: false };
 
 test('mainBranch prefers origin/HEAD\'s branch as a local branch, then the remote branch, then main, then master', () => {
@@ -541,7 +712,7 @@ const number = new Map(
     'Add the dog breed list',
   ].map((subject, index) => [commits.find((commit) => commit.subject === subject).hash, index + 1]),
 );
-const websiteLayout = (words) =>
+const websiteLayout = (words, versions) =>
   layoutTimeline(
     {
       commits,
@@ -556,10 +727,13 @@ const websiteLayout = (words) =>
       expanded: new Set(),
       range: false,
       target: null,
+      ...(versions && { versions }),
     },
     words,
   );
-const numbered = (card) => (card.kind === 'unsaved' ? card.path : number.get(card.hash));
+const websiteVersions = parseVersions(recorded(website, 'versions'));
+const keptNumber = new Map([...websiteVersions].sort((a, b) => a.time - b.time).map(({ hash }, index) => [hash, `k${index + 1}`]));
+const numbered = (card) => (card.kind === 'unsaved' ? card.path : keptNumber.get(card.hash) ?? number.get(card.hash));
 
 test('the website fixture\'s main track, combined drafts, side tracks and unsaved cards', () => {
   const timeline = websiteLayout(git);
@@ -602,4 +776,44 @@ test('the website fixture\'s cards say who made each version and mark the folder
     [timeline.tracks[0].name, card(12).names, card(10).tags, timeline.tracks.map((track) => track.name).slice(1)],
     ['website', ['Draft: sale banner'], ['launch'], ['Draft: bright running fox', 'Draft: new pricing page', 'Draft: quiet river', 'Draft: spring sale']],
   );
+});
+
+test('the website fixture\'s versions sit right above their commits, on their folders\' tracks', () => {
+  const timeline = websiteLayout(git, websiteVersions);
+  const onTrack = (id) => timeline.cards.filter((card) => card.track === id).map(numbered);
+
+  assert.deepEqual(onTrack('main'), ['/fixtures/website', 'k4', 'k2', 16, 'k1', 14, 11, 10, 8, 7, 3, 2, 1]);
+  assert.deepEqual(
+    timeline.cards.slice(0, 13).map(numbered),
+    ['/fixtures/website', '/fixtures/bright-running-fox', '/fixtures/new-pricing-page', 18, 17, 'k5', 'k4', 'k3', 'k2', 16, 15, 'k1', 14],
+  );
+  assert.deepEqual(
+    timeline.tracks.slice(1).map((track) => ({ name: track.name, column: track.column, start: number.get(track.start), cards: onTrack(track.id) })),
+    [
+      { name: 'worktree-bright-running-fox', column: 1, start: 16, cards: ['/fixtures/bright-running-fox', 'k5', 'k3'] },
+      { name: 'worktree-new-pricing-page', column: 2, start: 16, cards: ['/fixtures/new-pricing-page', 18, 17] },
+      { name: 'quiet-river (detached)', column: 1, start: 14, cards: [15] },
+      { name: 'spring-sale', column: 1, start: 11, cards: [13, 12] },
+    ],
+  );
+});
+
+test('the website fixture\'s version cards say who made each, what changed, and what it compares with', () => {
+  const kept = websiteLayout(plain, websiteVersions).cards.filter((card) => card.kind === 'kept');
+  const compared = (hash) => keptNumber.get(hash) ?? number.get(hash);
+
+  assert.deepEqual(
+    kept.map((card) => ({ card: numbered(card), who: card.who, summary: card.summary, compareWith: compared(card.compareWith), trigger: card.trigger })),
+    [
+      { card: 'k5', who: 'Claude', summary: '49 images added and 4 other files changed', compareWith: 'k3', trigger: 'turn' },
+      { card: 'k4', who: 'Heres', summary: 'plans.html changed', compareWith: 'k2', trigger: 'continuing' },
+      { card: 'k3', who: 'Claude', summary: 'gallery.html added', compareWith: 16, trigger: 'turn' },
+      { card: 'k2', who: 'Heres', summary: 'notes added', compareWith: 16, trigger: 'settled' },
+      { card: 'k1', who: 'Claude', summary: 'plans.html changed', compareWith: 14, trigger: 'turn' },
+    ],
+  );
+});
+
+test('the website fixture\'s layout without versions is the layout with none', () => {
+  assert.deepEqual(websiteLayout(plain, []), websiteLayout(plain));
 });
