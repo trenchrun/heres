@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseClaudeStatus, parseSetupReply, setupRows } from '../js/setup-model.js';
+import { parseClaudeStatus, parseSetupReply, setupRows, setupSteps, setupWindowTitle } from '../js/setup-model.js';
 
 const HELPERS = '/Applications/Heres.app/Contents/Helpers';
 const TERMINAL = 'claude plugin install heres --marketplace trenchrun/heres';
@@ -232,4 +232,218 @@ test('a failed action\'s message shows under its row, and no other', () => {
   const [git, claude] = rows({ errors: { claude: 'Claude Code wasn\'t found.' } });
 
   assert.deepEqual([git.error, claude.error], [null, 'Claude Code wasn\'t found.']);
+});
+
+function steps({
+  reason = 'first',
+  defaultMode = 'engineering',
+  setup = setupReply(),
+  claude = claudeReply(),
+  words = 'gitTerms',
+  shown,
+  busy,
+  errors,
+} = {}) {
+  return setupSteps({ reason, defaultMode, setup, claude, words, shown, busy, errors });
+}
+
+function step(id, options) {
+  return steps(options).find((candidate) => candidate.id === id);
+}
+
+const ids = (list) => list.map((candidate) => candidate.id);
+const buttons = (candidate) => candidate.buttons.map(({ id, enabled }) => [id, enabled]);
+const texts = (candidate) => candidate.content.filter((block) => block.kind === 'text' || block.kind === 'note').map((block) => block.text).join(' ');
+
+test('a first launch or a mode choice asks for the mode, then Claude Code and Done', () => {
+  for (const reason of ['first', 'mode']) assert.deepEqual(ids(steps({ reason, defaultMode: null })), ['mode', 'claude', 'done'], reason);
+});
+
+test('with a default mode, the menu shows Claude Code and Done, and missing git only Done', () => {
+  assert.deepEqual([ids(steps({ reason: 'menu' })), ids(steps({ reason: 'git' }))], [['claude', 'done'], ['done']]);
+});
+
+test('without a default mode or words, the steps are the mode question alone, until a mode gives the words', () => {
+  assert.deepEqual(ids(steps({ defaultMode: null, words: null })), ['mode']);
+});
+
+test('the location step shows only away from a place that stays, before git', () => {
+  const lists = ['stable', 'translocated', 'readOnly'].map((location) => ids(steps({ reason: 'git', setup: setupReply({ git: 'missing', location }) })));
+
+  assert.deepEqual(lists, [['git', 'done'], ['location', 'git', 'done'], ['location', 'git', 'done']]);
+});
+
+test('the git step shows while git is missing or installing, for each reason, and Claude Code not for missing git', () => {
+  for (const git of ['missing', 'installing']) {
+    const setup = setupReply({ git });
+
+    assert.deepEqual(ids(steps({ reason: 'first', defaultMode: null, setup })), ['mode', 'git', 'claude', 'done'], git);
+    assert.deepEqual(ids(steps({ reason: 'menu', setup })), ['git', 'claude', 'done'], git);
+    assert.deepEqual(ids(steps({ reason: 'git', setup })), ['git', 'done'], git);
+  }
+});
+
+test('the shown steps stay once built: the git step stays after git is found, with Git is ready\'s content', () => {
+  const shown = ids(steps({ reason: 'git', setup: setupReply({ git: 'installing' }) }));
+  const after = steps({ reason: 'git', setup: setupReply(), shown });
+
+  assert.deepEqual(ids(after), ['git', 'done']);
+  assert.equal(after[0].content.find((block) => block.kind === 'row').row.status, 'Installed');
+});
+
+test('an unknown reason or words throws, naming what was expected', () => {
+  assert.throws(() => steps({ reason: 'launch' }), /setupSteps: expected reason to be first, mode, git or menu, got "launch"/);
+  assert.throws(() => steps({ words: 'plain' }), /setupSteps: expected words to be gitTerms or plainWords, got "plain"/);
+});
+
+test('the mode step takes the question\'s heading and leaves its buttons to the question', () => {
+  const mode = step('mode', { defaultMode: null });
+
+  assert.deepEqual([mode.title, mode.content, mode.buttons], ['How will you use Heres?', [], []]);
+});
+
+test('the location step shows the location row after why it matters, with Continue, in both vocabularies', () => {
+  const setup = setupReply({ location: 'translocated' });
+  const location = step('location', { setup });
+  const plain = step('location', { setup, words: 'plainWords' });
+
+  assert.equal(location.title, 'Where Heres runs from');
+  assert.match(texts(location), /translocated or read-only/);
+  assert.match(texts(plain), /Applications folder, not in your Downloads or on its disk image/);
+  for (const candidate of [location, plain]) {
+    assert.deepEqual(candidate.content.map((block) => block.kind), ['text', 'row']);
+    assert.match(candidate.content[1].row.detail.join(' '), /Quit Heres, drag it to Applications and open it from there\./);
+    assert.deepEqual(candidate.buttons, [{ id: 'continue', label: 'Continue', enabled: true, primary: true }]);
+  }
+});
+
+test('the git step shows the git row in its vocabulary: the Command Line Tools and Homebrew, or Apple\'s download and its minutes', () => {
+  const setup = setupReply({ git: 'missing' });
+  const git = step('git', { setup });
+  const plain = step('git', { setup, words: 'plainWords' });
+
+  assert.deepEqual([git.title, plain.title], ['Git', 'Folder history']);
+  const [gitRow, plainRow] = [git, plain].map((candidate) => candidate.content.find((block) => block.kind === 'row').row);
+  assert.match(gitRow.detail.join(' '), /Command Line Developer Tools.*Homebrew/);
+  assert.deepEqual(gitRow.command, { text: 'brew install git', label: 'Copy' });
+  assert.match(plainRow.detail.join(' '), /free download from Apple.*click Install, agree to the license.*several minutes/);
+  assert.equal(plainRow.command, null);
+});
+
+test('the git step\'s Continue is enabled once git is found, and Skip for Now shows until then', () => {
+  const shown = ['git', 'done'];
+  const states = ['missing', 'installing', 'found'].map((git) => buttons(step('git', { reason: 'git', setup: setupReply({ git }), shown })));
+
+  assert.deepEqual(states, [
+    [['skip', true], ['continue', false]],
+    [['skip', true], ['continue', false]],
+    [['continue', true]],
+  ]);
+  assert.deepEqual(step('git', { setup: setupReply({ git: 'missing' }) }).buttons.map((button) => [button.label, button.primary]), [
+    ['Skip for Now', false],
+    ['Continue', true],
+  ]);
+});
+
+test('the Claude Code step shows the Claude Code row in its vocabulary, with the terminal command only in git terms', () => {
+  const claude = step('claude');
+  const plain = step('claude', { words: 'plainWords' });
+  const [gitRow, plainRow] = [claude, plain].map((candidate) => candidate.content.find((block) => block.kind === 'row').row);
+
+  assert.deepEqual([claude.title, plain.title], ['Claude Code', 'Claude']);
+  assert.deepEqual([gitRow.actions.map((action) => action.label), gitRow.command.text], [['Connect…'], TERMINAL]);
+  assert.match(plainRow.detail.join(' '), /lets Claude read your comments and show what it's doing in Heres/);
+  assert.equal(plainRow.command, null);
+});
+
+test('the Claude Code row offers Connect…, Reconnect… or Copy Commands by state', () => {
+  const states = [claudeReply('notFound'), claudeReply(), claudeReply('disabled', { version: '0.3.1' }), connected];
+  const labels = states.map((status) => step('claude', { claude: status }).content.find((block) => block.kind === 'row').row.actions[0].label);
+
+  assert.deepEqual(labels, ['Copy Commands', 'Connect…', 'Connect…', 'Reconnect…']);
+});
+
+test('the Claude Code step\'s Continue is enabled once connected or with nothing to connect, and Not Now shows until connected', () => {
+  const states = [claudeReply('notFound'), claudeReply(), claudeReply('disabled', { version: '0.3.1' }), connected, claudeReply('failed', { message: 'x' })];
+
+  assert.deepEqual(
+    states.map((status) => buttons(step('claude', { claude: status }))),
+    [
+      [['notNow', true], ['continue', true]],
+      [['notNow', true], ['continue', false]],
+      [['notNow', true], ['continue', false]],
+      [['continue', true]],
+      [['notNow', true], ['continue', false]],
+    ],
+  );
+});
+
+test('away from a place that stays, the Claude Code step says to move Heres, not to see the row above', () => {
+  for (const words of ['gitTerms', 'plainWords']) {
+    const detail = step('claude', { setup: setupReply({ location: 'readOnly' }), words }).content[0].row.detail.join(' ');
+
+    assert.match(detail, /needs Heres to run from Applications: quit Heres, drag it there and open it from there\./, words);
+    assert.doesNotMatch(detail, /above/, words);
+  }
+});
+
+test('the Done step in git terms offers Open Repository… and the command that links heres, with Copy', () => {
+  const done = step('done');
+
+  assert.deepEqual(done.buttons, [
+    { id: 'close', label: 'Close', enabled: true, primary: false },
+    { id: 'openFolder', label: 'Open Repository…', enabled: true, primary: true },
+  ]);
+  const command = done.content.find((block) => block.kind === 'command');
+  assert.deepEqual(command, { kind: 'command', id: 'done', text: `ln -s ${HELPERS}/heres ~/.local/bin/heres`, label: 'Copy' });
+  assert.match(texts(done), /~\/\.local\/bin/);
+  assert.match(texts(done), /Heres ▸ Settings… chooses what Heres adds to an agent's context/);
+});
+
+test('the Done step in plain words offers Open Your Project Folder…, without a command, and where Settings is', () => {
+  const done = step('done', { words: 'plainWords' });
+
+  assert.deepEqual(done.buttons.map((button) => button.label), ['Close', 'Open Your Project Folder…']);
+  assert.deepEqual(done.content.map((block) => block.kind), ['text', 'text']);
+  assert.match(texts(done), /Heres ▸ Settings… changes these choices later/);
+});
+
+test('the Done step\'s command quotes helpers that need quoting', () => {
+  const setup = { ...setupReply(), helpers: "/Users/a b/Applications/Heres.app/Contents/Helpers" };
+
+  const command = step('done', { setup }).content.find((block) => block.kind === 'command');
+
+  assert.equal(command.text, "ln -s '/Users/a b/Applications/Heres.app/Contents/Helpers/heres' ~/.local/bin/heres");
+});
+
+test('the Done step says Heres can\'t open folders while git isn\'t found, as after Skip for Now', () => {
+  for (const git of ['missing', 'installing']) {
+    const setup = setupReply({ git });
+    const [done, plain] = ['gitTerms', 'plainWords'].map((words) => step('done', { setup, words }));
+
+    assert.match(done.content.find((block) => block.kind === 'note').text, /can't open repositories until git is installed/, git);
+    assert.match(plain.content.find((block) => block.kind === 'note').text, /can't open folders until/, git);
+  }
+  assert.equal(step('done').content.some((block) => block.kind === 'note'), false);
+});
+
+test('a step\'s button or copy in flight is disabled or says Copied, and a failed action\'s message shows under its step alone', () => {
+  const busy = new Set(['openFolder', 'command:done']);
+  const done = step('done', { busy, errors: { done: 'The Open panel failed.' } });
+  const claude = step('claude', { busy: new Set(['connect']), errors: { done: 'The Open panel failed.' } });
+
+  assert.deepEqual(buttons(done), [['close', true], ['openFolder', false]]);
+  assert.equal(done.content.find((block) => block.kind === 'command').label, 'Copied');
+  assert.deepEqual([done.error, claude.error], ['The Open panel failed.', null]);
+  assert.deepEqual(claude.content.find((block) => block.kind === 'row').row.actions, [{ id: 'connect', label: 'Connecting…', enabled: false }]);
+});
+
+test('a row\'s failed action shows under its step, not twice under its row', () => {
+  const claude = step('claude', { errors: { claude: 'Claude Code wasn\'t found.' } });
+
+  assert.deepEqual([claude.error, claude.content.find((block) => block.kind === 'row').row.error], ['Claude Code wasn\'t found.', null]);
+});
+
+test('the window is Welcome to Heres for a first launch, else Set Up Heres', () => {
+  assert.deepEqual(['first', 'mode', 'git', 'menu'].map(setupWindowTitle), ['Welcome to Heres', 'Set Up Heres', 'Set Up Heres', 'Set Up Heres']);
 });

@@ -3918,6 +3918,102 @@ body:has(.comment-editor .comment-input:not(:placeholder-shown)) .prose-change-b
   margin: 16px 0 0;
 }
 
+/* the setup assistant: the mode question, or a step's title, content and failure above its buttons, which sit at the window's foot */
+
+.setup-assistant {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  max-width: 36rem;
+  min-height: 100vh;
+  margin: 0 auto;
+  padding: 24px 28px;
+}
+
+.setup-step {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.setup-step-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  outline: none;
+}
+
+.setup-step-content {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.setup-step-text,
+.setup-step-note,
+.setup-step-error {
+  margin: 0;
+}
+
+.setup-step-note {
+  padding: 6px 8px;
+  border-radius: 4px;
+  background: var(--banner-bg);
+  color: var(--banner-fg);
+}
+
+/* the step's title names its row, which shows only its status, detail and actions */
+.setup-step .setup-title {
+  display: none;
+}
+
+.setup-step .setup-row {
+  padding: 0;
+  border-bottom: none;
+}
+
+.setup-step-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 16px;
+}
+
+.setup-step-button {
+  min-width: 5rem;
+  padding: 2px 12px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--bg);
+  color: var(--fg);
+  white-space: nowrap;
+}
+
+.setup-step-button.primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+
+.setup-step-button:disabled {
+  border-color: var(--border);
+  background: var(--bg);
+  color: var(--fg-dim);
+}
+
+.setup-failed {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.setup-failed .settings-message {
+  margin: 0;
+}
+
 /* the Website view: its chrome above a box per side, which the app covers with the side's live page */
 
 .site-view {

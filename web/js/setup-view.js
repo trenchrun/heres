@@ -2,10 +2,10 @@
 
 const TITLE = 'Setup';
 
-/** Creates the section; `onAction` gets an action's id, `onCopy` a row's id and its command's text. */
-export function createSetupSection({ onAction, onCopy }) {
+/** Creates the section, headed by `title` unless null; `onAction` gets an action's id, `onCopy` a row's id and its command's text. */
+export function createSetupSection({ onAction, onCopy, title: heading = TITLE }) {
   const node = element('section', 'setup');
-  const title = element('h1', 'settings-title', TITLE);
+  const title = heading === null ? null : element('h1', 'settings-title', heading);
   const list = element('div', 'setup-rows');
   const failed = element('p', 'settings-message settings-failed');
   failed.setAttribute('role', 'alert');
@@ -66,10 +66,10 @@ export function createSetupSection({ onAction, onCopy }) {
         node.replaceChildren();
       } else if (state.kind === 'ready') {
         showRows(state.rows);
-        if (node.lastChild !== list) node.replaceChildren(title, list);
+        if (node.lastChild !== list) node.replaceChildren(...[title, list].filter(Boolean));
       } else {
         failed.textContent = state.message;
-        node.replaceChildren(title, failed);
+        node.replaceChildren(...[title, failed].filter(Boolean));
       }
     },
   };

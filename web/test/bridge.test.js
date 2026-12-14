@@ -9,6 +9,7 @@ import { loadFixtures, recorded, recordedDiff } from './helpers.js';
 
 const page = new URL('../index.html', import.meta.url);
 const settingsPage = new URL('../settings.html', import.meta.url);
+const setupPage = new URL('../setup.html', import.meta.url);
 const scripted = loadFixtures();
 const edited = loadFixtures('scripted-edited');
 const defaultSettings = recorded(loadFixtures('settings'), 'settings');
@@ -65,6 +66,10 @@ const settled = () => new Promise((done) => setImmediate(done));
 
 function settingsBridge(search = '?mock') {
   return createBridge(new URL(search, settingsPage), { fetch: readWebFile, connectDelay: 0 });
+}
+
+function setupBridge(search = '?mock') {
+  return createBridge(new URL(search, setupPage), { fetch: readWebFile, connectDelay: 0 });
 }
 
 function withSettings(settings) {
@@ -1359,6 +1364,48 @@ test('mock copyText on the Settings page replies with nothing and keeps the text
 
   assert.deepEqual(await bridge.request('copyText', { text: 'brew install git' }), {});
   assert.equal(globalThis.heres.lastCopied, 'brew install git');
+});
+
+test('mock setup.html has no default mode for a first launch or a mode choice, the reason first without it', async () => {
+  const replies = [];
+  for (const search of ['?mock', '?mock&reason=first', '?mock&reason=mode', '?mock&reason=mode&defaultMode=product']) {
+    replies.push((await setupBridge(search).request('modes')).defaultMode);
+  }
+
+  assert.deepEqual(replies, [null, null, null, null]);
+});
+
+test('mock setup.html has Engineering as the default mode for missing git and the menu, or ?defaultMode\'s', async () => {
+  const replies = [];
+  for (const search of ['?mock&reason=git', '?mock&reason=menu', '?mock&reason=menu&defaultMode=product']) {
+    replies.push((await setupBridge(search).request('modes')).defaultMode);
+  }
+
+  assert.deepEqual(replies, ['engineering', 'engineering', 'product']);
+});
+
+test('mock setup.html stores the chosen default mode', async () => {
+  const bridge = setupBridge();
+
+  assert.equal((await bridge.request('setDefaultMode', { mode: 'product' })).defaultMode, 'product');
+  assert.equal((await bridge.request('modes')).defaultMode, 'product');
+});
+
+test('mock setup.html answers the setup kinds with Settings\' parameters', async () => {
+  const bridge = setupBridge('?mock&git=missing&location=readOnly&claude=connected');
+
+  const { git, location } = parseSetupReply(await bridge.request('setup'));
+
+  assert.deepEqual([git.state, location, parseClaudeStatus(await bridge.request('claudeStatus')).state], ['missing', 'readOnly', 'connected']);
+});
+
+test('mock openFolder and closeSetup reply with nothing and keep their kind as heres.lastAction', async () => {
+  const bridge = setupBridge();
+
+  assert.deepEqual(await bridge.request('openFolder'), {});
+  assert.equal(globalThis.heres.lastAction, 'openFolder');
+  assert.deepEqual(await bridge.request('closeSetup'), {});
+  assert.equal(globalThis.heres.lastAction, 'closeSetup');
 });
 
 test('the WebKit bridge posts the kind and params and resolves with the reply data', async () => {

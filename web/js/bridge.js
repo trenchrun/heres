@@ -220,7 +220,7 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay, connectD
   const agent = query.has('agent');
   const settings = mockSettings(location, fetch, query);
   const mode = mockMode(location, fetch, query);
-  const modes = mockModes(location, fetch, query);
+  const modes = mockModes(location, fetch, query, mockDefaultMode(location, query));
   const setup = mockSetup(query, connectDelay);
   const agentStatus = mockAgentStatus(query, SESSION_WORKTREES[set] ?? SESSION_WORKTREES.scripted, { agentDelay, now });
   const preview = mockPreview(query, (kind, params) => answer(kind, params));
@@ -324,6 +324,7 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay, connectD
     if (kind === 'setReview') globalThis.heres.lastReview = structuredClone(params);
     if (kind === 'sendReview') globalThis.heres.lastReviewSent = structuredClone(params);
     if (kind === 'copyText') globalThis.heres.lastCopied = params.text;
+    if (kind === 'openFolder' || kind === 'closeSetup') globalThis.heres.lastAction = kind;
     if (kind === 'revealInFinder') globalThis.heres.lastRevealed = params.path;
     if (kind === 'showWorktree') globalThis.heres.lastShownWorktree = structuredClone(params);
     if (kind === 'contextMenu') globalThis.heres.lastMenu = structuredClone(params);
@@ -334,7 +335,7 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay, connectD
     }
     if (kind === 'link') return { ok: true, data: { url: mockLink(set, params) } };
     const answered = ['setPrefs', 'copyText', 'setSelection', 'sendSelection', 'setReview', 'sendReview', 'showWorktree', 'revealInFinder'];
-    if (answered.includes(kind)) return { ok: true, data: {} };
+    if (answered.includes(kind) || kind === 'openFolder' || kind === 'closeSetup') return { ok: true, data: {} };
     replies ??= loadReplies(location, set, fetch);
     // the recorded tracks of every branch, narrowed to one branch's line as for-each-ref narrows them
     if (kind === 'tracks' && params.branch != null) {
@@ -485,10 +486,18 @@ function mockMode(location, fetch, query) {
   };
 }
 
+// the default mode before any write, undefined for the fixture's: none on setup.html for ?reason=first or mode, the default reason,
+// else ?defaultMode, or Engineering on setup.html
+function mockDefaultMode(location, query) {
+  const reason = location.pathname.endsWith('/setup.html') ? (query.get('reason') ?? 'first') : null;
+  if (reason === 'first' || reason === 'mode') return null;
+  return query.get('defaultMode') ?? (reason === null ? undefined : 'engineering');
+}
+
 // the modes fixture's Settings reply with the default and the tool values the writes stored in memory, each resolved against the reply's defaults
-function mockModes(location, fetch, query) {
+function mockModes(location, fetch, query, initialDefault) {
   let unreadable = query.has('modesError');
-  let defaultMode = query.get('defaultMode') ?? undefined;
+  let defaultMode = initialDefault;
   let changes = { engineering: {}, product: {} };
   let recorded;
   function resolved(data) {

@@ -1,5 +1,6 @@
-/** The setup's checks for Settings and the setup assistant: checks the `setup` and `claudeStatus` replies, and builds their rows in a vocabulary. */
+/** The setup's checks for Settings and the setup assistant: checks the `setup` and `claudeStatus` replies, and builds the rows and steps in a vocabulary. */
 
+import { QUESTION } from './modes-model.js';
 import { WORDS, fill } from './words.js';
 
 const GIT_STATES = ['found', 'missing', 'installing'];
@@ -8,6 +9,9 @@ const CLAUDE_STATES = ['notFound', 'notConnected', 'disabled', 'connected', 'fai
 // git terms show these commands with a Copy button, each after its lead-in as the row's last paragraph
 const HOMEBREW = { lead: "Homebrew's git works too. In a terminal:", text: 'brew install git' };
 const TERMINAL_LEAD = 'Or in a terminal:';
+const LINK_LEAD = 'To use the heres command in a terminal, link it into ~/.local/bin:';
+const REASONS = ['first', 'mode', 'git', 'menu'];
+const WINDOW_TITLES = { first: 'Welcome to Heres', other: 'Set Up Heres' };
 
 /** Checks the `setup` reply; throws naming the first field that isn't as expected. */
 export function parseSetupReply(data) {
@@ -45,6 +49,94 @@ export function setupRows({ setup, claude, words, busy = new Set(), errors = {} 
   const context = { texts, gitTerms: words === 'gitTerms', stable: setup.location === 'stable', busy };
   const rows = [...(context.stable ? [] : [locationRow(setup.location, context)]), gitRow(setup.git, context), claudeRow(claude, context)];
   return rows.map((row) => ({ ...row, error: errors[row.id] ?? null }));
+}
+
+/** The assistant's steps for why it opened and what the setup holds, or the mode step alone without words; `shown` keeps a first build's steps. */
+export function setupSteps({ reason, defaultMode, setup, claude, words, shown = null, busy = new Set(), errors = {} }) {
+  if (!REASONS.includes(reason)) throw new Error(`setupSteps: expected reason to be ${oneOf(REASONS)}, got ${JSON.stringify(reason)}`);
+  if (defaultMode === null && words === null) return [modeStep(errors)];
+  const texts = WORDS[words]?.setup;
+  if (texts === undefined) throw new Error(`setupSteps: expected words to be gitTerms or plainWords, got ${JSON.stringify(words)}`);
+  const ids = shown ?? [
+    ...(defaultMode === null ? ['mode'] : []),
+    ...(setup.location === 'stable' ? [] : ['location']),
+    ...(setup.git.state === 'found' ? [] : ['git']),
+    ...(reason === 'git' ? [] : ['claude']),
+    'done',
+  ];
+  const rows = Object.fromEntries(setupRows({ setup, claude, words, busy }).map((row) => [row.id, row]));
+  const context = { texts, gitTerms: words === 'gitTerms', busy };
+  const builders = {
+    mode: () => modeStep(errors),
+    location: () => locationStep(rows.location, context),
+    git: () => gitStep(rows.git, setup.git, context),
+    claude: () => claudeStep(rows.claude, claude, context),
+    done: () => doneStep(setup, context),
+  };
+  return ids.map((id) => ({ ...builders[id](), error: errors[id] ?? null }));
+}
+
+/** The assistant window's title for why it opened. */
+export function setupWindowTitle(reason) {
+  return reason === 'first' ? WINDOW_TITLES.first : WINDOW_TITLES.other;
+}
+
+// the mode question shows its own heading, choices and texts
+function modeStep(errors) {
+  return { id: 'mode', title: QUESTION.heading, content: [], buttons: [], error: errors.mode ?? null };
+}
+
+// a place that stays again leaves the location row out
+function locationStep(row, { texts, busy }) {
+  const content = [text(texts.locationStepDetail), ...(row === undefined ? [] : [rowBlock(row)])];
+  return { id: 'location', title: texts.locationTitle, content, buttons: [stepButton('continue', texts.continue, { busy, primary: true })] };
+}
+
+function gitStep(row, git, { texts, busy }) {
+  const found = git.state === 'found';
+  const skip = found ? [] : [stepButton('skip', texts.skipForNow, { busy })];
+  const buttons = [...skip, stepButton('continue', texts.continue, { busy, enabled: found, primary: true })];
+  return { id: 'git', title: row.title, content: [rowBlock(row)], buttons };
+}
+
+// without a claude command there is nothing to connect, so Continue follows Copy Commands; the location step came before, not above
+function claudeStep(row, claude, { texts, busy }) {
+  const connected = claude?.state === 'connected';
+  const enabled = connected || claude?.state === 'notFound';
+  const notNow = connected ? [] : [stepButton('notNow', texts.notNow, { busy })];
+  const buttons = [...notNow, stepButton('continue', texts.continue, { busy, enabled, primary: true })];
+  const detail = row.detail.map((paragraph) => (paragraph === texts.needsStableLocation ? texts.needsStableLocationStep : paragraph));
+  return { id: 'claude', title: row.title, content: [rowBlock({ ...row, detail })], buttons };
+}
+
+function doneStep(setup, { texts, gitTerms, busy }) {
+  const link = `ln -s ${shellWord(`${setup.helpers}/heres`)} ~/.local/bin/heres`;
+  const command = { kind: 'command', id: 'done', text: link, label: busy.has('command:done') ? texts.copied : texts.copy };
+  const content = [
+    text(texts.doneDetail),
+    ...(gitTerms ? [text(LINK_LEAD), command] : []),
+    text(texts.doneSettings),
+    ...(setup.git.state === 'found' ? [] : [{ kind: 'note', text: texts.doneNoGit }]),
+  ];
+  const buttons = [stepButton('close', texts.close, { busy }), stepButton('openFolder', texts.openFolder, { busy, primary: true })];
+  return { id: 'done', title: texts.doneTitle, content, buttons };
+}
+
+function text(value) {
+  return { kind: 'text', text: value };
+}
+
+function rowBlock(row) {
+  return { kind: 'row', row };
+}
+
+function stepButton(id, label, { busy, enabled = true, primary = false }) {
+  return { id, label, enabled: enabled && !busy.has(id), primary };
+}
+
+// a path the shell would split or expand goes in single quotes
+function shellWord(value) {
+  return /^[\w@%+=:,./-]+$/.test(value) ? value : `'${value.replaceAll("'", "'\\''")}'`;
 }
 
 function locationRow(location, { texts }) {
