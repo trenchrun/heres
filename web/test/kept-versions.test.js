@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { compareWith, parseKeptState, parseVersions, unsavedBase, versionDetails, versionEntries, versionSummary } from '../js/kept-versions.js';
+import { formatDate } from '../js/format.js';
 import { WORDS } from '../js/words.js';
 
 const FOLDER_ID = '7e3872bc71392013';
@@ -60,6 +61,22 @@ test('parseVersions rejects a record under the prefix that isn\'t a Heres versio
   }
 });
 
+test('parseVersions reads the time of the version Get back took files from, and none for other triggers', () => {
+  const versions = parseVersions(
+    reply(
+      record({ version: hash('c'), time: 1_800_000_002, message: body({ trigger: 'undoneGetBack' }) }),
+      record({ version: hash('d'), time: 1_800_000_001, message: body({ trigger: 'gotBack', from: 1_700_000_000 }) }),
+      record({ version: hash('e'), time: 1_800_000_000, message: body({ trigger: 'beforeGetBack', from: 1_700_000_000 }) }),
+      record({ version: hash('f'), time: 1_700_000_000, message: body({ trigger: 'opened' }) }),
+    ),
+  );
+
+  assert.deepEqual(
+    versions.map((version) => [version.trigger, Object.hasOwn(version, 'from') ? version.from : 'none']),
+    [['undoneGetBack', 'none'], ['gotBack', 1_700_000_000], ['beforeGetBack', 1_700_000_000], ['opened', 'none']],
+  );
+});
+
 test('parseVersions rejects a version\'s record that isn\'t JSON', () => {
   const message = 'Version kept by Heres\n\n{"heres":1,"folder":\n';
 
@@ -75,6 +92,8 @@ test('parseVersions rejects a record\'s fields of the wrong kind, naming the fie
     [{ changes: [['M']] }, 'changes'],
     [{ more: -1 }, 'more'],
     [{ leftOut: 1.5 }, 'leftOut'],
+    [{ trigger: 'gotBack' }, 'from'],
+    [{ trigger: 'beforeGetBack', from: '1700000000' }, 'from'],
   ];
   for (const [fields, field] of cases) {
     const naming = new RegExp(`^Error: parseVersions: expected ${field} to be .+ in ${ref(hash('b'))}, got `);
@@ -165,6 +184,22 @@ test('versionDetails says why Heres recorded the version, for each trigger, in b
   const expected = ['When the files settled', 'While the files kept changing', 'When Claude finished', 'When Heres opened'];
 
   assert.deepEqual([why(WORDS.gitTerms), why(WORDS.plainWords)], [expected, expected]);
+});
+
+test('versionDetails says when Get back kept the version, with the time of the version it got back, in both vocabularies', () => {
+  const now = Date.UTC(2026, 11, 13, 15, 0);
+  const from = Date.UTC(2026, 11, 13, 9, 30) / 1000;
+  const versions = [full({ trigger: 'beforeGetBack', from }), full({ trigger: 'gotBack', from }), full({ trigger: 'undoneGetBack' })];
+  const why = (words) => versions.map((version) => versionDetails(version, words, now).why);
+  const date = formatDate(from, now);
+
+  assert.deepEqual(
+    [why(WORDS.gitTerms), why(WORDS.plainWords)],
+    [
+      [`Before restoring the version from ${date}`, `After restoring the version from ${date}`, 'After undoing the restore'],
+      [`Before getting back the version from ${date}`, `After getting back the version from ${date}`, 'After undoing getting a version back'],
+    ],
+  );
 });
 
 test('versionDetails counts the large files left out, and has no line without any', () => {

@@ -223,7 +223,7 @@ export function createDetailsView(
 
   // a version's card holds who, when and why, then the large files left out; never a description
   function cardVersion(version) {
-    const { who, why, leftOut } = versionDetails(version, words);
+    const { who, why, leftOut } = versionDetails(version, words, Date.now());
     const content = element('div', 'details-content');
     const meta = element('dl', 'details-meta');
     meta.append(element('dt', '', words.card.who), element('dd', '', who), element('dt', '', words.card.when));
@@ -234,7 +234,7 @@ export function createDetailsView(
   }
 
   function paneVersion(version, { compared, isLoaded }) {
-    const { who, why, leftOut } = versionDetails(version, words);
+    const { who, why, leftOut } = versionDetails(version, words, Date.now());
     const texts = words.details;
     const content = element('div', 'details-content');
     const message = element('div', 'details-message');

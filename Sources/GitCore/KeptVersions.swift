@@ -1,7 +1,8 @@
 import Foundation
 
-/// Why Heres recorded a version: the files settled, kept changing, a Claude Code turn ended, or the folder was opened or turned on.
-public enum VersionTrigger: String, Sendable, Codable { case settled, continuing, turn, opened }
+/// Why Heres recorded a version: the files settled, kept changing, a Claude Code turn ended, the folder was opened or turned on,
+/// or Get back kept the files before and after getting a version back, or after its Undo.
+public enum VersionTrigger: String, Sendable, Codable { case settled, continuing, turn, opened, beforeGetBack, gotBack, undoneGetBack }
 
 /// A recording as the keeper asks for it.
 public struct VersionRequest: Sendable, Equatable {
@@ -11,12 +12,15 @@ public struct VersionRequest: Sendable, Equatable {
     public let at: Date
     /// An existing folder outside the repository, where the temporary index lives while recording; a folder's history uses its own index.
     public let temporaryFolder: URL
+    /// The author time of the version Get back took files from, for its versions before and after.
+    public let from: Date?
 
-    public init(trigger: VersionTrigger, agent: String?, at: Date, temporaryFolder: URL) {
+    public init(trigger: VersionTrigger, agent: String?, at: Date, temporaryFolder: URL, from: Date? = nil) {
         self.trigger = trigger
         self.agent = agent
         self.at = at
         self.temporaryFolder = temporaryFolder
+        self.from = from
     }
 }
 
@@ -59,7 +63,8 @@ public enum KeptVersions {
 
     /// The version's message: the subject, then one JSON line, its changes cut to what fits git's stdin.
     static func message(folder: RepoKey, request: VersionRequest, changes: [TreeChange], leftOut: Int) -> String {
-        let head = "\(subject)\n\n{\"heres\":1,\"folder\":\(json(folder.path)),\"trigger\":\(json(request.trigger.rawValue)),"
+        let from = request.from.map { ",\"from\":\(Int($0.timeIntervalSince1970.rounded(.down)))" } ?? ""
+        let head = "\(subject)\n\n{\"heres\":1,\"folder\":\(json(folder.path)),\"trigger\":\(json(request.trigger.rawValue))\(from),"
             + "\"agent\":\(request.agent.map(json) ?? "null"),\"changes\":["
         // the tail with every change counted as more is the longest it gets
         let longestTail = "],\"more\":\(changes.count),\"leftOut\":\(leftOut)}\n".utf8.count
@@ -194,10 +199,7 @@ extension GitClient {
             }
         }
         if !inHistory { try copyIndex(to: index) }
-        let (large, unborn) = try await untrackedToLeaveOut(index: index.path)
-        try KeptVersions.checkLeftOut(large + unborn)
-        _ = try await git(.addAll(index: index.path, leavingOut: large + unborn))
-        let tree = try Self.objectID(try await git(.writeTree(index: index.path)), command: "write-tree")
+        let (tree, large) = try await stageWorktree(index: index)
 
         let head = try await resolveCommit(Revision("HEAD"))
         let base = inHistory ? head : try await newestVersion(of: folder, recordedOn: head) ?? head
@@ -211,6 +213,21 @@ extension GitClient {
         _ = try await git(.createRef(ref, at: hash))
         if inHistory { _ = try await git(.moveHead(to: hash)) }
         return KeptVersion(hash: hash, ref: ref, tree: tree.value, base: base, changeCount: changes.count, leftOut: large.count)
+    }
+
+    /// The tree of the worktree's files as recording would take them, written with a temporary index; writes objects only.
+    public func currentTree(temporaryFolder: URL) async throws(GitError) -> String {
+        try await worktreeTree(temporaryFolder: temporaryFolder).value
+    }
+
+    /// `currentTree` as an object id.
+    func worktreeTree(temporaryFolder: URL) async throws(GitError) -> CommitHash {
+        let index = temporaryFolder.appendingPathComponent("heres-index-\(UUID().uuidString)")
+        defer {
+            for file in [index.path, index.path + ".lock"] { try? FileManager.default.removeItem(atPath: file) }
+        }
+        try copyIndex(to: index)
+        return try await stageWorktree(index: index).tree
     }
 
     /// Deletes, per folder, the versions retention doesn't keep, then prunes a folder's history; returns how many it deleted.
@@ -260,6 +277,14 @@ extension GitClient {
         }
     }
 
+    // stages the worktree's files into the index, leaving out large untracked files and unborn embedded repositories, and writes its tree
+    private func stageWorktree(index: URL) async throws(GitError) -> (tree: CommitHash, large: [RepoPath]) {
+        let (large, unborn) = try await untrackedToLeaveOut(index: index.path)
+        try KeptVersions.checkLeftOut(large + unborn)
+        _ = try await git(.addAll(index: index.path, leavingOut: large + unborn))
+        return (try Self.objectID(try await git(.writeTree(index: index.path)), command: "write-tree"), large)
+    }
+
     // untracked files over the limit, and embedded repositories without a commit, which `add` refuses
     private func untrackedToLeaveOut(index: String) async throws(GitError) -> (large: [RepoPath], unborn: [RepoPath]) {
         var large: [RepoPath] = [], unborn: [RepoPath] = []
@@ -275,7 +300,7 @@ extension GitClient {
         return (large, unborn)
     }
 
-    private func newestVersion(of folder: RepoKey, recordedOn head: CommitHash?) async throws(GitError) -> CommitHash? {
+    func newestVersion(of folder: RepoKey, recordedOn head: CommitHash?) async throws(GitError) -> CommitHash? {
         let output = try await git(.newestVersion(of: folder))
         guard !output.isEmpty else { return nil }
         let fields = output.dropLast().split(separator: "\u{0}", omittingEmptySubsequences: false)

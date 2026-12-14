@@ -1,15 +1,18 @@
 /** Heres' versions: reading the versions reply, and a version's summary. */
 
 import { changesSummary } from './changes-summary.js';
+import { formatDate } from './format.js';
 import { fill } from './words.js';
 
-/** @typedef {{ hash: string, folderId: string, folder: string, base: string|null, time: number, trigger: string, agent: string|null,
-               changes: { status: string, path: string }[], more: number, leftOut: number }} Version */
+/** @typedef {{ hash: string, folderId: string, folder: string, base: string|null, time: number, trigger: string, from?: number,
+               agent: string|null, changes: { status: string, path: string }[], more: number, leftOut: number }} Version */
 
 const REF = /^refs\/heres\/versions\/([0-9a-f]{16})\/(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 const FULL_HASH = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 const SUBJECT = 'Version kept by Heres';
-const TRIGGERS = new Set(['settled', 'continuing', 'turn', 'opened']);
+const TRIGGERS = new Set(['settled', 'continuing', 'turn', 'opened', 'beforeGetBack', 'gotBack', 'undoneGetBack']);
+// the triggers of Get back's versions, which hold `from`: the time of the version it got back
+const FROM_TRIGGERS = new Set(['beforeGetBack', 'gotBack']);
 const STATUSES = new Set(['A', 'D', 'M', 'T']);
 const FIELDS = 5;
 
@@ -63,11 +66,11 @@ export function versionEntries(versions, words) {
 }
 
 /** A version's details for its timeline card: who made it, why Heres recorded it, and the large files left out, null without any. */
-export function versionDetails(version, words) {
+export function versionDetails(version, words, now) {
   const texts = words.keptVersions;
   return {
     who: version.agent ?? words.timeline.heres,
-    why: texts[version.trigger],
+    why: FROM_TRIGGERS.has(version.trigger) ? fill(texts[version.trigger], { date: formatDate(version.from, now) }) : texts[version.trigger],
     leftOut: version.leftOut === 0 ? null : fill(texts.leftOut, { count: version.leftOut }),
   };
 }
@@ -107,14 +110,23 @@ function readRecord(message, ref) {
     }
   }
   if (record?.heres !== 1) throw malformed(`a Heres version, got ${ref}`);
-  const { folder, trigger, agent, changes, more, leftOut } = record;
+  const { folder, trigger, from, agent, changes, more, leftOut } = record;
   check(typeof folder === 'string' && folder !== '', 'folder', 'a path', folder, ref);
-  check(TRIGGERS.has(trigger), 'trigger', 'settled, continuing, turn or opened', trigger, ref);
+  check(TRIGGERS.has(trigger), 'trigger', 'settled, continuing, turn, opened, beforeGetBack, gotBack or undoneGetBack', trigger, ref);
+  if (FROM_TRIGGERS.has(trigger)) check(Number.isInteger(from) && from >= 0, 'from', `a Unix time for ${trigger}`, from, ref);
   check(agent === null || typeof agent === 'string', 'agent', 'a name or null', agent, ref);
   check(Array.isArray(changes) && changes.every(isChange), 'changes', 'a list of statuses A, D, M or T with paths', changes, ref);
   check(Number.isInteger(more) && more >= 0, 'more', 'a count', more, ref);
   check(Number.isInteger(leftOut) && leftOut >= 0, 'leftOut', 'a count', leftOut, ref);
-  return { folder, trigger, agent, changes: changes.map(([status, path]) => ({ status, path })), more, leftOut };
+  return {
+    folder,
+    trigger,
+    ...(FROM_TRIGGERS.has(trigger) && { from }),
+    agent,
+    changes: changes.map(([status, path]) => ({ status, path })),
+    more,
+    leftOut,
+  };
 }
 
 function isChange(change) {

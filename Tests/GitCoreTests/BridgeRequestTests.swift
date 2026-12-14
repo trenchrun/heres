@@ -1127,6 +1127,14 @@ private func saveCopyParams(name: String = "site-bbbbbbb.zip", extra: [String: J
         ), label: "“Draft intro”"))
     }
 
+    @Test func getBackDecodesANullHEADAsTheUnbornHEADThePageShowed() throws {
+        let params = getBackParams(extra: ["head": .null])
+
+        #expect(try BridgeRequest.decode(kind: "getBack", params: params) == .getBack(GetBackRequest(
+            head: nil, source: try CommitHash(hashB), scope: .all, agentSession: false
+        ), label: "“Draft intro”"))
+    }
+
     @Test func getBackDecodesAFile() throws {
         let request = try BridgeRequest.decode(kind: "getBack", params: getBackParams(extra: ["file": .string("docs/a b.md")]))
 

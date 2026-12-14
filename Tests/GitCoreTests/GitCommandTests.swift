@@ -65,7 +65,11 @@ private func actionCommands() throws -> [GitCommand] {
         .restore(from: try CommitHash(commitA), path: nil), .restore(from: try CommitHash(commitA), path: try RepoPath("a.txt")),
         .stashPush(message: "m", path: try RepoPath("a.txt")), .archive(try CommitHash(commitA), prefix: "a", to: "/out/a.zip"),
         .filteredBlob(try CommitHash(commitA), path: try RepoPath("a.txt")),
-    ] + (try recordingCommands()) + (try historyCommands())
+    ] + (try recordingCommands()) + (try historyCommands()) + (try keptGetBackCommands())
+}
+
+private func keptGetBackCommands() throws -> [GitCommand] {
+    [.readTree(try CommitHash(commitA), index: "/tmp/index"), .restore(from: try CommitHash(commitA), path: nil, index: "/tmp/index")]
 }
 
 private func historyCommands() throws -> [GitCommand] {
@@ -348,6 +352,20 @@ private func stashEntry() throws -> StashEntry {
         ])
     }
 
+    @Test func restoreThroughATemporaryIndexRestoresAsWithTheIndexWithoutHooksOrASplitIndex() throws {
+        let command = GitCommand.restore(from: try CommitHash(commitA), path: try RepoPath("-a.txt"), index: "/tmp/index")
+        #expect(command.arguments == global + hooksOff + ["-c", "core.splitIndex=false"] + [
+            "restore", "--source=\(commitA)", "--staged", "--worktree", "--no-recurse-submodules", "--", "-a.txt",
+        ])
+        #expect(command.environment == ["GIT_INDEX_FILE": "/tmp/index"])
+    }
+
+    @Test func readTreeFillsTheTemporaryIndexWithTheCommitsTreeAfterEndOfOptionsWithoutHooksOrASplitIndex() throws {
+        let command = GitCommand.readTree(try CommitHash(commitA), index: "/tmp/index")
+        #expect(command.arguments == global + hooksOff + ["-c", "core.splitIndex=false"] + ["read-tree", "--end-of-options", commitA])
+        #expect(command.environment == ["GIT_INDEX_FILE": "/tmp/index"])
+    }
+
     @Test func archiveWritesAZipUnderTheFolderToTheFileWithTheCommitAfterEndOfOptions() throws {
         #expect(GitCommand.archive(try CommitHash(commitA), prefix: "-site", to: "/out/-site.zip").arguments == global + [
             "archive", "--format=zip", "--prefix=-site/", "--output=/out/-site.zip", "--end-of-options", commitA,
@@ -439,9 +457,11 @@ private func stashEntry() throws -> StashEntry {
         #expect(command.input == "delete \(first.value) \(commitA)\ndelete \(second.value) \(commitC)\n")
     }
 
-    @Test func onlyTheRecordingCommandsAndTheHistorysInitAndFetchCarryTheirOwnEnvironment() throws {
+    @Test func onlyTheRecordingCommandsTheHistorysInitAndFetchAndTheTemporaryIndexRestoreCarryTheirOwnEnvironment() throws {
         #expect(try readCommands().allSatisfy { $0.environment.isEmpty })
-        #expect(try actionCommands().filter { !$0.environment.isEmpty }.map(\.subcommand) == [.status, .add, .writeTree, .commitTree, .`init`, .fetch])
+        #expect(try actionCommands().filter { !$0.environment.isEmpty }.map(\.subcommand) == [
+            .status, .add, .writeTree, .commitTree, .`init`, .fetch, .readTree, .restore,
+        ])
     }
 
     @Test func defaultBranchGetsTheUsersInitDefaultBranchAndAllowsExitOneForAnUnsetKey() {

@@ -97,6 +97,19 @@ private func tools(words: String?) -> ResolvedTools {
         #expect(changed.detail == "docs/a.md changes to match this commit, staged. Uncommitted changes are stashed first, and Undo brings them back.")
     }
 
+    @Test func aQuestionWhereVersionsKeepTheFilesSaysTheyAreKeptInsteadOfSetAside() throws {
+        let all = GetBackQuestion(scope: .all, setsAside: false, agentSession: false, keeps: true)
+        let file = GetBackQuestion(scope: .file(try RepoPath("docs/a.md")), setsAside: true, agentSession: false, keeps: true)
+
+        let plain = AppWords.getBackQuestion(all, label: "“Intro”", folder: "site", tools(words: "plainWords")).detail
+        let git = AppWords.getBackQuestion(file, label: "abc1234", folder: "site", nil).detail
+
+        #expect(plain == "The files in “site” change to how they were in this version. "
+            + "Your files as they are now are kept as a version first, and Undo puts them back.")
+        #expect(git == "docs/a.md changes to match this commit, staged. "
+            + "The files as they are now are kept as a Heres version first, and Undo brings them back.")
+    }
+
     @Test func anAgentSessionAddsItsLineAfterTheSetAsideLine() {
         let question = GetBackQuestion(scope: .all, setsAside: true, agentSession: true)
 

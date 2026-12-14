@@ -58,6 +58,7 @@ const SWITCH_REPLIES = {
 const GET_BACK_REPLIES = {
   clean: { gotBack: true, stash: null, undo: 'mock-undo' },
   stashed: { gotBack: true, stash: 'stash@{0}', undo: 'mock-undo' },
+  kept: { gotBack: true, stash: null, undo: 'mock-undo' },
   cancelled: { gotBack: false },
 };
 // GitCore's and the bridge's refusals, which ?actionError=getBack, undoGetBack and saveCopy reply with
@@ -66,6 +67,8 @@ const VERSION_ERRORS = {
   undoGetBack: 'Files changed since Heres got the version back. Your earlier changes are in stash@{0}.',
   saveCopy: 'The saved file is no longer there.',
 };
+// the refusal of an Undo where versions keep the files, which names no stash
+const KEPT_UNDO_ERROR = 'Files changed since Heres got the version back.';
 // BridgeReply's message for contentsNotDownloaded
 const NOT_DOWNLOADED = "This partial clone doesn't have these files' contents yet; they need downloading from its remote.";
 // a failed write of the state file, which ?sendError replies to sendSelection with, and ?reviewError to setReview and sendReview
@@ -283,7 +286,7 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay, connectD
     }
     if (kind === 'getBack' || kind === 'undoGetBack' || kind === 'saveCopy') {
       await new Promise((done) => setTimeout(done, actionDelay));
-      return mockVersionAction(kind, params, { failing: actionError === kind, outcome: getBackReply });
+      return mockVersionAction(kind, params, { failing: actionError === kind, outcome: getBackReply, now });
     }
     if (kind === 'revealSaved') return { ok: true, data: {} };
     if (kind === 'createBranch') {
@@ -752,12 +755,12 @@ function mockSwitch({ target }, { failing, outcome }) {
   return { ok: true, data: { switched: true, branch, ...(outcome === null ? {} : SWITCH_REPLIES[outcome]) } };
 }
 
-// Undo restores a stash when the Get back set one aside; recorded replies stay as they were
-function mockVersionAction(kind, { name }, { failing, outcome }) {
-  if (!Object.hasOwn(GET_BACK_REPLIES, outcome)) return failure('invalidRequest', 'Invalid getBackReply: expected clean, stashed or cancelled.');
-  if (failing) return failure('gitFailed', VERSION_ERRORS[kind]);
-  if (kind === 'getBack') return { ok: true, data: GET_BACK_REPLIES[outcome] };
-  if (kind === 'undoGetBack') return { ok: true, data: { stash: outcome === 'clean' ? null : { restored: true } } };
+// Undo restores a stash when the Get back set one aside; a kept Get back's version before is recorded now; recorded replies stay as they were
+function mockVersionAction(kind, { name }, { failing, outcome, now }) {
+  if (!Object.hasOwn(GET_BACK_REPLIES, outcome)) return failure('invalidRequest', 'Invalid getBackReply: expected clean, stashed, kept or cancelled.');
+  if (failing) return failure('gitFailed', kind === 'undoGetBack' && outcome === 'kept' ? KEPT_UNDO_ERROR : VERSION_ERRORS[kind]);
+  if (kind === 'getBack') return { ok: true, data: { ...GET_BACK_REPLIES[outcome], ...(outcome === 'kept' && { before: Math.floor(now() / 1000) }) } };
+  if (kind === 'undoGetBack') return { ok: true, data: { stash: outcome === 'clean' || outcome === 'kept' ? null : { restored: true } } };
   return { ok: true, data: { saved: 'mock-saved', name } };
 }
 

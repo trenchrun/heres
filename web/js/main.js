@@ -2178,7 +2178,8 @@ function showFileActions(change, { x, y }) {
 // the app asks in a sheet first, for a file only when its changes or an agent's session call for it; a cancelled sheet changes nothing
 async function getBack(hash, file = null) {
   const blocker = actionBlocker('getBack');
-  if (blocker !== null || state.refs.head.hash === null) {
+  // without a commit, Get back keeps the files as versions, so only a folder that keeps them gets versions back
+  if (blocker !== null || (state.refs.head.hash === null && !state.kept?.on)) {
     showNotice(blocker ?? state.words.versionActions.unborn);
     return;
   }
@@ -2190,7 +2191,8 @@ async function getBack(hash, file = null) {
   let reply = null;
   let error = null;
   try {
-    const params = { head: { branch: head.ref, commit: head.hash }, source: hash, ...(file !== null && { file }), label, agentSession };
+    const shown = head.hash === null ? null : { branch: head.ref, commit: head.hash };
+    const params = { head: shown, source: hash, ...(file !== null && { file }), label, agentSession };
     reply = await bridge.request('getBack', params);
   } catch (failure) {
     error = failure.message;
@@ -2224,7 +2226,7 @@ async function undoGetBack(action) {
   }
   state.running = null;
   showSync();
-  const result = undoNotice(outcome, state.words);
+  const result = undoNotice(outcome, state.words, { before: action.before ?? null, now: Date.now() });
   showNotice(result.text, { failure: result.failure });
   reload();
 }

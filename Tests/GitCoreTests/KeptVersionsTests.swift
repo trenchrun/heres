@@ -215,6 +215,22 @@ private let utc = calendar("UTC")
             """)
     }
 
+    @Test func aGetBackVersionsMessageRecordsTheTimeOfTheVersionItTookFilesFromAfterItsTrigger() async throws {
+        let repo = try keptRepo()
+        defer { try? repo.remove() }
+        try repo.write("a.txt", "a2\n")
+        let client = try await open(repo)
+        let request = VersionRequest(
+            trigger: .gotBack, agent: nil, at: Date(timeIntervalSince1970: TimeInterval(recordedAt)), temporaryFolder: try temporaryFolder(repo),
+            from: Date(timeIntervalSince1970: 1_700_000_000.9)
+        )
+
+        let version = try #require(try await client.recordVersion(request))
+
+        let folder = RepoKey(root: repo.root.path).path, message = try await commit(client, version).message
+        #expect(message.contains("{\"heres\":1,\"folder\":\"\(folder)\",\"trigger\":\"gotBack\",\"from\":1700000000,\"agent\":null,"))
+    }
+
     @Test func theVersionIsByHeresAtTheRecordingTimeWhateverTheRepositorysIdentity() async throws {
         let repo = try keptRepo()
         defer { try? repo.remove() }

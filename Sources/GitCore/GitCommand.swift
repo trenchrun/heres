@@ -8,7 +8,7 @@ public struct GitCommand: Sendable, Hashable {
         case revParse = "rev-parse", revList = "rev-list", forEachRef = "for-each-ref", log, diffTree = "diff-tree", diffIndex = "diff-index", diff
         case catFile = "cat-file", remote, fetch, merge, status, mergeBase = "merge-base", worktree, config, branch, `switch`, stash
         case lsTree = "ls-tree", lsFiles = "ls-files", grep, restore, archive
-        case add, writeTree = "write-tree", commitTree = "commit-tree", updateRef = "update-ref", `init`, gc
+        case add, writeTree = "write-tree", commitTree = "commit-tree", updateRef = "update-ref", `init`, gc, readTree = "read-tree"
     }
 
     /// Options before every subcommand, overriding the user config that changes output; `stashPush(message:)` leaves out `--literal-pathspecs`.
@@ -396,10 +396,22 @@ public struct GitCommand: Sendable, Hashable {
 
     /// Writes: makes the index and working files at a path, or `.` for the whole tree, as a commit has them, removing tracked files it lacks.
     public static func restore(from commit: CommitHash, path: RepoPath?) -> GitCommand {
-        // `.` from the top level is the whole tree: literal pathspecs match no file with `:/`
+        GitCommand(.restore, restoreArguments(commit, path: path), writes: true, timeout: actionTimeout)
+    }
+
+    /// Writes: `restore(from:path:)` through a temporary index in place of the repository's, without hooks.
+    public static func restore(from commit: CommitHash, path: RepoPath?, index: String) -> GitCommand {
         GitCommand(
-            .restore, ["--source=" + commit.value, "--staged", "--worktree", "--no-recurse-submodules", "--", path?.value ?? "."],
-            writes: true, timeout: actionTimeout
+            .restore, restoreArguments(commit, path: path), config: hooksOff + ["-c", "core.splitIndex=false"], writes: true, timeout: actionTimeout,
+            environment: ["GIT_INDEX_FILE": index]
+        )
+    }
+
+    /// Writes: fills a temporary index with a commit's tree, without hooks.
+    public static func readTree(_ commit: CommitHash, index: String) -> GitCommand {
+        GitCommand(
+            .readTree, ["--end-of-options", commit.value], config: hooksOff + ["-c", "core.splitIndex=false"], writes: true, timeout: actionTimeout,
+            environment: ["GIT_INDEX_FILE": index]
         )
     }
 
@@ -527,6 +539,11 @@ public struct GitCommand: Sendable, Hashable {
     private static func localName(_ branch: RefName) -> String {
         precondition(branch.value.hasPrefix("refs/heads/"), "only local branches are switched to or created")
         return String(branch.value.dropFirst("refs/heads/".count))
+    }
+
+    // `.` from the top level is the whole tree: literal pathspecs match no file with `:/`
+    private static func restoreArguments(_ commit: CommitHash, path: RepoPath?) -> [String] {
+        ["--source=" + commit.value, "--staged", "--worktree", "--no-recurse-submodules", "--", path?.value ?? "."]
     }
 
     private static func changesArguments(_ hash: CommitHash, parent: Parent, emptyTree: String) -> [String] {

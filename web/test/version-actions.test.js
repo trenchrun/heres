@@ -148,8 +148,61 @@ test('getBackNotice for a file carries Undo with the reply\'s id', () => {
   assert.deepEqual(getBackNotice({ gotBack: true, stash: null, undo: 'u2' }, 'x', plain, 'a.md').action, { title: 'Undo', undo: 'u2' });
 });
 
+test('getBackNotice where versions keep the files says they were kept, and carries Undo with the time of the version before', () => {
+  const reply = { gotBack: true, stash: null, undo: 'u1', before: time };
+
+  assert.deepEqual(
+    [
+      getBackNotice(reply, '1f2e3d4c “Fix”', git),
+      getBackNotice(reply, '“Fix” from Today 14:00', plain).text,
+      getBackNotice(reply, '1f2e3d4c “Fix”', git, 'src/a.js').text,
+      getBackNotice(reply, '“Fix” from Today 14:00', plain, 'notes.md').text,
+    ],
+    [
+      {
+        text: 'Restored files from 1f2e3d4c “Fix”; the files before are kept as a Heres version.',
+        failure: false,
+        action: { title: 'Undo', undo: 'u1', before: time },
+      },
+      'Got back “Fix” from Today 14:00. Your files as they were are kept as a version.',
+      'Restored src/a.js from 1f2e3d4c “Fix”; the files before are kept as a Heres version.',
+      'Got back notes.md as it was in “Fix” from Today 14:00. Your files as they were are kept as a version.',
+    ],
+  );
+});
+
+test('getBackNotice without an Undo says the files were already as in the version, and offers no Undo', () => {
+  const reply = { gotBack: true, stash: null, undo: null, before: time };
+
+  assert.deepEqual(
+    [getBackNotice(reply, '“Fix” from Today 14:00', plain), getBackNotice(reply, '1f2e3d4c “Fix”', git, 'src/a.js').text],
+    [{ text: 'Your files were already as in “Fix” from Today 14:00.', failure: false, action: null }, 'src/a.js was already as in 1f2e3d4c “Fix”.'],
+  );
+});
+
 test('getBackNotice is null when the sheet was cancelled', () => {
   assert.equal(getBackNotice({ gotBack: false }, 'x', git), null);
+});
+
+test('undoNotice where versions kept the files says they are back, and a failure names the version holding them', () => {
+  const kept = { before: time, now };
+  const failed = { error: 'Files changed since Heres got the version back.' };
+  const date = formatDate(time, now);
+
+  assert.deepEqual(
+    [
+      undoNotice({ reply: { stash: null } }, plain, kept),
+      undoNotice({ reply: { stash: null } }, git, kept),
+      undoNotice(failed, plain, kept),
+      undoNotice(failed, git, kept),
+    ],
+    [
+      { text: 'Your files are back as they were.', failure: false },
+      { text: 'Undid the restore; the files are back as they were.', failure: false },
+      { text: `Files changed since Heres got the version back. Your earlier files are the version from ${date} in the timeline.`, failure: true },
+      { text: `Files changed since Heres got the version back. The earlier files are the Heres version from ${date}.`, failure: true },
+    ],
+  );
 });
 
 test('undoNotice says the restore was undone, and whether the changes came back', () => {

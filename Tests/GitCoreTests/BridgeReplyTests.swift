@@ -204,6 +204,16 @@ private let repo = URL(fileURLWithPath: "/tmp/repo")
             == .success(["gotBack": .bool(true), "stash": .string("stash@{0}"), "undo": .string("U1")]))
     }
 
+    @Test func aGetBackKeepingTheFilesAsVersionsRepliesWithTheTimeOfTheVersionBefore() {
+        #expect(BridgeReply.getBack((stash: nil, undo: "U1"), before: Date(timeIntervalSince1970: 1_800_000_600))
+            == .success(["gotBack": .bool(true), "stash": .null, "undo": .string("U1"), "before": .number(1_800_000_600)]))
+    }
+
+    @Test func aGetBackThatLeftTheFilesAsTheyWereRepliesWithANullUndo() {
+        #expect(BridgeReply.getBack((stash: nil, undo: nil), before: Date(timeIntervalSince1970: 1_800_000_060))
+            == .success(["gotBack": .bool(true), "stash": .null, "undo": .null, "before": .number(1_800_000_060)]))
+    }
+
     @Test func anUndoWithoutAStashRepliesWithANullStash() {
         #expect(BridgeReply.undoGetBack(nil) == .success(["stash": .null]))
     }

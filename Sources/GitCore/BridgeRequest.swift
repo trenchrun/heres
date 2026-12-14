@@ -199,7 +199,8 @@ public enum BridgeRequest: Sendable, Equatable {
             guard (1...getBackLabelLimit).contains(label.count) else { throw .invalidRequest(field: "label", reason: "expected 1 to 200 characters") }
             let scope: GetBackScope = params.isPresent("file") ? .file(try params.path("file")) : .all
             let request = GetBackRequest(
-                head: try params.shownHead("head"), source: try params.fullLengthHash("source"), scope: scope, agentSession: try params.bool("agentSession")
+                head: params.isPresent("head") ? try params.shownHead("head") : nil, source: try params.fullLengthHash("source"), scope: scope,
+                agentSession: try params.bool("agentSession")
             )
             return .getBack(request, label: label)
         case "undoGetBack":

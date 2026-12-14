@@ -1,3 +1,5 @@
+import Foundation
+
 /// A reply to the web UI: `{ ok: true, data }`, or `{ ok: false, error: { code, message } }`.
 public enum BridgeReply: Sendable, Equatable {
     case success([String: JSONValue])
@@ -74,10 +76,14 @@ public enum BridgeReply: Sendable, Equatable {
         return .success(data)
     }
 
-    /// The `getBack` reply: `{ gotBack: false }` when an answer cancelled it, else `{ gotBack: true, stash: <name> | null, undo: <id> }`.
-    public static func getBack(_ done: (stash: String?, undo: String)?) -> BridgeReply {
+    /// The `getBack` reply: `{ gotBack: false }` when cancelled, else `{ gotBack: true, stash: <name> | null, undo: <id> | null, before?: <Unix time> }`.
+    public static func getBack(_ done: (stash: String?, undo: String?)?, before: Date? = nil) -> BridgeReply {
         guard let done else { return .success(["gotBack": .bool(false)]) }
-        return .success(["gotBack": .bool(true), "stash": done.stash.map(JSONValue.string) ?? .null, "undo": .string(done.undo)])
+        var data: [String: JSONValue] = [
+            "gotBack": .bool(true), "stash": done.stash.map(JSONValue.string) ?? .null, "undo": done.undo.map(JSONValue.string) ?? .null,
+        ]
+        if let before { data["before"] = .number(before.timeIntervalSince1970.rounded(.down)) }
+        return .success(data)
     }
 
     /// The `undoGetBack` reply: `{ stash: null }` without a stash, else `{ stash: { restored, name?, message? } }`.

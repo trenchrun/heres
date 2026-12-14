@@ -379,15 +379,22 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         guard !isClosed else { return Self.windowClosed }
         let result: GetBackResult?
         do throws(GitError) {
-            result = try await client.getBack(request) { question in await self.askGetBack(question, label: label) }
+            result = try await client.getBack(request, keeping: versionKeeping) { question in await self.askGetBack(question, label: label) }
         } catch {
             return BridgeReply(error)
         }
         guard !isClosed else { return Self.windowClosed }
         guard let result else { return .getBack(nil) }
+        guard let undo = result.undo else { return .getBack((stash: result.stashName, undo: nil), before: result.before) }
         let id = UUID().uuidString
-        undoEntry = (id, result.undo)
-        return .getBack((stash: result.stashName, undo: id))
+        undoEntry = (id, undo)
+        return .getBack((stash: result.stashName, undo: id), before: result.before)
+    }
+
+    // Get back keeps the files as versions in a folder's history, and in a repository without commits that keeps versions
+    private var versionKeeping: VersionKeeping? {
+        guard client.repo.history == "heres" || keeper.keeps(repository: RepoKey(root: client.repo.commonDir)) else { return nil }
+        return VersionKeeping(temporaryFolder: FileManager.default.temporaryDirectory) { Date() }
     }
 
     // the entry is taken while Undo runs, so a second request can't run it too, and put back when Undo fails, since nothing changed
@@ -396,7 +403,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         guard let entry = undoEntry, entry.id == id else { return Self.unknownID }
         undoEntry = nil
         do throws(GitError) {
-            return .undoGetBack(try await client.undoGetBack(entry.undo))
+            return .undoGetBack(try await client.undoGetBack(entry.undo, keeping: versionKeeping))
         } catch {
             if !isClosed, undoEntry == nil { undoEntry = entry }
             return BridgeReply(error)

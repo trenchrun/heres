@@ -967,6 +967,20 @@ test('mock getBackReply=stashed sets the changes aside, and undoGetBack restores
   assert.deepEqual(await bridge.request('undoGetBack', { undo: 'mock-undo' }), { stash: { restored: true } });
 });
 
+test('mock getBackReply=kept keeps the files as versions, replying with the time of the version before, and undoGetBack has no stash', async () => {
+  const bridge = createBridge(new URL('?mock&getBackReply=kept', page), { fetch: readWebFile, actionDelay: 0, agentDelay: 0, now: () => 1_800_000_000_500 });
+
+  assert.deepEqual(await bridge.request('getBack', getBackParams), { gotBack: true, stash: null, undo: 'mock-undo', before: 1_800_000_000 });
+  assert.deepEqual(await bridge.request('undoGetBack', { undo: 'mock-undo' }), { stash: null });
+});
+
+test('mock getBackReply=kept with actionError=undoGetBack refuses Undo without naming a stash', async () => {
+  await assert.rejects(mockBridge('?mock&getBackReply=kept&actionError=undoGetBack').request('undoGetBack', { undo: 'mock-undo' }), {
+    code: 'gitFailed',
+    message: 'Files changed since Heres got the version back.',
+  });
+});
+
 test('mock getBackReply=cancelled replies that the sheet cancelled it', async () => {
   assert.deepEqual(await mockBridge('?mock&getBackReply=cancelled').request('getBack', getBackParams), { gotBack: false });
 });
@@ -974,7 +988,7 @@ test('mock getBackReply=cancelled replies that the sheet cancelled it', async ()
 test('mock getBackReply with an unknown reply fails getBack, naming getBackReply', async () => {
   await assert.rejects(mockBridge('?mock&getBackReply=other').request('getBack', getBackParams), {
     code: 'invalidRequest',
-    message: 'Invalid getBackReply: expected clean, stashed or cancelled.',
+    message: 'Invalid getBackReply: expected clean, stashed, kept or cancelled.',
   });
 });
 

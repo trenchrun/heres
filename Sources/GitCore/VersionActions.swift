@@ -16,12 +16,13 @@ public enum GetBackScope: Sendable, Equatable {
 
 /// A Get back as the page asks for it: the HEAD it showed, the commit to take files from, the scope, and whether a Claude Code session works in the worktree.
 public struct GetBackRequest: Sendable, Equatable {
-    public let head: ShownHead
+    /// Nil when the page showed an unborn HEAD.
+    public let head: ShownHead?
     public let source: CommitHash
     public let scope: GetBackScope
     public let agentSession: Bool
 
-    public init(head: ShownHead, source: CommitHash, scope: GetBackScope, agentSession: Bool) {
+    public init(head: ShownHead?, source: CommitHash, scope: GetBackScope, agentSession: Bool) {
         self.head = head
         self.source = source
         self.scope = scope
@@ -35,37 +36,47 @@ public struct GetBackQuestion: Sendable, Equatable {
     /// True when the scope holds changes not saved as a version yet, untracked files included.
     public let setsAside: Bool
     public let agentSession: Bool
+    /// True when the files are kept as a version first instead of set aside.
+    public let keeps: Bool
 
-    public init(scope: GetBackScope, setsAside: Bool, agentSession: Bool) {
+    public init(scope: GetBackScope, setsAside: Bool, agentSession: Bool, keeps: Bool = false) {
         self.scope = scope
         self.setsAside = setsAside
         self.agentSession = agentSession
+        self.keeps = keeps
     }
 }
 
-/// What Undo needs: HEAD and the scope's status right after the Get back, and its stash.
-public struct UndoGetBack: Sendable, Equatable {
-    public let head: CommitHash
-    public let scope: GetBackScope
-    public let status: String
-    public let stash: CommitHash?
-
-    public init(head: CommitHash, scope: GetBackScope, status: String, stash: CommitHash?) {
-        self.head = head
-        self.scope = scope
-        self.status = status
-        self.stash = stash
-    }
+/// What Undo needs: HEAD, the scope's status right after the Get back and its stash; or, where versions keep the files, the versions before and after it.
+public enum UndoGetBack: Sendable, Equatable {
+    case stash(head: CommitHash, scope: GetBackScope, status: String, stash: CommitHash?)
+    case kept(scope: GetBackScope, before: CommitHash, after: CommitHash)
 }
 
-/// A finished Get back: the stash's name when changes were set aside, and what Undo needs.
+/// A finished Get back: the stash's name when changes were set aside, what Undo needs, and the time of the version keeping the files from before.
 public struct GetBackResult: Sendable, Equatable {
     public let stashName: String?
-    public let undo: UndoGetBack
+    /// Nil when the files were already as in the version.
+    public let undo: UndoGetBack?
+    /// Set where versions keep the files instead of a stash.
+    public let before: Date?
 
-    public init(stashName: String?, undo: UndoGetBack) {
+    public init(stashName: String?, undo: UndoGetBack?, before: Date? = nil) {
         self.stashName = stashName
         self.undo = undo
+        self.before = before
+    }
+}
+
+/// How Get back records versions where it keeps the files instead of stashing them: the folder of its temporary indexes, and the clock.
+public struct VersionKeeping: Sendable {
+    /// An existing folder outside the repository.
+    public let temporaryFolder: URL
+    public let now: @Sendable () -> Date
+
+    public init(temporaryFolder: URL, now: @escaping @Sendable () -> Date) {
+        self.temporaryFolder = temporaryFolder
+        self.now = now
     }
 }
 
@@ -73,23 +84,30 @@ extension GitClient {
     private static let regularModes: Set<Substring> = ["100644", "100755"]
     private static let symlinkMode: Substring = "120000", submoduleMode: Substring = "160000"
     private static let listedCollisions = 5
+    private static let changedSince = "Files changed since Heres got the version back."
 
-    /// Gets files back from a commit; nil when the answer cancels it; throws `failed` with the refusal or git's message.
-    public func getBack(_ request: GetBackRequest, ask: @Sendable (GetBackQuestion) async -> Bool) async throws(GitError) -> GetBackResult? {
-        guard try await resolveCommit(Revision("HEAD")) != nil else { throw Self.refusal("Nothing is saved here yet.") }
-        _ = try await checkHead(request.head)
+    /// Gets files back from a commit, as versions with `keeping` in a history or while HEAD is unborn; nil if cancelled; throws `failed` with why.
+    public func getBack(
+        _ request: GetBackRequest, keeping: VersionKeeping? = nil, ask: @Sendable (GetBackQuestion) async -> Bool
+    ) async throws(GitError) -> GetBackResult? {
+        if try await keepsFiles() {
+            guard let keeping else { throw Self.refusal("Nothing is saved here yet.") }
+            return try await getBackKept(request, keeping: keeping, ask: ask)
+        }
+        guard let shown = request.head else { throw Self.refusal("HEAD moved since the page read it.") }
+        _ = try await checkHead(shown)
         guard let source = try await resolveCommit(Revision(request.source.value)) else {
             throw Self.refusal("\(request.source.value.prefix(7)) isn't a commit in this repository.")
         }
         let path = request.scope.path
-        if let path { try await checkFile(path, source: source, head: request.head.commit) }
+        if let path { try await checkFile(path, source: source, head: shown.commit) }
         try await checkIgnored(source: source, path: path)
 
         var setsAside = try await !git(.statusSnapshot(path: path)).isEmpty
         if path == nil || setsAside || request.agentSession {
             guard await ask(GetBackQuestion(scope: request.scope, setsAside: setsAside, agentSession: request.agentSession)) else { return nil }
             // HEAD and the files may change while the question shows
-            _ = try await checkHead(request.head)
+            _ = try await checkHead(shown)
             try await checkIgnored(source: source, path: path)
             setsAside = try await !git(.statusSnapshot(path: path)).isEmpty
         }
@@ -97,23 +115,146 @@ extension GitClient {
         do throws(GitError) {
             _ = try await git(.restore(from: source, path: path))
         } catch {
-            throw await revertRestore(error, head: request.head.commit, path: path, stash: stash)
+            throw await revertRestore(error, head: shown.commit, path: path, stash: stash)
         }
         let status = try await git(.statusSnapshot(path: path))
-        return GetBackResult(stashName: stash?.name, undo: UndoGetBack(head: request.head.commit, scope: request.scope, status: status, stash: stash?.hash))
+        return GetBackResult(stashName: stash?.name, undo: .stash(head: shown.commit, scope: request.scope, status: status, stash: stash?.hash))
     }
 
-    /// Undoes a Get back; returns what came of its stash, nil without one; throws `failed`, changing nothing, when anything changed since.
-    public func undoGetBack(_ undo: UndoGetBack) async throws(GitError) -> StashOutcome? {
-        let path = undo.scope.path
-        guard try await resolveCommit(Revision("HEAD")) == undo.head, try await git(.statusSnapshot(path: path)) == undo.status else {
-            var reason = "Files changed since Heres got the version back."
-            if let stash = undo.stash { reason += " Your earlier changes are in \(await stashName(stash))." }
+    /// Undoes a Get back, the kept form with `keeping`; returns what came of its stash, nil without one; throws `failed`, changing nothing, if files changed.
+    public func undoGetBack(_ undo: UndoGetBack, keeping: VersionKeeping? = nil) async throws(GitError) -> StashOutcome? {
+        switch undo {
+        case .kept(let scope, let before, let after):
+            guard let keeping else { throw Self.refusal(Self.changedSince) }
+            try await undoKept(scope: scope, before: before, after: after, keeping: keeping)
+            return nil
+        case .stash(let head, let scope, let status, let stash):
+            return try await undoStash(head: head, scope: scope, status: status, stash: stash)
+        }
+    }
+
+    private func undoStash(head: CommitHash, scope: GetBackScope, status: String, stash: CommitHash?) async throws(GitError) -> StashOutcome? {
+        let path = scope.path
+        guard try await resolveCommit(Revision("HEAD")) == head, try await git(.statusSnapshot(path: path)) == status else {
+            var reason = Self.changedSince
+            if let stash { reason += " Your earlier changes are in \(await stashName(stash))." }
             throw Self.refusal(reason)
         }
-        _ = try await git(.restore(from: undo.head, path: path))
-        guard let stash = undo.stash else { return nil }
+        _ = try await git(.restore(from: head, path: path))
+        guard let stash else { return nil }
         return await restoreStash(stash)
+    }
+
+    // a folder's history, and a repository whose HEAD is unborn, keep the files as versions before and after Get back instead of a stash
+    private func keepsFiles() async throws(GitError) -> Bool {
+        if repo.history == "heres" { return true }
+        return try await resolveCommit(Revision("HEAD")) == nil
+    }
+
+    private func getBackKept(
+        _ request: GetBackRequest, keeping: VersionKeeping, ask: @Sendable (GetBackQuestion) async -> Bool
+    ) async throws(GitError) -> GetBackResult? {
+        try await checkKeptHead(request.head)
+        guard let source = try await resolveCommit(Revision(request.source.value)) else {
+            throw Self.refusal("\(request.source.value.prefix(7)) isn't a commit in this repository.")
+        }
+        let path = request.scope.path
+        if let path { try await checkKeptFile(path, source: source) }
+        try await checkIgnored(source: source, path: path)
+
+        let changed = try await keptChanges(since: try await newestKept(), path: path, keeping: keeping)
+        if path == nil || changed || request.agentSession {
+            let question = GetBackQuestion(scope: request.scope, setsAside: changed, agentSession: request.agentSession, keeps: true)
+            guard await ask(question) else { return nil }
+            // HEAD and the files may change while the question shows
+            try await checkKeptHead(request.head)
+            try await checkIgnored(source: source, path: path)
+        }
+        let from = try await commitTimes(source).author, newest = try await newestKept()
+        var last: Date? = nil
+        if let newest { last = try await commitTimes(newest).committer }
+        let kept = try await recordKept(.beforeGetBack, agent: request.agentSession ? "Claude" : nil, from: from, after: &last, keeping: keeping)
+        let before = kept ?? newest, beforeTime = last
+        do throws(GitError) {
+            try await restoreKept(source, over: before, path: path, keeping: keeping)
+        } catch {
+            guard before != nil else { throw error }
+            throw .failed(exitCode: 0, stderr: Self.message(error) + "\nYour files as they were are kept as a version.")
+        }
+        guard let after = try await recordKept(.gotBack, agent: nil, from: from, after: &last, keeping: keeping), let before else {
+            return GetBackResult(stashName: nil, undo: nil, before: beforeTime)
+        }
+        return GetBackResult(stashName: nil, undo: .kept(scope: request.scope, before: before, after: after), before: beforeTime)
+    }
+
+    // refuses unless the files, or the scope's file, are still as Get back left them in `after`
+    private func undoKept(scope: GetBackScope, before: CommitHash, after: CommitHash, keeping: VersionKeeping) async throws(GitError) {
+        guard try await keepsFiles(), try await !keptChanges(since: after, path: scope.path, keeping: keeping) else {
+            throw Self.refusal(Self.changedSince)
+        }
+        try await restoreKept(before, over: after, path: scope.path, keeping: keeping)
+        var last: Date? = try await commitTimes(after).committer
+        _ = try await recordKept(.undoneGetBack, agent: nil, from: nil, after: &last, keeping: keeping)
+    }
+
+    // a history's HEAD moves with each version; an unborn HEAD must be what the page showed, and still unborn
+    private func checkKeptHead(_ shown: ShownHead?) async throws(GitError) {
+        guard repo.history != "heres" else { return }
+        guard shown == nil, try await resolveCommit(Revision("HEAD")) == nil else { throw Self.refusal("HEAD moved since the page read it.") }
+    }
+
+    // a path the source lacks is removed, so it must be a file in the folder
+    private func checkKeptFile(_ path: RepoPath, source: CommitHash) async throws(GitError) {
+        if let mode = try await entryMode(path, at: source) { return try Self.checkMode(mode, of: path) }
+        guard let type = Self.attributes(of: path, in: root)?[.type] as? FileAttributeType else { throw Self.refusal("\(path.value) isn't in this version.") }
+        guard type == .typeRegular || type == .typeSymbolicLink else { throw Self.refusal("\(path.value) isn't a file in this version.") }
+    }
+
+    // the folder's newest version: a history's HEAD, or the newest recorded while HEAD is unborn
+    private func newestKept() async throws(GitError) -> CommitHash? {
+        if repo.history == "heres" { return try await resolveCommit(Revision("HEAD")) }
+        return try await newestVersion(of: RepoKey(root: repo.root), recordedOn: nil)
+    }
+
+    private func keptChanges(since version: CommitHash?, path: RepoPath?, keeping: VersionKeeping) async throws(GitError) -> Bool {
+        let tree = try await worktreeTree(temporaryFolder: keeping.temporaryFolder)
+        let base = version.map(Parent.commit) ?? .emptyTree
+        let changes = try TreeChange.list(parsing: try await git(.treeChanges(from: base, to: tree, emptyTree: emptyTree)))
+        return changes.contains { path == nil || $0.path == path?.value }
+    }
+
+    // versions are ordered by their whole seconds, so each is recorded at least a second after the one before it
+    private func recordKept(
+        _ trigger: VersionTrigger, agent: String?, from: Date?, after last: inout Date?, keeping: VersionKeeping
+    ) async throws(GitError) -> CommitHash? {
+        let now = keeping.now()
+        let at = Date(timeIntervalSince1970: max(now, last.map { $0 + 1 } ?? now).timeIntervalSince1970.rounded(.down))
+        let request = VersionRequest(trigger: trigger, agent: agent, at: at, temporaryFolder: keeping.temporaryFolder, from: from)
+        guard let version = try await recordVersion(request) else { return nil }
+        last = at
+        return version.hash
+    }
+
+    // a history restores through its own index, which recording left as `base`; an unborn repository through a temporary one, leaving its own unchanged
+    private func restoreKept(_ source: CommitHash, over base: CommitHash?, path: RepoPath?, keeping: VersionKeeping) async throws(GitError) {
+        guard repo.history != "heres" else {
+            _ = try await git(.restore(from: source, path: path))
+            return
+        }
+        let index = keeping.temporaryFolder.appendingPathComponent("heres-index-\(UUID().uuidString)")
+        defer {
+            for file in [index.path, index.path + ".lock"] { try? FileManager.default.removeItem(atPath: file) }
+        }
+        if let base { _ = try await git(.readTree(base, index: index.path)) }
+        _ = try await git(.restore(from: source, path: path, index: index.path))
+    }
+
+    private func commitTimes(_ commit: CommitHash) async throws(GitError) -> (author: Date, committer: Date) {
+        let fields = try await git(.commit(commit)).split(separator: "\u{0}", maxSplits: 8, omittingEmptySubsequences: false)
+        guard fields.count == 9, let author = TimeInterval(fields[4]), let committer = TimeInterval(fields[7]) else {
+            throw Self.malformed("log", "a commit's fields with its author and committer times")
+        }
+        return (Date(timeIntervalSince1970: author), Date(timeIntervalSince1970: committer))
     }
 
     /// Writes a commit's files as a zip holding one folder, `prefix`, as a checkout writes them.
@@ -148,8 +289,12 @@ extension GitClient {
         var mode = try await entryMode(path, at: source)
         if mode == nil { mode = try await entryMode(path, at: head) }
         guard let mode else { throw Self.refusal("\(path.value) isn't in this version.") }
-        if mode == Self.submoduleMode { throw Self.refusal("\(path.value) is a submodule, which Heres doesn't get back.") }
-        guard Self.regularModes.contains(mode) || mode == Self.symlinkMode else { throw Self.refusal("\(path.value) isn't a file in this version.") }
+        try Self.checkMode(mode, of: path)
+    }
+
+    private static func checkMode(_ mode: Substring, of path: RepoPath) throws(GitError) {
+        if mode == submoduleMode { throw refusal("\(path.value) is a submodule, which Heres doesn't get back.") }
+        guard regularModes.contains(mode) || mode == symlinkMode else { throw refusal("\(path.value) isn't a file in this version.") }
     }
 
     // restoring replaces whatever is at a path the source writes, or at its folders, and deletes a folder in its way with its contents
