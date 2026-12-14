@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { blobIds, classify, splitRows, uncommittedBlobIds, unifiedRows } from '../js/diff-model.js';
+import { addsWholeFile, blobIds, classify, splitRows, uncommittedBlobIds, unifiedRows } from '../js/diff-model.js';
 import { findPatch, parsePatch } from '../js/diff-parse.js';
 import { parseBlobs, parseWorking } from '../js/parse.js';
 import { loadFixtures, recordedDiff, recordedUncommitted } from './helpers.js';
@@ -227,6 +227,21 @@ test('uncommittedBlobIds lists nothing for an untracked file or a staged added f
   const added = change({ status: 'A', oldMode: '000000', oldBlob: zeros, newBlob: zeros });
 
   assert.deepEqual([uncommittedBlobIds(untracked), uncommittedBlobIds(added)], [[], []]);
+});
+
+test('uncommittedBlobIds lists the base blob of an untracked file the base holds', () => {
+  const kept = { ...change({ newMode: null, newBlob: null }), untracked: true };
+
+  assert.deepEqual(uncommittedBlobIds(kept), ['a1b2c3d4']);
+});
+
+test('addsWholeFile is true only for an untracked file the base lacks', () => {
+  const untracked = (status) => ({ ...change({ status, newMode: null, newBlob: null }), untracked: true });
+
+  assert.deepEqual(
+    [addsWholeFile(untracked('A')), addsWholeFile(untracked('M')), addsWholeFile({ ...change(), untracked: false })],
+    [true, false, false],
+  );
 });
 
 test('uncommittedBlobIds lists nothing for a submodule', () => {

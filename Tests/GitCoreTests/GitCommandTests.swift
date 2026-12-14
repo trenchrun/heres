@@ -41,7 +41,7 @@ private func readCommands() throws -> [GitCommand] {
         .mentions(at: hash, root: nil, names: ["a.css"]), .mentions(at: nil, root: try RepoPath("docs"), names: ["a.css"]),
         .unignoredFiles([try RepoPath("a.txt")]), .ignoredPaths, .treePaths(hash), .treePaths(hash, path: try RepoPath("a.txt")),
         .statusSnapshot(path: nil), .statusSnapshot(path: try RepoPath("a.txt")), .newestVersion(of: RepoKey(root: "/work/a")), .versions,
-        .defaultBranch,
+        .defaultBranch, .workingBlobs([try RepoPath("a.txt")]), .uncommittedStatus(of: try RepoPath("a.txt")),
     ] + (try uncommittedDiffCommands())
 }
 
@@ -50,7 +50,7 @@ private func uncommittedDiffCommands() throws -> [GitCommand] {
         .uncommittedChanges(base: .emptyTree, emptyTree: sha1EmptyTree),
         .uncommittedFileDiff(base: .emptyTree, path: try RepoPath("a.txt"), oldPath: nil, emptyTree: sha1EmptyTree),
         .uncommittedFileDiff(base: .emptyTree, path: try RepoPath("a.txt"), oldPath: nil, context: .wholeFile, emptyTree: sha1EmptyTree),
-        .untrackedFileDiff(path: try RepoPath("a.txt")),
+        .untrackedFileDiff(path: try RepoPath("a.txt")), .untrackedFileDiff(path: try RepoPath("a.txt"), from: "/tmp/base", context: .hunks),
     ]
 }
 
@@ -144,7 +144,7 @@ private func stashEntry() throws -> StashEntry {
             .commitCounts(head: hash, base: hash), .mergedCandidates(base: hash, mergeBase: hash, paths: [try RepoPath("a.txt")]),
             .candidateDiffs([hash], head: hash, paths: [try RepoPath("a.txt")]), .baseRefs, .upstreamTracks([try RefName("refs/heads/a")]), .headTimes([hash]),
             .branchTips, .mergedBranches(into: hash), .unmergedCount(tip: hash, base: hash),
-            .tracks(nil), .headBranch, .leftBehindCount, .stashEntries,
+            .tracks(nil), .headBranch, .leftBehindCount, .stashEntries, .workingBlobs([try RepoPath("a.txt")]),
         ] + (try actionCommands())
         #expect(commands.allSatisfy { $0.allowedExitCodes == [0] })
     }
@@ -165,6 +165,7 @@ private func stashEntry() throws -> StashEntry {
 
     @Test func untrackedFileDiffAllowsExitOneForTheDifference() throws {
         #expect(GitCommand.untrackedFileDiff(path: try RepoPath("a.txt")).allowedExitCodes == [0, 1])
+        #expect(GitCommand.untrackedFileDiff(path: try RepoPath("a.txt"), from: "/tmp/base", context: .hunks).allowedExitCodes == [0, 1])
     }
 
     @Test func upstreamsListEachLocalBranchWithItsUpstream() {
@@ -726,6 +727,10 @@ private func stashEntry() throws -> StashEntry {
         ])
     }
 
+    @Test func uncommittedStatusOfAPathListsItsRecordsAsUncommittedStatusListsThemAfterDoubleDash() throws {
+        #expect(GitCommand.uncommittedStatus(of: try RepoPath("-p")).arguments == GitCommand.uncommittedStatus.arguments + ["--", "-p"])
+    }
+
     @Test func uncommittedChangesCompareTheBaseWithTheWorkTreeWithGitLFSsFilterOff() throws {
         let command = GitCommand.uncommittedChanges(base: .commit(try CommitHash(commitA)), emptyTree: sha1EmptyTree)
         #expect(command.arguments == global + lfsOff + [
@@ -770,6 +775,24 @@ private func stashEntry() throws -> StashEntry {
             "diff", "--no-index", "--no-color", "--no-ext-diff", "--no-textconv", "--histogram", "-U3", "--src-prefix=a/", "--dst-prefix=b/",
             "--", "/dev/null", "-p",
         ])
+    }
+
+    @Test func untrackedFileDiffFromAFileComparesItWithTheUntrackedFileWithoutAnIndexWithGitLFSsFilterOff() throws {
+        #expect(GitCommand.untrackedFileDiff(path: try RepoPath("-p"), from: "/tmp/base", context: .hunks).arguments == global + lfsOff + [
+            "diff", "--no-index", "--no-color", "--no-ext-diff", "--no-textconv", "--histogram", "-U3", "--src-prefix=a/", "--dst-prefix=b/",
+            "--", "/tmp/base", "-p",
+        ])
+    }
+
+    @Test func untrackedFileDiffFromAFileWithWholeFileContextTakesAMillionLinesOfContext() throws {
+        #expect(GitCommand.untrackedFileDiff(path: try RepoPath("a.md"), from: "/tmp/base", context: .wholeFile).arguments.contains("-U1000000"))
+    }
+
+    @Test func workingBlobsHashEachPathOnStdinCQuotedWithoutWritingThroughTheRepositorysFilters() throws {
+        let command = GitCommand.workingBlobs([try RepoPath("a.txt"), try RepoPath("my \"notes\"\\\nb.txt\r")])
+        #expect(command.arguments == global + ["hash-object", "--stdin-paths"])
+        #expect(command.input == "\"a.txt\"\n\"my \\\"notes\\\"\\\\\\nb.txt\r\"\n")
+        #expect(!command.arguments.contains("-w") && !command.arguments.contains("filter.lfs.clean="))
     }
 
     @Test func onlyTheUncommittedDiffsTurnGitLFSsFilterOff() throws {

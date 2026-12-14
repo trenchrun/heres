@@ -54,6 +54,10 @@ test('in the uncommitted changes the new side is the working tree and the old si
     new: { hash: null, path: 'images/cover.png' },
   });
   assert.deepEqual(imageSides(change('A', 'images/harbour.png', { untracked: true }), at), { old: null, new: { hash: null, path: 'images/harbour.png' } });
+  assert.deepEqual(imageSides(change('M', 'images/kept.png', { untracked: true }), at), {
+    old: { hash: 'a'.repeat(40), path: 'images/kept.png' },
+    new: { hash: null, path: 'images/kept.png' },
+  });
   assert.deepEqual(imageSides(change('D', 'images/cover.png'), at), { old: { hash: 'a'.repeat(40), path: 'images/cover.png' }, new: null });
 });
 

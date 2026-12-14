@@ -182,10 +182,12 @@ struct StatusRecord: Equatable {
     }
 }
 
-/// A file of a `--raw --numstat -z` diff that has line counts: its path, and a rename's or copy's old path.
+/// A file of a `--raw --numstat -z` diff that has line counts: its status, path, old side, and a rename's or copy's old path.
 struct CountedChange: Equatable {
+    let status: Character
     let path: String
     let oldPath: String?
+    let oldMode: String, oldBlob: String
 
     /// Reads the raw entries that a numstat entry counts; throws `failed` naming what was expected.
     static func list(parsing output: String) throws(GitError) -> [CountedChange] {
@@ -202,7 +204,9 @@ struct CountedChange: Equatable {
             guard let path = tokens.popFirst(), !paired || !tokens.isEmpty else {
                 throw GitClient.malformed("diff-index", "the paths of the raw entry \(entry)")
             }
-            changes.append(paired ? CountedChange(path: String(tokens.removeFirst()), oldPath: String(path)) : CountedChange(path: String(path), oldPath: nil))
+            let (oldMode, oldBlob) = (String(fields[0].dropFirst()), String(fields[2]))
+            let (newPath, oldPath) = paired ? (String(tokens.removeFirst()), String(path)) : (String(path), nil)
+            changes.append(CountedChange(status: status, path: newPath, oldPath: oldPath, oldMode: oldMode, oldBlob: oldBlob))
         }
 
         var counted: Set<String> = []

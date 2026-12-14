@@ -4676,6 +4676,7 @@
         "data" : {
           "diffIndex" : ":100644 000000 d117573cf70c545221709a3217cb7f48f517302b 0000000000000000000000000000000000000000 D\u0000notes.txt\u0000:100644 100644 eaad3b7f9ed1854ccc0fee4342c0ca026d531fdc 0000000000000000000000000000000000000000 M\u0000plans.html\u00000\t1\tnotes.txt\u0000",
           "head" : "5668d1a2c20c0f1585868464916226f246650fbd\n",
+          "keptUntracked" : "d117573cf70c545221709a3217cb7f48f517302b\u0000e77a37a3433d64cdd2ad2324b5927fe88889cbf4\u0000notes.txt\u0000",
           "status" : "1 .M N... 100644 100644 100644 365efea8ad38731318dfb15d7ab11b64482161a3 365efea8ad38731318dfb15d7ab11b64482161a3 plans.html\u0000? notes.txt\u0000",
           "treeDiff" : "notes.txt\u0000plans.html\u0000"
         },
@@ -4705,7 +4706,7 @@
       },
       "reply" : {
         "data" : {
-          "diff" : "diff --git a/notes.txt b/notes.txt\ndeleted file mode 100644\nindex d117573..0000000\n--- a/notes.txt\n+++ /dev/null\n@@ -1 +0,0 @@\n-Ask Ana about the breeds.\n",
+          "diff" : "diff --git a/notes.txt b/notes.txt\nindex d117573..e77a37a 100644\n--- a/notes.txt\n+++ b/notes.txt\n@@ -1 +1 @@\n-Ask Ana about the breeds.\n+Ask Ana about the dog breed list.\n",
           "working" : "34\nAsk Ana about the dog breed list.\n"
         },
         "ok" : true
@@ -4719,7 +4720,7 @@
       },
       "reply" : {
         "data" : {
-          "diff" : "diff --git a/notes.txt b/notes.txt\ndeleted file mode 100644\nindex d117573..0000000\n--- a/notes.txt\n+++ /dev/null\n@@ -1 +0,0 @@\n-Ask Ana about the breeds.\n",
+          "diff" : "diff --git a/notes.txt b/notes.txt\nindex d117573..e77a37a 100644\n--- a/notes.txt\n+++ b/notes.txt\n@@ -1 +1 @@\n-Ask Ana about the breeds.\n+Ask Ana about the dog breed list.\n",
           "working" : "34\nAsk Ana about the dog breed list.\n"
         },
         "ok" : true

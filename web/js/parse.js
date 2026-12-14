@@ -219,8 +219,8 @@ export function parseChanges({ diffTree }) {
   return changes;
 }
 
-/** Merges `status` and `diffIndex` into the changes against `head`, or, given `treeDiff`, against the request's base. */
-export function parseUncommitted({ head, status, diffIndex, treeDiff }) {
+/** Merges `status` and `diffIndex` into the changes against `head`, or, given `treeDiff`, against the base, with each untracked file it kept as one change. */
+export function parseUncommitted({ head, status, diffIndex, treeDiff, keptUntracked = '' }) {
   if (head !== '' && !FULL_HASH_LINE.test(head)) throw malformed('parseUncommitted', `HEAD's full hash on a line, got ${JSON.stringify(head)}`);
   if (treeDiff !== undefined && treeDiff !== '' && !treeDiff.endsWith('\0')) {
     throw malformed('parseUncommitted', "treeDiff's paths, each followed by a NUL");
@@ -245,7 +245,8 @@ export function parseUncommitted({ head, status, diffIndex, treeDiff }) {
   const listed = changes
     .filter((change) => tracked.has(change.path) || sinceBase.has(change.path))
     .map((change) => ({ ...change, untracked: false, conflicted: conflicted.has(change.path), repository: false }));
-  const added = untracked.map((entry) => {
+  const kept = keptPairs(keptUntracked, listed, untracked);
+  const added = untracked.filter((entry) => !kept.has(entry)).map((entry) => {
     const repository = entry.endsWith('/');
     return {
       status: 'A',
@@ -263,7 +264,32 @@ export function parseUncommitted({ head, status, diffIndex, treeDiff }) {
       repository,
     };
   });
-  return { head: head.trim() || null, changes: [...listed, ...added] };
+  const merged = listed.flatMap((change) => {
+    const pair = change.status === 'D' ? kept.get(change.path) : undefined;
+    if (pair === undefined) return [change];
+    if (pair.working === change.oldBlob) return [];
+    return [{ ...change, status: 'M', newMode: null, newBlob: null, added: null, deleted: null, untracked: true }];
+  });
+  return { head: head.trim() || null, changes: [...merged, ...added] };
+}
+
+// the kept untracked files by path, each checked against the deleted change and the untracked file it pairs
+function keptPairs(keptUntracked, listed, untracked) {
+  const expected = "keptUntracked's base blob, working blob and path, each followed by a NUL";
+  if (keptUntracked !== '' && !keptUntracked.endsWith('\0')) throw malformed('parseUncommitted', expected);
+  const fields = nulRecords(keptUntracked, 'parseUncommitted');
+  const pairs = new Map();
+  for (let at = 0; at < fields.length; at += 3) {
+    const [base, working, path] = fields.slice(at, at + 3);
+    if (!FULL_HASH.test(base) || !FULL_HASH.test(working ?? '') || !path) throw malformed('parseUncommitted', expected);
+    const deleted = listed.find((change) => change.status === 'D' && change.path === path);
+    if (deleted === undefined || !untracked.includes(path)) {
+      throw malformed('parseUncommitted', `a kept untracked file both deleted from the base and untracked, got ${JSON.stringify(path)}`);
+    }
+    if (deleted.oldBlob !== base) throw malformed('parseUncommitted', `the deleted file's blob as the base blob of ${JSON.stringify(path)}`);
+    pairs.set(path, { working });
+  }
+  return pairs;
 }
 
 /** Counts the records in an uncommitted reply's `status` output, as GitCore counts a worktree's uncommitted paths. */

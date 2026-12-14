@@ -525,6 +525,7 @@
         "data" : {
           "diffIndex" : ":100644 100644 afaae60e546d9f198ab2c9ae96ee3548e9b141c3 0000000000000000000000000000000000000000 M\u0000chapters/02-the-storm.md\u00001\t1\tchapters/02-the-storm.md\u0000",
           "head" : "e060ea4ab4bbf2656879aeabf96a42652145de13\n",
+          "keptUntracked" : "",
           "status" : "1 .M N... 100644 100644 100644 afaae60e546d9f198ab2c9ae96ee3548e9b141c3 afaae60e546d9f198ab2c9ae96ee3548e9b141c3 chapters/02-the-storm.md\u0000? chapters/03-the-light.md\u0000",
           "treeDiff" : ""
         },

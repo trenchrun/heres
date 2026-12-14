@@ -10,7 +10,7 @@ import { cleanupButton, cleanupItems, cleanupRequest, cleanupResults, toggleItem
 import { fromText, olderComments } from './comment-versions.js';
 import { createCleanupView } from './cleanup-view.js';
 import { createDetailsView } from './details-view.js';
-import { blobIds, classify, uncommittedBlobIds } from './diff-model.js';
+import { addsWholeFile, blobIds, classify, uncommittedBlobIds } from './diff-model.js';
 import { findPatch, parsePatch } from './diff-parse.js';
 import { selectedLines, targetPositions } from './diff-selection.js';
 import { createDiffView } from './diff-view.js';
@@ -526,14 +526,14 @@ const fetchUncommitted = latest(async (kept) => {
   const reply = await bridge.request('uncommitted', kept === null ? {} : { base: kept.hash });
   const parsed = parseUncommitted(reply);
   const count = kept === null ? statusCount(reply) : parsed.changes.length;
-  const key = [kept?.hash ?? '', reply.head, reply.status, reply.diffIndex, reply.treeDiff ?? ''].join('\0');
+  const key = [kept?.hash ?? '', reply.head, reply.status, reply.diffIndex, reply.treeDiff ?? '', reply.keptUntracked ?? ''].join('\0');
   return { ...parsed, count, kept, key };
 });
 // a range's combined changes: between its ends, or from its base to the working tree
 const fetchRange = latest(async ({ base, head }) => {
   if (head !== null) return { changes: parseChanges(await bridge.request('changes', { hash: head, parent: base })), key: `${base} ${head}` };
   const reply = await bridge.request('uncommitted', { base });
-  return { ...parseUncommitted(reply), key: [reply.head, reply.status, reply.diffIndex, reply.treeDiff].join('\0') };
+  return { ...parseUncommitted(reply), key: [reply.head, reply.status, reply.diffIndex, reply.treeDiff, reply.keptUntracked].join('\0') };
 });
 const fetchDiff = latest(diffOf);
 
@@ -577,19 +577,20 @@ async function otherChanges(worktrees, full) {
   }
 }
 
-// `key` holds what the diff shows, so a reload redraws it only when that changed; an untracked file's patch always holds the whole file
+// `key` holds what the diff shows, so a reload redraws it only when that changed; an added untracked file's patch always holds the whole file
 async function uncommittedDiff(change, at, kind) {
   const key = JSON.stringify(change);
   if (change.repository) return { change, file: null, result: { state: 'repository' }, view: LINES, key };
-  const ids = change.untracked ? [] : uncommittedBlobIds(change);
+  const wholeFile = addsWholeFile(change);
+  const ids = wholeFile ? [] : uncommittedBlobIds(change);
   const request = (full) =>
-    change.untracked
+    wholeFile
       ? bridge.request('untrackedDiff', { path: change.path })
       : bridge.request('uncommittedDiff', { parent: at.parent, path: change.path, oldPath: change.oldPath, ...(full ? { full } : {}) });
   const [patch, blobs] = await Promise.all([request(DOCUMENTS.has(kind)), ids.length === 0 ? null : bridge.request('blobs', { ids })]);
   const keys = [key, kind, patch.diff, patch.working];
   const shown = await viewedDiff(shownDiff(change, patch.diff, blobs, parseWorking(patch)), kind, at, patch.diff.length, async () => {
-    const hunks = change.untracked ? patch : await request(false);
+    const hunks = wholeFile ? patch : await request(false);
     keys.push(hunks.diff, hunks.working);
     return shownDiff(change, hunks.diff, blobs, parseWorking(hunks));
   });

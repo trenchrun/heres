@@ -7,7 +7,7 @@ public struct GitCommand: Sendable, Hashable {
     public enum Subcommand: String, Sendable {
         case revParse = "rev-parse", revList = "rev-list", forEachRef = "for-each-ref", log, diffTree = "diff-tree", diffIndex = "diff-index", diff
         case catFile = "cat-file", remote, fetch, merge, status, mergeBase = "merge-base", worktree, config, branch, `switch`, stash
-        case lsTree = "ls-tree", lsFiles = "ls-files", grep, restore, archive
+        case lsTree = "ls-tree", lsFiles = "ls-files", grep, restore, archive, hashObject = "hash-object"
         case add, writeTree = "write-tree", commitTree = "commit-tree", updateRef = "update-ref", `init`, gc, readTree = "read-tree"
     }
 
@@ -140,6 +140,11 @@ public struct GitCommand: Sendable, Hashable {
         "--porcelain=v2", "-z", "--untracked-files=all", "--ignore-submodules=dirty", "--no-renames",
     ])
 
+    /// Lists `uncommittedStatus`'s records of one path.
+    public static func uncommittedStatus(of path: RepoPath) -> GitCommand {
+        GitCommand(.status, ["--porcelain=v2", "-z", "--untracked-files=all", "--ignore-submodules=dirty", "--no-renames", "--", path.value])
+    }
+
     /// Lists the files the work tree changes against a base, as `changes` lists a commit's, with Git LFS's filter off.
     public static func uncommittedChanges(base: Parent, emptyTree: String) -> GitCommand {
         GitCommand(.diffIndex, [
@@ -164,6 +169,33 @@ public struct GitCommand: Sendable, Hashable {
             "--no-index", "--no-color", "--no-ext-diff", "--no-textconv", "--histogram", "-U3", "--src-prefix=a/", "--dst-prefix=b/",
             "--", "/dev/null", path.value,
         ], config: lfsFilterOff, allowedExitCodes: [0, 1])
+    }
+
+    /// Prints the patch from a file outside the repository to an untracked file, with Git LFS's filter off; its headers name the outside file.
+    public static func untrackedFileDiff(path: RepoPath, from file: String, context: DiffContext) -> GitCommand {
+        GitCommand(.diff, [
+            "--no-index", "--no-color", "--no-ext-diff", "--no-textconv", "--histogram", contextOption(context), "--src-prefix=a/", "--dst-prefix=b/",
+            "--", file, path.value,
+        ], config: lfsFilterOff, allowedExitCodes: [0, 1])
+    }
+
+    /// Prints the blob id of each working file through the repository's clean filters, one per line, without writing the blobs.
+    public static func workingBlobs(_ paths: [RepoPath]) -> GitCommand {
+        GitCommand(.hashObject, ["--stdin-paths"], input: paths.map { quoted($0) + "\n" }.joined())
+    }
+
+    /// A path C-quoted as `hash-object --stdin-paths` reads it, so any byte but NUL stays part of it.
+    static func quoted(_ path: RepoPath) -> String {
+        var text = "\""
+        for scalar in path.value.unicodeScalars {
+            switch scalar {
+            case "\\": text += "\\\\"
+            case "\"": text += "\\\""
+            case "\n": text += "\\n"
+            default: text.unicodeScalars.append(scalar)
+            }
+        }
+        return text + "\""
     }
 
     /// Prints each object's id, type and size, one per line, or `<id> missing`.
