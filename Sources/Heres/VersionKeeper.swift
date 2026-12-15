@@ -354,7 +354,7 @@ final class VersionKeeper {
     }
 
     // stops recording the repository while `work` runs, and for good once it succeeds
-    private func retire<T>(_ key: RepoKey, _ work: () async throws(GitError) -> T) async throws(GitError) -> T {
+    private func retire<T: Sendable>(_ key: RepoKey, _ work: () async throws(GitError) -> T) async throws(GitError) -> T {
         let repository = repositories[key]
         repository?.stopping = true
         await repository?.last?.value
