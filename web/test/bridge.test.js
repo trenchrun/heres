@@ -250,6 +250,28 @@ test('mock screenshot replies with numbered paths and discardScreenshots with no
   });
 });
 
+test('mock copyScreenshots copies the screenshots it took, in order, replying with their count and keeping them as heres.lastCopiedScreenshots', async () => {
+  const bridge = mockBridge();
+  const rect = { x: 0, y: 0, width: 10, height: 10 };
+  await bridge.request('screenshot', { view: 'page', rect });
+  await bridge.request('screenshot', { view: 'page', rect });
+
+  const reply = await bridge.request('copyScreenshots', { paths: ['/mock/screenshots/2.png', '/elsewhere/a.png', '/mock/screenshots/1.png'] });
+
+  assert.deepEqual({ reply, copied: globalThis.heres.lastCopiedScreenshots }, {
+    reply: { count: 2 },
+    copied: ['/mock/screenshots/2.png', '/mock/screenshots/1.png'],
+  });
+});
+
+test('mock copyScreenshots refuses with screenshotsGone when it took none of them', async () => {
+  await assert.rejects(mockBridge().request('copyScreenshots', { paths: ['/elsewhere/a.png'] }), {
+    code: 'screenshotsGone',
+    message: 'The screenshots are gone: Heres deletes them when their review or window closes.',
+  });
+  assert.equal(globalThis.heres.lastCopiedScreenshots, undefined);
+});
+
 test('mock screenshotError fails screenshot with screenshotFailed and takes none', async () => {
   await assert.rejects(mockBridge('?mock&screenshotError').request('screenshot', { view: 'page', rect: { x: 0, y: 0, width: 10, height: 10 } }), {
     code: 'screenshotFailed',

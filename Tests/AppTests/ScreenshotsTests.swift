@@ -60,6 +60,15 @@ private func withFolder(_ body: (URL) throws -> Void) throws {
             #expect(ledger.take(["/s/b.png"]) == [])
         }
 
+        @Test func heldGivesThePathsItHoldsInTheRequestedOrderAndForgetsNone() {
+            var ledger = ScreenshotLedger()
+            ledger.record("/s/a.png")
+            ledger.record("/s/b.png")
+
+            #expect(ledger.held(["/s/b.png", "/s/c.png", "/s/a.png"]) == ["/s/b.png", "/s/a.png"])
+            #expect(ledger.take(["/s/a.png", "/s/b.png"]) == ["/s/a.png", "/s/b.png"])
+        }
+
         @Test func takeAllGivesEveryPathOnceAndForgetsThem() {
             var ledger = ScreenshotLedger()
             ledger.record("/s/a.png")
@@ -107,6 +116,16 @@ private func withFolder(_ body: (URL) throws -> Void) throws {
 
                 #expect(!FileManager.default.fileExists(atPath: file.path))
             }
+        }
+
+        @Test @MainActor func copyPutsOneFileURLItemPerPathOnThePasteboardInOrder() {
+            let pasteboard = NSPasteboard(name: NSPasteboard.Name("heres-test-\(UUID().uuidString)"))
+            defer { pasteboard.releaseGlobally() }
+            pasteboard.setString("before", forType: .string)
+
+            Screenshots.copy(["/s/b.png", "/s/a.png"], to: pasteboard)
+
+            #expect((pasteboard.pasteboardItems ?? []).map { $0.string(forType: .fileURL) } == ["file:///s/b.png", "file:///s/a.png"])
         }
 
         @Test func removeFolderRemovesItAndAMissingFolderIsFine() throws {

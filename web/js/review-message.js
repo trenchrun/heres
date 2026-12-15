@@ -2,6 +2,8 @@
 
 import { holdsText, numberDrafts, sendRefusal } from './review.js';
 
+/** The sentence that makes an MCP agent read the review, as `read_reviews`' description names it. */
+export const CHECK_COMMENTS = 'Check my Heres comments';
 const OPENING = 'The user wrote these review comments in Heres, their Git client. Make the change each one asks for, then say by number what you did.';
 const MAX_DIFF_LINES = 20;
 const SHORT_HASH = 7;
@@ -59,7 +61,7 @@ function place(comment, subjects) {
   if (comment.base != null) return `commits \`${short(comment.base)}..${short(comment.commit)}\``;
   if (comment.uncommitted) return 'the uncommitted changes';
   const subject = subjects.get(comment.commit);
-  return `commit \`${short(comment.commit)}\`${subject == null ? '' : ` (“${subject}”)`}`;
+  return `commit \`${short(comment.commit)}\`${subject == null || subject === '' ? '' : ` (“${subject}”)`}`;
 }
 
 // the fence is one backtick longer than the longest run in the lines, and at least three

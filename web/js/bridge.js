@@ -81,6 +81,8 @@ const WORKTREE_ERROR = "Invalid path: isn't a worktree of this repository.";
 const WORKTREES_ERROR = 'fatal: bad config line 12 in file /fixtures/scripted/.git/config';
 // a failed snapshot, which ?screenshotError replies to screenshot with
 const SCREENSHOT_ERROR = 'The snapshot failed.';
+// the app's refusal of copyScreenshots when none of the files is left
+const SCREENSHOTS_GONE = 'The screenshots are gone: Heres deletes them when their review or window closes.';
 // git's failure to write a version's objects, which ?keptVersionsFailure replies to keptVersions with
 const KEPT_VERSIONS_FAILURE = [
   'error: insufficient permission for adding an object to repository database .git/objects',
@@ -322,6 +324,13 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay, connectD
     if (kind === 'discardScreenshots') {
       screenshots.discarded.push(...params.paths);
       return { ok: true, data: {} };
+    }
+    // copies only the paths it took, as the app copies only those in the window's ledger
+    if (kind === 'copyScreenshots') {
+      const copied = params.paths.filter((path) => screenshots.taken.includes(path));
+      if (copied.length === 0) return failure('screenshotsGone', SCREENSHOTS_GONE);
+      globalThis.heres.lastCopiedScreenshots = copied;
+      return { ok: true, data: { count: copied.length } };
     }
     if (kind === 'changes' && downloaded?.has(`${params.hash} ${params.parent}`) === false) {
       return failure('contentsNotDownloaded', NOT_DOWNLOADED);

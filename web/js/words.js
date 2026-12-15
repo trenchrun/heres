@@ -108,6 +108,12 @@ export const WORDS = {
       fromVersion: 'From your review of {version}',
       fromUncommitted: 'From your review of the uncommitted changes',
       screenshotFailed: "The screenshot couldn't be taken, so the comment has none: {error}",
+      reviewSent: 'Review sent. Without Heres\' hook, tell your agent: “{sentence}”',
+      messageCopied: {
+        one: 'Copied {count} comment as a message. Paste it where you talk to your agent.',
+        other: 'Copied {count} comments as a message. Paste it where you talk to your agent.',
+      },
+      screenshotsCopied: { one: 'Copied {count} screenshot. Paste it after the message.', other: 'Copied {count} screenshots. Paste them after the message.' },
     },
     offers: {
       notes: 'Notes from your agent',
@@ -643,6 +649,12 @@ export const WORDS = {
       fromVersion: 'From your review of “{version}”',
       fromUncommitted: 'From your review of your changes not saved as a version yet',
       screenshotFailed: "The screenshot couldn't be taken, so the comment has none: {error}",
+      reviewSent: 'Comments sent. Tell Claude: “{sentence}”',
+      messageCopied: {
+        one: 'Copied {count} comment as a message. Paste it where you talk to your agent.',
+        other: 'Copied {count} comments as a message. Paste it where you talk to your agent.',
+      },
+      screenshotsCopied: { one: 'Copied {count} screenshot. Paste it after the message.', other: 'Copied {count} screenshots. Paste them after the message.' },
     },
     offers: {
       notes: 'Notes from your agent',

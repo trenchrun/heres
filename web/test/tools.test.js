@@ -208,6 +208,7 @@ for (const [name, tools] of [
   ['previousNote', ['notes']],
   ['addComment', ['reviews']],
   ['sendReview', ['reviews']],
+  ['copyMessage', ['reviews']],
   ['nextComment', ['reviews']],
   ['previousComment', ['reviews']],
   ['toggleWebsite', ['sitePreview']],

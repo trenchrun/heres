@@ -92,6 +92,7 @@ const COMMAND_TOOLS = {
   previousNote: ['notes'],
   addComment: ['reviews'],
   sendReview: ['reviews'],
+  copyMessage: ['reviews'],
   nextComment: ['reviews'],
   previousComment: ['reviews'],
 };

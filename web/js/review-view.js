@@ -1,4 +1,4 @@
-/** The review bar, which steps through the user's comments and sends them, the comment cards the diff and details panes place, and the editor. */
+/** The review bar, which steps through the user's comments and sends or copies them, the comment cards the diff and details panes place, and the editor. */
 
 import { markdownNodes } from './notes-view.js';
 import { checkText, holdsText } from './review.js';
@@ -6,7 +6,7 @@ import { checkText, holdsText } from './review.js';
 const QUOTE_CLASSES = { ' ': 'quote-context', '-': 'quote-del', '+': 'quote-add' };
 
 /** Creates the review bar; `onStep` gets -1 or 1, and each other callback runs on its control. */
-export function createReviewBar(root, { onStep, onShowCurrent, onSend, onClose, onDiscard, onKeep }) {
+export function createReviewBar(root, { onStep, onShowCurrent, onSend, onCopy, onClose, onDiscard, onKeep }) {
   const title = element('span', 'review-title', 'Your review');
   const previous = button('review-step', '‹', 'Previous comment');
   const position = element('button', 'review-position');
@@ -14,6 +14,8 @@ export function createReviewBar(root, { onStep, onShowCurrent, onSend, onClose, 
   const next = button('review-step', '›', 'Next comment');
   const counts = element('span', 'review-counts');
   const send = element('button', 'review-send');
+  const copy = element('button', 'review-copy', 'Copy as Message');
+  copy.title = "Copy the comments as a message to paste into an agent's chat";
   const question = element('span', 'review-question');
   const discard = element('button', 'review-discard', 'Discard');
   const keep = element('button', 'review-keep', 'Keep');
@@ -22,11 +24,12 @@ export function createReviewBar(root, { onStep, onShowCurrent, onSend, onClose, 
   next.addEventListener('click', () => onStep(1));
   position.addEventListener('click', onShowCurrent);
   send.addEventListener('click', onSend);
+  copy.addEventListener('click', onCopy);
   discard.addEventListener('click', onDiscard);
   keep.addEventListener('click', onKeep);
   close.addEventListener('click', onClose);
   // the buttons take no focus, so the log, a text selection or the editor keeps it
-  for (const control of [previous, position, next, send, discard, keep, close]) {
+  for (const control of [previous, position, next, send, copy, discard, keep, close]) {
     control.addEventListener('mousedown', (event) => event.preventDefault());
   }
   const steps = element('div', 'review-steps');
@@ -35,12 +38,12 @@ export function createReviewBar(root, { onStep, onShowCurrent, onSend, onClose, 
   confirm.append(question, discard, keep);
   root.classList.add('review-bar');
   root.setAttribute('aria-label', 'Your review');
-  root.replaceChildren(title, steps, counts, send, confirm, close);
+  root.replaceChildren(title, steps, counts, send, copy, confirm, close);
   root.hidden = true;
 
   return {
-    /** Shows the bar: comment `position` of `count` or none for null, the counts, Send for `drafts`, and the question while `confirming` holds a count. */
-    show({ position: current, count, countsText, drafts, confirming }) {
+    /** Shows the bar: comment `position` of `count` or none for null, the counts, Send for `drafts`, Copy while `copyable`, and `confirming`'s question. */
+    show({ position: current, count, countsText, drafts, copyable, confirming }) {
       position.textContent = current === null ? `${count} ${count === 1 ? 'comment' : 'comments'}` : `${current} of ${count}`;
       position.disabled = current === null;
       previous.disabled = count === 0 || (current !== null && current <= 1);
@@ -49,7 +52,8 @@ export function createReviewBar(root, { onStep, onShowCurrent, onSend, onClose, 
       send.textContent = drafts === 0 ? 'Send Review' : `Send ${drafts} ${drafts === 1 ? 'comment' : 'comments'}`;
       send.disabled = drafts === 0;
       question.textContent = confirming === null ? '' : `Discard ${confirming} unsent ${confirming === 1 ? 'comment' : 'comments'}?`;
-      counts.hidden = send.hidden = confirming !== null;
+      copy.disabled = !copyable;
+      counts.hidden = send.hidden = copy.hidden = confirming !== null;
       confirm.hidden = confirming === null;
       root.hidden = false;
     },

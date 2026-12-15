@@ -73,6 +73,12 @@ for (const [name, fields, heading] of [
   });
 }
 
+test('reviewMessage heads a comment on a commit with an empty message without its subject', () => {
+  const [block] = blocks([comment()], { subjects: new Map([[A, '']]) });
+
+  assert.equal(block.split('\n')[0], '**1.** `app.js`, in commit `a1b2c3d`');
+});
+
 for (const [side, label] of [['old', 'Removed text'], ['new', 'Text']]) {
   test(`reviewMessage names a prose quote on the ${side} side as ${label}`, () => {
     const [block] = blocks([comment({ quote: 'Cats from $12', side })]);

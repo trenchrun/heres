@@ -12,7 +12,7 @@ public enum BridgeRequest: Sendable, Equatable {
     case switchBranch(SwitchRequest), createBranch(name: RefName, start: CommitHash), mode, setTool(String, on: Bool)
     case keptVersions, setKeptVersions(on: Bool)
     case preview(PreviewRequest), previewCommand(PreviewCommand), chooseSiteFolder, previewPinMode(Bool), previewPins(PreviewPinsRequest)
-    case screenshot(ScreenshotRequest), discardScreenshots([String])
+    case screenshot(ScreenshotRequest), discardScreenshots([String]), copyScreenshots([String])
     case getBack(GetBackRequest, label: String), undoGetBack(id: String), saveCopy(commit: CommitHash, file: RepoPath?, name: String), revealSaved(id: String)
 
     /// The largest `setPrefs` params, in bytes once encoded as JSON.
@@ -41,6 +41,8 @@ public enum BridgeRequest: Sendable, Equatable {
     public static let siteWidths = 200.0...4_000.0
     /// The most paths a `discardScreenshots` request takes.
     public static let discardScreenshotsLimit = 200
+    /// The most paths a `copyScreenshots` request takes.
+    public static let copyScreenshotsLimit = 100
     /// The most pins a `previewPins` request takes: 100 comments and an editor's pending pin.
     public static let previewPinsLimit = 101
     /// The most characters a `getBack` request's label has.
@@ -193,6 +195,18 @@ public enum BridgeRequest: Sendable, Equatable {
         case "discardScreenshots":
             try params.rejectingUnknownKeys(["paths"])
             return .discardScreenshots(try params.strings("paths", limit: discardScreenshotsLimit, of: "paths").map(\.value))
+        case "copyScreenshots":
+            try params.rejectingUnknownKeys(["paths"])
+            var paths: [String] = []
+            for (field, path) in try params.strings("paths", limit: copyScreenshotsLimit, of: "paths") {
+                guard path.hasPrefix("/") else { throw .invalidRequest(field: field, reason: "expected an absolute path") }
+                guard path.hasSuffix(".png") else { throw .invalidRequest(field: field, reason: "expected a path ending in .png") }
+                if path.count > ReviewComment.maxScreenshotPath {
+                    throw .invalidRequest(field: field, reason: "is longer than \(ReviewComment.maxScreenshotPath) characters")
+                }
+                paths.append(path)
+            }
+            return .copyScreenshots(paths)
         case "getBack":
             try params.rejectingUnknownKeys(["head", "source", "file", "label", "agentSession"])
             let label = try params.string("label")

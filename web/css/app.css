@@ -824,6 +824,7 @@ select {
 }
 
 .review-send,
+.review-copy,
 .review-discard,
 .review-keep {
   flex: none;
@@ -844,7 +845,8 @@ select {
   font-weight: 600;
 }
 
-.review-send:disabled {
+.review-send:disabled,
+.review-copy:disabled {
   color: var(--fg-dim);
 }
 
