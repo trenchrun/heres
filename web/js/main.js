@@ -126,7 +126,7 @@ const NO_NOTES = 'There are no notes from your agent.';
 const NO_COMMENTS = 'There are no comments in your review.';
 const NO_ROWS = { positions: [], column: null };
 // the tools before the mode is read: none is active
-const NO_TOOLS = { mode: 'engineering', own: false, choices: {}, on: new Set(), error: null };
+const NO_TOOLS = { mode: 'engineering', own: false, choices: {}, on: new Set(), error: null, reviewInstructions: null };
 // the panes whose labels take the window's words, by their words' keys
 const PANE_LABELS = { log: '#log', details: '#details', diff: '#diff', changes: '#changes' };
 // what arrived, as offers name it, for the switch a target needs

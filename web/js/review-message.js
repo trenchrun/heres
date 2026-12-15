@@ -1,0 +1,72 @@
+/** Decisions for Copy as message: which comments a copy takes, and the Markdown message an agent's chat box gets for them. */
+
+import { holdsText, numberDrafts, sendRefusal } from './review.js';
+
+const OPENING = 'The user wrote these review comments in Heres, their Git client. Make the change each one asks for, then say by number what you did.';
+const MAX_DIFF_LINES = 20;
+const SHORT_HASH = 7;
+
+/** The comments Copy as message takes: the drafts once numbered, else the sent ones without a reply; { review, comments, numbered }, or { refusal }. */
+export function messageComments(review, editor) {
+  if (holdsText(editor)) return { refusal: sendRefusal(review, editor) };
+  if (review !== null && review.comments.some((comment) => comment.number === null)) {
+    const numbered = numberDrafts(review);
+    const sent = new Set(numbered.sent);
+    const comments = numbered.review.comments.filter((comment) => sent.has(comment.number)).sort((a, b) => a.number - b.number);
+    return { review: numbered.review, comments, numbered: true };
+  }
+  const unreplied = (review?.comments ?? []).filter((comment) => comment.reply === null).sort((a, b) => a.number - b.number);
+  if (unreplied.length === 0) return { refusal: 'Write a comment to copy it as a message.' };
+  return { review, comments: unreplied, numbered: false };
+}
+
+/** The message for `comments`: { text, screenshots }, the screenshots' paths in the order the text names them. */
+export function reviewMessage(comments, { instructions, subjects }) {
+  const screenshots = [];
+  const blocks = comments.map((comment) => {
+    const lines = [heading(comment, subjects)];
+    if (comment.page != null) lines.push(`Page: \`${comment.page}\``);
+    if (comment.element != null) lines.push(`Element: \`${comment.element.path}\``);
+    if (comment.quote != null) lines.push(`${comment.side === 'old' ? 'Removed text' : 'Text'}: “${comment.quote}”`);
+    if (comment.screenshot != null) {
+      screenshots.push(comment.screenshot);
+      lines.push(`Screenshot ${screenshots.length}`);
+    }
+    if (comment.diffLines?.length > 0) lines.push(...diffBlock(comment.diffLines));
+    lines.push(...comment.text.split('\n').map((line) => `> ${line}`));
+    return lines.join('\n');
+  });
+  const parts = [instructions == null ? OPENING : `${OPENING} ${instructions}`, ...blocks];
+  if (screenshots.length === 1) parts.push('Screenshot 1 follows as an attachment.');
+  if (screenshots.length > 1) parts.push(`Screenshots 1 to ${screenshots.length} follow as attachments, in that order.`);
+  return { text: parts.join('\n\n'), screenshots };
+}
+
+function heading(comment, subjects) {
+  const where = [];
+  if (comment.file != null) where.push(`\`${comment.file}\``);
+  if (comment.lines != null) {
+    const { side, start, end } = comment.lines;
+    where.push(`${start === end ? `line ${start}` : `lines ${start}–${end}`}${side === 'old' ? ' of the old version' : ''}`);
+  }
+  where.push(`in ${place(comment, subjects)}`);
+  return `**${comment.number}.** ${where.join(', ')}`;
+}
+
+function place(comment, subjects) {
+  const short = (hash) => hash.slice(0, SHORT_HASH);
+  if (comment.base != null && comment.uncommitted) return `the working tree against \`${short(comment.base)}\``;
+  if (comment.base != null) return `commits \`${short(comment.base)}..${short(comment.commit)}\``;
+  if (comment.uncommitted) return 'the uncommitted changes';
+  const subject = subjects.get(comment.commit);
+  return `commit \`${short(comment.commit)}\`${subject == null ? '' : ` (“${subject}”)`}`;
+}
+
+// the fence is one backtick longer than the longest run in the lines, and at least three
+function diffBlock(diffLines) {
+  const kept = diffLines.slice(0, MAX_DIFF_LINES).map((line) => `${line.kind}${line.text}`);
+  if (diffLines.length > MAX_DIFF_LINES) kept.push('…');
+  const longest = Math.max(0, ...kept.flatMap((line) => line.match(/`+/g) ?? []).map((run) => run.length));
+  const fence = '`'.repeat(Math.max(3, longest + 1));
+  return [`${fence}diff`, ...kept, fence];
+}
