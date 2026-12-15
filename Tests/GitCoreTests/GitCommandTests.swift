@@ -355,9 +355,8 @@ private func stashEntry() throws -> StashEntry {
 
     @Test func restoreThroughATemporaryIndexRestoresAsWithTheIndexWithoutHooksOrASplitIndex() throws {
         let command = GitCommand.restore(from: try CommitHash(commitA), path: try RepoPath("-a.txt"), index: "/tmp/index")
-        #expect(command.arguments == global + hooksOff + ["-c", "core.splitIndex=false"] + [
-            "restore", "--source=\(commitA)", "--staged", "--worktree", "--no-recurse-submodules", "--", "-a.txt",
-        ])
+        let restore: [String] = ["restore", "--source=\(commitA)", "--staged", "--worktree", "--no-recurse-submodules", "--", "-a.txt"]
+        #expect(command.arguments == global + hooksOff + ["-c", "core.splitIndex=false"] + restore)
         #expect(command.environment == ["GIT_INDEX_FILE": "/tmp/index"])
     }
 
