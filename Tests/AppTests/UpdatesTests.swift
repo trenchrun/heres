@@ -333,6 +333,6 @@ final class StubFeed: URLProtocol {
     }
 }
 
-private func subviews(of view: NSView) -> [NSView] {
+@MainActor private func subviews(of view: NSView) -> [NSView] {
     view.subviews + view.subviews.flatMap(subviews(of:))
 }
