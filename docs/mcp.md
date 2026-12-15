@@ -38,6 +38,16 @@ Tell the agent "Check my Heres comments", and it calls `read_reviews`. Without `
 
 Claude's desktop app, its chat and Cowork, known by its `clientInfo.name` `claude-ai`, starts the server without a project folder, ends a tool call after 240 seconds and has no channels. So the server offers it neither wait tool, `wait_for_selection` and `wait_for_review`, nor [push](#push), and its review tools ignore the folder the app starts the server in, as above. Its instructions leave out what it isn't offered.
 
+## The Claude app
+
+Heres carries `Heres.mcpb`, an MCP Bundle that Claude's desktop app installs as an extension, so Claude's chat can use Heres' tools. Open it with the Claude app, with Heres in `/Applications` or `~/Applications`:
+
+```sh
+open -a Claude /Applications/Heres.app/Contents/Resources/Heres.mcpb
+```
+
+Claude's window shows the extension and asks before installing it. The extension runs `heres mcp` from the Heres in `~/Applications`, else in `/Applications`, so it follows the app's updates. With Heres in neither, its server stops with an error saying to move Heres.app to the Applications folder and restart Claude. Remove it in Claude's Settings ▸ Extensions.
+
 ## Push
 
 The server can also tell a Claude Code session of each selection or review you send, the moment you press ⌘↩ or ⇧⌘↩, without a waiting call or a prompt. It uses Claude Code's channels, a research preview in Claude Code 2.1.80 or later, for interactive sessions only. The plugin's server is a channel only in a session started with the first flag below, and a server you added yourself only with the second:

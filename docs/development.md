@@ -19,6 +19,10 @@ How to test and work on Heres from a checkout.
   5. A tampered archive, and B signed ad hoc, each fail with Download… and leave A in place.
 - `swift run make-fixtures --from <repo>` records a real repo into `web/dev-fixtures/` (not committed), shown with `?mock=<name>`.
 - `claude --plugin-dir build/Heres.app/Contents/Resources/plugin` loads the built plugin for one session. Not beside an installed `heres` plugin: two plugins of the same name register one set of hooks.
+- `mcpb/` holds the MCP Bundle's manifest and server script, which `scripts/build.sh` zips with the plugin's icon into `Contents/Resources/Heres.mcpb`, before signing. To check a build:
+  - `zipinfo build/Heres.app/Contents/Resources/Heres.mcpb` lists `manifest.json`, `icon.png` and `server/heres-mcp`, the script `-rwxr-xr-x`;
+  - `codesign --verify --deep --strict build/Heres.app` passes;
+  - unzipped into a scratch folder, with a scratch home whose `Applications/Heres.app` links to `build/Heres.app`, `HOME=<scratch home> bash <unzipped>/server/heres-mcp` answers an `initialize` request piped into it with `serverInfo.name` `heres`, and exits when its input ends.
 
 A Swift shell runs a fixed set of git commands and hosts the web UI (`web/`) in a WKWebView; the UI parses git's output, lays out the graph and renders the views. [`CLAUDE.md`](../CLAUDE.md) describes the architecture and its rules, and [`feature-plans/`](../feature-plans/README.md) holds the implementation plans, kept as design records.
 
@@ -30,7 +34,7 @@ A Swift shell runs a fixed set of git commands and hosts the web UI (`web/`) in 
 
 ## Releases
 
-- A pull request made with `scripts/bump-version.sh <version>` bumps the version: the script sets `CFBundleShortVersionString` and `CFBundleVersion` in `resources/Info.plist` and the `version` in `plugin/.claude-plugin/plugin.json`, which a test keeps equal, and refuses a version that isn't higher. Merging it is the release: when CI passes on `main`, `.github/workflows/release.yml` tags `v<version>` on that commit, tests, signs, notarizes and packages the app as an archive and a disk image, publishes the GitHub release, and pushes the version and the disk image's sha256 to `Casks/heres.rb` in `trenchrun/homebrew-tap`. Actions › Release › Run workflow on `main` runs it on demand.
+- A pull request made with `scripts/bump-version.sh <version>` bumps the version: the script sets `CFBundleShortVersionString` and `CFBundleVersion` in `resources/Info.plist` and the `version` in `plugin/.claude-plugin/plugin.json` and `mcpb/manifest.json`, which tests keep equal, and refuses a version that isn't higher. Merging it is the release: when CI passes on `main`, `.github/workflows/release.yml` tags `v<version>` on that commit, tests, signs, notarizes and packages the app as an archive and a disk image, publishes the GitHub release, and pushes the version and the disk image's sha256 to `Casks/heres.rb` in `trenchrun/homebrew-tap`. Actions › Release › Run workflow on `main` runs it on demand.
 - One run at a time, each deciding from the state when it starts:
   - It releases the commit CI tested, or `main`'s tip for Run workflow, when its version has no published release. If the tag `v<version>` already exists, it releases the tag's commit instead.
   - It releases nothing when `main` has moved to another version, so a version `main` has moved past is never released, and does nothing when the release exists and the cask names its version.

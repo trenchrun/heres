@@ -9,9 +9,17 @@ private func infoPlistText(version: String) throws -> String {
         .replacing(#/(?<head><key>(?:CFBundleShortVersionString|CFBundleVersion)</key>\s*<string>)[^<]*/#) { "\($0.head)\(version)" }
 }
 
-private func manifestText(version: String) throws -> String {
-    try String(contentsOf: root.appendingPathComponent("plugin/.claude-plugin/plugin.json"), encoding: .utf8)
+private let pluginManifest = "plugin/.claude-plugin/plugin.json"
+private let bundleManifest = "mcpb/manifest.json"
+private let manifests = [pluginManifest, bundleManifest]
+
+private func manifestText(_ path: String, version: String) throws -> String {
+    try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
         .replacing(#/(?<head>\n  "version": ")[^"]*/#) { "\($0.head)\(version)" }
+}
+
+private func manifestTexts(version: String) throws -> [String: String] {
+    try Dictionary(uniqueKeysWithValues: manifests.map { ($0, try manifestText($0, version: version)) })
 }
 
 private struct Bump {
@@ -24,7 +32,10 @@ private struct Copy {
     let folder: URL
 
     var infoPlist: URL { folder.appendingPathComponent("resources/Info.plist") }
-    var manifest: URL { folder.appendingPathComponent("plugin/.claude-plugin/plugin.json") }
+
+    func manifest(_ path: String) -> URL {
+        folder.appendingPathComponent(path)
+    }
 
     func bump(_ arguments: [String]) throws -> Bump {
         let process = Process()
@@ -45,44 +56,50 @@ private struct Copy {
 
     func versions() throws -> [String?] {
         let info = try #require(PropertyListSerialization.propertyList(from: Data(contentsOf: infoPlist), format: nil) as? [String: Any])
-        let plugin = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: manifest)) as? [String: Any])
-        return [info["CFBundleShortVersionString"] as? String, info["CFBundleVersion"] as? String, plugin["version"] as? String]
+        let manifestVersions = try manifests.map { path in
+            try #require(JSONSerialization.jsonObject(with: Data(contentsOf: manifest(path))) as? [String: Any])["version"] as? String
+        }
+        return [info["CFBundleShortVersionString"] as? String, info["CFBundleVersion"] as? String] + manifestVersions
     }
 
-    func holds(infoPlist infoText: String, manifest jsonText: String) throws -> Bool {
-        try Data(contentsOf: infoPlist) == Data(infoText.utf8) && Data(contentsOf: manifest) == Data(jsonText.utf8)
+    func holds(infoPlist infoText: String, manifests jsonTexts: [String: String]) throws -> Bool {
+        try Data(contentsOf: infoPlist) == Data(infoText.utf8)
+            && jsonTexts.allSatisfy { path, text in try Data(contentsOf: manifest(path)) == Data(text.utf8) }
     }
 
     func isUnchanged() throws -> Bool {
-        try holds(infoPlist: infoPlistText(version: current), manifest: manifestText(version: current))
+        try holds(infoPlist: infoPlistText(version: current), manifests: manifestTexts(version: current))
     }
 }
 
-private func withCopy(manifest jsonText: String? = nil, _ body: (Copy) throws -> Void) throws {
+private func withCopy(manifest replaced: (path: String, text: String)? = nil, _ body: (Copy) throws -> Void) throws {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent("heres-bump-\(UUID().uuidString)", isDirectory: true)
     defer { try? FileManager.default.removeItem(at: folder) }
     let copy = Copy(folder: folder)
-    for path in ["scripts", "resources", "plugin/.claude-plugin"] {
+    for path in ["scripts", "resources", "plugin/.claude-plugin", "mcpb"] {
         try FileManager.default.createDirectory(at: folder.appendingPathComponent(path), withIntermediateDirectories: true)
     }
     try FileManager.default.copyItem(at: root.appendingPathComponent("scripts/bump-version.sh"), to: folder.appendingPathComponent("scripts/bump-version.sh"))
     try Data(infoPlistText(version: current).utf8).write(to: copy.infoPlist)
-    try Data((jsonText ?? manifestText(version: current)).utf8).write(to: copy.manifest)
-    if jsonText == nil {
-        try #require(try copy.versions() == [current, current, current])
+    for path in manifests {
+        let text = try replaced.flatMap { $0.path == path ? $0.text : nil } ?? manifestText(path, version: current)
+        try Data(text.utf8).write(to: copy.manifest(path))
+    }
+    if replaced == nil {
+        try #require(try copy.versions() == [current, current, current, current])
     }
     try body(copy)
 }
 
 @Suite struct BumpVersionTests {
     @Test(arguments: ["1.10.3", "1.10.10", "1.11.0", "2.0.0"])
-    func aHigherVersionReplacesOnlyTheThreeValues(version: String) throws {
+    func aHigherVersionReplacesOnlyTheFourValues(version: String) throws {
         try withCopy { copy in
             let result = try copy.bump([version])
 
             #expect(result.status == 0, "\(result.stderr)")
-            #expect(try copy.versions() == [version, version, version])
-            #expect(try copy.holds(infoPlist: infoPlistText(version: version), manifest: manifestText(version: version)))
+            #expect(try copy.versions() == [version, version, version, version])
+            #expect(try copy.holds(infoPlist: infoPlistText(version: version), manifests: manifestTexts(version: version)))
         }
     }
 
@@ -127,13 +144,15 @@ private func withCopy(manifest jsonText: String? = nil, _ body: (Copy) throws ->
         }
     }
 
-    @Test func aManifestWithoutAVersionLineIsNamedBeforeInfoPlistChanges() throws {
-        let jsonText = try manifestText(version: current).replacing(#/\n  "version": "[^"]*",/#, with: "")
-        try withCopy(manifest: jsonText) { copy in
+    @Test(arguments: manifests)
+    func aManifestWithoutAVersionLineIsNamedBeforeInfoPlistChanges(path: String) throws {
+        let jsonText = try manifestText(path, version: current).replacing(#/\n  "version": "[^"]*",/#, with: "")
+        try #require(!jsonText.contains("\"version\""))
+        try withCopy(manifest: (path, jsonText)) { copy in
             let result = try copy.bump(["1.11.0"])
 
             #expect(result.status != 0)
-            #expect(result.stderr.contains("plugin/.claude-plugin/plugin.json"), "\(result.stderr)")
+            #expect(result.stderr.contains(path), "\(result.stderr)")
             #expect(try Data(contentsOf: copy.infoPlist) == Data(infoPlistText(version: current).utf8))
         }
     }
