@@ -329,7 +329,9 @@ final class StubFeed: URLProtocol {
         content.layoutSubtreeIfNeeded()
 
         let button = try #require(subviews(of: content).compactMap { $0 as? NSButton }.first { $0.title == title })
-        #expect(abs(button.convert(button.bounds, to: content).maxX - (content.bounds.maxX - 20)) < 1)
+        // the layout pins the alignment rect; on some macOS versions a push button's frame reaches past it for the bezel
+        let edge = button.convert(button.alignmentRect(forFrame: button.bounds), to: content).maxX
+        #expect(abs(edge - (content.bounds.maxX - 20)) < 1)
     }
 }
 
