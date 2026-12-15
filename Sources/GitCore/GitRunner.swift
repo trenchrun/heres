@@ -87,6 +87,12 @@ public struct GitRunner: Sendable {
 
         let output = file == nil ? Self.chunks(of: outputPipe.fileHandleForReading) : nil, errors = Self.chunks(of: errorPipe.fileHandleForReading)
         let (timeout, outputLimit) = (command.timeout ?? self.timeout, self.outputLimit)
+        // ends git at the deadline even while the cooperative pool and the global queue are too busy to run the timeout task below
+        let deadline = ContinuousClock.now + timeout, killer = DispatchSource.makeTimerSource(queue: Self.timeoutQueue)
+        killer.setEventHandler { if process.isRunning { process.terminate() } }
+        killer.schedule(deadline: .now() + .nanoseconds(Int(timeout / .nanoseconds(1))))
+        killer.resume()
+        defer { killer.cancel() }
         let outcome = await withTaskGroup(of: Event.self) { group in
             group.addTask {
                 guard let output else { return .output(Data()) }
@@ -120,6 +126,7 @@ public struct GitRunner: Sendable {
 
         switch outcome {
         case .finished(let status, let stdout, let stderr):
+            if process.terminationReason == .uncaughtSignal, ContinuousClock.now >= deadline { throw .timeout }
             guard command.allowedExitCodes.contains(status) else {
                 throw .failed(exitCode: status, stderr: String(decoding: stderr, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines))
             }
@@ -129,6 +136,9 @@ public struct GitRunner: Sendable {
             throw error
         }
     }
+
+    // a serial queue gets a thread when the global queue's are all busy
+    private static let timeoutQueue = DispatchQueue(label: "GitRunner.timeout")
 
     private enum Event: Sendable {
         case output(Data), errors(Data), exited(Int32), failed(GitError), cancelled

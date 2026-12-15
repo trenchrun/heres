@@ -1,12 +1,21 @@
 import Foundation
 import GitCore
 
-/// One window's review as `heres review` prints it: `{repo, review, comments}`, with its latest Send Review's id kept unprinted as `sentID`.
+/// One window's review as `heres review` prints it: `{repo, review, comments}`, with its common dir and latest Send Review's id kept unprinted.
 struct ReviewEntry: Equatable, Encodable {
     let repo: String
+    let commonDir: String?
     let review: UUID
     let sentID: UUID?
     let comments: [ReviewComment]
+
+    init(repo: String, commonDir: String? = nil, review: UUID, sentID: UUID?, comments: [ReviewComment]) {
+        self.repo = repo
+        self.commonDir = commonDir
+        self.review = review
+        self.sentID = sentID
+        self.comments = comments
+    }
 
     private enum CodingKeys: String, CodingKey {
         case repo, review, comments
@@ -17,11 +26,21 @@ extension CLI {
     /// The reviews of a repository's windows, matched by common dir, most recently focused first, with the comments `comments` picks, when it picks any.
     static func reviews(in snapshot: SelectionSnapshot, commonDir: String, comments: (Review) -> [ReviewComment]) -> [ReviewEntry] {
         let repo = RepoKey(root: commonDir)
-        return snapshot.windows.compactMap { window in
-            guard let review = window.review, let windowDir = window.commonDir, RepoKey(root: windowDir) == repo else { return nil }
+        return reviews(in: snapshot, comments: comments).filter { entry in entry.commonDir.map { RepoKey(root: $0) == repo } == true }
+    }
+
+    /// The reviews of every window with a common dir, most recently focused first, with the comments `comments` picks, when it picks any.
+    static func reviews(in snapshot: SelectionSnapshot, comments: (Review) -> [ReviewComment]) -> [ReviewEntry] {
+        snapshot.windows.compactMap { window in
+            guard let review = window.review, let commonDir = window.commonDir else { return nil }
             let picked = comments(review)
-            return picked.isEmpty ? nil : ReviewEntry(repo: window.repo, review: review.id, sentID: review.sent?.id, comments: picked)
+            return picked.isEmpty ? nil : ReviewEntry(repo: window.repo, commonDir: commonDir, review: review.id, sentID: review.sent?.id, comments: picked)
         }
+    }
+
+    /// The common dir of the most recently focused window whose review has comments `comments` picks; nil when none has.
+    static func recentReviewCommonDir(in snapshot: SelectionSnapshot, comments: (Review) -> [ReviewComment]) -> String? {
+        reviews(in: snapshot, comments: comments).first?.commonDir
     }
 
     /// Prints `{"version": 1, "reviews": [...]}`, compact, with sorted keys and plain slashes, budgeted as `reviewsJSON(_:instructions:within:quotingLines:)`.

@@ -16,8 +16,8 @@ import Testing
         let entries = CLI.reviews(in: snapshot, commonDir: "/tmp/one/.git", comments: \.comments)
 
         #expect(entries == [
-            ReviewEntry(repo: "/tmp/one-side", review: side.id, sentID: side.sent?.id, comments: side.comments),
-            ReviewEntry(repo: "/tmp/one", review: main.id, sentID: main.sent?.id, comments: main.comments),
+            ReviewEntry(repo: "/tmp/one-side", commonDir: "/tmp/one/.git", review: side.id, sentID: side.sent?.id, comments: side.comments),
+            ReviewEntry(repo: "/tmp/one", commonDir: "/tmp/one/.git", review: main.id, sentID: main.sent?.id, comments: main.comments),
         ])
     }
 
@@ -98,7 +98,7 @@ import Testing
 
         let entries = CLI.reviews(in: snapshot, commonDir: "/tmp/one/.git", comments: \.unrepliedComments)
 
-        #expect(entries == [ReviewEntry(repo: "/tmp/one-side", review: open.id, sentID: open.sent?.id, comments: open.comments)])
+        #expect(entries == [ReviewEntry(repo: "/tmp/one-side", commonDir: "/tmp/one/.git", review: open.id, sentID: open.sent?.id, comments: open.comments)])
     }
 
     @Test func onlyThePrintedReviewsSendsAreTaken() async throws {

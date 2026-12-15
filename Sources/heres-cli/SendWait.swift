@@ -34,12 +34,13 @@ extension CLI {
         }
     }
 
-    /// Waits for a new Send Review from a window of the repo with `commonDir`, takes it and returns that window with the comments it carried; nil on timeout.
+    /// Waits for a new Send Review in the repo with `commonDir`, or in any for nil, and takes it: its window with the comments it carried; nil on timeout.
     static func waitForReview(
-        fileURL: URL, commonDir: String, timeout: Duration, isAppRunning: @escaping @Sendable () -> Bool, pollInterval: Duration = .seconds(1)
+        fileURL: URL, commonDir: String?, timeout: Duration, isAppRunning: @escaping @Sendable () -> Bool, pollInterval: Duration = .seconds(1)
     ) async throws(CLIError) -> ReviewEntry? {
         try await waitToTake(fileURL: fileURL, timeout: timeout, isAppRunning: isAppRunning, pollInterval: pollInterval) { snapshot in
-            reviews(in: snapshot, commonDir: commonDir, comments: \.sentComments).compactMap { entry in entry.sentID.map { (id: $0, value: entry) } }
+            let entries = commonDir.map { reviews(in: snapshot, commonDir: $0, comments: \.sentComments) } ?? reviews(in: snapshot, comments: \.sentComments)
+            return entries.compactMap { entry in entry.sentID.map { (id: $0, value: entry) } }
         }
     }
 

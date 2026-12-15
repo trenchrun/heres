@@ -33,6 +33,22 @@ struct MCPFramer {
     }
 }
 
+/// The MCP client, as `initialize`'s `clientInfo.name` names it.
+enum MCPClient: Equatable, Sendable {
+    case claudeCode
+    /// Claude's desktop app: its chat and Cowork.
+    case claudeDesktop
+    case other
+
+    init(name: String) {
+        switch name {
+        case MCPServer.claudeCodeClient: self = .claudeCode
+        case MCPServer.claudeDesktopClient: self = .claudeDesktop
+        default: self = .other
+        }
+    }
+}
+
 /// A line of input as `MCPFramer` splits it.
 enum FramedLine: Equatable {
     case message(Data)
@@ -46,12 +62,15 @@ actor MCPServer {
     static let protocolVersions = ["2025-11-25", "2025-06-18"]
     /// Claude Code's `clientInfo.name`; it takes Task commits' instruction from the hook instead.
     static let claudeCodeClient = "claude-code"
+    /// The `clientInfo.name` of Claude's desktop app, its chat and Cowork, which end a call after 240 seconds and have no channels.
+    static let claudeDesktopClient = "claude-ai"
 
     private var tools: [MCPTool]
     private var resources: [MCPResource]
     private let environment: MCPEnvironment
     private let write: @Sendable (Data) async -> Void
     private var isInitialized = false
+    private var client = MCPClient.other
     private var isPushing = false
     private var nextCall = 0
     private var calls: [Int: Task<Void, Never>] = [:]
@@ -59,7 +78,7 @@ actor MCPServer {
     // the calls that owe a response, by request id; a call the client cancels leaves it
     private var awaitingResponse: [JSONValue: Int] = [:]
 
-    /// At `initialize`, keeps the tools of the groups the settings leave on, and the resources while the selection group is on.
+    /// At `initialize`, keeps the tools of the groups the settings leave on and the client can finish, and the resources while the selection group is on.
     init(tools: [MCPTool], resources: [MCPResource], environment: MCPEnvironment, write: @escaping @Sendable (Data) async -> Void) {
         self.tools = tools
         self.resources = resources
@@ -167,6 +186,8 @@ actor MCPServer {
             return await fail(id, .invalidParams, "protocolVersion: expected a string")
         }
         isInitialized = true
+        if case .object(let info) = params["clientInfo"], case .string(let name) = info["name"] { client = MCPClient(name: name) }
+        let waits = client != .claudeDesktop
         let settings: AgentSettings
         do throws(CLIError) {
             settings = try CLI.readSettings(besides: environment.stateFile)
@@ -174,21 +195,20 @@ actor MCPServer {
             environment.log("\(Self.clause(error)); using the default settings")
             settings = .defaults
         }
-        let groups = MCPToolGroup.listed(by: settings)
-        tools.removeAll { !groups.contains($0.group) }
+        var groups = MCPToolGroup.listed(by: settings)
+        if !waits { groups.remove(.push) }
+        tools.removeAll { !groups.contains($0.group) || !waits && MCPTool.waitTools.contains($0.name) }
         if !groups.contains(.selection) { resources = [] }
         isPushing = groups.contains(.push)
         var capabilities: [String: JSONValue] = ["tools": .object([:])]
         if !resources.isEmpty { capabilities["resources"] = .object([:]) }
         if isPushing { capabilities["experimental"] = .object(["claude/channel": .object([:])]) }
-        var isClaudeCode = false
-        if case .object(let client) = params["clientInfo"] { isClaudeCode = client["name"] == .string(Self.claudeCodeClient) }
-        let taskCommits = isClaudeCode ? false : await hasTaskCommits()
+        let taskCommits = client == .claudeCode ? false : await hasTaskCommits()
         await respond(id, [
             "protocolVersion": .string(Self.protocolVersions.contains(requested) ? requested : Self.protocolVersions[0]),
             "capabilities": .object(capabilities),
             "serverInfo": .object(["name": .string("heres"), "title": .string("Heres"), "version": .string(environment.version)]),
-            "instructions": .string(CLI.mcpInstructions(groups: groups, links: settings.links, taskCommits: taskCommits)),
+            "instructions": .string(CLI.mcpInstructions(groups: groups, links: settings.links, taskCommits: taskCommits, waits: waits)),
         ])
     }
 
@@ -217,7 +237,7 @@ actor MCPServer {
 
         let call = nextCall
         let token = params["_meta"].flatMap(Self.progressToken)
-        let context = MCPCallContext(environment: environment) { progress, total, message in
+        let context = MCPCallContext(environment: environment, client: client) { progress, total, message in
             await self.progress(call, id: id, token: token, progress, total: total, message: message)
         }
         nextCall += 1
@@ -254,8 +274,8 @@ actor MCPServer {
         calls[call] = nil
         guard awaitingResponse[id] == call else { return }
         awaitingResponse[id] = nil
-        guard case .result(let text, let isError) = outcome else { return }
-        var result: [String: JSONValue] = ["content": .array([.object(["type": .string("text"), "text": .string(text)])])]
+        guard case .result(let content, let isError) = outcome else { return }
+        var result: [String: JSONValue] = ["content": .array(content.map(\.block))]
         if isError { result["isError"] = .bool(true) }
         await respond(id, result)
     }
@@ -304,6 +324,15 @@ actor MCPServer {
     private enum ErrorCode: Int {
         case parse = -32700, invalidRequest = -32600, methodNotFound = -32601, invalidParams = -32602, internalError = -32603
         case resourceNotFound = -32002
+    }
+}
+
+extension MCPContent {
+    fileprivate var block: JSONValue {
+        switch self {
+        case .text(let text): .object(["type": .string("text"), "text": .string(text)])
+        case .image(let data, let mimeType): .object(["type": .string("image"), "data": .string(data.base64EncodedString()), "mimeType": .string(mimeType)])
+        }
     }
 }
 

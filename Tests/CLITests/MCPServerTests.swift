@@ -360,8 +360,11 @@ private func frame(_ input: String) -> [FramedLine] {
 
             await client.request(2, "resources/read", ["uri": "heres://selection"])
 
-            let selection = await MCPTool.readSelection.call([:], MCPCallContext(environment: environment, progress: { _, _, _ in }))
-            guard case .result(let text, false) = selection else { Issue.record("read_selection failed: \(selection)"); return }
+            let selection = await MCPTool.readSelection.call([:], MCPCallContext(environment: environment, client: .other, progress: { _, _, _ in }))
+            guard case .result(let content, false) = selection, case .text(let text)? = content.first else {
+                Issue.record("read_selection failed: \(selection)")
+                return
+            }
             #expect(try await client.answers() == [
                 result(2, ["contents": .array([["uri": "heres://selection", "mimeType": "application/json", "text": .string(text)]])]),
             ])
@@ -474,7 +477,7 @@ private func frame(_ input: String) -> [FramedLine] {
     @Test(arguments: [
         ("mcpPlaceTools", MCPToolGroup.places, ["open", "link", "show_notes"]),
         ("mcpSelectionTools", .selection, ["read_selection", "wait_for_selection"]),
-        ("mcpReviewTools", .reviews, ["read_reviews", "wait_for_review", "reply_to_review"]),
+        ("mcpReviewTools", .reviews, ["read_reviews", "read_screenshot", "wait_for_review", "reply_to_review"]),
         ("mcpWorktreeTools", .worktrees, ["read_worktrees"]),
         ("mcpPush", .push, ["take_send"]),
     ])
@@ -619,6 +622,68 @@ private func frame(_ input: String) -> [FramedLine] {
         }
     }
 
+    @Test func claudesDesktopAppGetsNeitherWaitToolNorPushNorChannelAndInstructionsWithoutThem() async throws {
+        try await withPushRepo { root, state in
+            let client = Client(tools: MCPTool.all, resources: [.selection], environment: pushEnvironment(root, state))
+            await client.request(1, "initialize", ["protocolVersion": "2025-11-25", "clientInfo": ["name": "claude-ai", "version": "0.14.10"]])
+            let answer = try await client.next()?.result
+            await client.send(#"{"jsonrpc": "2.0", "method": "notifications/initialized"}"#)
+
+            await client.request(2, "tools/list")
+            let listed = try await client.next()?.result?["tools"]
+            let window = pushWindow(root)
+            try state.write([window])
+            try await Task.sleep(for: .milliseconds(300))
+
+            let groups = Set(MCPToolGroup.allCases).subtracting([.push])
+            #expect(toolNames(listed) == allToolNames.filter { !["wait_for_selection", "wait_for_review", "take_send"].contains($0) })
+            #expect(answer?["capabilities"] == ["tools": [:], "resources": [:]])
+            #expect(answer?["instructions"] == .string(CLI.mcpInstructions(groups: groups, links: true, taskCommits: false, waits: false)))
+            guard case .string(let instructions) = answer?["instructions"] else { Issue.record("instructions aren't a string"); return }
+            #expect(!instructions.contains("wait_for") && !instructions.contains("<channel>") && !instructions.contains("take_send"))
+            #expect(try await client.end().isEmpty)
+            #expect(try CLI.takeSend(try #require(window.sent?.id), folder: state.delivered) == true)
+        }
+    }
+
+    @Test(arguments: [["name": "claude-code", "version": "2.1.341"], nil] as [JSONValue?])
+    func claudeCodeAndAClientWithoutClientInfoGetEveryToolTheChannelAndTheInstructionsWithWaits(clientInfo: JSONValue?) async throws {
+        try await withStateFolder { state in
+            try state.write([])
+            let client = Client(tools: MCPTool.all, resources: [.selection], environment: stateEnvironment(state))
+            var params: [String: JSONValue] = ["protocolVersion": "2025-11-25"]
+            params["clientInfo"] = clientInfo
+            await client.request(1, "initialize", .object(params))
+            let answer = try await client.next()?.result
+
+            await client.request(2, "tools/list")
+
+            #expect(toolNames(try await client.end().map(parse).first?.result?["tools"]) == allToolNames)
+            #expect(answer?["capabilities"] == ["tools": [:], "resources": [:], "experimental": ["claude/channel": [:]]])
+            #expect(answer?["instructions"] == .string(CLI.mcpInstructions(groups: Set(MCPToolGroup.allCases), links: true)))
+            guard case .string(let instructions) = answer?["instructions"] else { Issue.record("instructions aren't a string"); return }
+            #expect(["`wait_for_selection`", "`wait_for_review`", "<channel>"].allSatisfy(instructions.contains))
+        }
+    }
+
+    @Test func readScreenshotsResultIsTextThenAnImageBlockWhoseDataIsTheJPEG() async throws {
+        try await withScreenshot(png(noise: 0)) { shot in
+            let client = try await Client.initialized(tools: [MCPTool.readScreenshot], environment: stateEnvironment(shot.state))
+
+            await client.request(2, "tools/call", ["name": "read_screenshot", "arguments": ["review": .string(shot.review.uuidString), "comment": 1]])
+
+            let content = try await client.end().map(parse).first?.result?["content"]
+            guard case .array(let blocks) = content, blocks.count == 2, case .string(let data) = blocks[1]["data"] else {
+                Issue.record("expected a text and an image block, got \(String(describing: content))")
+                return
+            }
+            let jpeg = try CLI.screenshotJPEG(review: shot.review, comment: 1, stateFile: shot.state.file, isAppRunning: true)
+            #expect(blocks[0] == ["type": "text", "text": "Comment 1's screenshot:"])
+            #expect(blocks[1]["type"] == "image" && blocks[1]["mimeType"] == "image/jpeg")
+            #expect(Data(base64Encoded: data) == jpeg)
+        }
+    }
+
     @Test func aChangeToTheFileAfterInitializeLeavesTheToolsListed() async throws {
         try await withStateFolder { state in
             let client = try await Client.initialized(tools: MCPTool.all, environment: stateEnvironment(state))
@@ -632,8 +697,8 @@ private func frame(_ input: String) -> [FramedLine] {
 }
 
 private let allToolNames = [
-    "open", "link", "show_notes", "read_selection", "wait_for_selection", "read_reviews", "wait_for_review", "reply_to_review", "read_worktrees",
-    "take_send",
+    "open", "link", "show_notes", "read_selection", "wait_for_selection", "read_reviews", "read_screenshot", "wait_for_review", "reply_to_review",
+    "read_worktrees", "take_send",
 ]
 
 private func toolNames(_ tools: JSONValue?) -> [String]? {
