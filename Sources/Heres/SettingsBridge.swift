@@ -2,7 +2,7 @@ import AppKit
 import GitCore
 import WebKit
 
-/// What the setup requests check, run and show: git's and Claude Code's places, the app's own, the installer, the pasteboard, the app's dialogs and updates.
+/// What the setup requests check, run and show: the places of git, Claude Code, the Claude app and Heres, the installer, the pasteboard, dialogs and updates.
 @MainActor
 struct SetupServices {
     var gitCandidates: [URL]
@@ -19,6 +19,10 @@ struct SetupServices {
     var updates: UpdateChecker
     /// Opens the update window on a manual check.
     var checkForUpdates: () -> Void
+    /// The Claude app's location, nil when it isn't installed.
+    var findClaudeApp: () -> URL?
+    /// Opens a file with an app, as Finder's Open With does.
+    var open: (_ file: URL, _ app: URL) async throws -> Void
 }
 
 /// Answers the Settings and setup pages' requests: the agent settings file, applying its changes to the skills and agent statuses, the modes, and the setup.
@@ -89,6 +93,8 @@ final class SettingsBridge: NSObject, WKScriptMessageHandlerWithReply {
         case .checkForUpdates:
             setup.checkForUpdates()
             return .success([:])
+        case .addToClaudeApp:
+            return await addToClaudeApp()
         case .read, .update, .reset, .modes, .setDefaultMode, .setTools, .resetTools, .resetModes:
             return reply(to: request)
         }
@@ -124,7 +130,8 @@ final class SettingsBridge: NSObject, WKScriptMessageHandlerWithReply {
                 agentStatus.refresh()
             case .modes, .setDefaultMode, .setTools, .resetTools, .resetModes:
                 return modes.reply(to: request)
-            case .setup, .claudeStatus, .connectClaude, .installGitTools, .copyText, .openFolder, .closeSetup, .setUpdateCheck, .checkForUpdates:
+            case .setup, .claudeStatus, .connectClaude, .installGitTools, .copyText, .openFolder, .closeSetup, .setUpdateCheck, .checkForUpdates,
+                 .addToClaudeApp:
                 return BridgeReply(GitError.invalidRequest(field: "kind", reason: "is a setup request, answered with its window"))
             }
         } catch {
@@ -153,8 +160,29 @@ final class SettingsBridge: NSObject, WKScriptMessageHandlerWithReply {
         ]
         return [
             "git": .object(git), "location": .string(AppLocation.check(bundleURL: setup.bundleURL).rawValue), "helpers": .string(helpers.path),
-            "updates": .object(updates),
+            "updates": .object(updates), "claudeApp": .object(["state": .string(claudeAppState(setup.findClaudeApp()).rawValue)]),
         ]
+    }
+
+    private func claudeAppState(_ app: URL?) -> ClaudeAppState {
+        ClaudeAppState.check(claudeApp: app, bundleURL: setup.bundleURL, home: setup.home)
+    }
+
+    // the Claude app shows its own window, which asks before installing the extension
+    private func addToClaudeApp() async -> BridgeReply {
+        guard let app = setup.findClaudeApp() else { return .failure(code: "claudeAppMissing", message: "The Claude app isn't installed.") }
+        guard claudeAppState(app) == .ready else {
+            return .failure(code: "notInApplications", message: "Move Heres to your Applications folder first: the Claude app runs Heres from there.")
+        }
+        let bundle = setup.bundleURL.appendingPathComponent("Contents/Resources/Heres.mcpb", isDirectory: false)
+        do {
+            try await setup.open(bundle, app)
+        } catch {
+            let reason = error.localizedDescription.trimmingCharacters(in: .whitespacesAndNewlines)
+            let trimmed = reason.hasSuffix(".") ? String(reason.dropLast()) : reason
+            return .failure(code: "openFailed", message: "The Claude app couldn't open Heres' extension: \(trimmed).")
+        }
+        return .success([:])
     }
 
     private static func name(_ eligibility: Eligibility) -> String {

@@ -1316,6 +1316,7 @@ test('mock setup answers found git where Heres stays, with the app\'s helpers', 
     location: 'stable',
     helpers: '/Applications/Heres.app/Contents/Helpers',
     updates: { automatic: true, version: '1.0.0', eligibility: 'canInstall' },
+    claudeApp: { state: 'ready' },
   });
 });
 
@@ -1431,6 +1432,31 @@ test('mock connectClaude refuses away from a place that stays, and without claud
     message: "Heres is running from a place that won't stay. Quit Heres, drag it to Applications and open it from there.",
   });
   await assert.rejects(settingsBridge('?mock&claude=notFound').request('connectClaude'), { code: 'claudeNotFound', message: /^Claude Code wasn't found at / });
+});
+
+test('mock claudeApp sets the setup reply\'s Claude app state, ready by default', async () => {
+  const states = [];
+  for (const search of ['?mock', '?mock&claudeApp=notInstalled', '?mock&claudeApp=elsewhere']) {
+    states.push(parseSetupReply(await settingsBridge(search).request('setup')).claudeApp.state);
+  }
+
+  assert.deepEqual(states, ['ready', 'notInstalled', 'elsewhere']);
+});
+
+test('mock addToClaudeApp replies with nothing when ready, and fails as the app does otherwise or with claudeAppError', async () => {
+  assert.deepEqual(await settingsBridge().request('addToClaudeApp'), {});
+  await assert.rejects(settingsBridge('?mock&claudeApp=notInstalled').request('addToClaudeApp'), {
+    code: 'claudeAppMissing',
+    message: "The Claude app isn't installed.",
+  });
+  await assert.rejects(settingsBridge('?mock&claudeApp=elsewhere').request('addToClaudeApp'), {
+    code: 'notInApplications',
+    message: 'Move Heres to your Applications folder first: the Claude app runs Heres from there.',
+  });
+  await assert.rejects(setupBridge('?mock&claudeAppError').request('addToClaudeApp'), {
+    code: 'openFailed',
+    message: /^The Claude app couldn't open Heres' extension: .+\.$/,
+  });
 });
 
 test('mock installGitTools turns missing git to installing, and the third setup after it answers found', async () => {

@@ -9,14 +9,14 @@ The setup assistant opens at launch for a first launch, while no default mode is
 - **Mode**, while no default mode is chosen: how you will use Heres. The mode you choose becomes the default. Closing the window without choosing asks again at the next launch.
 - **Where Heres runs from**, while that place won't stay.
 - **Git**, while git is missing, with Skip for Now.
-- **Claude Code**, unless the assistant opened for missing git: Connect…, with Not Now.
+- **Claude Code**, unless the assistant opened for missing git: Connect…, with Not Now, and the Claude app row below it.
 - **Done**: Open Repository… (Open Your Project Folder… in plain words) and Close. In git terms, it also gives the command that links `heres` into `~/.local/bin`, with Copy. Where Heres can update itself, it also shows the switch for automatic update checks.
 
 Every step after the mode speaks the chosen mode's words, as the Setup section below does. Closing the window after the mode skips the rest: Settings has the same controls.
 
 ## Setup
 
-The Setup section checks what Heres needs and connects Claude Code. It speaks the default mode's words: git terms in Engineering, plain words in Product.
+The Setup section checks what Heres needs, connects Claude Code and adds Heres to the Claude app. It speaks the default mode's words: git terms in Engineering, plain words in Product.
 
 - **Where Heres runs from**, shown only when Heres runs from a place that won't stay: a temporary copy macOS made because Heres wasn't moved after downloading, or its disk image. Quit Heres, drag it to Applications and open it from there. Until then, Connect… and Reconnect… are off.
 - **Git**, Folder history in plain words: Installed with git's path, or Ready. Without git, Install Command Line Tools… (Install… in plain words) opens Apple's installer for its Command Line Developer Tools, which include git: click Install, agree to the license, and wait while macOS downloads them; Xcode isn't needed. The row then waits for the installer and checks for git every 3 seconds. Cancelling Apple's dialog changes nothing, and Open Installer Again opens it again. In git terms, the row also gives `brew install git`, Homebrew's git, with Copy.
@@ -26,6 +26,10 @@ The Setup section checks what Heres needs and connects Claude Code. It speaks th
   - **Connected**, with the plugin's version in git terms: Reconnect… updates it and links it to this copy of Heres again.
   - **Not found**: Copy Commands copies `/plugin marketplace add trenchrun/heres` and `/plugin install heres@heres`, to enter one at a time in a Claude Code session. Claude Code shows the plugin's command, which links it to the Heres in `/Applications` or `~/Applications`, or the `heres` on its PATH, and you accept it there.
   - **Couldn't check**: Claude Code's message, and Try Again.
+- **Claude app**: whether Heres' MCP tools can be added to the chat of Claude's desktop app, found by its bundle identifier, `com.anthropic.claudefordesktop`. Heres doesn't track whether they were added.
+  - **Not installed**: install the Claude app to use Heres in its chat.
+  - **Not available**: Heres doesn't run from `~/Applications/Heres.app` or `/Applications/Heres.app`, links resolved, where the extension's script looks for it. Move Heres to your Applications folder.
+  - **Available**: Add to Claude App… opens Heres' extension, `Heres.mcpb` in the app's resources, with the Claude app, whose own window asks before installing it. The row then says to finish in Claude's window. Claude then reads your review when you tell it "Check my Heres comments".
 - **Updates**: the running version, and Check Now, which checks GitHub at once and shows the outcome in the update window. Where Heres can update itself, the switch Check for updates automatically, on by default, has it ask GitHub's latest release once a day; turning it on checks at the next hourly tick that's due, not at once. Elsewhere the row says why it doesn't update itself:
   - installed by Homebrew, which updates it with `brew upgrade heres`, with Copy;
   - not signed with a Developer ID, as a build of your own;

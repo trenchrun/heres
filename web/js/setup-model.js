@@ -7,6 +7,7 @@ const GIT_STATES = ['found', 'missing', 'installing'];
 const LOCATIONS = ['stable', 'translocated', 'readOnly'];
 const CLAUDE_STATES = ['notFound', 'notConnected', 'disabled', 'connected', 'failed'];
 const ELIGIBILITIES = ['canInstall', 'homebrew', 'unsigned', 'translocated', 'readOnly', 'notWritable'];
+const CLAUDE_APP_STATES = ['notInstalled', 'elsewhere', 'ready'];
 const BREW_UPGRADE = 'brew upgrade heres';
 // git terms show these commands with a Copy button, each after its lead-in as the row's last paragraph
 const HOMEBREW = { lead: "Homebrew's git works too. In a terminal:", text: 'brew install git' };
@@ -19,7 +20,7 @@ const WINDOW_TITLES = { first: 'Welcome to Heres', other: 'Set Up Heres' };
 export function parseSetupReply(data) {
   const malformed = expecting('parseSetupReply');
   if (!isObject(data)) throw malformed('the reply', 'an object', data);
-  const { git, location, helpers, updates } = data;
+  const { git, location, helpers, updates, claudeApp } = data;
   if (!isObject(git)) throw malformed('git', 'an object', git);
   if (!GIT_STATES.includes(git.state)) throw malformed('git.state', oneOf(GIT_STATES), git.state);
   if (git.state === 'found' && typeof git.path !== 'string') throw malformed('git.path', 'a string', git.path);
@@ -30,6 +31,8 @@ export function parseSetupReply(data) {
   if (typeof updates.automatic !== 'boolean') throw malformed('updates.automatic', 'a boolean', updates.automatic);
   if (typeof updates.version !== 'string') throw malformed('updates.version', 'a string', updates.version);
   if (!ELIGIBILITIES.includes(updates.eligibility)) throw malformed('updates.eligibility', oneOf(ELIGIBILITIES), updates.eligibility);
+  if (!isObject(claudeApp)) throw malformed('claudeApp', 'an object', claudeApp);
+  if (!CLAUDE_APP_STATES.includes(claudeApp.state)) throw malformed('claudeApp.state', oneOf(CLAUDE_APP_STATES), claudeApp.state);
   return data;
 }
 
@@ -48,8 +51,8 @@ export function parseClaudeStatus(data) {
   return data;
 }
 
-/** The Setup rows in a vocabulary: location unless stable, git, Claude Code, then updates; `busy` holds the actions and `command:<row id>` copies in flight. */
-export function setupRows({ setup, claude, words, busy = new Set(), errors = {} }) {
+/** The Setup rows in a vocabulary; `busy` holds the actions and `command:<row id>` copies in flight, and `claudeAppOpened` that Add to Claude App… ran. */
+export function setupRows({ setup, claude, words, busy = new Set(), errors = {}, claudeAppOpened = false }) {
   const texts = WORDS[words]?.setup;
   if (texts === undefined) throw new Error(`setupRows: expected words to be gitTerms or plainWords, got ${JSON.stringify(words)}`);
   const context = { texts, gitTerms: words === 'gitTerms', stable: setup.location === 'stable', busy };
@@ -57,13 +60,14 @@ export function setupRows({ setup, claude, words, busy = new Set(), errors = {} 
     ...(context.stable ? [] : [locationRow(setup.location, context)]),
     gitRow(setup.git, context),
     claudeRow(claude, context),
+    claudeAppRow(setup.claudeApp, claudeAppOpened, context),
     updatesRow(setup.updates, context),
   ];
   return rows.map((row) => ({ toggle: null, ...row, error: errors[row.id] ?? null }));
 }
 
 /** The assistant's steps for why it opened and what the setup holds, or the mode step alone without words; `shown` keeps a first build's steps. */
-export function setupSteps({ reason, defaultMode, setup, claude, words, shown = null, busy = new Set(), errors = {} }) {
+export function setupSteps({ reason, defaultMode, setup, claude, words, shown = null, busy = new Set(), errors = {}, claudeAppOpened = false }) {
   if (!REASONS.includes(reason)) throw new Error(`setupSteps: expected reason to be ${oneOf(REASONS)}, got ${JSON.stringify(reason)}`);
   if (defaultMode === null && words === null) return [modeStep(errors)];
   const texts = WORDS[words]?.setup;
@@ -75,13 +79,13 @@ export function setupSteps({ reason, defaultMode, setup, claude, words, shown = 
     ...(reason === 'git' ? [] : ['claude']),
     'done',
   ];
-  const rows = Object.fromEntries(setupRows({ setup, claude, words, busy }).map((row) => [row.id, row]));
+  const rows = Object.fromEntries(setupRows({ setup, claude, words, busy, claudeAppOpened }).map((row) => [row.id, row]));
   const context = { texts, gitTerms: words === 'gitTerms', busy };
   const builders = {
     mode: () => modeStep(errors),
     location: () => locationStep(rows.location, context),
     git: () => gitStep(rows.git, setup.git, context),
-    claude: () => claudeStep(rows.claude, claude, context),
+    claude: () => claudeStep(rows.claude, rows.claudeApp, claude, context),
     done: () => doneStep(setup, context),
   };
   return ids.map((id) => ({ ...builders[id](), error: errors[id] ?? null }));
@@ -111,13 +115,13 @@ function gitStep(row, git, { texts, busy }) {
 }
 
 // without a claude command there is nothing to connect, so Continue follows Copy Commands; the location step came before, not above
-function claudeStep(row, claude, { texts, busy }) {
+function claudeStep(row, appRow, claude, { texts, busy }) {
   const connected = claude?.state === 'connected';
   const enabled = connected || claude?.state === 'notFound';
   const notNow = connected ? [] : [stepButton('notNow', texts.notNow, { busy })];
   const buttons = [...notNow, stepButton('continue', texts.continue, { busy, enabled, primary: true })];
   const detail = row.detail.map((paragraph) => (paragraph === texts.needsStableLocation ? texts.needsStableLocationStep : paragraph));
-  return { id: 'claude', title: row.title, content: [rowBlock({ ...row, detail })], buttons };
+  return { id: 'claude', title: row.title, content: [rowBlock({ ...row, detail }), rowBlock(appRow)], buttons };
 }
 
 function doneStep(setup, { texts, gitTerms, busy }) {
@@ -192,6 +196,15 @@ function claudeRow(claude, context) {
   return { ...row, status, detail, actions, command: null };
 }
 
+function claudeAppRow(claudeApp, opened, context) {
+  const { texts } = context;
+  const row = { id: 'claudeApp', title: texts.claudeAppTitle, command: null };
+  if (claudeApp.state === 'notInstalled') return { ...row, status: texts.claudeAppNotInstalled, detail: [texts.claudeAppNotInstalledDetail], actions: [] };
+  if (claudeApp.state === 'elsewhere') return { ...row, status: texts.claudeAppElsewhere, detail: [texts.claudeAppElsewhereDetail], actions: [] };
+  const detail = [texts.claudeAppReadyDetail, ...(opened ? [texts.claudeAppOpened] : [])];
+  return { ...row, status: texts.claudeAppReady, detail, actions: [action('addToClaudeApp', texts.addToClaudeApp, context)] };
+}
+
 // only a copy that can install itself checks automatically, so only it shows the switch
 function updatesRow(updates, context) {
   const { texts } = context;
@@ -222,7 +235,13 @@ function withTerminal(detail, claude, context) {
 
 function action(id, label, { texts, busy }, enabled = true) {
   if (!busy.has(id)) return { id, label, enabled };
-  const busyLabels = { installGitTools: texts.installing, connect: texts.connecting, reconnect: texts.connecting, copyMessage: texts.copied };
+  const busyLabels = {
+    installGitTools: texts.installing,
+    connect: texts.connecting,
+    reconnect: texts.connecting,
+    copyMessage: texts.copied,
+    addToClaudeApp: texts.openingClaude,
+  };
   return { id, label: busyLabels[id] ?? label, enabled: false };
 }
 

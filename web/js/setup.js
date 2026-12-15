@@ -21,6 +21,8 @@ const requestSetup = latest(() => bridge.request('setup'));
 let modes = null;
 let setup = null;
 let claude = null;
+// whether Add to Claude App… opened Claude since the setup was read
+let claudeAppOpened = false;
 let question = { kind: 'asking' };
 // the ids of the steps built once a mode gives the words, and the index of the one shown
 let shown = null;
@@ -33,7 +35,7 @@ function show() {
   let steps;
   try {
     const words = modes.defaultMode === null ? null : modeWords(modes, modes.defaultMode);
-    steps = setupSteps({ reason, defaultMode: modes.defaultMode, setup, claude, words, shown, busy, errors });
+    steps = setupSteps({ reason, defaultMode: modes.defaultMode, setup, claude, words, shown, busy, errors, claudeAppOpened });
     if (shown === null && words !== null) shown = steps.map((step) => step.id);
   } catch (error) {
     view.show({ kind: 'failed', message: error.message });
@@ -62,6 +64,7 @@ function pollWhileInstalling() {
 async function readSetup() {
   try {
     setup = parseSetupReply(await requestSetup());
+    claudeAppOpened = false;
   } catch (error) {
     errors.git = error.message;
   }
@@ -77,6 +80,7 @@ async function load() {
     modes = parseModesReply(modesData);
     setup = parseSetupReply(setupData);
     claude = status;
+    claudeAppOpened = false;
   } catch (error) {
     view.show({ kind: 'failed', message: error.message });
     return;
@@ -177,6 +181,11 @@ function rowAction(id) {
   } else if (id === 'retry') {
     run(id, 'claude', async () => {
       claude = await claudeStatus();
+    });
+  } else if (id === 'addToClaudeApp') {
+    run(id, 'claude', async () => {
+      await bridge.request('addToClaudeApp');
+      claudeAppOpened = true;
     });
   }
 }

@@ -113,7 +113,7 @@ private func reply(_ data: [String: JSONValue], _ key: String) -> [String: JSONV
 
     @Test(arguments: [
         ("setup", SettingsRequest.setup), ("claudeStatus", .claudeStatus), ("connectClaude", .connectClaude), ("installGitTools", .installGitTools),
-        ("openFolder", .openFolder), ("closeSetup", .closeSetup), ("checkForUpdates", .checkForUpdates),
+        ("openFolder", .openFolder), ("closeSetup", .closeSetup), ("checkForUpdates", .checkForUpdates), ("addToClaudeApp", .addToClaudeApp),
     ])
     func aSetupKindWithoutParamsDecodes(kind: String, request: SettingsRequest) throws {
         #expect(try SettingsRequest.decode(kind: kind, params: [:]) == request)
@@ -152,6 +152,7 @@ private func reply(_ data: [String: JSONValue], _ key: String) -> [String: JSONV
         ("setUpdateCheck", ["on": .number(1)], "on"),
         ("setUpdateCheck", ["on": .bool(true), "now": .bool(true)], "now"),
         ("checkForUpdates", ["automatic": .bool(false)], "automatic"),
+        ("addToClaudeApp", ["app": .string("/Applications/Claude.app")], "app"),
     ] as [(String, [String: JSONValue], String)])
     func anInvalidSetupRequestThrowsNamingItsField(kind: String, params: [String: JSONValue], field: String) {
         #expect { try SettingsRequest.decode(kind: kind, params: params) } throws: { invalidField($0) == field }
