@@ -7,7 +7,7 @@ public enum BridgeRequest: Sendable, Equatable {
     case contextMenu(items: [MenuItem], x: Double, y: Double), revealInFinder(path: String)
     case link(commit: CommitHash, base: CommitHash?, file: RepoPath?, lines: LineRange?)
     case setSelection(SelectionReport), sendSelection(SelectionReport), action(RepoAction)
-    case setReview(Review?, unsent: Int), sendReview(Review, sent: [Int], unsent: Int), takeReplies, agentStatus, takeAutoFetch
+    case setReview(Review?, unsent: Int), sendReview(Review, sent: [Int], unsent: Int), takeReplies, agentStatus, activity, takeAutoFetch
     case removeWorktree(WorktreeTarget, agentSession: Bool), cleanUp(CleanupRequest)
     case switchBranch(SwitchRequest), createBranch(name: RefName, start: CommitHash), mode, setTool(String, on: Bool)
     case keptVersions, setKeptVersions(on: Bool)
@@ -143,6 +143,9 @@ public enum BridgeRequest: Sendable, Equatable {
             return .sendReview(review, sent: sent, unsent: drafts)
         case "takeReplies": return .takeReplies
         case "agentStatus": return .agentStatus
+        case "activity":
+            try params.rejectingUnknownKeys([])
+            return .activity
         case "takeAutoFetch":
             try params.rejectingUnknownKeys([])
             return .takeAutoFetch

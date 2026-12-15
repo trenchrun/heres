@@ -721,6 +721,24 @@ function statusBridge(search) {
   return createBridge(new URL(search, page), { fetch: readWebFile, agentDelay: 0, now: () => STATUS_NOW });
 }
 
+test('mock activity replies with the time ?activity seconds before page load, else null', async () => {
+  assert.deepEqual(await mockBridge().request('activity'), { lastActivity: null });
+  assert.deepEqual(await statusBridge('?mock&activity=120').request('activity'), { lastActivity: STATUS_NOW / 1000 - 120 });
+});
+
+test('mock activity keeps its time as the clock moves on', async () => {
+  let now = STATUS_NOW;
+  const bridge = createBridge(new URL('?mock&activity=120', page), { fetch: readWebFile, now: () => now });
+  const first = await bridge.request('activity');
+  now += 60_000;
+
+  assert.deepEqual([first, await bridge.request('activity')], [{ lastActivity: STATUS_NOW / 1000 - 120 }, { lastActivity: STATUS_NOW / 1000 - 120 }]);
+});
+
+test('mock activity fails for ?activity that isn\'t whole seconds', async () => {
+  await assert.rejects(statusBridge('?mock&activity=soon').request('activity'), /Invalid activity: expected whole seconds/);
+});
+
 test('mock agentStatus without sessions replies with no sessions', async () => {
   assert.deepEqual(await mockBridge().request('agentStatus'), { sessions: [] });
 });

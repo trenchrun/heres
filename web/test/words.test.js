@@ -71,6 +71,16 @@ test('the copy notices count their comments and screenshots in each vocabulary',
   }
 });
 
+test('the activity sentences are the same in both vocabularies', () => {
+  for (const words of ['gitTerms', 'plainWords']) {
+    const { changed, changedNow } = WORDS[words].plainStatus;
+    assert.deepEqual([fill(changed, { place: 'website', duration: '2 min' }), fill(changedNow, { place: 'website' })], [
+      'website changed 2 min ago',
+      'website changed just now',
+    ], words);
+  }
+});
+
 test('fill fills each placeholder from the values, as they are', () => {
   assert.equal(fill('{file} has no changes in {place}.', { file: 'a {place}.txt', place: 'this version' }), 'a {place}.txt has no changes in this version.');
 });

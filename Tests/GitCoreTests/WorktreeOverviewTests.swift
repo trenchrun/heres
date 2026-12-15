@@ -211,6 +211,81 @@ import RepoBuilder
         #expect(overview.entries.map { "\(folder($0)) \($0.lastActivity ?? 0)" } == ["repo 1700000060", "newer 1800000000", "older 1700000060"])
     }
 
+    @Test func theActivityOfACleanWorktreeIsItsHeadsCommitTime() async throws {
+        let repo = try RepoBuilder()
+        defer { try? repo.remove() }
+        try repo.write("a.txt", "a\n")
+        try repo.commit("Initial commit")
+        try repo.touch("a.txt", at: date(1_800_000_000))
+        let client = try await open(repo)
+
+        #expect(try await client.activity() == 1_700_000_060)
+    }
+
+    @Test func aFileModifiedAfterTheCommitGivesItsTime() async throws {
+        let repo = try RepoBuilder()
+        defer { try? repo.remove() }
+        try repo.write("a.txt", "a\n")
+        try repo.commit("Initial commit")
+        try repo.write("a.txt", "changed\n")
+        try repo.touch("a.txt", at: date(1_800_000_000))
+        let client = try await open(repo)
+
+        #expect(try await client.activity() == 1_800_000_000)
+    }
+
+    @Test func anUntrackedFileCountsAsActivity() async throws {
+        let repo = try RepoBuilder()
+        defer { try? repo.remove() }
+        try repo.write("a.txt", "a\n")
+        try repo.commit("Initial commit")
+        try repo.write("new.txt", "new\n")
+        try repo.touch("new.txt", at: date(1_800_000_000))
+        let client = try await open(repo)
+
+        #expect(try await client.activity() == 1_800_000_000)
+    }
+
+    @Test func aLinkedWorktreeGivesItsOwnActivity() async throws {
+        let repo = try RepoBuilder()
+        defer { try? repo.remove() }
+        try repo.write("a.txt", "a\n")
+        try repo.commit("Initial commit")
+        try repo.write("a.txt", "main\n")
+        try repo.touch("a.txt", at: date(1_900_000_000))
+        let side = repo.builder(forWorktree: try repo.addWorktree(branch: "side"))
+        try side.write("b.txt", "side\n")
+        try side.touch("b.txt", at: date(1_800_000_000))
+
+        #expect(try await open(side).activity() == 1_800_000_000)
+        #expect(try await open(repo).activity() == 1_900_000_000)
+    }
+
+    @Test func anUnbornBranchWithoutFilesHasNoActivity() async throws {
+        let repo = try RepoBuilder()
+        defer { try? repo.remove() }
+        let client = try await open(repo)
+
+        #expect(try await client.activity() == nil)
+    }
+
+    @Test func theActivityIsTheOverviewsLastActivityForTheSameWorktree() async throws {
+        let repo = try RepoBuilder()
+        defer { try? repo.remove() }
+        try repo.write("a.txt", "a\n")
+        try repo.commit("Initial commit")
+        let side = repo.builder(forWorktree: try repo.addWorktree(branch: "side"))
+        try side.write("a.txt", "side\n")
+        try side.touch("a.txt", at: date(1_750_000_000))
+        let client = try await open(side)
+
+        let overview = try await client.worktreeOverview(full: true)
+
+        let entry = try #require(overview.entries.first { folder($0) == "side" })
+        #expect(try await client.activity() == entry.lastActivity)
+        #expect(entry.lastActivity == 1_750_000_000)
+    }
+
     @Test func worktreesChangingTheSamePathsOverlapOnThemInListOrder() async throws {
         let repo = try RepoBuilder()
         defer { try? repo.remove() }

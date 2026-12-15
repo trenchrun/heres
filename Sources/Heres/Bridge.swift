@@ -199,6 +199,8 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             return await BridgeReply.worktrees(full: full, on: client)
         case .cleanupCandidates:
             return await BridgeReply.cleanupCandidates(on: client)
+        case .activity:
+            return await BridgeReply.activity(on: client)
         case .contextMenu(let items, let x, let y):
             return .success(["chosen": popUpMenu(items, x: x, y: y).map(JSONValue.string) ?? .null])
         case .revealInFinder(let path):

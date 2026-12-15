@@ -110,6 +110,8 @@ final class Recorder {
              .revealInFinder, .link, .agentStatus, .takeAutoFetch, .mode, .setTool, .preview, .previewCommand, .chooseSiteFolder, .screenshot,
              .discardScreenshots, .copyScreenshots, .previewPinMode, .previewPins, .revealSaved, .keptVersions, .setKeptVersions:
             throw ToolError(description: "\(kind) is answered by the bridge itself and isn't recorded.")
+        case .activity:
+            throw ToolError(description: "activity depends on when it's read and isn't recorded; the mock answers it from ?activity.")
         case .action, .removeWorktree, .cleanUp, .switchBranch, .createBranch, .getBack, .undoGetBack, .saveCopy:
             throw ToolError(description: "\(kind) is an action that writes to the repo and isn't recorded.")
         }

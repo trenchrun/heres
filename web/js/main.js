@@ -1,4 +1,4 @@
-import { parseAgentStatus, plainStatus, toolbarStatus, trackStatuses, worktreeStatuses } from './agent-status.js';
+import { parseActivity, parseAgentStatus, plainStatus, toolbarStatus, trackStatuses, worktreeStatuses } from './agent-status.js';
 import { ignoredPatternsNotice, logAgents, parseAgentPatterns } from './agents.js';
 import { branchRows, labelRow, newBranchStart, switchNotice } from './branches.js';
 import { createBranchesView } from './branches-view.js';
@@ -403,6 +403,10 @@ const state = {
   // the listed worktrees' agent sessions (null when unread) and the read's failure, and the branch selector's options
   sessions: null,
   statusFailure: null,
+  // the shown folder's last change in seconds (null when none, unread or not asked for), its read's failure, and whether the toolbar says it
+  activity: null,
+  activityFailure: null,
+  activityShown: false,
   options: [],
   selected: null,
   details: null,
@@ -519,6 +523,7 @@ const fetchCounts = latest(async (upstream) => parseAheadBehind(await bridge.req
 const fetchTracks = latest(async () => parseTracks(await bridge.request('tracks')));
 const fetchOverview = latest(async (reply) => (await reply).overview);
 const fetchAgentStatus = latest(async () => parseAgentStatus(await bridge.request('agentStatus')));
+const fetchActivity = latest(async () => parseActivity(await bridge.request('activity')));
 const fetchCandidates = latest(async () => (await bridge.request('cleanupCandidates')).candidates);
 const fetchMode = latest(async () => parseModeReply(await bridge.request('mode')));
 const fetchKept = latest(async () => parseKeptState(await bridge.request('keptVersions')));
@@ -728,7 +733,8 @@ function applyTools(modeTools) {
   if (!shown.newBranch) newBranch.close();
   if (!shown.cleanUp) cleanup.close();
   showWorktrees(worktreeOptions(state.worktrees, state.root, state.words));
-  showAgentStatus();
+  if (!isActive(before, 'plainStatus') && active('plainStatus')) loadActivity();
+  else showAgentStatus();
   showSync();
   showNotes();
   showReviewBar();
@@ -1988,6 +1994,26 @@ async function loadAgentStatus() {
     state.statusFailure = `The agent statuses couldn't be read: ${error.message}`;
     showNotice(state.statusFailure, { failure: true });
   }
+  loadActivity();
+}
+
+// read while Plain status is on and no session reports a status for the shown folder; a failure shows in the footer once, until a read succeeds
+async function loadActivity() {
+  if (!active('plainStatus') || (state.sessions ?? []).some((session) => session.worktree === state.root)) {
+    state.activity = null;
+  } else {
+    try {
+      state.activity = await fetchActivity();
+      if (state.activityFailure !== null && notice.textContent === state.activityFailure) showNotice('');
+      state.activityFailure = null;
+    } catch (error) {
+      state.activity = null;
+      if (state.activityFailure === null) {
+        state.activityFailure = `The folder's last change couldn't be read: ${error.message}`;
+        showNotice(state.activityFailure, { failure: true });
+      }
+    }
+  }
   showAgentStatus();
 }
 
@@ -1999,14 +2025,22 @@ function showAgentStatus() {
     drafts.redraw(draftsContent(statuses));
   }
   const badge = showStatus(agentStatus, toolbarStatus(statuses, state.root, Date.now(), {}, state.words), active('status'));
-  const sentence = showStatus(agentSentence, plainStatus(statuses, state.root, folderPlaces(), Date.now(), state.words), active('plainStatus'));
+  const plain = plainStatus(statuses, state.root, folderPlaces(), Date.now(), state.words, { lastActivity: state.activity });
+  const sentence = showStatus(agentSentence, plain, active('plainStatus'));
+  state.activityShown = sentence && plain.state === 'activity';
   showTrackStatuses(statuses);
   if (!badge && !sentence) {
     clearInterval(statusTimer);
     statusTimer = null;
   } else {
-    statusTimer ??= setInterval(showAgentStatus, STATUS_INTERVAL);
+    statusTimer ??= setInterval(tickStatus, STATUS_INTERVAL);
   }
+}
+
+// the folder's last change is read again each minute while the toolbar says it, so it counts up and hides after the hour
+function tickStatus() {
+  if (state.activityShown) loadActivity();
+  else showAgentStatus();
 }
 
 function showStatus(node, status, on) {
@@ -3916,6 +3950,7 @@ function reload() {
   const full = overview.isOpen() || drafts.isOpen() ? bridge.request('worktrees', { full: true }) : null;
   load(full);
   loadUncommitted();
+  loadActivity();
   refreshRange();
   if (full !== null) loadOverview(full);
   if (branches.isOpen() && active('switch')) loadTracks();

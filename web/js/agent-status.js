@@ -16,6 +16,9 @@ const HOUR_MS = 60 * MINUTE_MS;
 const DAY_MS = 24 * HOUR_MS;
 const HIDDEN = { hidden: true, state: null, text: '', title: '' };
 
+/** How recent a folder's last change is for Plain status to say so, in ms. */
+export const ACTIVITY_WINDOW = HOUR_MS;
+
 /** Checks the reply's data and returns its sessions, times in ms; throws naming the first field that isn't as expected. */
 export function parseAgentStatus(data) {
   if (!isObject(data)) throw malformed('the reply', 'an object', data);
@@ -34,6 +37,14 @@ export function parseAgentStatus(data) {
     if (task !== null && typeof task !== 'string') throw malformed(`${field}.task`, 'a string or null', task);
     return { worktree, state, since, at, task };
   });
+}
+
+/** Checks the `activity` reply's data and returns its last activity in seconds since 1970, or null; throws naming what it expected. */
+export function parseActivity(data) {
+  if (!isObject(data)) throw activityMalformed('the reply', 'an object', data);
+  const { lastActivity } = data;
+  if (lastActivity !== null && !Number.isInteger(lastActivity)) throw activityMalformed('lastActivity', 'whole seconds or null', lastActivity);
+  return lastActivity;
 }
 
 /** Each listed worktree's status, keyed by path: its most urgent session, with the count of its sessions. */
@@ -69,17 +80,22 @@ export function statusSentence(state, place, words) {
   return fill(words.plainStatus[state], { place });
 }
 
-/** The toolbar's plain status for the shown folder `root`: { hidden, state, text, title }; `places` maps each folder's path to its place. */
-export function plainStatus(statuses, root, places, nowMs, words, { locale, timeZone } = {}) {
+/** The toolbar's plain status for the shown folder `root`, else its change at `lastActivity` (s) within the hour: { hidden, state, text, title }. */
+export function plainStatus(statuses, root, places, nowMs, words, { locale, timeZone, lastActivity = null } = {}) {
   const needing = othersNeeding(statuses, root).map((path) => statusSentence('needsYou', placeOf(path, places), words));
+  const others = needing.length === 0 ? [] : [fill(words.plainStatus.othersNeed, { count: needing.length })];
   const own = statuses.get(root);
   if (own === undefined) {
+    const activity = activitySentence(lastActivity, placeOf(root, places), nowMs, words);
+    if (activity !== null) {
+      const title = [`Last change: ${formatDate(lastActivity, nowMs, { locale, timeZone })}`, ...needing];
+      return { hidden: false, state: 'activity', text: [activity, ...others].join(' · '), title: title.join('\n') };
+    }
     if (needing.length === 0) return HIDDEN;
     const text = needing.length === 1 ? needing[0] : fill(words.plainStatus.need, { count: needing.length });
     return { hidden: false, state: 'needsYou', text, title: needing.join('\n') };
   }
-  const text = [statusSentence(own.state, placeOf(root, places), words)];
-  if (needing.length > 0) text.push(fill(words.plainStatus.othersNeed, { count: needing.length }));
+  const text = [statusSentence(own.state, placeOf(root, places), words), ...others];
   const title = [...sessionLines(own, nowMs, { locale, timeZone }), ...needing];
   return { hidden: false, state: own.state, text: text.join(' · '), title: title.join('\n') };
 }
@@ -103,6 +119,15 @@ export function formatDuration(ms) {
   if (ms < HOUR_MS) return `${Math.floor(ms / MINUTE_MS)} min`;
   if (ms < DAY_MS) return `${Math.floor(ms / HOUR_MS)} h`;
   return `${Math.floor(ms / DAY_MS)} d`;
+}
+
+// a change in the future, as from another machine's clock, counts as just now
+function activitySentence(lastActivity, place, nowMs, words) {
+  if (lastActivity === null) return null;
+  const ago = Math.max(0, nowMs - lastActivity * 1000);
+  if (ago >= ACTIVITY_WINDOW) return null;
+  if (ago < MINUTE_MS) return fill(words.plainStatus.changedNow, { place });
+  return fill(words.plainStatus.changed, { place, duration: formatDuration(ago) });
 }
 
 function othersNeeding(statuses, root) {
@@ -129,4 +154,8 @@ function isObject(value) {
 
 function malformed(field, expected, value) {
   return new Error(`parseAgentStatus: expected ${field} to be ${expected}, got ${JSON.stringify(value)}`);
+}
+
+function activityMalformed(field, expected, value) {
+  return new Error(`parseActivity: expected ${field} to be ${expected}, got ${JSON.stringify(value)}`);
 }

@@ -703,6 +703,14 @@ private func saveCopyParams(name: String = "site-bbbbbbb.zip", extra: [String: J
         #expect { try BridgeRequest.decode(kind: "takeAutoFetch", params: ["fetch": .bool(true)]) } throws: { invalidField($0) == "fetch" }
     }
 
+    @Test func activityDecodesWithoutParams() throws {
+        #expect(try BridgeRequest.decode(kind: "activity", params: [:]) == .activity)
+    }
+
+    @Test func activityRejectsAParamNamingIt() {
+        #expect { try BridgeRequest.decode(kind: "activity", params: ["path": .string("/tmp")]) } throws: { invalidField($0) == "path" }
+    }
+
     @Test func modeDecodesWithoutParams() throws {
         #expect(try BridgeRequest.decode(kind: "mode", params: [:]) == .mode)
     }

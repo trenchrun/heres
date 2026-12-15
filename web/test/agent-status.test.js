@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { formatDuration, parseAgentStatus, plainStatus, statusSentence, toolbarStatus, trackStatuses, worktreeStatuses } from '../js/agent-status.js';
+import {
+  ACTIVITY_WINDOW, formatDuration, parseActivity, parseAgentStatus, plainStatus, statusSentence, toolbarStatus, trackStatuses, worktreeStatuses,
+} from '../js/agent-status.js';
 import { folderPlace } from '../js/drafts.js';
 import { WORDS } from '../js/words.js';
 
@@ -345,6 +347,64 @@ test('plainStatus in git terms names drafts by their branches and folders, and k
     text: 'Claude is done in main · 2 other folders need you',
     title: 'Since today 14:30, last activity today 14:30\nClaude needs you in worktree-new-pricing-page\nClaude needs you in y (detached)',
   });
+});
+
+const activityOf = (agoMs, entries = [], root = '/repo/main', words = plainWords) =>
+  plainStatus(statuses(entries), root, placesIn(words), NOW, words, { ...UTC, lastActivity: agoMs === null ? null : (NOW - agoMs) / 1000 });
+
+test('plainStatus without a session says when the shown folder last changed, with its date in the tooltip', () => {
+  assert.deepEqual(activityOf(2 * MINUTE), { hidden: false, state: 'activity', text: 'main changed 2 min ago', title: 'Last change: Today 14:28' });
+});
+
+test('plainStatus says the shown folder changed just now under a minute, and counts minutes up to the hour', () => {
+  assert.deepEqual([0, 59 * 1000, 59 * MINUTE].map((ago) => activityOf(ago).text), [
+    'main changed just now',
+    'main changed just now',
+    'main changed 59 min ago',
+  ]);
+});
+
+test('plainStatus has no activity sentence for a change an hour old or older, or without one', () => {
+  const hidden = { hidden: true, state: null, text: '', title: '' };
+
+  assert.deepEqual([activityOf(61 * MINUTE), activityOf(ACTIVITY_WINDOW), activityOf(null)], [hidden, hidden, hidden]);
+});
+
+test('plainStatus names a draft\'s folder by the draft in the activity sentence', () => {
+  assert.equal(activityOf(2 * MINUTE, [], '/repo/x').text, 'Draft: new pricing page changed 2 min ago');
+});
+
+test('plainStatus shows the shown folder\'s session instead of its activity', () => {
+  assert.equal(activityOf(2 * MINUTE, [['/repo/main', status('working', 0)]]).text, 'Claude is working on main');
+});
+
+test('plainStatus adds the other folders that need you after the activity sentence', () => {
+  const others = [['/repo/x', status('needsYou', MINUTE)], ['/repo/y', status('working', MINUTE)]];
+
+  assert.deepEqual(activityOf(2 * MINUTE, others), {
+    hidden: false,
+    state: 'activity',
+    text: 'main changed 2 min ago · 1 other folder needs you',
+    title: 'Last change: Today 14:28\nClaude needs you in Draft: new pricing page',
+  });
+});
+
+test('plainStatus without a session or recent activity still names the other folder that needs you', () => {
+  assert.equal(activityOf(2 * HOUR, [['/repo/x', status('needsYou', MINUTE)]]).text, 'Claude needs you in Draft: new pricing page');
+});
+
+test('plainStatus words the activity sentence alike in git terms', () => {
+  assert.equal(activityOf(2 * MINUTE, [], '/repo/x', git).text, 'worktree-new-pricing-page changed 2 min ago');
+});
+
+test('parseActivity returns the last activity in seconds, or null', () => {
+  assert.deepEqual([parseActivity({ lastActivity: 1_765_000_000 }), parseActivity({ lastActivity: null })], [1_765_000_000, null]);
+});
+
+test('parseActivity rejects a reply without a number or null, naming what it expected', () => {
+  for (const data of [null, {}, { lastActivity: '1765000000' }, { lastActivity: 1.5 }]) {
+    assert.throws(() => parseActivity(data), /parseActivity: expected .* to be/);
+  }
 });
 
 test('trackStatuses gives each folder\'s track its sentence and state', () => {

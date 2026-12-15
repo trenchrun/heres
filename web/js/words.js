@@ -217,6 +217,8 @@ export const WORDS = {
       idle: 'Claude is waiting in {place}',
       othersNeed: { one: '{count} other folder needs you', other: '{count} other folders need you' },
       need: 'Claude needs you in {count} folders',
+      changed: '{place} changed {duration} ago',
+      changedNow: '{place} changed just now',
     },
     sync: {
       fetch: 'Fetch',
@@ -758,6 +760,8 @@ export const WORDS = {
       idle: 'Claude is waiting in {place}',
       othersNeed: { one: '{count} other folder needs you', other: '{count} other folders need you' },
       need: 'Claude needs you in {count} folders',
+      changed: '{place} changed {duration} ago',
+      changedNow: '{place} changed just now',
     },
     sync: {
       fetch: 'Check for New Versions',

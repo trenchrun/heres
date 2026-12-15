@@ -241,6 +241,7 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay, connectD
   const modes = mockModes(location, fetch, query, mockDefaultMode(location, query));
   const setup = mockSetup(query, connectDelay);
   const agentStatus = mockAgentStatus(query, SESSION_WORKTREES[set] ?? SESSION_WORKTREES.scripted, { agentDelay, now });
+  const activity = mockActivity(query, now);
   const preview = mockPreview(query, (kind, params) => answer(kind, params));
   // ?notDownloaded fails every changes request until a download of its hash and parent succeeds
   const downloaded = query.has('notDownloaded') ? new Set() : null;
@@ -300,6 +301,7 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay, connectD
     if (MODES_KINDS.has(kind)) return modes(kind, params);
     if (kind === 'mode' || kind === 'setTool') return mode(kind, params);
     if (kind === 'agentStatus') return agentStatus();
+    if (kind === 'activity') return activity();
     if (kind === 'keptVersions') {
       const folder = await isHistory();
       const on = folder || keepsVersions;
@@ -681,6 +683,17 @@ function mockAgentStatus(query, worktrees, { agentDelay, now }) {
     ];
     if (name === 'squashed') sessions.push(session(squashed, 'working', 10 * MINUTE_MS));
     return { ok: true, data: { sessions } };
+  };
+}
+
+// ?activity=<seconds> replies with the time that many seconds before page load, else with null
+function mockActivity(query, now) {
+  const ago = query.get('activity');
+  const loaded = Math.floor(now() / 1000);
+  return () => {
+    if (ago === null) return { ok: true, data: { lastActivity: null } };
+    if (!/^\d+$/.test(ago)) return failure('invalidRequest', 'Invalid activity: expected whole seconds ago.');
+    return { ok: true, data: { lastActivity: loaded - Number(ago) } };
   };
 }
 
