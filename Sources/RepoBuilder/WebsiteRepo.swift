@@ -14,7 +14,7 @@ public enum WebsiteRepo {
     private static let directory = URL(fileURLWithPath: "/tmp/heres-website-fixture", isDirectory: true)
 
     /// Builds the history in a fixed folder, on `main`, with worktrees beside it, uncommitted changes and Heres' versions; returns the versions oldest first.
-    public static func make() async throws -> (repo: RepoBuilder, versions: [KeptVersion]) {
+    public static func make() async throws -> sending (repo: RepoBuilder, versions: [KeptVersion]) {
         // a previous run's folder, left when it failed before removing it
         if FileManager.default.fileExists(atPath: directory.path) { try FileManager.default.removeItem(at: directory) }
         let repo = try RepoBuilder(in: directory)
