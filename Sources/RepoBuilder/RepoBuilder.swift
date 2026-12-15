@@ -18,6 +18,11 @@ public final class RepoBuilder {
         try self.init(creatingWith: ["init", "-q", "-b", "main"] + (bare ? ["--bare"] : []))
     }
 
+    /// Creates an empty repo on branch `main` in a directory that doesn't exist yet, for a repo whose paths must be the same on every run.
+    public convenience init(in directory: URL) throws {
+        try self.init(creatingWith: ["init", "-q", "-b", "main"], in: directory)
+    }
+
     /// Clones a repo: its `origin` is the source, and its `main` tracks `origin/main`.
     public convenience init(cloning source: RepoBuilder) throws {
         try self.init(creatingWith: ["clone", "-q", "--", source.root.path, "."])
@@ -30,12 +35,12 @@ public final class RepoBuilder {
         try self.init(creatingWith: ["clone", "-q", "--filter=\(filter)", "--", source.root.absoluteString, "."])
     }
 
-    private init(creatingWith arguments: [String]) throws {
+    private init(creatingWith arguments: [String], in directory: URL? = nil) throws {
         git = try GitLocator.find()
-        directory = FileManager.default.temporaryDirectory.appendingPathComponent("heres-\(UUID().uuidString)", isDirectory: true)
-        root = directory.appendingPathComponent("repo", isDirectory: true)
+        self.directory = directory ?? FileManager.default.temporaryDirectory.appendingPathComponent("heres-\(UUID().uuidString)", isDirectory: true)
+        root = self.directory.appendingPathComponent("repo", isDirectory: true)
         environment = ProcessInfo.processInfo.environment.filter { !$0.key.hasPrefix("GIT_") }.merging([
-            "HOME": directory.path, "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null",
+            "HOME": self.directory.path, "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null",
             "GIT_AUTHOR_NAME": "Test Author", "GIT_AUTHOR_EMAIL": "author@example.com",
             "GIT_COMMITTER_NAME": "Test Committer", "GIT_COMMITTER_EMAIL": "committer@example.com",
         ]) { $1 }

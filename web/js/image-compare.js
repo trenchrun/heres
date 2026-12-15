@@ -18,7 +18,7 @@ const SCHEME = /^([a-z][a-z0-9+.-]*):/i;
 
 /** The `content` requests of an image change's sides at what's shown, `{ old, new }`, each null when that side doesn't exist. */
 export function imageSides(change, { hash, parent, uncommitted }) {
-  const old = change.status === 'A' || change.untracked || parent === 'empty' ? null : { hash: parent, path: change.oldPath ?? change.path };
+  const old = change.status === 'A' || parent === 'empty' ? null : { hash: parent, path: change.oldPath ?? change.path };
   const updated = change.status === 'D' ? null : { hash: uncommitted ? null : hash, path: change.path };
   return { old, new: updated };
 }

@@ -3,6 +3,8 @@ import Foundation
 /// An opened repo's top level, name, git dirs, object format and state, read once when it opens.
 public struct RepoInfo: Sendable, Codable, Equatable {
     public let root: String, name: String, gitDir: String, commonDir: String, objectFormat: String, isShallow: Bool, hasCommits: Bool
+    /// `git` for a repository; `heres` for a folder's history, whose `root` is the folder and whose git dirs are the history.
+    public let history: String
 }
 
 /// Runs typed read-only requests, and the user's actions, in one repo opened at its top level.
@@ -10,6 +12,7 @@ public struct GitClient: Sendable {
     /// The most bytes of a file the `content` request returns: 10 MiB, whose base64 fits in the runner's output limit.
     public static let contentLimit = 10 << 20
     private static let smallBlobLimit = 1024
+    private static let fileModes: Set<String> = ["100644", "100755"]
     // the longest id and its newline take 65 bytes of cat-file's stdin
     private static let blobBatch = GitRunner.inputLimit / 65
 
@@ -20,6 +23,20 @@ public struct GitClient: Sendable {
 
     /// Opens the repo containing a folder; throws `notARepository` outside a work tree and `bareRepository` for a bare repo.
     public static func open(_ path: URL, runner: GitRunner) async throws(GitError) -> GitClient {
+        try await open(path, runner: runner, history: "git")
+    }
+
+    /// Opens the repo containing a folder, or a folder's history from `histories` outside any repo.
+    public static func open(_ path: URL, runner: GitRunner, histories: URL?) async throws(GitError) -> GitClient {
+        do {
+            return try await open(path, runner: runner)
+        } catch .notARepository(let outside) {
+            guard let histories, let history = FolderHistory.find(for: path, in: histories) else { throw .notARepository(path: outside) }
+            return try await open(path, runner: runner.withGitDir(history), history: "heres")
+        }
+    }
+
+    static func open(_ path: URL, runner: GitRunner, history: String) async throws(GitError) -> GitClient {
         var isDirectory: ObjCBool = false
         guard FileManager.default.fileExists(atPath: path.path, isDirectory: &isDirectory), isDirectory.boolValue else {
             throw .notARepository(path: path.path)
@@ -49,10 +66,11 @@ public struct GitClient: Sendable {
             throw .failed(exitCode: 0, stderr: "Unsupported object format: \(lines[4])")
         }
         let root = URL(fileURLWithPath: lines[0], isDirectory: true)
-        let anyCommit = try await runner.run(.anyCommit, in: root)
+        // a history's HEAD is its newest version, which isn't a commit of the folder
+        let hasCommits = history == "git" ? !(try await runner.run(.anyCommit, in: root)).isEmpty : false
         let repo = RepoInfo(
             root: lines[0], name: root.lastPathComponent, gitDir: lines[1], commonDir: lines[2], objectFormat: lines[4],
-            isShallow: lines[3] == "true", hasCommits: !anyCommit.isEmpty
+            isShallow: lines[3] == "true", hasCommits: hasCommits, history: history
         )
         return GitClient(repo: repo, runner: runner, root: root, emptyTree: emptyTree)
     }
@@ -77,7 +95,7 @@ public struct GitClient: Sendable {
         case .refs:
             let refs = try await git(.refs), head = try await git(.head), upstreams = try await git(.upstreams), remotes = try await git(.remotes)
             return GitResponse(outputs: [
-                "forEachRef": refs, "head": head, "upstreams": upstreams, "remotes": remotes, "worktrees": try await git(.worktrees),
+                "forEachRef": refs, "head": head, "upstreams": upstreams, "remotes": remotes, "worktrees": try await worktreeList(),
                 "agentPatterns": try await git(.agentPatterns), "userEmail": try await git(.userEmail),
             ])
         case .log(let scope):
@@ -108,11 +126,20 @@ public struct GitClient: Sendable {
             let head = try await git(.head)
             let headParent: Parent = head.isEmpty ? .emptyTree : .commit(try Self.fullHash(head))
             let diffIndex = try await git(.uncommittedChanges(base: base.map(Parent.commit) ?? headParent, emptyTree: emptyTree))
-            var outputs = ["head": head, "status": try await git(.uncommittedStatus), "diffIndex": diffIndex]
-            if let base { outputs["treeDiff"] = try await git(.changedPaths(base: base, head: headParent, emptyTree: emptyTree)) }
+            let status = try await git(.uncommittedStatus)
+            var outputs = ["head": head, "status": status, "diffIndex": diffIndex]
+            if let base {
+                outputs["treeDiff"] = try await git(.changedPaths(base: base, head: headParent, emptyTree: emptyTree))
+                outputs["keptUntracked"] = try await keptUntracked(diffIndex: diffIndex, status: status)
+            }
             return GitResponse(outputs: outputs)
         case .uncommittedDiff(let parent, let path, let oldPath, let context):
-            let diff = try await git(.uncommittedFileDiff(base: parent, path: path, oldPath: oldPath, context: context, emptyTree: emptyTree))
+            let diff: String
+            if oldPath == nil, case .commit(let base) = parent, let kept = try await keptUntrackedEntry(path, in: base) {
+                diff = try await keptUntrackedDiff(path, blob: kept.blob, executable: kept.mode == "100755", context: context)
+            } else {
+                diff = try await git(.uncommittedFileDiff(base: parent, path: path, oldPath: oldPath, context: context, emptyTree: emptyTree))
+            }
             return GitResponse(outputs: ["diff": diff, "working": try working(path)])
         case .untrackedDiff(let path):
             let diff = try await git(.untrackedFileDiff(path: path))
@@ -140,6 +167,8 @@ public struct GitClient: Sendable {
             return GitResponse(outputs: ["working": working])
         case .mentions(let commit, let root, let names):
             return GitResponse(outputs: ["files": try await git(.mentions(at: commit, root: root, names: names))])
+        case .versions:
+            return GitResponse(outputs: ["versions": try await git(.versions)])
         }
     }
 
@@ -164,7 +193,16 @@ public struct GitClient: Sendable {
 
     /// The repo's worktrees, as `worktree list` gives them.
     public func worktrees() async throws(GitError) -> [Worktree] {
-        try Worktree.list(parsing: try await git(.worktrees))
+        try Worktree.list(parsing: try await worktreeList())
+    }
+
+    // git lists a history's folder at the history's path, which this puts back to the folder
+    private func worktreeList() async throws(GitError) -> String {
+        let output = try await git(.worktrees)
+        guard repo.history == "heres" else { return output }
+        let listed = "worktree \(repo.commonDir)\u{0}"
+        guard output.hasPrefix(listed) else { throw Self.malformed("worktree list", "the history's own entry first, at \(repo.commonDir)") }
+        return "worktree \(repo.root)\u{0}" + output.dropFirst(listed.count)
     }
 
     /// Returns the merge bases of two commits, best first, or none for unrelated histories.
@@ -228,6 +266,81 @@ public struct GitClient: Sendable {
         } catch {
             throw .failed(exitCode: -1, stderr: "Could not read “\(path.value)” in the working tree: \(error.localizedDescription)")
         }
+    }
+
+    // each untracked regular file that the base holds as one, which diff-index lists as deleted: `<base blob>\0<working blob>\0<path>\0`
+    private func keptUntracked(diffIndex: String, status: String) async throws(GitError) -> String {
+        let records = try StatusRecord.list(parsing: status)
+        let untracked = Set(records.filter { $0.kind == .untracked }.map(\.path)).subtracting(records.filter { $0.kind != .untracked }.map(\.path))
+        var pairs: [(blob: String, path: RepoPath)] = []
+        for change in try CountedChange.list(parsing: diffIndex) where change.status == "D" && Self.fileModes.contains(change.oldMode) {
+            guard untracked.contains(change.path), let path = try? RepoPath(change.path), try workingSize(path) != nil else { continue }
+            pairs.append((change.oldBlob, path))
+        }
+        var output = ""
+        for batch in try Self.inputBatches(pairs) {
+            let lines = try await git(.workingBlobs(batch.map(\.path))).split(separator: "\n", omittingEmptySubsequences: false)
+            guard lines.count == batch.count + 1, lines.last == "" else { throw Self.malformed("hash-object", "\(batch.count) object ids, one per line") }
+            for (pair, line) in zip(batch, lines) {
+                guard let id = Self.fullHash(line) else { throw Self.malformed("hash-object", "an object id, got \(line)") }
+                output += "\(pair.blob)\u{0}\(id.value)\u{0}\(pair.path.value)\u{0}"
+            }
+        }
+        return output
+    }
+
+    // the base's blob and mode of an untracked regular file that the base holds as one; nil for any other path
+    private func keptUntrackedEntry(_ path: RepoPath, in base: CommitHash) async throws(GitError) -> (blob: CommitHash, mode: Substring)? {
+        let entry = try await git(.treeEntry(base, path: path))
+        guard !entry.isEmpty else { return nil }
+        let fields = entry.dropLast().split(separator: " ", omittingEmptySubsequences: false)
+        guard entry.hasSuffix("\u{0}"), fields.count == 4, let blob = try? CommitHash(String(fields[2])) else {
+            throw Self.malformed("ls-tree", "a mode, type, object id and size ending in NUL")
+        }
+        guard Self.fileModes.contains(String(fields[0])), fields[1] == "blob", try workingSize(path) != nil else { return nil }
+        let records = try StatusRecord.list(parsing: try await git(.uncommittedStatus(of: path)))
+        return records == [StatusRecord(kind: .untracked, path: path.value)] ? (blob, fields[0]) : nil
+    }
+
+    private func keptUntrackedDiff(_ path: RepoPath, blob: CommitHash, executable: Bool, context: DiffContext) async throws(GitError) -> String {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("heres-base-\(UUID().uuidString)", isDirectory: false)
+        defer { try? FileManager.default.removeItem(at: file) }
+        try await runner.run(.blob(blob), in: root, writingTo: file)
+        if executable {
+            do {
+                try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: file.path)
+            } catch {
+                throw .failed(exitCode: -1, stderr: "Could not write \(file.path): \(error.localizedDescription)")
+            }
+        }
+        return try Self.naming(try await git(.untrackedFileDiff(path: path, from: file.path, context: context)), outside: file)
+    }
+
+    // the patch with the outside file's name in its header lines replaced by the new side's
+    private static func naming(_ patch: String, outside file: URL) throws(GitError) -> String {
+        guard !patch.isEmpty else { return patch }
+        let outside = "a/" + file.path.drop { $0 == "/" }, start = "diff --git \(outside) "
+        let first = patch[..<(patch.range(of: "\n", options: .literal)?.lowerBound ?? patch.endIndex)]
+        guard first.unicodeScalars.starts(with: start.unicodeScalars) else { throw malformed("diff", "a header from \(outside), got \(first)") }
+        let newName = String(String.UnicodeScalarView(first.unicodeScalars.dropFirst(start.unicodeScalars.count)))
+        // git quotes a name holding special characters, its prefix included
+        let quote = newName.unicodeScalars.first == "\"" ? "\"" : ""
+        guard newName.unicodeScalars.starts(with: (quote + "b/").unicodeScalars) else { throw malformed("diff", "a new name starting with b/, got \(newName)") }
+        let oldName = quote + "a/" + String(String.UnicodeScalarView(newName.unicodeScalars.dropFirst(quote.count + 2)))
+        let headerEnd = patch.range(of: "\n@@ ", options: .literal)?.lowerBound ?? patch.endIndex
+        return patch[..<headerEnd].replacingOccurrences(of: outside, with: oldName, options: .literal) + patch[headerEnd...]
+    }
+
+    private static func inputBatches(_ items: [(blob: String, path: RepoPath)]) throws(GitError) -> [[(blob: String, path: RepoPath)]] {
+        var batches: [[(blob: String, path: RepoPath)]] = [], size = 0
+        for item in items {
+            let length = GitCommand.quoted(item.path).utf8.count + 1
+            guard length <= GitRunner.inputLimit else { throw .failed(exitCode: -1, stderr: "“\(item.path.value)” is too long a path for git to read.") }
+            if batches.isEmpty || size + length > GitRunner.inputLimit { (batches, size) = (batches + [[]], 0) }
+            batches[batches.count - 1].append(item)
+            size += length
+        }
+        return batches
     }
 
     // the blob of a regular file's entry within the content limit; nil for no entry, another kind of entry or a larger blob

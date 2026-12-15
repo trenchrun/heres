@@ -398,6 +398,16 @@ export function createTimelineView(root, handlers = {}) {
       return head;
     }
     const meta = element('div', 'timeline-meta');
+    if (card.kind === 'kept') {
+      const mark = element('span', 'timeline-kept', words.keptVersions.mark);
+      mark.title = words.keptVersions.markTitle;
+      meta.append(element('span', 'timeline-who', card.who), element('span', 'timeline-when', formatDate(card.time, now)), mark);
+      const summary = element('div', 'timeline-summary');
+      summary.append(element('span', 'timeline-text', card.summary));
+      summary.title = card.summary;
+      head.append(meta, summary);
+      return head;
+    }
     if (card.agents.length > 0) {
       const icon = element('span', 'agent-icon');
       icon.title = agentTitle(card.agents);

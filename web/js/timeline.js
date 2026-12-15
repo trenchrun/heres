@@ -1,7 +1,8 @@
-/** Lays out the timeline: the main track, drafts not yet combined as side tracks, combined drafts folded into their merges, and the columns. */
+/** Lays out the timeline: the main track, drafts not yet combined as side tracks, combined drafts folded into their merges, Heres' versions and the columns. */
 
 import { agentLine } from './agents.js';
 import { draftName, draftWords } from './drafts.js';
+import { compareWith, versionSummary } from './kept-versions.js';
 import { folderName } from './labels.js';
 import { splitMessage } from './parse.js';
 import { WORDS, fill } from './words.js';
@@ -15,6 +16,8 @@ import { WORDS, fill } from './words.js';
                summary: string, combines: { name: string|null, count: number, expanded: boolean }|null, current: boolean,
                names: string[], tags: string[] }
             | { kind: 'unsaved', path: string, track: string, row: number, column: number, count: number }
+            | { kind: 'kept', hash: string, track: string, row: number, column: number, who: string, agent: string|null, time: number,
+                summary: string, folder: string, compareWith: string, trigger: string, leftOut: number }
             | { kind: 'pinned', hash: string, row: number, column: 0, who: string, agents: Agent[], time: number, summary: string }} Card */
 
 const COMBINED_SUBJECTS = [
@@ -75,9 +78,12 @@ export function combinedName(subject) {
 }
 
 /** Lays out the timeline's tracks and cards in rows, and the columns they take. */
-export function layoutTimeline({ commits, agents, refs, head, originHead, worktrees, root, userEmail, unsaved, expanded, range, target }, words) {
+export function layoutTimeline(
+  { commits, agents, refs, head, originHead, worktrees, root, userEmail, unsaved, expanded, range, target, versions = NONE },
+  words,
+) {
   const live = worktrees.filter((worktree) => !worktree.bare && !worktree.prunable);
-  if (commits.length === 0) return { tracks: [], cards: [], columns: 0, rows: new Map(), folders: new Map() };
+  if (commits.length === 0 && (versions.length === 0 || range)) return { tracks: [], cards: [], columns: 0, rows: new Map(), folders: new Map() };
   const tags = new Map();
   for (const ref of refs) if (ref.kind === 'tag') tags.set(ref.hash, [...(tags.get(ref.hash) ?? []), ref.short]);
   const versionCard = (at, track, row, summary, combines, names) => ({
@@ -104,8 +110,9 @@ export function layoutTimeline({ commits, agents, refs, head, originHead, worktr
     return { tracks: [{ ...track, start: null, combinedBy: null }], cards, columns: 1, rows, folders };
   }
 
+  const targetVersion = target === null ? undefined : versions.find((version) => version.hash === target);
   const { index, owner, combiner, groups, merges, open, drafts, mainRef, checkedOut } = claimCommits(
-    { commits, refs, head, originHead, worktrees, live, target, expanded },
+    { commits, refs, head, originHead, worktrees, live, target: targetVersion ? targetVersion.base : target, expanded },
     words,
   );
   const holder = (at) => commits[combiner[at]].hash;
@@ -140,6 +147,41 @@ export function layoutTimeline({ commits, agents, refs, head, originHead, worktr
   }
   const folderTracks = new Map(tracks.filter((track) => track.worktree !== null).map((track) => [track.worktree, track.id]));
   const folders = new Map(live.map(({ path }) => [path, folderTracks.get(path) ?? MAIN]));
+  const trackOf = (at) => (owner[at] === COMBINED ? `combined:${holder(at)}` : groups[owner[at]]);
+  const starts = new Map(tracks.map((track) => [track.id, track.start]));
+  // a version goes on its folder's track when that track holds its commit's card or starts from it, else on the card's track
+  const keptTrack = (version, at) => {
+    const own = folders.get(version.folder);
+    return own === trackOf(at) || (own !== undefined && starts.get(own) === commits[at].hash) ? own : trackOf(at);
+  };
+  // the shown commit a version goes above, null without a base, undefined when its base isn't shown
+  const placeOf = (version) => {
+    if (version.base === null) return null;
+    const at = index.get(version.base);
+    return at !== undefined && shown(at) ? at : undefined;
+  };
+  const loose = [];
+  const above = new Map();
+  for (const version of [...versions].sort((a, b) => b.time - a.time)) {
+    const at = placeOf(version);
+    if (at === null) loose.push(version);
+    else if (at !== undefined) above.set(at, [...(above.get(at) ?? NONE), version]);
+  }
+  const kept = (version, track, row) => ({
+    kind: 'kept',
+    hash: version.hash,
+    track,
+    row,
+    column: 0,
+    who: version.agent ?? words.timeline.heres,
+    agent: version.agent,
+    time: version.time,
+    summary: versionSummary(version, words),
+    folder: version.folder,
+    compareWith: compareWith(version, versions),
+    trigger: version.trigger,
+    leftOut: version.leftOut,
+  });
 
   const cards = [];
   const pinned = target === null ? undefined : index.get(target);
@@ -148,14 +190,21 @@ export function layoutTimeline({ commits, agents, refs, head, originHead, worktr
     const who = whoMadeIt(commits[pinned], agents[pinned], userEmail, words);
     cards.push({ kind: 'pinned', hash, row: 0, column: 0, who, agents: agents[pinned], time, summary: subject });
   }
+  if (targetVersion && placeOf(targetVersion) === undefined) {
+    const { hash, agent, time } = targetVersion;
+    const summary = versionSummary(targetVersion, words);
+    cards.push({ kind: 'pinned', hash, row: 0, column: 0, who: agent ?? words.timeline.heres, agents: NONE, time, summary });
+  }
   const order = new Map(worktrees.map(({ path }, at) => [path, at]));
   const rank = ({ path }) => (path === root ? -1 : order.get(path) ?? worktrees.length);
   for (const { path, count } of [...unsaved].sort((a, b) => rank(a) - rank(b))) {
     cards.push({ kind: 'unsaved', path, track: folders.get(path) ?? MAIN, row: cards.length, column: 0, count });
   }
+  for (const version of loose) cards.push(kept(version, folders.get(version.folder) ?? MAIN, cards.length));
   for (let at = 0; at < commits.length; at++) {
     if (!shown(at)) continue;
-    const track = owner[at] === COMBINED ? `combined:${holder(at)}` : groups[owner[at]];
+    for (const version of above.get(at) ?? NONE) cards.push(kept(version, keptTrack(version, at), cards.length));
+    const track = trackOf(at);
     const { hash, subject } = commits[at];
     const merge = merges.get(at);
     const combines = merge && { name: merge.name === null ? null : draftWords(merge.name), count: merge.count, expanded: open.has(hash) };

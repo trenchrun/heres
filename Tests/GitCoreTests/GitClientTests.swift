@@ -516,6 +516,133 @@ import RepoBuilder
         #expect(!FileManager.default.fileExists(atPath: index.path + ".lock"))
     }
 
+    @Test func uncommittedAgainstAVersionPairsEachUntrackedFileItKeptWithTheBlobTheFileWouldBeKeptAs() async throws {
+        let builder = try RepoBuilder()
+        defer { try? builder.remove() }
+        try builder.write("a.txt", "a\n")
+        try builder.commit("Initial commit")
+        try builder.write("same.txt", "same\n")
+        try builder.write("edited.txt", "one\ntwo\n")
+        try builder.write("gone.txt", "gone\n")
+        let client = try await GitClient.open(builder.root, runner: makeRunner(home: builder.directory))
+        let version = try #require(try await keep(client, builder))
+        try builder.write("edited.txt", "one\n2\n")
+        try builder.delete("gone.txt")
+        try builder.write("new.txt", "new\n")
+        let index = builder.root.appendingPathComponent(".git/index")
+        let (indexBefore, objectsBefore) = (try fileState(index), try objectFiles(builder))
+
+        let outputs = try await client.run(.uncommitted(base: version.hash)).outputs
+        let withoutBase = try await client.run(.uncommitted(base: nil)).outputs
+
+        #expect(try fileState(index) == indexBefore)
+        #expect(try objectFiles(builder) == objectsBefore)
+        let next = try #require(try await keep(client, builder))
+        let (kept, working) = (try builder.revParse("\(version.hash.value):edited.txt"), try builder.revParse("\(next.hash.value):edited.txt"))
+        let same = try builder.revParse("\(version.hash.value):same.txt")
+        #expect(outputs["keptUntracked"] == "\(kept)\u{0}\(working)\u{0}edited.txt\u{0}\(same)\u{0}\(same)\u{0}same.txt\u{0}")
+        #expect(withoutBase["keptUntracked"] == nil)
+    }
+
+    @Test func uncommittedAgainstAVersionKeepsGitLFSsFilterSoAnUnchangedLFSFileKeptUntrackedPairsWithItsOwnBlob() async throws {
+        let (builder, _) = try lfsRepo()
+        defer { try? builder.remove() }
+        try builder.write("c.bin", "new\n")
+        let client = try await GitClient.open(builder.root, runner: makeRunner(home: builder.directory))
+        let version = try #require(try await keep(client, builder))
+
+        let kept = try await client.run(.uncommitted(base: version.hash)).outputs["keptUntracked"]
+
+        let blob = try builder.revParse("\(version.hash.value):c.bin")
+        #expect(kept == "\(blob)\u{0}\(blob)\u{0}c.bin\u{0}")
+    }
+
+    @Test func uncommittedAgainstAVersionLeavesOutAnUntrackedFileWhereTheVersionKeptAnotherKindOfEntry() async throws {
+        let builder = try RepoBuilder()
+        defer { try? builder.remove() }
+        try builder.write("a.txt", "a\n")
+        try builder.commit("Initial commit")
+        try builder.symlink("link.txt", to: "a.txt")
+        let client = try await GitClient.open(builder.root, runner: makeRunner(home: builder.directory))
+        let version = try #require(try await keep(client, builder))
+        try builder.delete("link.txt")
+        try builder.write("link.txt", "a\n")
+
+        let outputs = try await client.run(.uncommitted(base: version.hash)).outputs
+
+        #expect(outputs["keptUntracked"] == "")
+    }
+
+    @Test func uncommittedDiffOfAnUntrackedFileAVersionKeptComparesItWithTheVersionsBlob() async throws {
+        let builder = try RepoBuilder()
+        defer { try? builder.remove() }
+        try builder.write("a.txt", "a\n")
+        try builder.commit("Initial commit")
+        try builder.write("notes/chapter.md", fiftyLines(changing: nil))
+        try builder.write("run.sh", "echo one\n")
+        try builder.chmod("run.sh", 0o755)
+        let client = try await GitClient.open(builder.root, runner: makeRunner(home: builder.directory))
+        let version = try #require(try await keep(client, builder))
+        try builder.write("notes/chapter.md", fiftyLines(changing: 25))
+        try builder.write("run.sh", "echo two\n")
+        let index = builder.root.appendingPathComponent(".git/index")
+        let (indexBefore, objectsBefore) = (try fileState(index), try objectFiles(builder))
+        let diff = { (path: String, context: DiffContext) in
+            try await client.run(.uncommittedDiff(parent: .commit(version.hash), path: RepoPath(path), oldPath: nil, context: context)).outputs["diff"] ?? ""
+        }
+
+        let hunks = try await diff("notes/chapter.md", .hunks), whole = try await diff("notes/chapter.md", .wholeFile)
+        let script = try await diff("run.sh", .hunks)
+
+        let kept = try builder.revParse("\(version.hash.value):notes/chapter.md").prefix(7)
+        #expect(hunks.hasPrefix("diff --git a/notes/chapter.md b/notes/chapter.md\nindex \(kept).."))
+        #expect(hunks.contains("\n--- a/notes/chapter.md\n+++ b/notes/chapter.md\n@@ -22,7 +22,7 @@ Line 21\n"))
+        #expect(hunkBodies(whole) == ["@@ -1,50 +1,50 @@\n" + wholeFilePatch(changing: 25)])
+        #expect(!script.contains("mode") && script.hasSuffix("--- a/run.sh\n+++ b/run.sh\n@@ -1 +1 @@\n-echo one\n+echo two\n"))
+        #expect(try fileState(index) == indexBefore)
+        #expect(try objectFiles(builder) == objectsBefore)
+    }
+
+    @Test func uncommittedDiffOfAnUntrackedFileAVersionKeptNamesItQuotedWhenGitQuotesItsName() async throws {
+        let builder = try RepoBuilder()
+        defer { try? builder.remove() }
+        try builder.write("a.txt", "a\n")
+        try builder.commit("Initial commit")
+        try builder.write("my\tnotes.txt", "one\n")
+        let client = try await GitClient.open(builder.root, runner: makeRunner(home: builder.directory))
+        let version = try #require(try await keep(client, builder))
+        try builder.write("my\tnotes.txt", "two\n")
+
+        let diff = try await client.run(
+            .uncommittedDiff(parent: .commit(version.hash), path: RepoPath("my\tnotes.txt"), oldPath: nil, context: .hunks)
+        ).outputs["diff"] ?? ""
+
+        #expect(diff.hasPrefix("diff --git \"a/my\\tnotes.txt\" \"b/my\\tnotes.txt\"\n"))
+        #expect(diff.hasSuffix("--- \"a/my\\tnotes.txt\"\n+++ \"b/my\\tnotes.txt\"\n@@ -1 +1 @@\n-one\n+two\n"))
+    }
+
+    @Test func uncommittedDiffOfAFileThatIsTrackedOrAbsentFromTheVersionIsUnchanged() async throws {
+        let builder = try RepoBuilder()
+        defer { try? builder.remove() }
+        try builder.write("a.txt", "a\n")
+        try builder.commit("Initial commit")
+        try builder.write("notes.txt", "notes\n")
+        let client = try await GitClient.open(builder.root, runner: makeRunner(home: builder.directory))
+        let version = try #require(try await keep(client, builder))
+        try builder.delete("notes.txt")
+        try builder.write("a.txt", "a\nb\n")
+        try builder.write("new.txt", "new\n")
+        let diff = { (path: String) in
+            try await client.run(.uncommittedDiff(parent: .commit(version.hash), path: RepoPath(path), oldPath: nil, context: .hunks)).outputs["diff"] ?? ""
+        }
+
+        let (deleted, edited, added) = (try await diff("notes.txt"), try await diff("a.txt"), try await diff("new.txt"))
+
+        #expect(deleted.contains("deleted file mode 100644\n") && deleted.hasSuffix("+++ /dev/null\n@@ -1 +0,0 @@\n-notes\n"))
+        #expect(edited.hasSuffix("@@ -1 +1,2 @@\n a\n+b\n"))
+        #expect(added == "")
+    }
+
     @Test func uncommittedOfAnUnbornHEADComparesTheEmptyTree() async throws {
         let builder = try RepoBuilder()
         defer { try? builder.remove() }
@@ -887,12 +1014,14 @@ import RepoBuilder
         try FileManager.default.removeItem(at: marker)
         try builder.write("b.bin", "world\nagain\n")
         try builder.write("c.bin", "new\n")
+        let outside = builder.directory.appendingPathComponent("base.bin")
+        try Data("old\n".utf8).write(to: outside)
         let runner = try makeRunner(home: builder.directory), head = try CommitHash(builder.revParse("HEAD"))
         let commands: [GitCommand] = [
             .uncommittedChanges(base: .commit(head), emptyTree: sha1EmptyTree), .uncommittedChanges(base: .commit(before), emptyTree: sha1EmptyTree),
             .changedPaths(base: before, head: .commit(head), emptyTree: sha1EmptyTree),
             .uncommittedFileDiff(base: .commit(head), path: try RepoPath("b.bin"), oldPath: nil, emptyTree: sha1EmptyTree),
-            .untrackedFileDiff(path: try RepoPath("c.bin")),
+            .untrackedFileDiff(path: try RepoPath("c.bin")), .untrackedFileDiff(path: try RepoPath("c.bin"), from: outside.path, context: .hunks),
         ]
 
         for command in commands { _ = try await runner.run(command, in: builder.root) }
@@ -1053,6 +1182,14 @@ private func snapshot(_ directory: URL) throws -> [String: Date?] {
     var dates: [String: Date?] = [:]
     for item in [directory] + items { dates[item.path] = try item.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate }
     return dates
+}
+
+private func keep(_ client: GitClient, _ builder: RepoBuilder) async throws -> KeptVersion? {
+    try await client.recordVersion(VersionRequest(trigger: .settled, agent: nil, at: Date(timeIntervalSince1970: 1_700_000_000), temporaryFolder: builder.directory))
+}
+
+private func objectFiles(_ builder: RepoBuilder) throws -> Set<String> {
+    Set(try FileManager.default.subpathsOfDirectory(atPath: builder.root.appendingPathComponent(".git/objects").path))
 }
 
 private func fileState(_ url: URL) throws -> FileState {

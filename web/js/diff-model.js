@@ -27,6 +27,11 @@ export function uncommittedBlobIds(change) {
   return oldBlob === null || NO_OBJECT.test(oldBlob) || oldMode === SUBMODULE ? [] : [oldBlob];
 }
 
+/** True for an uncommitted change that is an untracked file the base lacks, whose `untrackedDiff` patch adds the whole file. */
+export function addsWholeFile(change) {
+  return change.untracked && change.status === 'A';
+}
+
 /** Picks the state a change's diff shows from its patch, its blobs by id and the raw patch's length, with that state's details. */
 export function classify(change, file, blobs, rawSize, working = undefined) {
   if (file.submodule) return { state: 'submodule', oldCommit: objectId(change.oldBlob), newCommit: objectId(change.newBlob) };

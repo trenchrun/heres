@@ -7,7 +7,8 @@ let usage = """
                Records the scripted repo into web/test/fixtures/scripted.json, its note set into scripted-notes.json,
                its work tree after an agent's edits into scripted-edited.json, the Settings page's reply on the
                default settings into settings.json, the modes replies into modes.json, the website repo into
-               website.json, and the book repo into book.json, its note set into book-notes.json.
+               website.json, the book repo into book.json, its note set into book-notes.json, and the folder without
+               git, read through its history, into folder.json.
            make-fixtures --from <repo> [--commits <n>] [--name <name>]
                Records a repo's refs, log and newest n commits (default 200) into web/dev-fixtures/<name>.json,
                named after the repo's folder by default.
@@ -70,14 +71,16 @@ final class Recorder {
 
     private let client: GitClient
     private let name: String
+    private let root: String
     private let paths: [(real: String, recorded: String)]
     private var entries: [String: Entry] = [:]
     private(set) var failures: [String] = []
 
-    /// Records from a client, writing each real folder path in `paths` as its mapped path in the `refs` reply's worktrees output and the replies holding paths.
-    init(client: GitClient, name: String, paths: [String: String] = [:]) {
+    /// Records from a client at `root`, `/fixtures/<name>` by default, writing each real folder path in `paths` as its mapped path in the replies.
+    init(client: GitClient, name: String, root: String? = nil, paths: [String: String] = [:]) {
         self.client = client
         self.name = name
+        self.root = root ?? "/fixtures/\(name)"
         self.paths = paths.sorted { $0.key.count > $1.key.count }.map { (real: $0.key, recorded: $0.value) }
     }
 
@@ -91,10 +94,12 @@ final class Recorder {
         switch try BridgeRequest.decode(kind: kind, params: params) {
         case .repoInfo:
             guard case .success(var data) = BridgeReply.repoInfo(client.repo) else { preconditionFailure("repo info always succeeds") }
-            data["root"] = .string("/fixtures/\(name)")
+            data["root"] = .string(root)
             reply = .success(data)
         case .git(.refs):
             reply = recordingPaths(await BridgeReply.run(.refs, on: client))
+        case .git(.versions):
+            reply = recordingPaths(inData: await BridgeReply.run(.versions, on: client))
         case .worktrees(let full):
             reply = recordingPaths(inData: await BridgeReply.worktrees(full: full, on: client))
         case .cleanupCandidates:
@@ -103,7 +108,7 @@ final class Recorder {
             reply = await BridgeReply.run(request, on: client)
         case .prefs, .setPrefs, .copyText, .takeNavigation, .showWorktree, .setSelection, .sendSelection, .setReview, .sendReview, .takeReplies, .contextMenu,
              .revealInFinder, .link, .agentStatus, .takeAutoFetch, .mode, .setTool, .preview, .previewCommand, .chooseSiteFolder, .screenshot,
-             .discardScreenshots, .previewPinMode, .previewPins, .revealSaved:
+             .discardScreenshots, .previewPinMode, .previewPins, .revealSaved, .keptVersions, .setKeptVersions:
             throw ToolError(description: "\(kind) is answered by the bridge itself and isn't recorded.")
         case .action, .removeWorktree, .cleanUp, .switchBranch, .createBranch, .getBack, .undoGetBack, .saveCopy:
             throw ToolError(description: "\(kind) is an action that writes to the repo and isn't recorded.")
@@ -376,16 +381,19 @@ func recordScripted() async throws {
     print("Wrote \(editedFile.path)")
 }
 
-/// Records the website repo's history, worktrees and uncommitted changes into the committed fixtures.
+/// Records the website repo's history, worktrees, uncommitted changes and Heres' versions into the committed fixtures.
 @MainActor
 func recordWebsite() async throws {
-    let repo = try WebsiteRepo.make()
+    let (repo, versions) = try await WebsiteRepo.make()
     defer { try? repo.remove() }
     let client = try await isolatedClient(repo)
     let root = URL(fileURLWithPath: client.repo.root)
-    let recorder = Recorder(
-        client: client, name: "website", paths: [root.path: "/fixtures/website", root.deletingLastPathComponent().path: "/fixtures"]
-    )
+    let folders = root.deletingLastPathComponent().path
+    // versions name their folders by RepoKey, whose path can differ from git's, such as /tmp for /private/tmp
+    let paths = [
+        (root.path, "/fixtures/website"), (folders, "/fixtures"), (RepoKey(root: root.path).path, "/fixtures/website"), (RepoKey(root: folders).path, "/fixtures"),
+    ]
+    let recorder = Recorder(client: client, name: "website", paths: Dictionary(paths) { first, _ in first })
 
     try await recorder.record("repoInfo")
     try await recorder.record("refs")
@@ -401,6 +409,13 @@ func recordWebsite() async throws {
     }
     try await recordUncommitted(with: recorder)
     try await recordUncommittedSiteReads(with: recorder)
+    try await recorder.record("versions")
+    for version in versions { try await recordChanges(of: version.hash.value, against: version.base?.value ?? "empty", with: recorder) }
+    // the main folder's unsaved changes compare with its newest version
+    let mainFolder = KeptVersions.folderID(RepoKey(root: root.path))
+    if let newest = versions.last(where: { $0.ref.value.contains("/\(mainFolder)/") }) {
+        try await recordUncommitted(against: newest.hash.value, with: recorder)
+    }
 
     guard recorder.failures.isEmpty else {
         throw ToolError(description: "Requests failed on the website repo:\n" + recorder.failures.joined(separator: "\n"))
@@ -514,6 +529,42 @@ func recordBook() async throws {
         return commit.hash
     }), to: notesFile)
     print("Wrote \(notesFile.path)")
+}
+
+/// Records the folder without git's history: its versions, each one's changes against the version before, and the unsaved changes.
+@MainActor
+func recordFolder() async throws {
+    let (folder, client, versions) = try await FolderRepo.make()
+    defer { try? FolderRepo.remove() }
+    let recorded = "/fixtures/\(folder.lastPathComponent)"
+    // versions name their folder by RepoKey, whose path can differ from git's, such as /tmp for /private/tmp
+    let paths = [(client.repo.root, recorded), (RepoKey(root: client.repo.root).path, recorded)]
+    let recorder = Recorder(client: client, name: "folder", root: recorded, paths: Dictionary(paths) { first, _ in first })
+
+    try await recorder.record("repoInfo")
+    try await recorder.record("refs")
+    guard case .string(let listing) = try await recorder.record("versions")?["versions"] else {
+        throw ToolError(description: "The folder's versions reply has no versions output.")
+    }
+    // each record is the ref, the hash, the parent, the time and the message, ending in NUL and a newline
+    let listed = Set(listing.components(separatedBy: "\0\n").filter { !$0.isEmpty }.map { $0.components(separatedBy: "\0")[1] })
+    guard listed == Set(versions.map(\.value)) else {
+        throw ToolError(description: "The folder's history lists \(listed.sorted()), not the versions it recorded: \(versions.map(\.value)).")
+    }
+    // a history's versions have no base, so each compares with the one before it
+    for (at, version) in versions.enumerated() {
+        try await recordChanges(of: version.value, against: at == 0 ? "empty" : versions[at - 1].value, with: recorder)
+    }
+    // the unsaved changes compare with the newest version, which is the history's HEAD
+    try await recordUncommitted(with: recorder)
+    if let newest = versions.last { try await recordUncommitted(against: newest.value, with: recorder) }
+
+    guard recorder.failures.isEmpty else {
+        throw ToolError(description: "Requests failed on the folder's history:\n" + recorder.failures.joined(separator: "\n"))
+    }
+    let file = webRoot.appendingPathComponent("test/fixtures/folder.json")
+    try recorder.write(to: file)
+    print("Wrote \(file.path)")
 }
 
 /// Opens a client on a built repo, with git's home in its temporary folder so the user's own config stays out.
@@ -652,6 +703,7 @@ do {
         try await recordScripted()
         try await recordWebsite()
         try await recordBook()
+        try await recordFolder()
         try recordSettings()
         try recordModes()
     }

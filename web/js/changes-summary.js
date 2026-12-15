@@ -6,12 +6,15 @@ import { fill } from './words.js';
 
 const GROUPS = { markdown: 'documents', text: 'documents', image: 'images', svg: 'images', other: 'otherFiles' };
 
-/** The summary line of a list of changes in the window's words: a phrase per group with changes, joined; '' for none. */
-export function changesSummary(changes, words) {
+/** The summary line of a list of changes in the window's words, `more` unlisted ones counted as other files: a phrase per group, joined; '' for none. */
+export function changesSummary(changes, words, more = 0) {
   const groups = { documents: [], images: [], otherFiles: [] };
   for (const { change } of sections(changes, { showAll: true }).sections) groups[GROUPS[fileKind(change)]].push(change);
-  const shown = Object.entries(groups).filter(([, group]) => group.length > 0);
-  const phrases = shown.map(([kind, group]) => phrase(kind, group, shown.length === 1, words.summary));
+  const shown = Object.entries(groups).filter(([kind, group]) => group.length > 0 || (kind === 'otherFiles' && more > 0));
+  const alone = shown.length === 1;
+  const phrases = shown.map(([kind, group]) =>
+    kind === 'otherFiles' && more > 0 ? morePhrase(group.length + more, alone, words.summary) : phrase(kind, group, alone, words.summary),
+  );
   if (phrases.length < 2) return phrases[0] ?? '';
   return fill(words.summary.joined, { phrases: phrases.slice(0, -1).join(words.summary.separator), last: phrases.at(-1) });
 }
@@ -27,6 +30,11 @@ function phrase(kind, group, alone, texts) {
   }
   if (kind === 'images') return fill(texts.images, { count, status });
   return fill(alone ? texts.files : texts.otherFiles, { count, status });
+}
+
+// other files some of which are unlisted, so their statuses are unknown
+function morePhrase(count, alone, texts) {
+  return fill(alone ? texts.moreFiles : texts.moreOtherFiles, { count, status: texts.changed });
 }
 
 function statusKey(kind, group) {

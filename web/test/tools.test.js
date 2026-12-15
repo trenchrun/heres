@@ -1,10 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  MODE_NAMES, TOOL_NAMES, actionTool, activeItems, commandTools, isActive, keyTool, offerText, parseModeReply, shownControls, targetTool,
+  MODE_NAMES, TOOL_NAMES, actionTool, activeItems, commandTools, folderRefusal, hiddenInFolder, isActive, keyTool, offerText, parseModeReply,
+  shownControls, targetTool, windowTools,
 } from '../js/tools.js';
 import { branchRows, labelRow } from '../js/branches.js';
-import { commitMenu, detailsMenu, diffMenu, fileMenu, joinMenus, refMenu, worktreeMenu } from '../js/menus.js';
+import { commitMenu, detailsMenu, diffMenu, fileMenu, joinMenus, refMenu, unsavedMenu, worktreeMenu } from '../js/menus.js';
 import { parseLog, parseRefs, parseRemotes, parseTracks, parseUpstreams, parseWorktrees } from '../js/parse.js';
 import { loadFixtures, recorded } from './helpers.js';
 import { WORDS } from '../js/words.js';
@@ -17,7 +18,7 @@ const engineering = parseModeReply(engineeringReply);
 const product = parseModeReply(productReply);
 const everySwitch = {
   ...engineering,
-  on: new Set([...engineering.on, 'plainStatus', 'drafts', 'getLatest', 'taskCommits', 'plainReplies', 'sitePreview', 'getBack', 'saveCopy']),
+  on: new Set([...engineering.on, 'plainStatus', 'drafts', 'getLatest', 'taskCommits', 'plainReplies', 'sitePreview', 'getBack', 'saveCopy', 'keptVersions']),
 };
 const without = (...off) => ({ ...everySwitch, on: new Set([...everySwitch.on].filter((tool) => !off.includes(tool))) });
 const hidden = (tools) => Object.entries(shownControls(tools)).filter(([, shown]) => !shown).map(([control]) => control);
@@ -63,8 +64,8 @@ test('parseModeReply reads the fixture\'s Product reply', () => {
     own: true,
     choices: { changes: 'whatChanged', details: 'timelineCard', history: 'timeline', words: 'plainWords' },
     on: new Set([
-      'drafts', 'getBack', 'getLatest', 'imageCompare', 'notes', 'plainReplies', 'plainStatus', 'readingView', 'renderedMarkdown', 'reviews',
-      'saveCopy', 'screenshots', 'sitePreview', 'svgCompare', 'taskCommits', 'unsaved',
+      'drafts', 'getBack', 'getLatest', 'imageCompare', 'keptVersions', 'notes', 'plainReplies', 'plainStatus', 'readingView', 'renderedMarkdown',
+      'reviews', 'saveCopy', 'screenshots', 'sitePreview', 'svgCompare', 'taskCommits', 'unsaved',
     ]),
     error: null,
   });
@@ -111,8 +112,9 @@ for (const [id, history, active] of [
   });
 }
 
-test('Engineering\'s defaults show every control but the drafts switcher, the plain status, Get Latest and the Website toggle, whose tools it has off', () => {
-  assert.deepEqual(hidden(engineering), ['draftSwitcher', 'plainStatus', 'getLatest', 'websiteToggle']);
+test('Engineering\'s defaults show every control but the drafts switcher, the plain status, Get Latest, the Website toggle and Heres\' versions, '
+  + 'whose tools it has off', () => {
+  assert.deepEqual(hidden(engineering), ['draftSwitcher', 'plainStatus', 'getLatest', 'websiteToggle', 'keptVersions', 'keepOffer']);
 });
 
 test('Status and Plain status both on show the status badge and the plain status', () => {
@@ -138,6 +140,7 @@ for (const [tool, controls] of [
   ['newBranch', ['newBranch']],
   ['cleanUp', ['cleanUp', 'removeWorktree']],
   ['sitePreview', ['websiteToggle']],
+  ['keptVersions', ['keptVersions', 'keepOffer']],
 ]) {
   test(`${tool} off hides exactly ${controls.length === 0 ? 'no control' : controls.join(' and ')}`, () => {
     assert.deepEqual(hidden(without(tool)), controls);
@@ -423,4 +426,73 @@ test('offerText names what arrived in plain words, and the tool as Settings name
 
 test('offerText throws naming an arrival it doesn\'t know', () => {
   assert.throws(() => offerText({ arrived: 'links', tool: 'notes', mode: 'product' }, git), /offerText: no text for the arrival "links"/);
+});
+
+test('the unsaved card\'s Keep Versions of This Folder… shows only while Heres\' versions is on', () => {
+  const menu = unsavedMenu({ keeps: false }, git);
+
+  assert.deepEqual([titles(activeItems(menu, everySwitch)), titles(activeItems(menu, without('keptVersions')))], [['Keep Versions of This Folder…'], []]);
+});
+
+const FOLDER_HIDDEN = ['laneGraph', 'fetch', 'pull', 'getLatest', 'switch', 'newBranch', 'cleanUp', 'worktrees', 'drafts', 'ranges'];
+
+for (const tool of FOLDER_HIDDEN) {
+  test(`a folder's history hides ${tool}`, () => {
+    assert.equal(hiddenInFolder(tool), true);
+  });
+}
+
+test('a folder\'s history keeps the tools that need no branches, remotes or worktrees', () => {
+  const kept = Object.keys(TOOL_NAMES).filter((tool) => !FOLDER_HIDDEN.includes(tool));
+
+  assert.deepEqual(kept.filter(hiddenInFolder), []);
+});
+
+test('a repository\'s window keeps the mode\'s tools', () => {
+  assert.deepEqual([windowTools(everySwitch, 'git'), hidden(windowTools(everySwitch, 'git'))], [everySwitch, []]);
+});
+
+test('a folder\'s history turns off each tool it hides, with the branch and the status bar\'s sync controls, and keeps the others', () => {
+  const tools = windowTools(everySwitch, 'heres');
+
+  assert.deepEqual(FOLDER_HIDDEN.filter((tool) => isActive(tools, tool)), []);
+  assert.deepEqual(hidden(tools), [
+    'laneGraphControls', 'worktreeSwitcher', 'draftSwitcher', 'openFolders', 'rangeControl', 'fetch', 'pull', 'getLatest', 'switching', 'newBranch',
+    'branchPopover', 'cleanUp', 'reviewWork', 'removeWorktree', 'keepOffer', 'branch',
+  ]);
+});
+
+test('Engineering\'s lane graph choice yields the timeline for a folder\'s history, which shows its versions with Heres\' versions off', () => {
+  const tools = windowTools(engineering, 'heres');
+
+  assert.deepEqual(
+    ['timeline', 'laneGraph', 'keptVersions', 'gitTerms', 'uncommitted', 'unsaved'].map((tool) => isActive(tools, tool)),
+    [true, false, true, true, true, false],
+  );
+});
+
+test('Product mode in a folder\'s history keeps its unsaved card, timeline card, comments, Get back and Save a copy', () => {
+  const tools = windowTools(product, 'heres');
+
+  assert.deepEqual(['unsaved', 'timelineCard', 'reviews', 'notes', 'getBack', 'saveCopy'].filter((tool) => !isActive(tools, tool)), []);
+});
+
+test('a folder\'s history leaves menu items and commands of the tools it hides out, as an off switch does', () => {
+  const tools = windowTools(everySwitch, 'heres');
+  const ids = [...activeItems(commitMenu(commit, git), tools).actions.keys()];
+
+  assert.deepEqual([ids.includes('new-branch'), ids.includes('get-back'), ids.includes('save-copy')], [false, true, true]);
+  assert.deepEqual(titles(activeItems(labelMenu('refs/heads/b', 'b'), tools)), ['Copy Name']);
+  const commands = ['fetch', 'pull', 'getLatest', 'cleanUp', 'switchBranch', 'newBranch', 'focusSearch'];
+  assert.deepEqual(commands.filter((name) => commandTools(name).some((tool) => isActive(tools, tool))), []);
+});
+
+test('folderRefusal says what arrived needs Git, which the folder doesn\'t use, in both vocabularies', () => {
+  assert.deepEqual(
+    [git, WORDS.plainWords].map((words) => folderRefusal({ arrived: 'range', tool: 'ranges' }, words)),
+    [
+      'A range of commits, but this folder doesn\'t use Git, which Ranges needs.',
+      'Some versions to review, but this folder doesn\'t use Git, which Ranges needs.',
+    ],
+  );
 });

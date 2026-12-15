@@ -835,6 +835,93 @@ test('parseUncommitted rejects a treeDiff that does not end in a NUL', () => {
   );
 });
 
+const keptBlob = 'b'.repeat(40);
+const workingBlob = 'c'.repeat(40);
+const keptPair = (path, working = workingBlob) => `${keptBlob}\0${working}\0${path}\0`;
+const deletedEntry = (path) => `:100644 000000 ${keptBlob} ${zeros} D\0${path}\0` + `0\t2\t${path}\0`;
+const keptReply = (keptUntracked) => ({
+  head: '',
+  status: '? new.txt\0? notes.txt\0',
+  diffIndex: deletedEntry('notes.txt'),
+  treeDiff: 'notes.txt\0',
+  keptUntracked,
+});
+
+test('parseUncommitted against a base leaves out an untracked file the base holds with the same blob', () => {
+  assert.deepEqual(parseUncommitted(keptReply(keptPair('notes.txt', keptBlob))).changes.map((change) => change.path), ['new.txt']);
+});
+
+test('parseUncommitted against a base lists an untracked file the base holds with another blob once, as changed from the base', () => {
+  const { changes } = parseUncommitted(keptReply(keptPair('notes.txt')));
+
+  assert.deepEqual(changes, [
+    {
+      status: 'M',
+      path: 'notes.txt',
+      oldPath: null,
+      similarity: null,
+      oldMode: '100644',
+      newMode: null,
+      oldBlob: keptBlob,
+      newBlob: null,
+      added: null,
+      deleted: null,
+      untracked: true,
+      conflicted: false,
+      repository: false,
+    },
+    { ...changes[1], path: 'new.txt', status: 'A', untracked: true },
+  ]);
+});
+
+test('parseUncommitted against a base without kept untracked files lists the deleted and the untracked file', () => {
+  assert.deepEqual(
+    parseUncommitted(keptReply('')).changes.map(({ status, path }) => `${status} ${path}`),
+    ['D notes.txt', 'A new.txt', 'A notes.txt'],
+  );
+});
+
+test('parseUncommitted rejects kept untracked files that are not a base blob, a working blob and a path, each ending in a NUL', () => {
+  const malformedPairs = [
+    keptPair('notes.txt').slice(0, -1),
+    `${keptBlob}\0${workingBlob}\0`,
+    `xyz\0${workingBlob}\0notes.txt\0`,
+    `${keptBlob}\0\0notes.txt\0`,
+  ];
+  for (const keptUntracked of malformedPairs) {
+    assert.throws(
+      () => parseUncommitted(keptReply(keptUntracked)),
+      /^Error: parseUncommitted: expected keptUntracked's base blob, working blob and path, each followed by a NUL/,
+      JSON.stringify(keptUntracked),
+    );
+  }
+});
+
+test('parseUncommitted rejects a kept untracked file that is not both deleted from the base and untracked', () => {
+  for (const path of ['new.txt', 'other.txt']) {
+    assert.throws(
+      () => parseUncommitted(keptReply(keptPair(path))),
+      new RegExp(`^Error: parseUncommitted: expected a kept untracked file both deleted from the base and untracked, got "${path}"`),
+    );
+  }
+});
+
+test('parseUncommitted rejects a kept untracked file whose base blob is not the deleted file\'s', () => {
+  assert.throws(
+    () => parseUncommitted(keptReply(`${'d'.repeat(40)}\0${workingBlob}\0notes.txt\0`)),
+    /^Error: parseUncommitted: expected the deleted file's blob as the base blob of "notes.txt"/,
+  );
+});
+
+test('parseUncommitted against the website\'s newest version lists the untracked notes it kept once, as changed', () => {
+  const request = website.requests.find((entry) => entry.kind === 'uncommitted' && entry.params.base !== undefined);
+  const { changes } = parseUncommitted(request.reply.data);
+  const { diff } = recordedUncommitted(website, 'notes.txt', request.params.base);
+
+  assert.deepEqual(changes.map(({ status, path, untracked }) => ({ status, path, untracked })), [{ status: 'M', path: 'notes.txt', untracked: true }]);
+  assert.match(diff, /^diff --git a\/notes\.txt b\/notes\.txt\n.*\n-Ask Ana about the breeds\.\n\+Ask Ana about the dog breed list\.\n$/s);
+});
+
 test('statusCount counts the scripted status records as GitCore counted the worktree, a staged move as two paths', () => {
   const ownEntry = recorded(scripted, 'worktrees', { full: false }).overview.worktrees.find((entry) => entry.path === '/fixtures/scripted');
 

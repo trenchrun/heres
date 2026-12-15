@@ -13,6 +13,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     enum Event {
         case refresh, shown, workingTree, focusSearch, toggleDiffLayout, toggleUncommitted, toggleWebsite, fetch, pull, getLatest, navigate, sendSelection
         case previousNote, nextNote, replies, addComment, sendReview, previousComment, nextComment, agentStatus, cleanUp, switchBranch, newBranch, modeChanged
+        case keptVersionsChanged
         case preview(PreviewEvent), previewMark(PreviewSide, PreviewMessage)
     }
 
@@ -29,6 +30,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     private let selections: SelectionStore
     private let agentStatus: AgentStatusStore
     private let modes: ModeStore
+    private let keeper: VersionKeeper
     private let defaults: UserDefaults
     private let showWorktree: @MainActor (String, WorktreeOpen?) async -> BridgeReply
     private let readWorktrees: @MainActor () -> Void
@@ -46,7 +48,8 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
 
     /// Builds the bridge of a client's page; `fetchOnOpen` is its one `takeAutoFetch` answer, and the closures switch and re-read the window's worktrees.
     init(
-        client: GitClient, selections: SelectionStore, agentStatus: AgentStatusStore, modes: ModeStore, fetchOnOpen: Bool, defaults: UserDefaults = .standard,
+        client: GitClient, selections: SelectionStore, agentStatus: AgentStatusStore, modes: ModeStore, keeper: VersionKeeper, fetchOnOpen: Bool,
+        defaults: UserDefaults = .standard,
         screenshotsFolder: URL = Screenshots.folder(besides: SelectionSnapshot.fileURL),
         showWorktree: @escaping @MainActor (String, WorktreeOpen?) async -> BridgeReply, readWorktrees: @escaping @MainActor () -> Void
     ) {
@@ -55,6 +58,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         self.selections = selections
         self.agentStatus = agentStatus
         self.modes = modes
+        self.keeper = keeper
         self.fetchOnOpen = fetchOnOpen
         self.defaults = defaults
         self.showWorktree = showWorktree
@@ -104,6 +108,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         case .switchBranch: ["type": "command", "name": "switchBranch"]
         case .newBranch: ["type": "command", "name": "newBranch"]
         case .modeChanged: ["type": "modeChanged"]
+        case .keptVersionsChanged: ["type": "keptVersionsChanged"]
         case .preview(let event):
             [
                 "type": "preview", "side": event.side.rawValue, "state": event.state.rawValue, "address": event.address ?? NSNull(),
@@ -156,12 +161,16 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         case .git(let gitRequest):
             return await BridgeReply.run(gitRequest, on: client)
         case .action(let action):
-            do throws(GitError) {
-                try await client.perform(action)
-                return .success([:])
-            } catch {
-                return BridgeReply(error)
+            let perform = { () async -> BridgeReply in
+                do throws(GitError) {
+                    try await self.client.perform(action)
+                    return .success([:])
+                } catch {
+                    return BridgeReply(error)
+                }
             }
+            if case .download = action { return await perform() }
+            return await duringAction(perform)
         case .prefs:
             var data: [String: JSONValue] = [:]
             for (name, key) in ["global": Self.globalPrefsKey, "window": windowPrefsKey, "repo": Self.repoPrefsKey(client.repo.root)] {
@@ -237,19 +246,23 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             defer { fetchOnOpen = false }
             return .success(["fetch": .bool(fetchOnOpen)])
         case .removeWorktree(let target, let agentSession):
-            return await removeWorktree(target, agentSession: agentSession)
+            return await duringAction { await self.removeWorktree(target, agentSession: agentSession) }
         case .cleanUp(let request):
-            let result = await client.cleanUp(request)
-            if result.worktrees.contains(where: { $0 == nil }) { readWorktrees() }
-            return .cleanUp(request, result)
+            return await duringAction {
+                let result = await self.client.cleanUp(request)
+                if result.worktrees.contains(where: { $0 == nil }) { self.readWorktrees() }
+                return .cleanUp(request, result)
+            }
         case .switchBranch(let request):
-            do throws(GitError) {
-                let result = try await client.switchBranch(request) { question in await self.confirm(question, target: request.target) }
-                // the worktree's branch changed
-                if result != nil { readWorktrees() }
-                return .switchBranch(result)
-            } catch {
-                return BridgeReply(error)
+            return await duringAction {
+                do throws(GitError) {
+                    let result = try await self.client.switchBranch(request) { question in await self.confirm(question, target: request.target) }
+                    // the worktree's branch changed
+                    if result != nil { self.readWorktrees() }
+                    return .switchBranch(result)
+                } catch {
+                    return BridgeReply(error)
+                }
             }
         case .createBranch(let name, let start):
             do throws(GitError) {
@@ -293,9 +306,17 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             Screenshots.delete(screenshots.take(paths))
             return .success([:])
         case .getBack(let request, let label):
-            return await getBack(request, label: label)
+            return await duringAction { await self.getBack(request, label: label) }
         case .undoGetBack(let id):
-            return await undoGetBack(id)
+            return await duringAction { await self.undoGetBack(id) }
+        case .keptVersions:
+            let repository = RepoKey(root: client.repo.commonDir), folder = client.repo.history == "heres"
+            return .success([
+                "on": .bool(folder || keeper.keeps(repository: repository)), "folder": .bool(folder),
+                "failure": keeper.failure(of: repository).map(JSONValue.string) ?? .null,
+            ])
+        case .setKeptVersions(let on):
+            return await setKeptVersions(on)
         case .saveCopy(let commit, let file, let name):
             return await saveCopy(commit, file: file, name: name)
         case .revealSaved(let id):
@@ -309,6 +330,47 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         }
     }
 
+    /// Turns keeping versions of the page's repository on or off after asking in a sheet; replies with the state, or `cancelled`.
+    func setKeptVersions(_ on: Bool) async -> BridgeReply {
+        let repository = RepoKey(root: client.repo.commonDir)
+        guard client.repo.history == "git" else {
+            return .failure(code: "keptVersionsFailed", message: "Heres keeps versions of this folder for as long as it keeps the folder's history.")
+        }
+        guard on != keeper.keeps(repository: repository) else { return .success(["on": .bool(on)]) }
+        guard !isClosed, let window = webView?.window else { return Self.windowClosed }
+        let tools = repositoryTools, folder = URL(fileURLWithPath: client.repo.commonDir).deletingLastPathComponent().lastPathComponent
+        let text: (message: String, detail: String, button: String)
+        if on {
+            text = AppWords.keepVersionsQuestion(folder: folder, tools)
+        } else {
+            do throws(GitError) {
+                text = AppWords.stopVersionsQuestion(folder: folder, count: try await client.versionCount(), tools)
+            } catch {
+                return BridgeReply(error)
+            }
+        }
+        let alert = NSAlert()
+        alert.messageText = text.message
+        alert.informativeText = text.detail
+        alert.addButton(withTitle: text.button).hasDestructiveAction = !on
+        alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
+        guard await alert.beginSheetModal(for: window) == .alertFirstButtonReturn else { return .success(["cancelled": .bool(true)]) }
+        do throws(GitError) {
+            try await keeper.setKeeps(on, client: client)
+        } catch {
+            return BridgeReply(error)
+        }
+        return .success(["on": .bool(keeper.keeps(repository: repository))])
+    }
+
+    // the keeper records nothing in the page's worktree while the action runs
+    private func duringAction(_ action: () async -> BridgeReply) async -> BridgeReply {
+        let worktree = client.repo.root
+        keeper.actionStarted(worktree: worktree)
+        defer { keeper.actionEnded(worktree: worktree) }
+        return await action()
+    }
+
     private static let windowClosed = BridgeReply.failure(code: "windowClosed", message: "The window was closed.")
     private static let unknownID = BridgeReply.failure(code: "unknownId", message: "This is no longer available.")
 
@@ -317,15 +379,22 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         guard !isClosed else { return Self.windowClosed }
         let result: GetBackResult?
         do throws(GitError) {
-            result = try await client.getBack(request) { question in await self.askGetBack(question, label: label) }
+            result = try await client.getBack(request, keeping: versionKeeping) { question in await self.askGetBack(question, label: label) }
         } catch {
             return BridgeReply(error)
         }
         guard !isClosed else { return Self.windowClosed }
         guard let result else { return .getBack(nil) }
+        guard let undo = result.undo else { return .getBack((stash: result.stashName, undo: nil), before: result.before) }
         let id = UUID().uuidString
-        undoEntry = (id, result.undo)
-        return .getBack((stash: result.stashName, undo: id))
+        undoEntry = (id, undo)
+        return .getBack((stash: result.stashName, undo: id), before: result.before)
+    }
+
+    // Get back keeps the files as versions in a folder's history, and in a repository without commits that keeps versions
+    private var versionKeeping: VersionKeeping? {
+        guard client.repo.history == "heres" || keeper.keeps(repository: RepoKey(root: client.repo.commonDir)) else { return nil }
+        return VersionKeeping(temporaryFolder: FileManager.default.temporaryDirectory) { Date() }
     }
 
     // the entry is taken while Undo runs, so a second request can't run it too, and put back when Undo fails, since nothing changed
@@ -334,7 +403,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         guard let entry = undoEntry, entry.id == id else { return Self.unknownID }
         undoEntry = nil
         do throws(GitError) {
-            return .undoGetBack(try await client.undoGetBack(entry.undo))
+            return .undoGetBack(try await client.undoGetBack(entry.undo, keeping: versionKeeping))
         } catch {
             if !isClosed, undoEntry == nil { undoEntry = entry }
             return BridgeReply(error)

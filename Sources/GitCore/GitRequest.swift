@@ -10,6 +10,8 @@ public enum GitRequest: Sendable, Hashable {
     case entries(at: CommitHash?, paths: [RepoPath])
     /// The files under a folder, nil for the top level, that contain any of the names, at a commit or in the working tree when `at` is nil.
     case mentions(at: CommitHash?, root: RepoPath?, names: [String])
+    /// Every Heres version in the repository, newest first.
+    case versions
 }
 
 /// How much of a file a patch holds around its changes.

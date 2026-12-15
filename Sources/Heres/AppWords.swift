@@ -5,9 +5,12 @@ enum AppText: String, CaseIterable, Sendable {
     case repositoryMenu, fetch, pull, getLatest, switchBranch, newBranch, toggleDiffLayout, toggleUncommitted
     case leaveCommit, leaveCommits, leaveCommitDetail, leaveCommitsDetail, bringChangesDetail
     case removeWorktree, removeWorktreeDetail, modeFailed, refreshOffWorktree, refreshOffRepository
-    case getBackAll, getBackAllDetail, getBackFile, getBackFileDetail, getBackSetsAside, getBackButton
+    case getBackAll, getBackAllDetail, getBackFile, getBackFileDetail, getBackSetsAside, getBackKeeps, getBackButton
     case connectClaude, connectClaudeMarketplace, connectClaudeInstall, connectClaudeUpdate, connectClaudeEnable, connectClaudeDetail
     case connectButton, reconnectButton, gitMissing, gitMissingDetail, installGitTools
+    case keepVersionsItem, keepVersions, keepVersionsDetail, keepVersionsButton, stopVersions, stopVersionsDetail, stopVersionsButton
+    case folderQuestionDetail, startTrackingWithGit, keepFolderFailed, stopHistoryDetail
+    case startTracking, startTrackingDetail, startTrackingVersion, startTrackingVersions, startTrackingButton
 }
 
 /// The app's two vocabularies; each text is a template with {placeholders}.
@@ -37,6 +40,7 @@ enum AppWords {
         .getBackFile: "Restore {file} from {label}?",
         .getBackFileDetail: "{file} changes to match this commit, staged.",
         .getBackSetsAside: "Uncommitted changes are stashed first, and Undo brings them back.",
+        .getBackKeeps: "The files as they are now are kept as a Heres version first, and Undo brings them back.",
         .getBackButton: "Restore",
         .connectClaude: "Connect Claude Code to Heres?",
         .connectClaudeMarketplace: "Claude Code adds the heres marketplace from GitHub (trenchrun/heres).",
@@ -51,6 +55,25 @@ enum AppWords {
         .gitMissingDetail: "Heres needs git, which comes with Apple's Command Line Developer Tools. Install Command Line Tools opens Apple's installer: "
             + "click Install, agree to the license, and wait while macOS downloads them. Xcode isn't needed. Homebrew's git (brew install git) works too.",
         .installGitTools: "Install Command Line Tools…",
+        .keepVersionsItem: "Keep Versions of This Folder",
+        .keepVersions: "Keep versions of “{name}”?",
+        .keepVersionsDetail: "Heres saves a version in the repository's .git whenever its files settle and after each Claude turn, "
+            + "without changing the files, the index or the branch. Git tools that show every ref, such as git log --all, list these versions.",
+        .keepVersionsButton: "Keep Versions",
+        .stopVersions: "Stop keeping versions of “{name}”?",
+        .stopVersionsDetail: "Heres stops, and deletes the {versions} it kept under refs/heres/. Commits made by you or an agent stay.",
+        .stopVersionsButton: "Stop and Delete",
+        .folderQuestionDetail: "Heres can keep a version of this folder each time its files settle, in its own folder, without changing anything in yours. "
+            + "Start Tracking creates a Git repository in a hidden .git folder in it instead, which agents and GitHub can use.",
+        .startTrackingWithGit: "Start Tracking with Git…",
+        .keepFolderFailed: "Heres can't keep versions of “{name}”.",
+        .stopHistoryDetail: "Heres deletes the {versions} it kept of this folder. The folder and its files don't change.",
+        .startTracking: "Start tracking “{name}” with Git?",
+        .startTrackingDetail: "Heres runs git init, which creates a repository without commits in a hidden .git folder in “{name}”, "
+            + "which agents and GitHub can use.",
+        .startTrackingVersion: "The 1 version Heres kept comes along, under refs/heres/, and Heres goes on keeping versions of it.",
+        .startTrackingVersions: "The {count} versions Heres kept come along, under refs/heres/, and Heres goes on keeping versions of it.",
+        .startTrackingButton: "Start Tracking",
     ]
 
     static let plainWords: [AppText: String] = [
@@ -80,6 +103,7 @@ enum AppWords {
         .getBackFile: "Get back {file} as it was in {label}?",
         .getBackFileDetail: "{file} changes to how it was in this version.",
         .getBackSetsAside: "Changes not saved as a version yet are set aside first, and Undo puts them back.",
+        .getBackKeeps: "Your files as they are now are kept as a version first, and Undo puts them back.",
         .getBackButton: "Get Back",
         .connectClaude: "Connect Claude to Heres?",
         .connectClaudeMarketplace: "Claude Code adds the Heres plugin's listing from GitHub (trenchrun/heres).",
@@ -94,6 +118,24 @@ enum AppWords {
         .gitMissingDetail: "Heres needs a free download from Apple to read your folder's history. Install Command Line Tools opens Apple's installer: "
             + "click Install, agree to the license, and wait while your Mac downloads it, which can take several minutes. Xcode isn't needed.",
         .installGitTools: "Install Command Line Tools…",
+        .keepVersionsItem: "Keep Versions of This Folder",
+        .keepVersions: "Keep versions of “{name}”?",
+        .keepVersionsDetail: "Heres saves a version in the folder's hidden .git folder whenever its files settle and after each Claude turn, "
+            + "without changing your files or drafts. Other apps that show all of Git's history list these versions too.",
+        .keepVersionsButton: "Keep Versions",
+        .stopVersions: "Stop keeping versions of “{name}”?",
+        .stopVersionsDetail: "Heres stops, and deletes the {versions} it kept. Versions saved by you or an agent stay.",
+        .stopVersionsButton: "Stop and Delete",
+        .folderQuestionDetail: "Heres can keep a version of this folder each time its files settle, in its own folder, without changing anything in yours. "
+            + "Start Tracking creates a hidden .git folder in it instead, which agents and GitHub can use.",
+        .startTrackingWithGit: "Start Tracking with Git…",
+        .keepFolderFailed: "Heres can't keep versions of “{name}”.",
+        .stopHistoryDetail: "Heres deletes the {versions} it kept of this folder. The folder and its files don't change.",
+        .startTracking: "Start tracking “{name}” with Git?",
+        .startTrackingDetail: "Heres creates a hidden .git folder in “{name}”, which agents and GitHub can use.",
+        .startTrackingVersion: "The 1 version Heres kept comes along, and Heres goes on keeping versions of it.",
+        .startTrackingVersions: "The {count} versions Heres kept come along, and Heres goes on keeping versions of it.",
+        .startTrackingButton: "Start Tracking",
     ]
 
     /// The table for a repository's tools: plain words while plainWords is chosen, else git terms, as for no window.
@@ -108,16 +150,16 @@ enum AppWords {
 
     /// Get back's question: its title, and its detail with the set-aside line when it applies and the agent line when a session works in the folder.
     static func getBackQuestion(_ question: GetBackQuestion, label: String, folder: String, _ tools: ResolvedTools?) -> (message: String, detail: String) {
-        let message: String
+        let message: String, setAside = text(question.keeps ? .getBackKeeps : .getBackSetsAside, tools)
         var detail: [String]
         switch question.scope {
         case .all:
             message = text(.getBackAll, tools, ["label": label])
-            detail = [text(.getBackAllDetail, tools, ["folder": folder]), text(.getBackSetsAside, tools)]
+            detail = [text(.getBackAllDetail, tools, ["folder": folder]), setAside]
         case .file(let path):
             message = text(.getBackFile, tools, ["file": path.value, "label": label])
             detail = [text(.getBackFileDetail, tools, ["file": path.value])]
-            if question.setsAside { detail.append(text(.getBackSetsAside, tools)) }
+            if question.setsAside { detail.append(setAside) }
         }
         if question.agentSession { detail.append("A Claude Code session is working in “\(folder)”.") }
         return (message, detail.joined(separator: " "))
@@ -131,6 +173,35 @@ enum AppWords {
         if plan.enables { detail.append(text(.connectClaudeEnable, tools)) }
         detail.append(text(.connectClaudeDetail, tools, ["command": command]))
         return (text(.connectClaude, tools), detail.joined(separator: " "), text(plan.installed ? .reconnectButton : .connectButton, tools))
+    }
+
+    /// The sheet that turns on keeping versions of a folder: its title, detail and button.
+    static func keepVersionsQuestion(folder: String, _ tools: ResolvedTools?) -> (message: String, detail: String, button: String) {
+        (text(.keepVersions, tools, ["name": folder]), text(.keepVersionsDetail, tools), text(.keepVersionsButton, tools))
+    }
+
+    /// The sheet that turns off keeping versions of a folder, with the count of versions it deletes: its title, detail and button.
+    static func stopVersionsQuestion(folder: String, count: Int, _ tools: ResolvedTools?) -> (message: String, detail: String, button: String) {
+        let versions = count == 1 ? "1 version" : "\(count) versions"
+        return (text(.stopVersions, tools, ["name": folder]), text(.stopVersionsDetail, tools, ["versions": versions]), text(.stopVersionsButton, tools))
+    }
+
+    /// The question when opening a folder outside any repository: its title, detail, and the Keep Versions and Start Tracking buttons.
+    static func folderQuestion(folder: String, _ tools: ResolvedTools?) -> (message: String, detail: String, keep: String, startTracking: String) {
+        (text(.keepVersions, tools, ["name": folder]), text(.folderQuestionDetail, tools), text(.keepVersionsButton, tools), text(.startTrackingWithGit, tools))
+    }
+
+    /// The sheet before Start tracking a folder, with the count of its history's versions when it has one: its title, detail and button.
+    static func startTrackingQuestion(folder: String, versions: Int?, _ tools: ResolvedTools?) -> (message: String, detail: String, button: String) {
+        var detail = [text(.startTrackingDetail, tools, ["name": folder])]
+        if let versions { detail.append(text(versions == 1 ? .startTrackingVersion : .startTrackingVersions, tools, ["count": String(versions)])) }
+        return (text(.startTracking, tools, ["name": folder]), detail.joined(separator: " "), text(.startTrackingButton, tools))
+    }
+
+    /// The sheet before deleting a folder's history, with the count of its versions: its title, detail and button.
+    static func stopHistoryQuestion(folder: String, count: Int, _ tools: ResolvedTools?) -> (message: String, detail: String, button: String) {
+        let versions = count == 1 ? "1 version" : "\(count) versions"
+        return (text(.stopVersions, tools, ["name": folder]), text(.stopHistoryDetail, tools, ["versions": versions]), text(.stopVersionsButton, tools))
     }
 
     /// A text from the table for `tools`, filled from `values`.

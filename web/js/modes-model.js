@@ -29,6 +29,9 @@ const DESCRIPTIONS = {
   workingState: 'The work beside the commits.',
   uncommitted: 'The Uncommitted toggle and Show Uncommitted Changes, for the changes not yet committed.',
   unsaved: "The changes not saved as a version yet, as the first card of each folder's track in the timeline. With the lane graph, use Uncommitted.",
+  keptVersions:
+    'Shows the versions Heres keeps of a folder in the timeline, and offers to keep them. Versions are kept per folder, in its .git or, '
+    + "for a folder without git, in Heres' own folder. Takes effect with the timeline.",
   worktrees: 'The worktree switcher and its popover, and Switch to Worktree.',
   drafts: "The drafts switcher in the toolbar, for the folder and each draft's folder, where agents work.",
   ranges: "The range control and Review Work, for a branch's commits since its base.",

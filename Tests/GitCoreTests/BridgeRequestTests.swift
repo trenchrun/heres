@@ -129,6 +129,14 @@ private func saveCopyParams(name: String = "site-bbbbbbb.zip", extra: [String: J
         #expect(try BridgeRequest.decode(kind: "refs", params: [:]) == .git(.refs))
     }
 
+    @Test func versionsDecodesWithoutParams() throws {
+        #expect(try BridgeRequest.decode(kind: "versions", params: [:]) == .git(.versions))
+    }
+
+    @Test func versionsRejectsAParamNamingIt() {
+        #expect { try BridgeRequest.decode(kind: "versions", params: ["folder": .string("/a")]) } throws: { invalidField($0) == "folder" }
+    }
+
     @Test func logDecodesEachScope() throws {
         #expect(try BridgeRequest.decode(kind: "log", params: ["scope": "all"]) == .git(.log(.all(heads: []))))
         #expect(try BridgeRequest.decode(kind: "log", params: ["scope": "head"]) == .git(.log(.head)))
@@ -703,6 +711,29 @@ private func saveCopyParams(name: String = "site-bbbbbbb.zip", extra: [String: J
         #expect { try BridgeRequest.decode(kind: "mode", params: ["mode": .string("product")]) } throws: { invalidField($0) == "mode" }
     }
 
+    @Test func keptVersionsDecodesWithoutParams() throws {
+        #expect(try BridgeRequest.decode(kind: "keptVersions", params: [:]) == .keptVersions)
+    }
+
+    @Test func keptVersionsRejectsAParamNamingIt() {
+        #expect { try BridgeRequest.decode(kind: "keptVersions", params: ["on": .bool(true)]) } throws: { invalidField($0) == "on" }
+    }
+
+    @Test(arguments: [true, false])
+    func setKeptVersionsDecodesOnOrOff(on: Bool) throws {
+        #expect(try BridgeRequest.decode(kind: "setKeptVersions", params: ["on": .bool(on)]) == .setKeptVersions(on: on))
+    }
+
+    @Test(arguments: [
+        ([:], "on"),
+        (["on": JSONValue.string("true")], "on"),
+        (["on": .number(1)], "on"),
+        (["on": .bool(true), "folder": .bool(false)], "folder"),
+    ] as [([String: JSONValue], String)])
+    func setKeptVersionsRefusesNamingItsField(params: [String: JSONValue], field: String) {
+        #expect { try BridgeRequest.decode(kind: "setKeptVersions", params: params) } throws: { invalidField($0) == field }
+    }
+
     @Test(arguments: [("uncommitted", true), ("notes", false), ("selection", true), ("cleanUp", false), ("renderedMarkdown", true), ("svgCompare", false)])
     func setToolDecodesASwitchTurnedOnOrOff(tool: String, on: Bool) throws {
         #expect(try BridgeRequest.decode(kind: "setTool", params: ["tool": .string(tool), "on": .bool(on)]) == .setTool(tool, on: on))
@@ -1093,6 +1124,14 @@ private func saveCopyParams(name: String = "site-bbbbbbb.zip", extra: [String: J
 
         #expect(try BridgeRequest.decode(kind: "getBack", params: params) == .getBack(GetBackRequest(
             head: ShownHead(branch: nil, commit: try CommitHash(hashA)), source: try CommitHash(hashB), scope: .all, agentSession: true
+        ), label: "“Draft intro”"))
+    }
+
+    @Test func getBackDecodesANullHEADAsTheUnbornHEADThePageShowed() throws {
+        let params = getBackParams(extra: ["head": .null])
+
+        #expect(try BridgeRequest.decode(kind: "getBack", params: params) == .getBack(GetBackRequest(
+            head: nil, source: try CommitHash(hashB), scope: .all, agentSession: false
         ), label: "“Draft intro”"))
     }
 

@@ -97,6 +97,19 @@ private func tools(words: String?) -> ResolvedTools {
         #expect(changed.detail == "docs/a.md changes to match this commit, staged. Uncommitted changes are stashed first, and Undo brings them back.")
     }
 
+    @Test func aQuestionWhereVersionsKeepTheFilesSaysTheyAreKeptInsteadOfSetAside() throws {
+        let all = GetBackQuestion(scope: .all, setsAside: false, agentSession: false, keeps: true)
+        let file = GetBackQuestion(scope: .file(try RepoPath("docs/a.md")), setsAside: true, agentSession: false, keeps: true)
+
+        let plain = AppWords.getBackQuestion(all, label: "“Intro”", folder: "site", tools(words: "plainWords")).detail
+        let git = AppWords.getBackQuestion(file, label: "abc1234", folder: "site", nil).detail
+
+        #expect(plain == "The files in “site” change to how they were in this version. "
+            + "Your files as they are now are kept as a version first, and Undo puts them back.")
+        #expect(git == "docs/a.md changes to match this commit, staged. "
+            + "The files as they are now are kept as a Heres version first, and Undo brings them back.")
+    }
+
     @Test func anAgentSessionAddsItsLineAfterTheSetAsideLine() {
         let question = GetBackQuestion(scope: .all, setsAside: true, agentSession: true)
 
@@ -125,5 +138,102 @@ private func tools(words: String?) -> ResolvedTools {
 
         #expect(text.detail.hasPrefix("It updates Heres' plugin for all your projects. It turns Heres' plugin on. It runs the plugin's command"))
         #expect(text.button == "Reconnect")
+    }
+
+    @Test func theKeepVersionsItemReadsTheSameInBothTables() {
+        #expect(AppWords.gitTerms[.keepVersionsItem] == "Keep Versions of This Folder")
+        #expect(AppWords.plainWords[.keepVersionsItem] == "Keep Versions of This Folder")
+    }
+
+    @Test func turningVersionsOnSaysWhereTheyGoAndWhatStaysUnchanged() {
+        let git = AppWords.keepVersionsQuestion(folder: "site", nil)
+        let plain = AppWords.keepVersionsQuestion(folder: "site", tools(words: "plainWords"))
+
+        #expect(git.message == "Keep versions of “site”?")
+        #expect(git.detail == "Heres saves a version in the repository's .git whenever its files settle and after each Claude turn, "
+            + "without changing the files, the index or the branch. Git tools that show every ref, such as git log --all, list these versions.")
+        #expect(git.button == "Keep Versions")
+        #expect(plain.message == "Keep versions of “site”?")
+        #expect(plain.detail == "Heres saves a version in the folder's hidden .git folder whenever its files settle and after each Claude turn, "
+            + "without changing your files or drafts. Other apps that show all of Git's history list these versions too.")
+        #expect(plain.button == "Keep Versions")
+    }
+
+    @Test(arguments: [(1, "1 version"), (3, "3 versions"), (0, "0 versions")])
+    func turningVersionsOffCountsTheVersionsItDeletes(count: Int, phrase: String) {
+        let git = AppWords.stopVersionsQuestion(folder: "site", count: count, nil)
+        let plain = AppWords.stopVersionsQuestion(folder: "site", count: count, tools(words: "plainWords"))
+
+        #expect(git.message == "Stop keeping versions of “site”?")
+        #expect(git.detail == "Heres stops, and deletes the \(phrase) it kept under refs/heres/. Commits made by you or an agent stay.")
+        #expect(git.button == "Stop and Delete")
+        #expect(plain.message == "Stop keeping versions of “site”?")
+        #expect(plain.detail == "Heres stops, and deletes the \(phrase) it kept. Versions saved by you or an agent stay.")
+        #expect(plain.button == "Stop and Delete")
+    }
+
+    @Test func openingAFolderWithoutGitOffersVersionsOrTracking() {
+        let git = AppWords.folderQuestion(folder: "Book", nil)
+        let plain = AppWords.folderQuestion(folder: "Book", tools(words: "plainWords"))
+
+        #expect(git.message == "Keep versions of “Book”?")
+        #expect(git.detail == "Heres can keep a version of this folder each time its files settle, in its own folder, without changing anything in yours. "
+            + "Start Tracking creates a Git repository in a hidden .git folder in it instead, which agents and GitHub can use.")
+        #expect([git.keep, git.startTracking] == ["Keep Versions", "Start Tracking with Git…"])
+        #expect(plain.message == "Keep versions of “Book”?")
+        #expect(plain.detail == "Heres can keep a version of this folder each time its files settle, in its own folder, without changing anything in yours. "
+            + "Start Tracking creates a hidden .git folder in it instead, which agents and GitHub can use.")
+        #expect([plain.keep, plain.startTracking] == ["Keep Versions", "Start Tracking with Git…"])
+    }
+
+    @Test func theRefusalNamesTheFolder() {
+        #expect(AppWords.text(.keepFolderFailed, nil, ["name": "Book"]) == "Heres can't keep versions of “Book”.")
+        #expect(AppWords.text(.keepFolderFailed, tools(words: "plainWords"), ["name": "Book"]) == "Heres can't keep versions of “Book”.")
+    }
+
+    @Test func startingToTrackAHistorySaysItsVersionsComeAlong() {
+        let git = AppWords.startTrackingQuestion(folder: "Book", versions: 3, nil)
+        let plain = AppWords.startTrackingQuestion(folder: "Book", versions: 1, tools(words: "plainWords"))
+
+        #expect(git.message == "Start tracking “Book” with Git?")
+        #expect(git.detail == "Heres runs git init, which creates a repository without commits in a hidden .git folder in “Book”, "
+            + "which agents and GitHub can use. The 3 versions Heres kept come along, under refs/heres/, and Heres goes on keeping versions of it.")
+        #expect(git.button == "Start Tracking")
+        #expect(plain.message == "Start tracking “Book” with Git?")
+        #expect(plain.detail == "Heres creates a hidden .git folder in “Book”, which agents and GitHub can use. "
+            + "The 1 version Heres kept comes along, and Heres goes on keeping versions of it.")
+        #expect(plain.button == "Start Tracking")
+    }
+
+    @Test func startingToTrackAFolderWithoutVersionsSaysOnlyWhatItCreates() {
+        let git = AppWords.startTrackingQuestion(folder: "Book", versions: nil, nil)
+        let plain = AppWords.startTrackingQuestion(folder: "Book", versions: nil, tools(words: "plainWords"))
+
+        #expect(git.detail == "Heres runs git init, which creates a repository without commits in a hidden .git folder in “Book”, "
+            + "which agents and GitHub can use.")
+        #expect(plain.detail == "Heres creates a hidden .git folder in “Book”, which agents and GitHub can use.")
+    }
+
+    @Test(arguments: [(1, "1 version"), (4, "4 versions")])
+    func stoppingAHistorySaysItsVersionsGoAndTheFolderStays(count: Int, phrase: String) {
+        for words in ["gitTerms", "plainWords"] {
+            let text = AppWords.stopHistoryQuestion(folder: "Book", count: count, tools(words: words))
+
+            #expect(text.message == "Stop keeping versions of “Book”?")
+            #expect(text.detail == "Heres deletes the \(phrase) it kept of this folder. The folder and its files don't change.")
+            #expect(text.button == "Stop and Delete")
+        }
+    }
+
+    @Test func plainWordsNameGitOnlyToStartTrackingWithIt() {
+        let texts: [AppText] = [
+            .keepFolderFailed, .folderQuestionDetail, .startTrackingWithGit, .startTracking, .startTrackingDetail, .startTrackingVersion,
+            .startTrackingVersions, .startTrackingButton, .stopHistoryDetail,
+        ]
+        for text in texts {
+            let words = AppWords.plainWords[text] ?? ""
+            let rest = words.replacing(/(?i)tracking(\s“\{name\}”)? with Git/, with: "").replacing(".git", with: "")
+            #expect(rest.firstMatch(of: /(?i)\bgit\b/) == nil, "\(text): \(words)")
+        }
     }
 }

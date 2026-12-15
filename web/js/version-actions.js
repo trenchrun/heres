@@ -55,19 +55,25 @@ export function offersFileActions(change, tools) {
   return offers(change, 'getBack', tools) || offers(change, 'saveCopy', tools);
 }
 
-/** Get back's notice from its reply, naming `file` when it got one back: text and, unless cancelled, the Undo action; null when cancelled. */
+/** Get back's notice from its reply, naming `file` when it got one back: text and the Undo action, with any `before`, or null; null when cancelled. */
 export function getBackNotice(reply, label, words, file = null) {
   if (!reply.gotBack) return null;
   const texts = words.versionActions;
+  if (reply.undo === null) return { text: fill(file === null ? texts.alreadyAs : texts.alreadyAsFile, { label, file }), failure: false, action: null };
+  const kept = Object.hasOwn(reply, 'before');
   const [clean, stashed] = file === null ? [texts.gotBack, texts.gotBackStashed] : [texts.gotBackFile, texts.gotBackFileStashed];
-  const text = reply.stash === null ? fill(clean, { label, file }) : fill(stashed, { label, file, stash: reply.stash });
-  return { text, failure: false, action: { title: texts.undo, undo: reply.undo } };
+  let text = fill(clean, { label, file });
+  if (kept) text = fill(file === null ? texts.gotBackKept : texts.gotBackFileKept, { label, file });
+  else if (reply.stash !== null) text = fill(stashed, { label, file, stash: reply.stash });
+  return { text, failure: false, action: { title: texts.undo, undo: reply.undo, ...(kept && { before: reply.before }) } };
 }
 
-/** Undo's notice from its reply or its error: text and whether it reports a failure. */
-export function undoNotice({ reply = null, error = null }, words) {
+/** Undo's notice from its reply or its error: text and whether it reports a failure; `before` names the version keeping the earlier files. */
+export function undoNotice({ reply = null, error = null }, words, { before = null, now = 0 } = {}) {
   const texts = words.versionActions;
-  if (error !== null) return { text: error, failure: true };
+  const earlier = before === null ? '' : ` ${fill(texts.earlierVersion, { date: formatDate(before, now) })}`;
+  if (error !== null) return { text: error + earlier, failure: true };
+  if (before !== null) return { text: texts.undoneVersion, failure: false };
   const { stash } = reply;
   if (stash === null) return { text: texts.undone, failure: false };
   if (stash.restored) return { text: texts.undoneRestored, failure: false };

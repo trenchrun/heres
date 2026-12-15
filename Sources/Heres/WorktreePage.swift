@@ -17,13 +17,13 @@ final class WorktreePage {
 
     /// Builds and loads an opened worktree's page, which fetches once loaded when `fetchOnOpen`; `onRefsChange` runs on each ref change and after a removal.
     init(
-        client: GitClient, selections: SelectionStore, agentStatus: AgentStatusStore, modes: ModeStore, fetchOnOpen: Bool,
+        client: GitClient, selections: SelectionStore, agentStatus: AgentStatusStore, modes: ModeStore, keeper: VersionKeeper, fetchOnOpen: Bool,
         onRefsChange: @escaping @MainActor () -> Void, showWorktree: @escaping @MainActor (String, WorktreeOpen?) async -> BridgeReply
     ) {
         let repo = client.repo
         let bridge = Bridge(
-            client: client, selections: selections, agentStatus: agentStatus, modes: modes, fetchOnOpen: fetchOnOpen, showWorktree: showWorktree,
-            readWorktrees: onRefsChange
+            client: client, selections: selections, agentStatus: agentStatus, modes: modes, keeper: keeper, fetchOnOpen: fetchOnOpen,
+            showWorktree: showWorktree, readWorktrees: onRefsChange
         )
         key = RepoKey(root: repo.root)
         self.client = client
@@ -69,6 +69,11 @@ final class WorktreePage {
 
     func send(_ event: Bridge.Event) {
         bridge.send(event)
+    }
+
+    /// Turns keeping versions of the repository on or off as the page's `setKeptVersions` does, sheet included.
+    func setKeptVersions(_ on: Bool) async -> BridgeReply {
+        await bridge.setKeptVersions(on)
     }
 
     /// Shows a target's commit or uncommitted changes in the page, with the file's diff and lines in it when given.

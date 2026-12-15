@@ -17,12 +17,12 @@ private func stored(_ url: URL) throws -> [String: JSONValue] {
 
 private let fileViews = ["renderedMarkdown", "readingView", "imageCompare", "svgCompare", "sitePreview"]
 private let switches = fileViews + [
-    "uncommitted", "unsaved", "worktrees", "drafts", "ranges", "status", "plainStatus", "notes", "selection", "reviews", "screenshots", "taskCommits",
-    "plainReplies", "fetch", "pull", "getLatest", "switch", "newBranch", "cleanUp", "getBack", "saveCopy",
+    "uncommitted", "unsaved", "keptVersions", "worktrees", "drafts", "ranges", "status", "plainStatus", "notes", "selection", "reviews", "screenshots",
+    "taskCommits", "plainReplies", "fetch", "pull", "getLatest", "switch", "newBranch", "cleanUp", "getBack", "saveCopy",
 ]
 private let defaultChoices: [ToolRegion: String] = [.words: "gitTerms", .history: "laneGraph", .details: "commitPane", .changes: "lineDiff"]
 private let engineeringOff = Set(fileViews).union([
-    "unsaved", "drafts", "plainStatus", "getLatest", "taskCommits", "plainReplies", "screenshots", "getBack", "saveCopy",
+    "unsaved", "keptVersions", "drafts", "plainStatus", "getLatest", "taskCommits", "plainReplies", "screenshots", "getBack", "saveCopy",
 ])
 private let engineeringOn = Set(switches).subtracting(engineeringOff)
 private let productOff: Set = ["uncommitted", "worktrees", "ranges", "status", "selection", "fetch", "pull", "switch", "newBranch", "cleanUp"]
@@ -35,8 +35,8 @@ private let productChoices: [ToolRegion: String] = [.words: "plainWords", .histo
         ] + switches)
         #expect(ToolCatalog.tools.map(\.region) == [
             .words, .words, .history, .history, .details, .details, .changes, .changes, .fileViews, .fileViews, .fileViews, .fileViews, .fileViews,
-            .workingState, .workingState, .workingState, .workingState, .workingState, .agent, .agent, .agent, .agent, .agent, .agent, .agent, .agent,
-            .actions, .actions, .actions, .actions, .actions, .actions, .actions, .actions,
+            .workingState, .workingState, .workingState, .workingState, .workingState, .workingState,
+            .agent, .agent, .agent, .agent, .agent, .agent, .agent, .agent, .actions, .actions, .actions, .actions, .actions, .actions, .actions, .actions,
         ])
     }
 
@@ -77,6 +77,13 @@ private let productChoices: [ToolRegion: String] = [.words: "plainWords", .histo
         #expect(Mode.allCases.map { ToolCatalog.defaults($0).on.contains("screenshots") } == [false, true])
     }
 
+    @Test func keptVersionsFollowsUnsavedInTheWorkingStateRegionOnInProductOnly() {
+        let workingState = ToolCatalog.tools.filter { $0.region == .workingState }.map(\.id)
+
+        #expect(workingState.firstIndex(of: "keptVersions") == workingState.firstIndex(of: "unsaved").map { $0 + 1 })
+        #expect(Mode.allCases.map { ToolCatalog.defaults($0).on.contains("keptVersions") } == [false, true])
+    }
+
     @Test func getBackAndSaveCopyFollowCleanUpInTheActionsRegionOnInProductOnly() {
         let actions = ToolCatalog.tools.filter { $0.region == .actions }.map(\.id)
 
@@ -110,8 +117,8 @@ private let productChoices: [ToolRegion: String] = [.words: "plainWords", .histo
 
     @Test func validateAcceptsTheNewSwitches() throws {
         try ToolCatalog.validate([
-            "unsaved": .bool(true), "drafts": .bool(true), "plainStatus": .bool(true), "getLatest": .bool(false), "taskCommits": .bool(true),
-            "plainReplies": .bool(false),
+            "unsaved": .bool(true), "keptVersions": .bool(false), "drafts": .bool(true), "plainStatus": .bool(true), "getLatest": .bool(false),
+            "taskCommits": .bool(true), "plainReplies": .bool(false),
         ])
     }
 
@@ -419,8 +426,8 @@ private let productChoices: [ToolRegion: String] = [.words: "plainWords", .histo
                 ]),
                 "on": .array(
                     [
-                        "drafts", "getBack", "getLatest", "imageCompare", "plainReplies", "plainStatus", "readingView", "renderedMarkdown", "reviews",
-                        "saveCopy", "screenshots", "sitePreview", "svgCompare", "taskCommits", "unsaved",
+                        "drafts", "getBack", "getLatest", "imageCompare", "keptVersions", "plainReplies", "plainStatus", "readingView", "renderedMarkdown",
+                        "reviews", "saveCopy", "screenshots", "sitePreview", "svgCompare", "taskCommits", "unsaved",
                     ].map(JSONValue.string)
                 ),
                 "error": .null,
@@ -472,7 +479,7 @@ private let productChoices: [ToolRegion: String] = [.words: "plainWords", .histo
                     choice("words", ["gitTerms", "plainWords"], choices[.words]!), choice("history", ["laneGraph", "timeline"], choices[.history]!),
                     choice("details", ["commitPane", "timelineCard"], choices[.details]!), choice("changes", ["lineDiff", "whatChanged"], choices[.changes]!),
                     region("fileViews", tools(fileViews)),
-                    region("workingState", tools(["uncommitted", "unsaved", "worktrees", "drafts", "ranges"])),
+                    region("workingState", tools(["uncommitted", "unsaved", "keptVersions", "worktrees", "drafts", "ranges"])),
                     region("agent", tools(["status", "plainStatus", "notes", "selection", "reviews", "screenshots", "taskCommits", "plainReplies"])),
                     region("actions", tools(["fetch", "pull", "getLatest", "switch", "newBranch", "cleanUp", "getBack", "saveCopy"])),
                 ])])

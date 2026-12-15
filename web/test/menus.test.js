@@ -1,6 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { commitMenu, detailsMenu, diffMenu, fileActionsMenu, fileMenu, joinMenus, narrowReport, refMenu, worktreeMenu } from '../js/menus.js';
+import {
+  commitMenu, detailsMenu, diffMenu, fileActionsMenu, fileMenu, joinMenus, narrowReport, refMenu, unsavedMenu, worktreeMenu,
+} from '../js/menus.js';
+import { parseVersions, versionEntries } from '../js/kept-versions.js';
 import { branchRows, labelRow } from '../js/branches.js';
 import { parseLog, parseRefs, parseRemotes, parseTracks, parseUpstreams, parseWorktrees } from '../js/parse.js';
 import { loadFixtures, recorded } from './helpers.js';
@@ -694,4 +697,21 @@ test('detailsMenu for a range between two commits sends it and links to its head
 
 test('detailsMenu for a range to the working tree sends it without a link', () => {
   assert.deepEqual(titles(detailsMenu({ place: { kind: 'range', base: hashB, head: null }, commit: null, hasText: false }, git)), ['Send Range to Agent']);
+});
+
+test('unsavedMenu offers Keep Versions of This Folder… while the repository doesn\'t keep versions, and nothing while it does', () => {
+  const offered = unsavedMenu({ keeps: false }, WORDS.plainWords);
+
+  assert.deepEqual(
+    [offered.items, actions(offered), unsavedMenu({ keeps: true }, WORDS.plainWords).items],
+    [[{ id: 'keep-versions', title: 'Keep Versions of This Folder…', enabled: true }], { 'keep-versions': { kind: 'keepVersions' } }, []],
+  );
+});
+
+test('a Heres version\'s commit menu gets it back and saves a copy of it', () => {
+  const website = loadFixtures('website');
+  const [version] = versionEntries(parseVersions(recorded(website, 'versions')), WORDS.plainWords);
+  const menu = actions(commitMenu(version, WORDS.plainWords));
+
+  assert.deepEqual([menu['get-back'], menu['save-copy']], [{ kind: 'getBack', commit: version.hash }, { kind: 'saveCopy', commit: version.hash }]);
 });

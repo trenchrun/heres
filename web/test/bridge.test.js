@@ -290,8 +290,8 @@ test('mock off removes the switches it names from the mode\'s reply', async () =
   assert.deepEqual(reply, {
     ...recorded(modes, 'mode', { mode: 'product' }),
     on: [
-      'drafts', 'getBack', 'getLatest', 'imageCompare', 'plainReplies', 'readingView', 'renderedMarkdown', 'reviews', 'saveCopy', 'screenshots',
-      'sitePreview', 'svgCompare', 'taskCommits', 'unsaved',
+      'drafts', 'getBack', 'getLatest', 'imageCompare', 'keptVersions', 'plainReplies', 'readingView', 'renderedMarkdown', 'reviews', 'saveCopy',
+      'screenshots', 'sitePreview', 'svgCompare', 'taskCommits', 'unsaved',
     ],
   });
 });
@@ -314,8 +314,8 @@ test('mock on turns on the switches it names in the mode\'s reply', async () => 
   const reply = await mockBridge('?mock&mode=product&on=worktrees,status').request('mode');
 
   assert.deepEqual(reply.on.toSorted(), [
-    'drafts', 'getBack', 'getLatest', 'imageCompare', 'notes', 'plainReplies', 'plainStatus', 'readingView', 'renderedMarkdown', 'reviews',
-    'saveCopy', 'screenshots', 'sitePreview', 'status', 'svgCompare', 'taskCommits', 'unsaved', 'worktrees',
+    'drafts', 'getBack', 'getLatest', 'imageCompare', 'keptVersions', 'notes', 'plainReplies', 'plainStatus', 'readingView', 'renderedMarkdown',
+    'reviews', 'saveCopy', 'screenshots', 'sitePreview', 'status', 'svgCompare', 'taskCommits', 'unsaved', 'worktrees',
   ]);
 });
 
@@ -332,8 +332,8 @@ test('mock on applies after off', async () => {
   const reply = await mockBridge('?mock&mode=product&off=notes,plainStatus&on=notes').request('mode');
 
   assert.deepEqual(reply.on.toSorted(), [
-    'drafts', 'getBack', 'getLatest', 'imageCompare', 'notes', 'plainReplies', 'readingView', 'renderedMarkdown', 'reviews', 'saveCopy', 'screenshots',
-    'sitePreview', 'svgCompare', 'taskCommits', 'unsaved',
+    'drafts', 'getBack', 'getLatest', 'imageCompare', 'keptVersions', 'notes', 'plainReplies', 'readingView', 'renderedMarkdown', 'reviews', 'saveCopy',
+    'screenshots', 'sitePreview', 'svgCompare', 'taskCommits', 'unsaved',
   ]);
 });
 
@@ -356,8 +356,8 @@ test('mock setTool on answers {}, then sends modeChanged with the tool on in the
   assert.deepEqual([reply, (await bridge.request('mode')).on.toSorted()], [
     {},
     [
-      'drafts', 'getBack', 'getLatest', 'imageCompare', 'plainReplies', 'plainStatus', 'ranges', 'readingView', 'renderedMarkdown', 'reviews',
-      'saveCopy', 'screenshots', 'sitePreview', 'svgCompare', 'taskCommits', 'unsaved',
+      'drafts', 'getBack', 'getLatest', 'imageCompare', 'keptVersions', 'plainReplies', 'plainStatus', 'ranges', 'readingView', 'renderedMarkdown',
+      'reviews', 'saveCopy', 'screenshots', 'sitePreview', 'svgCompare', 'taskCommits', 'unsaved',
     ],
   ]);
 });
@@ -372,8 +372,8 @@ test('mock setTool off answers {}, then sends modeChanged with the tool off in t
   assert.deepEqual([reply, (await bridge.request('mode')).on.toSorted()], [
     {},
     [
-      'drafts', 'getBack', 'getLatest', 'imageCompare', 'notes', 'plainReplies', 'plainStatus', 'ranges', 'readingView', 'reviews', 'saveCopy',
-      'screenshots', 'sitePreview', 'svgCompare', 'taskCommits', 'unsaved',
+      'drafts', 'getBack', 'getLatest', 'imageCompare', 'keptVersions', 'notes', 'plainReplies', 'plainStatus', 'ranges', 'readingView', 'reviews',
+      'saveCopy', 'screenshots', 'sitePreview', 'svgCompare', 'taskCommits', 'unsaved',
     ],
   ]);
 });
@@ -967,6 +967,20 @@ test('mock getBackReply=stashed sets the changes aside, and undoGetBack restores
   assert.deepEqual(await bridge.request('undoGetBack', { undo: 'mock-undo' }), { stash: { restored: true } });
 });
 
+test('mock getBackReply=kept keeps the files as versions, replying with the time of the version before, and undoGetBack has no stash', async () => {
+  const bridge = createBridge(new URL('?mock&getBackReply=kept', page), { fetch: readWebFile, actionDelay: 0, agentDelay: 0, now: () => 1_800_000_000_500 });
+
+  assert.deepEqual(await bridge.request('getBack', getBackParams), { gotBack: true, stash: null, undo: 'mock-undo', before: 1_800_000_000 });
+  assert.deepEqual(await bridge.request('undoGetBack', { undo: 'mock-undo' }), { stash: null });
+});
+
+test('mock getBackReply=kept with actionError=undoGetBack refuses Undo without naming a stash', async () => {
+  await assert.rejects(mockBridge('?mock&getBackReply=kept&actionError=undoGetBack').request('undoGetBack', { undo: 'mock-undo' }), {
+    code: 'gitFailed',
+    message: 'Files changed since Heres got the version back.',
+  });
+});
+
 test('mock getBackReply=cancelled replies that the sheet cancelled it', async () => {
   assert.deepEqual(await mockBridge('?mock&getBackReply=cancelled').request('getBack', getBackParams), { gotBack: false });
 });
@@ -974,7 +988,7 @@ test('mock getBackReply=cancelled replies that the sheet cancelled it', async ()
 test('mock getBackReply with an unknown reply fails getBack, naming getBackReply', async () => {
   await assert.rejects(mockBridge('?mock&getBackReply=other').request('getBack', getBackParams), {
     code: 'invalidRequest',
-    message: 'Invalid getBackReply: expected clean, stashed or cancelled.',
+    message: 'Invalid getBackReply: expected clean, stashed, kept or cancelled.',
   });
 });
 
@@ -1619,4 +1633,74 @@ test('mock chooseSiteFolder answers siteFolder\'s path, else null as a cancel', 
     [await mockBridge('?mock=website&siteFolder=docs').request('chooseSiteFolder'), await mockBridge('?mock=website').request('chooseSiteFolder')],
     [{ path: 'docs' }, { path: null }],
   );
+});
+
+test('mock keptVersions says the repository keeps versions, without a failure', async () => {
+  assert.deepEqual(await mockBridge('?mock=website').request('keptVersions'), { on: true, folder: false, failure: null });
+});
+
+test('mock versions replies with the set\'s recorded versions', async () => {
+  assert.deepEqual(await mockBridge('?mock=website').request('versions'), recorded(website, 'versions'));
+});
+
+test('mock keptVersions=off keeps no versions, so versions replies with none', async () => {
+  const bridge = mockBridge('?mock=website&keptVersions=off');
+
+  assert.deepEqual([(await bridge.request('keptVersions')).on, await bridge.request('versions')], [false, { versions: '' }]);
+});
+
+test('mock keptVersionsFailure replies with git\'s message as the failure', async () => {
+  const { failure } = await mockBridge('?mock=website&keptVersionsFailure').request('keptVersions');
+
+  assert.match(failure, /^error: insufficient permission for adding an object to repository database/);
+});
+
+test('mock setKeptVersions on keeps versions, replies with the state, then sends keptVersionsChanged', async () => {
+  const bridge = mockBridge('?mock=website&keptVersions=off');
+  const changed = nextEvent(bridge, 'keptVersionsChanged');
+
+  const reply = await bridge.request('setKeptVersions', { on: true });
+  await changed;
+
+  assert.deepEqual([reply, (await bridge.request('keptVersions')).on, await bridge.request('versions')], [{ on: true }, true, recorded(website, 'versions')]);
+});
+
+test('mock setKeptVersions off stops keeping versions and deletes them', async () => {
+  const bridge = mockBridge('?mock=website');
+  const changed = nextEvent(bridge, 'keptVersionsChanged');
+
+  const reply = await bridge.request('setKeptVersions', { on: false });
+  await changed;
+
+  assert.deepEqual([reply, await bridge.request('versions')], [{ on: false }, { versions: '' }]);
+});
+
+const folder = loadFixtures('folder');
+
+test('mock folder serves a folder\'s history: its repoInfo, refs, versions and unsaved changes', async () => {
+  const bridge = mockBridge('?mock=folder');
+  const kinds = ['repoInfo', 'refs', 'versions', 'uncommitted'];
+
+  assert.deepEqual(await Promise.all(kinds.map((kind) => bridge.request(kind))), kinds.map((kind) => recorded(folder, kind)));
+  assert.deepEqual((await bridge.request('repoInfo')).history, 'heres');
+});
+
+test('the folder set records no log, which the page doesn\'t request for a history', async () => {
+  assert.equal(folder.requests.some((request) => request.kind === 'log'), false);
+  await assert.rejects(mockBridge('?mock=folder').request('log', { scope: 'all' }), { code: 'notRecorded' });
+});
+
+test('mock keptVersions in a folder\'s history keeps versions as a folder, whatever keptVersions=off says', async () => {
+  const bridge = mockBridge('?mock=folder&keptVersions=off');
+
+  assert.deepEqual(
+    [await bridge.request('keptVersions'), await bridge.request('versions')],
+    [{ on: true, folder: true, failure: null }, recorded(folder, 'versions')],
+  );
+});
+
+test('mock keptVersionsFailure in a folder\'s history replies with git\'s message as the failure', async () => {
+  const { failure } = await mockBridge('?mock=folder&keptVersionsFailure').request('keptVersions');
+
+  assert.match(failure, /^error: insufficient permission/);
 });

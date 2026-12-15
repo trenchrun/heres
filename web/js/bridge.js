@@ -58,6 +58,7 @@ const SWITCH_REPLIES = {
 const GET_BACK_REPLIES = {
   clean: { gotBack: true, stash: null, undo: 'mock-undo' },
   stashed: { gotBack: true, stash: 'stash@{0}', undo: 'mock-undo' },
+  kept: { gotBack: true, stash: null, undo: 'mock-undo' },
   cancelled: { gotBack: false },
 };
 // GitCore's and the bridge's refusals, which ?actionError=getBack, undoGetBack and saveCopy reply with
@@ -66,6 +67,8 @@ const VERSION_ERRORS = {
   undoGetBack: 'Files changed since Heres got the version back. Your earlier changes are in stash@{0}.',
   saveCopy: 'The saved file is no longer there.',
 };
+// the refusal of an Undo where versions keep the files, which names no stash
+const KEPT_UNDO_ERROR = 'Files changed since Heres got the version back.';
 // BridgeReply's message for contentsNotDownloaded
 const NOT_DOWNLOADED = "This partial clone doesn't have these files' contents yet; they need downloading from its remote.";
 // a failed write of the state file, which ?sendError replies to sendSelection with, and ?reviewError to setReview and sendReview
@@ -78,6 +81,13 @@ const WORKTREE_ERROR = "Invalid path: isn't a worktree of this repository.";
 const WORKTREES_ERROR = 'fatal: bad config line 12 in file /fixtures/scripted/.git/config';
 // a failed snapshot, which ?screenshotError replies to screenshot with
 const SCREENSHOT_ERROR = 'The snapshot failed.';
+// git's failure to write a version's objects, which ?keptVersionsFailure replies to keptVersions with
+const KEPT_VERSIONS_FAILURE = [
+  'error: insufficient permission for adding an object to repository database .git/objects',
+  'error: plans.html: failed to insert into database',
+  "error: unable to index file 'plans.html'",
+  'fatal: adding files failed',
+].join('\n');
 // the requests on the working tree, which ?agent's edit replays from the set's edited recording
 const WORKING_TREE_KINDS = new Set(['uncommitted', 'uncommittedDiff', 'untrackedDiff', 'blobs', 'content']);
 // Heres' Application Support folder, which the mock settings failures name
@@ -217,6 +227,9 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay, connectD
   const worktreesError = query.has('worktreesError');
   const menuChoice = query.get('menu');
   const screenshotError = query.has('screenshotError');
+  // whether the repository keeps versions: ?keptVersions=off, else on, until setKeptVersions changes it
+  let keepsVersions = query.get('keptVersions') !== 'off';
+  const keptVersionsFailure = query.has('keptVersionsFailure') ? KEPT_VERSIONS_FAILURE : null;
   // the paths taken and discarded, kept for review in the console
   const screenshots = { taken: [], discarded: [] };
   globalThis.heres.screenshots = screenshots;
@@ -233,6 +246,11 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay, connectD
   // ?autoFetch tells the page to fetch on open, once per page load
   let autoFetch = query.has('autoFetch');
   let replies;
+  // whether the set is a folder's history, by its recorded repoInfo: it keeps versions whatever ?keptVersions says
+  const isHistory = async () => {
+    replies ??= loadReplies(location, set, fetch);
+    return (await replies).get(requestKey('repoInfo', {}))?.data?.history === 'heres';
+  };
   let edited = null;
   let agentReplies = [];
   // ?agent edits the working tree one delay after a Send Review, when the set has an edited recording, and replies one delay later
@@ -268,7 +286,7 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay, connectD
     }
     if (kind === 'getBack' || kind === 'undoGetBack' || kind === 'saveCopy') {
       await new Promise((done) => setTimeout(done, actionDelay));
-      return mockVersionAction(kind, params, { failing: actionError === kind, outcome: getBackReply });
+      return mockVersionAction(kind, params, { failing: actionError === kind, outcome: getBackReply, now });
     }
     if (kind === 'revealSaved') return { ok: true, data: {} };
     if (kind === 'createBranch') {
@@ -280,6 +298,18 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay, connectD
     if (MODES_KINDS.has(kind)) return modes(kind, params);
     if (kind === 'mode' || kind === 'setTool') return mode(kind, params);
     if (kind === 'agentStatus') return agentStatus();
+    if (kind === 'keptVersions') {
+      const folder = await isHistory();
+      const on = folder || keepsVersions;
+      return { ok: true, data: { on, folder, failure: on ? keptVersionsFailure : null } };
+    }
+    // the app's sheet is accepted at once; turning off deletes the versions Heres kept
+    if (kind === 'setKeptVersions') {
+      keepsVersions = params.on;
+      setTimeout(() => globalThis.heres.onEvent({ type: 'keptVersionsChanged' }));
+      return { ok: true, data: { on: keepsVersions } };
+    }
+    if (kind === 'versions' && !keepsVersions && !(await isHistory())) return { ok: true, data: { versions: '' } };
     if (kind === 'preview' || kind === 'previewPinMode' || kind === 'previewPins') return preview(kind, params);
     if (kind === 'previewCommand') return { ok: true, data: {} };
     if (kind === 'chooseSiteFolder') return { ok: true, data: { path: query.get('siteFolder') } };
@@ -725,12 +755,12 @@ function mockSwitch({ target }, { failing, outcome }) {
   return { ok: true, data: { switched: true, branch, ...(outcome === null ? {} : SWITCH_REPLIES[outcome]) } };
 }
 
-// Undo restores a stash when the Get back set one aside; recorded replies stay as they were
-function mockVersionAction(kind, { name }, { failing, outcome }) {
-  if (!Object.hasOwn(GET_BACK_REPLIES, outcome)) return failure('invalidRequest', 'Invalid getBackReply: expected clean, stashed or cancelled.');
-  if (failing) return failure('gitFailed', VERSION_ERRORS[kind]);
-  if (kind === 'getBack') return { ok: true, data: GET_BACK_REPLIES[outcome] };
-  if (kind === 'undoGetBack') return { ok: true, data: { stash: outcome === 'clean' ? null : { restored: true } } };
+// Undo restores a stash when the Get back set one aside; a kept Get back's version before is recorded now; recorded replies stay as they were
+function mockVersionAction(kind, { name }, { failing, outcome, now }) {
+  if (!Object.hasOwn(GET_BACK_REPLIES, outcome)) return failure('invalidRequest', 'Invalid getBackReply: expected clean, stashed, kept or cancelled.');
+  if (failing) return failure('gitFailed', kind === 'undoGetBack' && outcome === 'kept' ? KEPT_UNDO_ERROR : VERSION_ERRORS[kind]);
+  if (kind === 'getBack') return { ok: true, data: { ...GET_BACK_REPLIES[outcome], ...(outcome === 'kept' && { before: Math.floor(now() / 1000) }) } };
+  if (kind === 'undoGetBack') return { ok: true, data: { stash: outcome === 'clean' || outcome === 'kept' ? null : { restored: true } } };
   return { ok: true, data: { saved: 'mock-saved', name } };
 }
 

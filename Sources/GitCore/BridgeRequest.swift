@@ -10,6 +10,7 @@ public enum BridgeRequest: Sendable, Equatable {
     case setReview(Review?, unsent: Int), sendReview(Review, sent: [Int], unsent: Int), takeReplies, agentStatus, takeAutoFetch
     case removeWorktree(WorktreeTarget, agentSession: Bool), cleanUp(CleanupRequest)
     case switchBranch(SwitchRequest), createBranch(name: RefName, start: CommitHash), mode, setTool(String, on: Bool)
+    case keptVersions, setKeptVersions(on: Bool)
     case preview(PreviewRequest), previewCommand(PreviewCommand), chooseSiteFolder, previewPinMode(Bool), previewPins(PreviewPinsRequest)
     case screenshot(ScreenshotRequest), discardScreenshots([String])
     case getBack(GetBackRequest, label: String), undoGetBack(id: String), saveCopy(commit: CommitHash, file: RepoPath?, name: String), revealSaved(id: String)
@@ -83,6 +84,9 @@ public enum BridgeRequest: Sendable, Equatable {
                 names: try params.names("names")
             ))
         case "blobs": return .git(.blobs(try params.hashes("ids")))
+        case "versions":
+            try params.rejectingUnknownKeys([])
+            return .git(.versions)
         case "aheadBehind": return .git(.aheadBehind(try params.ref("upstream")))
         case "tracks": return .git(.tracks(params.isPresent("branch") ? try params.localBranch("branch") : nil))
         case "uncommitted": return .git(.uncommitted(base: try params.isPresent("base") ? params.hash("base") : nil))
@@ -156,6 +160,12 @@ public enum BridgeRequest: Sendable, Equatable {
             let tool = try params.string("tool")
             guard ToolCatalog.isSwitch(tool) else { throw .invalidRequest(field: "tool", reason: "expected a switch's id") }
             return .setTool(tool, on: try params.bool("on"))
+        case "keptVersions":
+            try params.rejectingUnknownKeys([])
+            return .keptVersions
+        case "setKeptVersions":
+            try params.rejectingUnknownKeys(["on"])
+            return .setKeptVersions(on: try params.bool("on"))
         case "preview": return .preview(try preview(params))
         case "previewCommand":
             try params.rejectingUnknownKeys(["command"])
@@ -189,7 +199,8 @@ public enum BridgeRequest: Sendable, Equatable {
             guard (1...getBackLabelLimit).contains(label.count) else { throw .invalidRequest(field: "label", reason: "expected 1 to 200 characters") }
             let scope: GetBackScope = params.isPresent("file") ? .file(try params.path("file")) : .all
             let request = GetBackRequest(
-                head: try params.shownHead("head"), source: try params.fullLengthHash("source"), scope: scope, agentSession: try params.bool("agentSession")
+                head: params.isPresent("head") ? try params.shownHead("head") : nil, source: try params.fullLengthHash("source"), scope: scope,
+                agentSession: try params.bool("agentSession")
             )
             return .getBack(request, label: label)
         case "undoGetBack":

@@ -1,6 +1,6 @@
 /** The modes' tools on the page: their names, the `mode` reply, the controls and actions each tool owns, and what needs a tool that's off. */
 
-/** @typedef {{ mode: string, own: boolean, choices: Record<string, string>, on: Set<string>, error: string|null }} Tools */
+/** @typedef {{ mode: string, own: boolean, choices: Record<string, string>, on: Set<string>, error: string|null, folder?: boolean }} Tools */
 
 /** The modes' names, by id. */
 export const MODE_NAMES = { engineering: 'Engineering', product: 'Product' };
@@ -28,6 +28,7 @@ export const TOOL_NAMES = {
   workingState: 'Working state',
   uncommitted: 'Uncommitted',
   unsaved: 'Unsaved changes',
+  keptVersions: 'Heres\' versions',
   worktrees: 'Worktrees',
   drafts: 'Drafts',
   ranges: 'Ranges',
@@ -66,6 +67,7 @@ const ACTION_TOOLS = {
   newBranch: ['newBranch'],
   getBack: ['getBack'],
   saveCopy: ['saveCopy'],
+  keepVersions: ['keptVersions'],
   copy: null,
   link: null,
   reveal: null,
@@ -92,6 +94,8 @@ const COMMAND_TOOLS = {
 };
 // the tools that take effect only while the timeline is chosen
 const TIMELINE_ONLY = new Set(['unsaved', 'timelineCard']);
+// the tools that need branches, remotes or worktrees, which a folder's history doesn't have
+const FOLDER_HIDDEN = new Set(['laneGraph', 'fetch', 'pull', 'getLatest', 'switch', 'newBranch', 'cleanUp', 'worktrees', 'drafts', 'ranges']);
 
 /** Checks the `mode` reply; throws naming the first field that isn't as expected. */
 export function parseModeReply(data) {
@@ -107,15 +111,29 @@ export function parseModeReply(data) {
   return { mode, own, choices: { ...choices }, on: new Set(on), error };
 }
 
+/** Whether a folder's history hides a tool, as an off switch hides it. */
+export function hiddenInFolder(tool) {
+  return FOLDER_HIDDEN.has(tool);
+}
+
+/** The tools a window uses: the mode's for a repository; for a folder's history (`heres`), the timeline and Heres' versions, without the tools it hides. */
+export function windowTools(tools, history) {
+  if (history !== 'heres') return tools;
+  const on = new Set([...tools.on].filter((tool) => !hiddenInFolder(tool)));
+  on.add('keptVersions');
+  return { ...tools, choices: { ...tools.choices, history: 'timeline' }, on, folder: true };
+}
+
 /** Whether a switch is on or a choice tool is chosen; Unsaved changes and Timeline card count only while the timeline is chosen. */
 export function isActive(tools, id) {
   if (TIMELINE_ONLY.has(id) && tools.choices.history !== 'timeline') return false;
   return tools.on.has(id) || Object.values(tools.choices).includes(id);
 }
 
-/** The window's controls each shown or not: `branchPopover` false leaves the branch's name alone, `openFolders` makes track headers open their folders. */
+/** The window's controls each shown or not: `branchPopover` false leaves the branch's name alone, `branch` false hides it, `openFolders` opens folders. */
 export function shownControls(tools) {
   const on = (id) => isActive(tools, id);
+  const folder = tools.folder === true;
   return {
     laneGraphControls: on('laneGraph'),
     worktreeSwitcher: on('worktrees'),
@@ -138,6 +156,9 @@ export function shownControls(tools) {
     removeWorktree: on('cleanUp'),
     filesPane: !on('whatChanged'),
     websiteToggle: on('sitePreview'),
+    keptVersions: on('keptVersions'),
+    keepOffer: on('keptVersions') && !folder,
+    branch: !folder,
   };
 }
 
@@ -185,6 +206,12 @@ export function offerText({ arrived, tool, mode }, words) {
   if (!Object.hasOwn(words.offers, arrived)) throw new Error(`offerText: no text for the arrival ${JSON.stringify(arrived)}`);
   const name = TOOL_NAMES[tool];
   return { text: `${words.offers[arrived]}, but ${name} is off in ${MODE_NAMES[mode]} mode.`, turnOn: `Turn On ${name}` };
+}
+
+/** The notice for what arrived needing a tool a folder's history hides, in place of an offer to turn it on. */
+export function folderRefusal({ arrived, tool }, words) {
+  if (!Object.hasOwn(words.offers, arrived)) throw new Error(`folderRefusal: no text for the arrival ${JSON.stringify(arrived)}`);
+  return `${words.offers[arrived]}, but this folder doesn't use Git, which ${TOOL_NAMES[tool]} needs.`;
 }
 
 function isObject(value) {

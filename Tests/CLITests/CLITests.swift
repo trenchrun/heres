@@ -571,6 +571,51 @@ import Testing
     }
 }
 
+@Suite struct FolderHistoryCommandTests {
+    @Test func reviewInAFolderInsideAFolderWithAHistoryReadsThatHistory() async throws {
+        let scene = try await HistoryScene()
+        defer { scene.remove() }
+
+        let commonDir = try await CLI.reviewCommonDir(folder: scene.subfolder, isAppRunning: true, histories: scene.histories)
+
+        #expect(commonDir == scene.client.repo.commonDir)
+    }
+
+    @Test func worktreesInAFolderInsideAFolderWithAHistoryPrintTheFolderAtItsNewestVersion() async throws {
+        let scene = try await HistoryScene()
+        defer { scene.remove() }
+
+        let output = try await CLI.worktrees(in: scene.subfolder, all: true, limit: AgentSettings.defaults.sizeLimit, histories: scene.histories)
+
+        guard case .object(let printed) = try JSONDecoder().decode(JSONValue.self, from: Data(output.utf8)),
+              case .array(let worktrees)? = printed["worktrees"], worktrees.count == 1, case .object(let folder) = worktrees[0]
+        else { Issue.record("expected one worktree in \(output)"); return }
+        #expect(printed["commonDir"] == .string(scene.client.repo.commonDir))
+        #expect(folder["path"] == .string(scene.client.repo.root))
+        #expect(folder["head"] == .string(try #require(try await scene.client.resolveCommit(Revision("HEAD"))).value))
+    }
+}
+
+private struct HistoryScene {
+    let directory: URL, histories: URL, subfolder: URL, client: GitClient
+
+    init() async throws {
+        directory = FileManager.default.temporaryDirectory.appendingPathComponent("heres-cli-history-\(UUID().uuidString)", isDirectory: true)
+        let folder = directory.appendingPathComponent("Book", isDirectory: true)
+        histories = directory.appendingPathComponent("histories", isDirectory: true)
+        subfolder = folder.appendingPathComponent("chapters", isDirectory: true)
+        try FileManager.default.createDirectory(at: subfolder, withIntermediateDirectories: true)
+        try Data("one\n".utf8).write(to: subfolder.appendingPathComponent("one.md"))
+        let environment = ProcessInfo.processInfo.environment.merging(["HOME": directory.path, "XDG_CONFIG_HOME": directory.path]) { $1 }
+        let runner = GitRunner(git: try GitLocator.find(), environment: environment)
+        client = try await FolderHistory.create(for: folder, in: histories, runner: runner, at: Date(timeIntervalSince1970: 0))
+    }
+
+    func remove() {
+        try? FileManager.default.removeItem(at: directory)
+    }
+}
+
 @Suite struct CLIErrorTests {
     @Test func missingDeveloperToolsSayHowToInstallThem() {
         #expect(CLIError(.developerToolsMissing).message == """

@@ -1,4 +1,5 @@
 import Foundation
+import GitCore
 
 /// The repo the `website` web fixtures are recorded from: a small website's history by its owner, a teammate and agents, with drafts in worktrees.
 /// Later tests find its commits by subject, so the subjects are part of its contract.
@@ -9,20 +10,24 @@ public enum WebsiteRepo {
     private static let claudeTrailer = "\n\nCo-Authored-By: Claude Sonnet 5 <noreply@anthropic.com>"
     // after the last commit's date, so a folder's changes are its last activity on each run
     private static let changedAt = Date(timeIntervalSince1970: 1_700_000_000 + 60 * 60)
+    // a version's message holds its folder's path, so the same path on every run keeps the versions' hashes
+    private static let directory = URL(fileURLWithPath: "/tmp/heres-website-fixture", isDirectory: true)
 
-    /// Builds the history in a new temporary repo, on branch `main`, with linked worktrees beside it and uncommitted changes in three folders.
-    public static func make() throws -> RepoBuilder {
-        let repo = try RepoBuilder()
+    /// Builds the history in a fixed folder, on `main`, with worktrees beside it, uncommitted changes and Heres' versions; returns the versions oldest first.
+    public static func make() async throws -> sending (repo: RepoBuilder, versions: [KeptVersion]) {
+        // a previous run's folder, left when it failed before removing it
+        if FileManager.default.fileExists(atPath: directory.path) { try FileManager.default.removeItem(at: directory) }
+        let repo = try RepoBuilder(in: directory)
         do {
-            try build(repo)
+            return (repo, try await build(repo))
         } catch {
             try? repo.remove()
             throw error
         }
-        return repo
     }
 
-    private static func build(_ repo: RepoBuilder) throws {
+    private static func build(_ repo: RepoBuilder) async throws -> [KeptVersion] {
+        var versions: [KeptVersion] = []
         try repo.config("user.email", "you@example.com")
         try repo.write("index.html", """
             <!doctype html>
@@ -122,6 +127,8 @@ public enum WebsiteRepo {
 
         let dogs = "<p>Basic covers accidents for $18 a month. Complete adds illness and checkups for $34 a month.</p>"
         try replace("<p>Basic: $18 a month. Complete: $34 a month.</p>", with: dogs, in: "plans.html", of: repo)
+        // between the dates of the darker theme and of the next commit
+        versions.append(try await keepVersion(of: repo, .turn, agent: "Claude", at: 990))
         try repo.commit("Reword the dog plans" + claudeTrailer, author: you)
 
         let pricingPage = try newPricingPage(repo)
@@ -130,14 +137,48 @@ public enum WebsiteRepo {
         try repo.branch("worktree-bright-running-fox")
         let brightRunningFox = repo.builder(forWorktree: try repo.addWorktree(checkingOut: "worktree-bright-running-fox", folder: "bright-running-fox"))
 
-        try brightRunningFox.write("gallery.html", "<!doctype html>\n<title>Gallery · Paws & Claws</title>\n<h1>Our members' pets</h1>\n")
-        try replace("</table>\n", with: "</table>\n<p>Prices are per month.</p>\n", in: "pricing.html", of: pricingPage)
+        try repo.write("notes.txt", "Ask Ana about the breeds.\n")
+        versions.append(try await keepVersion(of: repo, .settled, at: 2400))
+        try brightRunningFox.write("gallery.html", "<!doctype html>\n<title>Gallery</title>\n<h1>Pets</h1>\n")
+        versions.append(try await keepVersion(of: brightRunningFox, .turn, agent: "Claude", at: 2700))
         try replace("<h1>Our plans</h1>", with: "<h1>Plans for every pet</h1>", in: "plans.html", of: repo)
+        versions.append(try await keepVersion(of: repo, .continuing, at: 3000))
+        // more thumbnails than a version's record lists, deleted after the version
+        try brightRunningFox.write("gallery.html", "<!doctype html>\n<title>Gallery · Paws & Claws</title>\n<h1>Our members' pets</h1>\n")
+        for pet in 1...52 { try brightRunningFox.write(String(format: "gallery/pet-%02d.svg", pet), thumbnail(pet)) }
+        // a sparse file over the size limit, which the version leaves out without git reading it
+        try brightRunningFox.write("gallery/walk.mov", bytes: Data())
+        let movie = try FileHandle(forWritingTo: brightRunningFox.root.appendingPathComponent("gallery/walk.mov"))
+        try movie.truncate(atOffset: UInt64(KeptVersions.largeFileLimit + 1))
+        try movie.close()
+        versions.append(try await keepVersion(of: brightRunningFox, .turn, agent: "Claude", at: 3300))
+        try brightRunningFox.delete("gallery")
+
+        try replace("</table>\n", with: "</table>\n<p>Prices are per month.</p>\n", in: "pricing.html", of: pricingPage)
         try repo.write("notes.txt", "Ask Ana about the dog breed list.\n")
         // last, after the commands that write an index
         try brightRunningFox.touch("gallery.html", at: changedAt)
         try pricingPage.touch("pricing.html", at: changedAt)
         for path in ["plans.html", "notes.txt"] { try repo.touch(path, at: changedAt) }
+        return versions
+    }
+
+    private static func keepVersion(of folder: RepoBuilder, _ trigger: VersionTrigger, agent: String? = nil, at seconds: Int) async throws -> KeptVersion {
+        let environment = ProcessInfo.processInfo.environment.merging(["HOME": folder.directory.path, "XDG_CONFIG_HOME": folder.directory.path]) { $1 }
+        let client = try await GitClient.open(folder.root, runner: GitRunner(git: try GitLocator.find(), environment: environment))
+        let temporary = folder.directory.appendingPathComponent("temporary", isDirectory: true)
+        try FileManager.default.createDirectory(at: temporary, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: temporary) }
+        let at = Date(timeIntervalSince1970: TimeInterval(1_700_000_000 + seconds))
+        guard let version = try await client.recordVersion(VersionRequest(trigger: trigger, agent: agent, at: at, temporaryFolder: temporary)) else {
+            throw RepoBuilderError(arguments: ["recordVersion"], exitCode: 1, output: "\(folder.root.path) has no changes to keep")
+        }
+        return version
+    }
+
+    private static func thumbnail(_ pet: Int) -> String {
+        let hue = pet * 360 / 52
+        return "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 4 3\"><rect width=\"4\" height=\"3\" fill=\"hsl(\(hue) 60% 70%)\"/></svg>\n"
     }
 
     private static func newFooter(_ repo: RepoBuilder) throws {

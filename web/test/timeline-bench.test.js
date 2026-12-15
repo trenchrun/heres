@@ -18,6 +18,18 @@ const refs = tips.map((commit, index) => {
   const short = index === 0 ? 'main' : `draft-${index}`;
   return { name: `refs/heads/${short}`, short, kind: 'branch', hash: commit.hash, current: index === 0 };
 });
+const versions = Array.from({ length: 500 }, (_, index) => ({
+  hash: `v${index}`,
+  folderId: '7e3872bc71392013',
+  folder: '/repo',
+  base: commits[index * 97].hash,
+  time: 1700000000 - index * 97,
+  trigger: 'settled',
+  agent: null,
+  changes: [{ status: 'M', path: 'index.html' }],
+  more: 0,
+  leftOut: 0,
+}));
 const input = {
   commits,
   agents: commits.map(() => []),
@@ -31,9 +43,10 @@ const input = {
   expanded: new Set(),
   range: false,
   target: null,
+  versions,
 };
 
-test('layoutTimeline lays out 50,000 commits in under 300 ms', () => {
+test('layoutTimeline lays out 50,000 commits and 500 versions in under 300 ms', () => {
   // the first run warms up the JIT; the fastest of three timed runs discounts the test files running beside this one
   layoutTimeline(input, WORDS.plainWords);
   let fastest = Infinity;

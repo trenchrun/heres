@@ -14,6 +14,7 @@ enum MainMenu {
         #selector(RepoWindowController.getLatest(_:)): .getLatest,
         #selector(RepoWindowController.switchBranch(_:)): .switchBranch, #selector(RepoWindowController.newBranch(_:)): .newBranch,
         #selector(RepoWindowController.toggleDiffLayout(_:)): .toggleDiffLayout, #selector(RepoWindowController.toggleUncommitted(_:)): .toggleUncommitted,
+        #selector(RepoWindowController.toggleKeptVersions(_:)): .keepVersionsItem,
     ]
     private static let itemTools: [Selector: Set<String>] = [
         #selector(RepoWindowController.sendSelection(_:)): ["selection"], #selector(RepoWindowController.addComment(_:)): ["reviews"],
@@ -26,6 +27,14 @@ enum MainMenu {
         #selector(RepoWindowController.fetchRemotes(_:)): ["fetch"], #selector(RepoWindowController.pullBranch(_:)): ["pull"],
         #selector(RepoWindowController.getLatest(_:)): ["getLatest"], #selector(RepoWindowController.switchBranch(_:)): ["switch"],
         #selector(RepoWindowController.newBranch(_:)): ["newBranch"], #selector(RepoWindowController.cleanUp(_:)): ["cleanUp"],
+        #selector(RepoWindowController.toggleKeptVersions(_:)): ["keptVersions"],
+    ]
+    // the tools a folder's history hides, as `FOLDER_HIDDEN` in web/js/tools.js
+    private static let folderHiddenTools: Set<String> = [
+        "laneGraph", "fetch", "pull", "getLatest", "switch", "newBranch", "cleanUp", "worktrees", "drafts", "ranges",
+    ]
+    private static let historyItems: Set<Selector> = [
+        #selector(RepoWindowController.startTrackingFolder(_:)), #selector(RepoWindowController.stopKeepingFolder(_:)),
     ]
 
     /// The modes' names in the app.
@@ -69,8 +78,8 @@ enum MainMenu {
         return item
     }
 
-    /// Hides the menu's items none of whose tools is active, and its tool separators left doubled or at an edge; nil tools show every item.
-    static func showItems(of tools: ResolvedTools?, in menu: NSMenu) {
+    /// Hides the menu's items none of whose tools is active or that don't fit the window's kind, and tool separators left doubled or at an edge.
+    static func showItems(of tools: ResolvedTools?, in menu: NSMenu, history: Bool = false) {
         var separator: NSMenuItem?
         var afterItem = false
         for item in menu.items {
@@ -85,8 +94,14 @@ enum MainMenu {
                 afterItem = false
                 continue
             }
-            if let action = item.action, let owners = itemTools[action] {
-                item.isHidden = tools.map { tools in !owners.contains(where: tools.isActive) } ?? false
+            // a folder's history shows its own items in place of Keep Versions of This Folder; nil tools show every other item
+            if let action = item.action, historyItems.contains(action) {
+                item.isHidden = !history
+            } else if history, item.action == #selector(RepoWindowController.toggleKeptVersions(_:)) {
+                item.isHidden = true
+            } else if let action = item.action, let owners = itemTools[action] {
+                item.isHidden = (history && owners.isSubset(of: folderHiddenTools))
+                    || (tools.map { tools in !owners.contains(where: tools.isActive) } ?? false)
             }
             guard !item.isHidden else { continue }
             separator?.isHidden = false
@@ -204,6 +219,10 @@ enum MainMenu {
         menu.addItem(withTitle: AppWords.text(.switchBranch, nil), action: #selector(RepoWindowController.switchBranch(_:)), keyEquivalent: "b")
         menu.addItem(withTitle: AppWords.text(.newBranch, nil), action: #selector(RepoWindowController.newBranch(_:)), keyEquivalent: "N")
         menu.addItem(withTitle: "Clean Up…", action: #selector(RepoWindowController.cleanUp(_:)), keyEquivalent: "")
+        menu.addItem(toolSeparator())
+        menu.addItem(withTitle: AppWords.text(.keepVersionsItem, nil), action: #selector(RepoWindowController.toggleKeptVersions(_:)), keyEquivalent: "")
+        menu.addItem(withTitle: "Start Tracking This Folder…", action: #selector(RepoWindowController.startTrackingFolder(_:)), keyEquivalent: "")
+        menu.addItem(withTitle: "Stop Keeping Versions…", action: #selector(RepoWindowController.stopKeepingFolder(_:)), keyEquivalent: "")
         return menu
     }
 
@@ -234,7 +253,8 @@ private final class AboutAction: NSObject {
 @MainActor
 private final class ToolItems: NSObject, NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) {
-        MainMenu.showItems(of: (NSApp.mainWindow?.windowController as? RepoWindowController)?.tools, in: menu)
+        let window = NSApp.mainWindow?.windowController as? RepoWindowController
+        MainMenu.showItems(of: window?.tools, in: menu, history: window?.isHistory == true)
     }
 }
 

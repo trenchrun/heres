@@ -88,6 +88,18 @@ import GitCore
         }
     }
 
+    @Test func aCommandsOwnEnvironmentReachesGitWithoutTheInheritedGitVariables() async throws {
+        try await withTemporaryDirectory { dir in
+            let env = try makeScript(in: dir, body: "exec /usr/bin/env")
+            let runner = GitRunner(git: env, environment: ["GIT_DIR": "/elsewhere/.git", "GIT_INDEX_FILE": "/elsewhere/index", "GIT_AUTHOR_DATE": "@1 +0000"])
+
+            let variables = try await runner.run(.writeTree(index: "/tmp/index"), in: dir).split(separator: "\n")
+
+            #expect(variables.filter { $0.hasPrefix("GIT_INDEX_FILE=") } == ["GIT_INDEX_FILE=/tmp/index"])
+            #expect(!variables.contains { $0.hasPrefix("GIT_DIR=") || $0.hasPrefix("GIT_AUTHOR_DATE=") })
+        }
+    }
+
     @Test func pathStartsWithGitsDirectoryAndHomebrewBeforeTheInheritedEntries() async throws {
         try await withTemporaryDirectory { dir in
             let env = try makeScript(in: dir, body: "exec /usr/bin/env")

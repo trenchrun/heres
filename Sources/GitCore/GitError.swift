@@ -18,4 +18,8 @@ public enum GitError: Error, Equatable, Sendable {
     case failed(exitCode: Int32, stderr: String)
     /// A read needed objects a partial clone hasn't downloaded, and reads may not fetch them.
     case contentsNotDownloaded
+    /// The folder has more files, or more bytes of them, than Heres keeps a history of.
+    case folderTooBig(path: String)
+    /// The history Heres kept of a folder, at `path`, was deleted after the folder opened.
+    case folderHistoryMissing(path: String)
 }

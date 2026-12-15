@@ -1,11 +1,14 @@
-/// One git invocation: its full argument list, its stdin, the exit codes it allows and its own timeout.
+import Foundation
+
+/// One git invocation: its full argument list, its stdin and environment, the exit codes it allows and its own timeout.
 /// Only the builders below create commands: the read builders run read-only commands, and only the action builders run writing ones.
 public struct GitCommand: Sendable, Hashable {
     /// The git subcommands the app may run.
     public enum Subcommand: String, Sendable {
         case revParse = "rev-parse", revList = "rev-list", forEachRef = "for-each-ref", log, diffTree = "diff-tree", diffIndex = "diff-index", diff
         case catFile = "cat-file", remote, fetch, merge, status, mergeBase = "merge-base", worktree, config, branch, `switch`, stash
-        case lsTree = "ls-tree", lsFiles = "ls-files", grep, restore, archive
+        case lsTree = "ls-tree", lsFiles = "ls-files", grep, restore, archive, hashObject = "hash-object"
+        case add, writeTree = "write-tree", commitTree = "commit-tree", updateRef = "update-ref", `init`, gc, readTree = "read-tree"
     }
 
     /// Options before every subcommand, overriding the user config that changes output; `stashPush(message:)` leaves out `--literal-pathspecs`.
@@ -31,6 +34,11 @@ public struct GitCommand: Sendable, Hashable {
     private static let switchOptions = ["--no-guess", "--quiet", "--no-progress", "--no-recurse-submodules"]
     // git reads an empty filter command as no filter; required=false keeps a user's filter.lfs.required=true from failing the read
     private static let lfsFilterOff = ["-c", "filter.lfs.process=", "-c", "filter.lfs.clean=", "-c", "filter.lfs.required=false"]
+    private static let hooksOff = ["-c", "core.hooksPath=/dev/null"]
+    private static let heresIdentity = [
+        "-c", "author.name=Heres", "-c", "author.email=versions@heres.invalid", "-c", "committer.name=Heres", "-c", "committer.email=versions@heres.invalid",
+        "-c", "i18n.commitEncoding=UTF-8",
+    ]
 
     public let subcommand: Subcommand
     /// The arguments after the git executable: the global options, any extra config, the subcommand and its arguments.
@@ -41,10 +49,12 @@ public struct GitCommand: Sendable, Hashable {
     public let writes: Bool
     /// Overrides the runner's timeout; set on the action commands only.
     public let timeout: Duration?
+    /// Variables set over the runner's environment for this command only; set on the recording and history commands only.
+    public let environment: [String: String]
 
     private init(
         _ subcommand: Subcommand, _ arguments: [String], config: [String] = [], input: String? = nil, allowedExitCodes: Set<Int32> = [0],
-        writes: Bool = false, timeout: Duration? = nil, literalPathspecs: Bool = true
+        writes: Bool = false, timeout: Duration? = nil, literalPathspecs: Bool = true, environment: [String: String] = [:]
     ) {
         self.subcommand = subcommand
         let options = literalPathspecs ? Self.globalOptions : Self.globalOptions.filter { $0 != "--literal-pathspecs" }
@@ -53,6 +63,7 @@ public struct GitCommand: Sendable, Hashable {
         self.allowedExitCodes = allowedExitCodes
         self.writes = writes
         self.timeout = timeout
+        self.environment = environment
     }
 
     /// Prints whether the current directory is in a bare repository.
@@ -63,8 +74,8 @@ public struct GitCommand: Sendable, Hashable {
         "--path-format=absolute", "--show-toplevel", "--git-dir", "--git-common-dir", "--is-shallow-repository", "--show-object-format",
     ])
 
-    /// Prints one commit reachable from any ref or HEAD, or nothing in a repo without commits.
-    public static let anyCommit = GitCommand(.revList, ["-n", "1", "--all"])
+    /// Prints one commit reachable from any ref but Heres' versions or from HEAD, or nothing in a repo without commits.
+    public static let anyCommit = GitCommand(.revList, ["-n", "1", "--exclude=refs/heres/*", "--all"])
 
     /// Lists local branches, remote branches and tags as NUL-separated fields, one ref per line.
     public static let refs = GitCommand(.forEachRef, [
@@ -129,6 +140,11 @@ public struct GitCommand: Sendable, Hashable {
         "--porcelain=v2", "-z", "--untracked-files=all", "--ignore-submodules=dirty", "--no-renames",
     ])
 
+    /// Lists `uncommittedStatus`'s records of one path.
+    public static func uncommittedStatus(of path: RepoPath) -> GitCommand {
+        GitCommand(.status, ["--porcelain=v2", "-z", "--untracked-files=all", "--ignore-submodules=dirty", "--no-renames", "--", path.value])
+    }
+
     /// Lists the files the work tree changes against a base, as `changes` lists a commit's, with Git LFS's filter off.
     public static func uncommittedChanges(base: Parent, emptyTree: String) -> GitCommand {
         GitCommand(.diffIndex, [
@@ -153,6 +169,33 @@ public struct GitCommand: Sendable, Hashable {
             "--no-index", "--no-color", "--no-ext-diff", "--no-textconv", "--histogram", "-U3", "--src-prefix=a/", "--dst-prefix=b/",
             "--", "/dev/null", path.value,
         ], config: lfsFilterOff, allowedExitCodes: [0, 1])
+    }
+
+    /// Prints the patch from a file outside the repository to an untracked file, with Git LFS's filter off; its headers name the outside file.
+    public static func untrackedFileDiff(path: RepoPath, from file: String, context: DiffContext) -> GitCommand {
+        GitCommand(.diff, [
+            "--no-index", "--no-color", "--no-ext-diff", "--no-textconv", "--histogram", contextOption(context), "--src-prefix=a/", "--dst-prefix=b/",
+            "--", file, path.value,
+        ], config: lfsFilterOff, allowedExitCodes: [0, 1])
+    }
+
+    /// Prints the blob id of each working file through the repository's clean filters, one per line, without writing the blobs.
+    public static func workingBlobs(_ paths: [RepoPath]) -> GitCommand {
+        GitCommand(.hashObject, ["--stdin-paths"], input: paths.map { quoted($0) + "\n" }.joined())
+    }
+
+    /// A path C-quoted as `hash-object --stdin-paths` reads it, so any byte but NUL stays part of it.
+    static func quoted(_ path: RepoPath) -> String {
+        var text = "\""
+        for scalar in path.value.unicodeScalars {
+            switch scalar {
+            case "\\": text += "\\\\"
+            case "\"": text += "\\\""
+            case "\n": text += "\\n"
+            default: text.unicodeScalars.append(scalar)
+            }
+        }
+        return text + "\""
     }
 
     /// Prints each object's id, type and size, one per line, or `<id> missing`.
@@ -206,6 +249,21 @@ public struct GitCommand: Sendable, Hashable {
         // stash sets aside no submodule changes, so the snapshot leaves them out too
         GitCommand(.status, ["--porcelain=v2", "-z", "--untracked-files=all", "--ignore-submodules=all"] + (path.map { ["--", $0.value] } ?? []))
     }
+
+    /// Prints a folder's Heres version with the latest committer date as its hash, NUL and its parent, or nothing without one.
+    public static func newestVersion(of folder: RepoKey) -> GitCommand {
+        GitCommand(.forEachRef, [
+            "--count=1", "--sort=-committerdate", "--format=%(objectname)%00%(parent)", KeptVersions.refPrefix + KeptVersions.folderID(folder) + "/",
+        ])
+    }
+
+    /// Lists every Heres version, newest first, as ref, commit, parent, committer time and message, each ending in NUL, then a newline.
+    public static let versions = GitCommand(.forEachRef, [
+        "--sort=-committerdate", "--format=%(refname)%00%(objectname)%00%(parent)%00%(committerdate:unix)%00%(contents)%00", KeptVersions.refPrefix,
+    ])
+
+    /// Prints the user's `init.defaultBranch` followed by a newline, or nothing with exit code 1 when it is unset.
+    public static let defaultBranch = GitCommand(.config, ["--get", "init.defaultBranch"], allowedExitCodes: [0, 1])
 
     /// Prints a blob's bytes.
     public static func blob(_ id: CommitHash) -> GitCommand {
@@ -370,10 +428,22 @@ public struct GitCommand: Sendable, Hashable {
 
     /// Writes: makes the index and working files at a path, or `.` for the whole tree, as a commit has them, removing tracked files it lacks.
     public static func restore(from commit: CommitHash, path: RepoPath?) -> GitCommand {
-        // `.` from the top level is the whole tree: literal pathspecs match no file with `:/`
+        GitCommand(.restore, restoreArguments(commit, path: path), writes: true, timeout: actionTimeout)
+    }
+
+    /// Writes: `restore(from:path:)` through a temporary index in place of the repository's, without hooks.
+    public static func restore(from commit: CommitHash, path: RepoPath?, index: String) -> GitCommand {
         GitCommand(
-            .restore, ["--source=" + commit.value, "--staged", "--worktree", "--no-recurse-submodules", "--", path?.value ?? "."],
-            writes: true, timeout: actionTimeout
+            .restore, restoreArguments(commit, path: path), config: hooksOff + ["-c", "core.splitIndex=false"], writes: true, timeout: actionTimeout,
+            environment: ["GIT_INDEX_FILE": index]
+        )
+    }
+
+    /// Writes: fills a temporary index with a commit's tree, without hooks.
+    public static func readTree(_ commit: CommitHash, index: String) -> GitCommand {
+        GitCommand(
+            .readTree, ["--end-of-options", commit.value], config: hooksOff + ["-c", "core.splitIndex=false"], writes: true, timeout: actionTimeout,
+            environment: ["GIT_INDEX_FILE": index]
         )
     }
 
@@ -399,6 +469,96 @@ public struct GitCommand: Sendable, Hashable {
         GitCommand(.stash, ["drop", "--quiet", "--end-of-options", entry.name], writes: true, timeout: actionTimeout)
     }
 
+    /// Lists the untracked files against a temporary index, as `statusSnapshot` lists them; reads only, but runs only while recording a version.
+    public static func untrackedStatus(index: String) -> GitCommand {
+        GitCommand(
+            .status, ["--porcelain=v2", "-z", "--untracked-files=all", "--ignore-submodules=all", "--no-renames"], config: hooksOff,
+            writes: true, timeout: actionTimeout, environment: ["GIT_INDEX_FILE": index]
+        )
+    }
+
+    /// Writes: stages the whole working tree into a temporary index, as `git add --all` would, but for the paths left out; writes objects.
+    public static func addAll(index: String, leavingOut paths: [RepoPath]) -> GitCommand {
+        // the exclusions are pathspec magic, which literal pathspecs would read as file names
+        GitCommand(
+            .add, ["--all", "--", "."] + paths.map { ":(exclude,literal)" + $0.value },
+            config: hooksOff + ["-c", "core.splitIndex=false", "-c", "advice.addEmbeddedRepo=false"],
+            writes: true, timeout: actionTimeout, literalPathspecs: false, environment: ["GIT_INDEX_FILE": index]
+        )
+    }
+
+    /// Writes: writes a temporary index as tree objects and prints the top tree's id on one line.
+    public static func writeTree(index: String) -> GitCommand {
+        GitCommand(.writeTree, [], config: hooksOff, writes: true, timeout: actionTimeout, environment: ["GIT_INDEX_FILE": index])
+    }
+
+    /// Lists each path whose entry differs between a base and a tree as its status letter, NUL, the path and NUL; runs only while recording a version.
+    public static func treeChanges(from base: Parent, to tree: CommitHash, emptyTree: String) -> GitCommand {
+        GitCommand(
+            .diffTree, ["-r", "-z", "--name-status", "--no-renames", "--end-of-options", revision(of: base, emptyTree: emptyTree), tree.value],
+            config: hooksOff, writes: true, timeout: actionTimeout
+        )
+    }
+
+    /// Writes: commits a tree on a parent, or as a root commit, by Heres at a time, unsigned, and prints the commit's id on one line.
+    public static func commitTree(_ tree: CommitHash, parent: CommitHash?, message: String, at date: Date) -> GitCommand {
+        let time = "@\(Int(date.timeIntervalSince1970.rounded(.down))) +0000"
+        return GitCommand(
+            .commitTree, ["--no-gpg-sign", tree.value] + (parent.map { ["-p", $0.value] } ?? []) + ["-F", "-"], config: hooksOff + heresIdentity,
+            input: message, writes: true, timeout: actionTimeout, environment: ["GIT_AUTHOR_DATE": time, "GIT_COMMITTER_DATE": time]
+        )
+    }
+
+    /// Writes: creates a ref at a commit; git refuses a ref that exists.
+    public static func createRef(_ ref: RefName, at commit: CommitHash) -> GitCommand {
+        GitCommand(.updateRef, ["--end-of-options", ref.value, commit.value, ""], config: hooksOff, writes: true, timeout: actionTimeout)
+    }
+
+    /// Lists every Heres version as its ref, commit and committer time, NUL-separated, one per line; reads only, but runs only while deleting versions.
+    public static let versionTimes = GitCommand(
+        .forEachRef, ["--format=%(refname)%00%(objectname)%00%(committerdate:unix)", KeptVersions.refPrefix], config: hooksOff,
+        writes: true, timeout: actionTimeout
+    )
+
+    /// Writes: deletes refs in one transaction, each only while it still points at the commit given with it; git refuses the batch otherwise.
+    public static func deleteRefs(_ refs: [(ref: RefName, hash: CommitHash)]) -> GitCommand {
+        GitCommand(
+            .updateRef, ["--stdin"], config: hooksOff, input: refs.map { "delete \($0.ref.value) \($0.hash.value)\n" }.joined(),
+            writes: true, timeout: actionTimeout
+        )
+    }
+
+    /// Writes: creates a folder's history in the runner's git dir, naming the folder as its `core.worktree`; writes nothing in the folder.
+    public static func initHistory(folder: URL) -> GitCommand {
+        GitCommand(.`init`, ["--quiet"], writes: true, timeout: actionTimeout, environment: ["GIT_WORK_TREE": folder.path])
+    }
+
+    /// Writes: creates a repository in the command's directory, its HEAD on an unborn branch.
+    public static func initRepository(branch: String) -> GitCommand {
+        GitCommand(.`init`, ["--quiet", "--initial-branch=" + branch], writes: true, timeout: actionTimeout)
+    }
+
+    /// Writes: fetches every ref under `refs/heres/` from a folder's history, allowing only local transport, without tags or maintenance.
+    public static func fetchVersions(from history: URL) -> GitCommand {
+        GitCommand(
+            .fetch, ["--quiet", "--no-tags", "--no-write-fetch-head", "--no-auto-maintenance", "--end-of-options", history.path, "refs/heres/*:refs/heres/*"],
+            config: hooksOff, writes: true, timeout: actionTimeout, environment: ["GIT_ALLOW_PROTOCOL": "file"]
+        )
+    }
+
+    /// Writes: detaches HEAD at a commit, without a reflog entry; runs only in a folder's history.
+    public static func moveHead(to commit: CommitHash) -> GitCommand {
+        GitCommand(
+            .updateRef, ["--no-deref", "--end-of-options", "HEAD", commit.value], config: hooksOff + ["-c", "core.logAllRefUpdates=false"],
+            writes: true, timeout: actionTimeout
+        )
+    }
+
+    /// Writes: packs and prunes the objects no ref reaches, at once, when git's automatic thresholds are passed; runs only in a folder's history.
+    public static let collectGarbage = GitCommand(
+        .gc, ["--auto", "--quiet"], config: hooksOff + ["-c", "gc.pruneExpire=now", "-c", "gc.autoDetach=false"], writes: true, timeout: actionTimeout
+    )
+
     /// Returns the empty tree's id for an object format, or nil for an unknown format.
     public static func emptyTree(objectFormat: String) -> String? {
         switch objectFormat {
@@ -411,6 +571,11 @@ public struct GitCommand: Sendable, Hashable {
     private static func localName(_ branch: RefName) -> String {
         precondition(branch.value.hasPrefix("refs/heads/"), "only local branches are switched to or created")
         return String(branch.value.dropFirst("refs/heads/".count))
+    }
+
+    // `.` from the top level is the whole tree: literal pathspecs match no file with `:/`
+    private static func restoreArguments(_ commit: CommitHash, path: RepoPath?) -> [String] {
+        ["--source=" + commit.value, "--staged", "--worktree", "--no-recurse-submodules", "--", path?.value ?? "."]
     }
 
     private static func changesArguments(_ hash: CommitHash, parent: Parent, emptyTree: String) -> [String] {

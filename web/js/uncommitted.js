@@ -1,6 +1,6 @@
 /** Decisions for the uncommitted changes mode: when Follow HEAD turns it on, the details summary and the toolbar toggle's state. */
 
-import { shortHash } from './format.js';
+import { formatDate, shortHash } from './format.js';
 import { fill } from './words.js';
 
 /** Whether the mode turns on after a load: Follow HEAD on, the mode off, changes going from none to some, and HEAD (or nothing, without commits) selected. */
@@ -10,11 +10,12 @@ export function followUncommitted({ enabled, mode, previousCount, count, selecte
   return selected === head;
 }
 
-/** The details pane's text: what the changes are compared with, given HEAD's hash and branch name, and their counts. */
-export function uncommittedSummary({ head, branch, changes }, words) {
+/** The details pane's text: what the changes are compared with, HEAD on its branch or the version Heres `kept`, and their counts. */
+export function uncommittedSummary({ head, branch, changes, kept = null, now = Date.now(), timeZone }, words) {
   const texts = words.uncommitted;
   let base = texts.noCommits;
-  if (head !== null) base = fill(branch === null ? texts.detached : texts.onBranch, { version: shortHash(head), branch });
+  if (kept !== null) base = fill(texts.onVersion, { version: shortHash(kept.hash), date: formatDate(kept.time, now, { timeZone }) });
+  else if (head !== null) base = fill(branch === null ? texts.detached : texts.onBranch, { version: shortHash(head), branch });
   if (changes.length === 0) return { base, counts: texts.none };
   const untracked = changes.filter((change) => change.untracked).length;
   const conflicted = changes.filter((change) => change.conflicted).length;

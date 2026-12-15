@@ -16,7 +16,7 @@ private let binary = Data((0...255).map { UInt8($0) } + (0...255).reversed().map
 
         #expect(asked == [GetBackQuestion(scope: .all, setsAside: false, agentSession: false)])
         #expect(result?.stashName == nil)
-        #expect(result?.undo.stash == nil)
+        if case .stash(_, _, _, let stash)? = result?.undo { #expect(stash == nil) } else { Issue.record("expected the stash form of Undo") }
         #expect(try read(repo, "a.txt") == "a1\n")
         #expect(try read(repo, "gone.txt") == "gone\n")
         #expect(try read(repo, "build/out.txt") == "out\n")
@@ -379,6 +379,170 @@ private let binary = Data((0...255).map { UInt8($0) } + (0...255).reversed().map
         #expect(try repo.stashList().isEmpty)
     }
 
+    @Test(arguments: Kept.allCases)
+    fileprivate func theWholeFolderComesBackKeepingTheFilesBeforeAndAfterAsVersions(_ kind: Kept) async throws {
+        let scene = try await KeptFolder.make(kind)
+        defer { scene.remove() }
+        try scene.write("a.txt", "a3\n")
+        let index = try scene.indexBytes()
+
+        let (result, asked) = try await getBack(scene.client, scene.request(source: scene.first), keeping: scene.keeping)
+
+        #expect(asked == [GetBackQuestion(scope: .all, setsAside: true, agentSession: false, keeps: true)])
+        #expect(try scene.read("a.txt") == "a1\n")
+        #expect(try scene.read("gone.txt") == "gone\n")
+        #expect(try scene.read("docs/b.txt") == "b\n")
+        #expect(!scene.exists("new.txt"))
+        let versions = try await scene.versions()
+        #expect(versions.map(\.trigger) == ["gotBack", "beforeGetBack", "settled", "opened"])
+        #expect(versions.prefix(2).map(\.from) == [scene.firstTime, scene.firstTime] as [Int?])
+        #expect(try await scene.content(versions[1].hash, "a.txt") == "a3\n")
+        #expect(result == GetBackResult(
+            stashName: nil, undo: .kept(scope: .all, before: try CommitHash(versions[1].hash), after: try CommitHash(versions[0].hash)),
+            before: keptAt + 600
+        ))
+        #expect(try scene.indexBytes() == index)
+        #expect(try await scene.headIsAsBefore())
+    }
+
+    @Test(arguments: Kept.allCases)
+    fileprivate func aFileChangedSinceTheNewestVersionIsAskedAboutAndComesBackAlone(_ kind: Kept) async throws {
+        let scene = try await KeptFolder.make(kind)
+        defer { scene.remove() }
+        try scene.write("a.txt", "a3\n")
+        let scope = GetBackScope.file(try RepoPath("a.txt"))
+        let index = try scene.indexBytes()
+
+        let (result, asked) = try await getBack(scene.client, scene.request(source: scene.first, scope: scope), keeping: scene.keeping)
+
+        #expect(asked == [GetBackQuestion(scope: scope, setsAside: true, agentSession: false, keeps: true)])
+        #expect(try scene.read("a.txt") == "a1\n")
+        #expect(try scene.read("new.txt") == "new\n")
+        #expect(!scene.exists("gone.txt"))
+        #expect(try await scene.versions().map(\.trigger) == ["gotBack", "beforeGetBack", "settled", "opened"])
+        guard case .kept(scope, _, _) = try #require(result?.undo) else {
+            Issue.record("expected the kept form of Undo for the file, got \(String(describing: result?.undo))")
+            return
+        }
+        #expect(try scene.indexBytes() == index)
+    }
+
+    @Test(arguments: Kept.allCases)
+    fileprivate func aFileUnchangedSinceTheNewestVersionIsntAskedAboutAndKeepsNoVersionBefore(_ kind: Kept) async throws {
+        let scene = try await KeptFolder.make(kind)
+        defer { scene.remove() }
+
+        let (result, asked) = try await getBack(scene.client, scene.request(source: scene.first, scope: .file(RepoPath("a.txt"))), keeping: scene.keeping)
+
+        #expect(asked.isEmpty)
+        #expect(try scene.read("a.txt") == "a1\n")
+        let versions = try await scene.versions()
+        #expect(versions.map(\.trigger) == ["gotBack", "settled", "opened"])
+        #expect(result?.undo == .kept(scope: .file(try RepoPath("a.txt")), before: scene.second, after: try CommitHash(versions[0].hash)))
+        #expect(result?.before == keptAt + 60)
+    }
+
+    @Test(arguments: Kept.allCases)
+    fileprivate func gettingBackTheFilesAsTheyAreOffersNoUndoAndKeepsNoVersion(_ kind: Kept) async throws {
+        let scene = try await KeptFolder.make(kind)
+        defer { scene.remove() }
+
+        let (result, _) = try await getBack(scene.client, scene.request(source: scene.second), keeping: scene.keeping)
+
+        #expect(result == GetBackResult(stashName: nil, undo: nil, before: keptAt + 60))
+        #expect(try await scene.versions().map(\.trigger) == ["settled", "opened"])
+    }
+
+    @Test(arguments: Kept.allCases)
+    fileprivate func undoBringsBackTheFilesFromBeforeAndKeepsThemAsAVersion(_ kind: Kept) async throws {
+        let scene = try await KeptFolder.make(kind)
+        defer { scene.remove() }
+        try scene.write("a.txt", "a3\n")
+        let index = try scene.indexBytes()
+        let (result, _) = try await getBack(scene.client, scene.request(source: scene.first), keeping: scene.keeping)
+        let undo = try #require(result?.undo)
+
+        #expect(try await scene.client.undoGetBack(undo, keeping: scene.keeping) == nil)
+        #expect(try scene.read("a.txt") == "a3\n")
+        #expect(try scene.read("new.txt") == "new\n")
+        #expect(!scene.exists("gone.txt"))
+        let versions = try await scene.versions()
+        #expect(versions.map(\.trigger) == ["undoneGetBack", "gotBack", "beforeGetBack", "settled", "opened"])
+        #expect(versions[0].from == nil)
+        #expect(try scene.indexBytes() == index)
+        #expect(try await scene.headIsAsBefore())
+    }
+
+    @Test(arguments: Kept.allCases)
+    fileprivate func undoOfAFileBringsBackOnlyThatFile(_ kind: Kept) async throws {
+        let scene = try await KeptFolder.make(kind)
+        defer { scene.remove() }
+        try scene.write("a.txt", "a3\n")
+        let (result, _) = try await getBack(scene.client, scene.request(source: scene.first, scope: .file(RepoPath("a.txt"))), keeping: scene.keeping)
+        let undo = try #require(result?.undo)
+        try scene.write("new.txt", "edited\n")
+
+        #expect(try await scene.client.undoGetBack(undo, keeping: scene.keeping) == nil)
+        #expect(try scene.read("a.txt") == "a3\n")
+        #expect(try scene.read("new.txt") == "edited\n")
+    }
+
+    @Test(arguments: Kept.allCases)
+    fileprivate func undoAfterAnEditIsRefusedChangingNothing(_ kind: Kept) async throws {
+        let scene = try await KeptFolder.make(kind)
+        defer { scene.remove() }
+        try scene.write("a.txt", "a3\n")
+        let (result, _) = try await getBack(scene.client, scene.request(source: scene.first), keeping: scene.keeping)
+        let undo = try #require(result?.undo)
+        try scene.write("gone.txt", "agent\n")
+
+        await #expect(throws: failure("Files changed since Heres got the version back.")) {
+            try await scene.client.undoGetBack(undo, keeping: scene.keeping)
+        }
+        #expect(try scene.read("gone.txt") == "agent\n")
+        #expect(try scene.read("a.txt") == "a1\n")
+        #expect(try await scene.versions().count == 4)
+    }
+
+    @Test(arguments: Kept.allCases)
+    fileprivate func anIgnoredFileWhereTheVersionWritesIsRefusedKeepingNoVersion(_ kind: Kept) async throws {
+        let scene = try await KeptFolder.make(kind)
+        defer { scene.remove() }
+        try scene.write(".gitignore", "gone.txt\n")
+        try scene.write("gone.txt", "mine\n")
+        try await scene.record()
+
+        await #expect(throws: failure("Ignored files are where this version writes: gone.txt.")) {
+            try await getBack(scene.client, scene.request(source: scene.first), keeping: scene.keeping)
+        }
+        #expect(try scene.read("gone.txt") == "mine\n")
+        #expect(try scene.read("a.txt") == "a2\n")
+        #expect(try await scene.versions().count == 3)
+    }
+
+    @Test(arguments: Kept.allCases)
+    fileprivate func aDeclinedQuestionChangesNothingAndKeepsNoVersion(_ kind: Kept) async throws {
+        let scene = try await KeptFolder.make(kind)
+        defer { scene.remove() }
+        try scene.write("a.txt", "a3\n")
+
+        let (result, asked) = try await getBack(scene.client, scene.request(source: scene.first), keeping: scene.keeping, answering: false)
+
+        #expect(result == nil)
+        #expect(asked.count == 1)
+        #expect(try scene.read("a.txt") == "a3\n")
+        #expect(try await scene.versions().count == 2)
+    }
+
+    @Test func anUnbornRepositoryWhosePageShowedACommitIsRefused() async throws {
+        let scene = try await KeptFolder.make(.unborn)
+        defer { scene.remove() }
+        let shown = GetBackRequest(head: ShownHead(branch: nil, commit: scene.second), source: scene.first, scope: .all, agentSession: false)
+
+        await #expect(throws: failure("HEAD moved since the page read it.")) { try await getBack(scene.client, shown, keeping: scene.keeping) }
+        #expect(try scene.read("a.txt") == "a2\n")
+    }
+
     @Test func saveArchiveWritesTheVersionsFilesUnderOneFolderAsACheckoutWritesThem() async throws {
         let (repo, one) = try versionsRepo()
         defer { try? repo.remove() }
@@ -488,11 +652,141 @@ private actor Answers {
 
 @discardableResult
 private func getBack(
-    _ client: GitClient, _ request: GetBackRequest, answering answer: Bool = true
+    _ client: GitClient, _ request: GetBackRequest, keeping: VersionKeeping? = nil, answering answer: Bool = true
 ) async throws -> (result: GetBackResult?, asked: [GetBackQuestion]) {
     let answers = Answers(answer)
-    let result = try await client.getBack(request) { await answers.ask($0) }
+    let result = try await client.getBack(request, keeping: keeping) { await answers.ask($0) }
     return (result, await answers.asked)
+}
+
+private let keptAt = Date(timeIntervalSince1970: 1_800_000_000)
+
+fileprivate enum Kept: Sendable, CaseIterable {
+    case history, unborn
+}
+
+private struct KeptFolder {
+    let kind: Kept, directory: URL, folder: URL, client: GitClient, first: CommitHash, second: CommitHash, keeping: VersionKeeping
+    let firstTime = Int(keptAt.timeIntervalSince1970)
+
+    static func make(_ kind: Kept) async throws -> KeptFolder {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("heres-kept-\(UUID().uuidString)", isDirectory: true)
+        do {
+            return try await make(kind, in: directory)
+        } catch {
+            try? FileManager.default.removeItem(at: directory)
+            throw error
+        }
+    }
+
+    private static func make(_ kind: Kept, in directory: URL) async throws -> KeptFolder {
+        let temporary = directory.appendingPathComponent("temporary", isDirectory: true)
+        try FileManager.default.createDirectory(at: temporary, withIntermediateDirectories: true)
+        let runner = try makeRunner(home: directory)
+        let folder: URL, client: GitClient
+        switch kind {
+        case .history:
+            folder = directory.appendingPathComponent("Book", isDirectory: true)
+            try files(in: folder)
+            client = try await FolderHistory.create(
+                for: folder, in: directory.appendingPathComponent("histories", isDirectory: true), runner: runner, at: keptAt
+            )
+        case .unborn:
+            folder = directory.appendingPathComponent("repo", isDirectory: true)
+            try files(in: folder)
+            try git(["init", "-q", "-b", "main"], in: folder, home: directory)
+            try git(["add", "docs/b.txt"], in: folder, home: directory)
+            client = try await GitClient.open(folder, runner: runner)
+            _ = try await client.recordVersion(VersionRequest(trigger: .opened, agent: nil, at: keptAt, temporaryFolder: temporary))
+        }
+        let first = try #require(try await newest(client))
+        try write("a.txt", "a2\n", in: folder)
+        try FileManager.default.removeItem(at: folder.appendingPathComponent("gone.txt"))
+        try write("new.txt", "new\n", in: folder)
+        let second = try #require(try await client.recordVersion(VersionRequest(trigger: .settled, agent: nil, at: keptAt + 60, temporaryFolder: temporary)))
+        let keeping = VersionKeeping(temporaryFolder: temporary) { keptAt + 600 }
+        return KeptFolder(kind: kind, directory: directory, folder: folder, client: client, first: first, second: second.hash, keeping: keeping)
+    }
+
+    private static func files(in folder: URL) throws {
+        for (path, text) in [("a.txt", "a1\n"), ("gone.txt", "gone\n"), ("docs/b.txt", "b\n")] { try write(path, text, in: folder) }
+    }
+
+    private static func newest(_ client: GitClient) async throws -> CommitHash? {
+        let output = try await client.run(.versions).outputs["versions"] ?? ""
+        return try output.split(separator: "\u{0}").dropFirst().first.map { try CommitHash(String($0)) }
+    }
+
+    private static func write(_ path: String, _ text: String, in folder: URL) throws {
+        let url = folder.appendingPathComponent(path)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(text.utf8).write(to: url)
+    }
+
+    func request(source: CommitHash, scope: GetBackScope = .all) async throws -> GetBackRequest {
+        let head = kind == .history ? try await client.resolveCommit(Revision("HEAD")).map { ShownHead(branch: nil, commit: $0) } : nil
+        return GetBackRequest(head: head, source: source, scope: scope, agentSession: false)
+    }
+
+    func write(_ path: String, _ text: String) throws {
+        try Self.write(path, text, in: folder)
+    }
+
+    func read(_ path: String) throws -> String {
+        try String(contentsOf: folder.appendingPathComponent(path), encoding: .utf8)
+    }
+
+    func exists(_ path: String) -> Bool {
+        FileManager.default.fileExists(atPath: folder.appendingPathComponent(path).path)
+    }
+
+    func record() async throws {
+        _ = try await client.recordVersion(VersionRequest(trigger: .settled, agent: nil, at: keptAt + 120, temporaryFolder: keeping.temporaryFolder))
+    }
+
+    func versions() async throws -> [(hash: String, trigger: String, from: Int?)] {
+        let output = try await client.run(.versions).outputs["versions"] ?? ""
+        return try output.components(separatedBy: "\u{0}\n").filter { !$0.isEmpty }.map { record in
+            let fields = record.components(separatedBy: "\u{0}"), lines = fields[4].split(separator: "\n")
+            let json = try #require(try JSONSerialization.jsonObject(with: Data(lines[1].utf8)) as? [String: Any])
+            return (fields[1], try #require(json["trigger"] as? String), json["from"] as? Int)
+        }
+    }
+
+    func content(_ version: String, _ path: String) async throws -> String? {
+        let outputs = try await client.run(.content(at: try CommitHash(version), path: try RepoPath(path))).outputs
+        return outputs["entry"] == "" ? nil : String(decoding: try #require(Data(base64Encoded: outputs["content"] ?? "")), as: UTF8.self)
+    }
+
+    func indexBytes() throws -> Data? {
+        kind == .unborn ? try Data(contentsOf: folder.appendingPathComponent(".git/index")) : nil
+    }
+
+    func headIsAsBefore() async throws -> Bool {
+        let head = try await client.resolveCommit(Revision("HEAD"))
+        guard kind == .unborn else { return try await head?.value == versions().first?.hash }
+        return try head == nil && git(["symbolic-ref", "HEAD"], in: folder, home: directory) == "refs/heads/main\n"
+    }
+
+    func remove() {
+        try? FileManager.default.removeItem(at: directory)
+    }
+}
+
+@discardableResult
+private func git(_ arguments: [String], in folder: URL, home: URL) throws -> String {
+    let process = Process(), pipe = Pipe()
+    process.executableURL = try GitLocator.find()
+    process.arguments = arguments
+    process.currentDirectoryURL = folder
+    process.environment = ["HOME": home.path, "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null"]
+    process.standardOutput = pipe
+    process.standardError = FileHandle.nullDevice
+    try process.run()
+    let output = String(decoding: try pipe.fileHandleForReading.readToEnd() ?? Data(), as: UTF8.self)
+    process.waitUntilExit()
+    guard process.terminationStatus == 0 else { throw GitError.failed(exitCode: process.terminationStatus, stderr: output) }
+    return output
 }
 
 private func request(_ repo: RepoBuilder, source: String, scope: GetBackScope = .all, agentSession: Bool = false) throws -> GetBackRequest {

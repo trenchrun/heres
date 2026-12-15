@@ -17,6 +17,8 @@ final class AgentStatusStore {
 
     /// Called with the common dirs, as repo keys, whose sessions changed, and once with every key the settings affect.
     var onChange: (@MainActor (Set<RepoKey>) -> Void)?
+    /// Called with the worktree paths whose live sessions left the working state, or whose working session ended; never while Agent status is off.
+    var onTurnEnded: (@MainActor (Set<String>) -> Void)?
     /// Live sessions that need you, in every repository; 0 while Agent status is off.
     private(set) var needsYouCount = 0
     private let folder: URL
@@ -26,6 +28,8 @@ final class AgentStatusStore {
     // nil before the first refresh, so that it reports the settings
     private var switches: Switches?
     private var replies: [RepoKey: [JSONValue]] = [:]
+    // the worktree of each session working at the last refresh, by id
+    private var working: [String: String] = [:]
     private var logged: Set<String> = []
     private var isStarted = false
     private var watcher: (any DispatchSourceFileSystemObject)?
@@ -93,7 +97,17 @@ final class AgentStatusStore {
         self.replies = replies
         self.switches = switches
         needsYouCount = live.count { $0.state == .needsYou }
+        let working = Dictionary(live.filter { $0.state == .working }.map { ($0.id, $0.worktree) }) { $1 }
+        let ended = switches.agentStatus ? Set(self.working.filter { working[$0.key] == nil }.values) : []
+        self.working = working
         if !changed.isEmpty || settingsChanged { onChange?(changed) }
+        if !ended.isEmpty { onTurnEnded?(ended) }
+    }
+
+    /// Whether a live session works in the worktree, as of the last refresh.
+    func isWorking(worktree: String) -> Bool {
+        let key = RepoKey(root: worktree)
+        return working.values.contains { RepoKey(root: $0) == key }
     }
 
     /// Stops watching and removes the sessions folder with every record in it.

@@ -378,9 +378,10 @@ export function createChangesScroll(
       const loaded = new Set([...entries.values()].filter((entry) => entry.state !== 'idle').map(({ key }) => key));
       const plan = reloadPlan({ sections: shown, loaded }, after, windowKeys(boxes(), viewport()));
       const changed = new Map(after.map(({ key, change }) => [key, change]));
+      // a section not loaded yet loads its file's latest change too
+      for (const entry of entries.values()) if (changed.has(entry.key)) entry.change = changed.get(entry.key);
       for (const key of [...plan.reload, ...plan.stale]) {
         const entry = entries.get(key);
-        entry.change = changed.get(key);
         // a load in flight may read the files as they were, so its reply is dropped
         if (entry.state === 'loading') entry.load++;
         Object.assign(entry, { state: entry.reply === null ? 'idle' : 'loaded', stale: true });

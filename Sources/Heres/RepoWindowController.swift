@@ -6,27 +6,35 @@ import GitCore
 final class RepoWindowController: NSWindowController, NSWindowDelegate, NSMenuItemValidation {
     /// The repository: its common dir as a key.
     let key: RepoKey
+    /// Whether the window shows a folder's history rather than a repository.
+    let isHistory: Bool
     private let selections: SelectionStore
     private let agentStatus: AgentStatusStore
     private let modes: ModeStore
+    private let keeper: VersionKeeper
     private let onClose: @MainActor (RepoKey) -> Void
+    private let showRepository: @MainActor (GitClient) -> Void
     private let fallbackName: String
     private let content: NSView
     private var pages: [RepoKey: WorktreePage] = [:]
     private var shownKey: RepoKey
     private var worktrees: [Worktree] = []
 
-    /// Builds the window showing the client's worktree; `onClose` runs once it closes.
+    /// Builds the window showing the client's worktree; `onClose` runs once it closes, and `showRepository` opens a folder's new repository.
     init(
-        client: GitClient, selections: SelectionStore, agentStatus: AgentStatusStore, modes: ModeStore, onClose: @escaping @MainActor (RepoKey) -> Void
+        client: GitClient, selections: SelectionStore, agentStatus: AgentStatusStore, modes: ModeStore, keeper: VersionKeeper,
+        showRepository: @escaping @MainActor (GitClient) -> Void, onClose: @escaping @MainActor (RepoKey) -> Void
     ) {
         key = RepoKey(root: client.repo.commonDir)
+        isHistory = client.repo.history == "heres"
         fallbackName = client.repo.name
         shownKey = RepoKey(root: client.repo.root)
         self.selections = selections
         self.agentStatus = agentStatus
         self.modes = modes
+        self.keeper = keeper
         self.onClose = onClose
+        self.showRepository = showRepository
 
         let frame = NSRect(x: 0, y: 0, width: 1200, height: 800)
         content = NSView(frame: frame)
@@ -124,6 +132,70 @@ final class RepoWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
         for page in pages.values { page.send(.modeChanged) }
     }
 
+    /// Tells every page, shown or hidden, that keeping versions was turned on or off, or that its versions or failure changed.
+    func keptVersionsChanged() {
+        for page in pages.values { page.send(.keptVersionsChanged) }
+    }
+
+    /// Turns keeping versions of the repository on or off through the shown page, showing a failure in a sheet.
+    @objc func toggleKeptVersions(_ sender: Any?) {
+        let page = shown, on = !keeper.keeps(repository: key)
+        Task {
+            let reply = await page.setKeptVersions(on)
+            guard case .failure(_, let message) = reply, let window else { return }
+            let alert = NSAlert()
+            alert.alertStyle = .warning
+            alert.messageText = on ? "Heres couldn't keep versions of this folder." : "Heres couldn't stop keeping versions of this folder."
+            alert.informativeText = message
+            _ = await alert.beginSheetModal(for: window)
+        }
+    }
+
+    /// Asks in a sheet, then turns the folder's history into a Git repository, closing this window and opening the repository's.
+    @objc func startTrackingFolder(_ sender: Any?) {
+        guard isHistory, let window, window.attachedSheet == nil else { return }
+        let client = shown.client, tools = tools
+        Task {
+            let question: (message: String, detail: String, button: String)
+            do throws(GitError) {
+                question = AppWords.startTrackingQuestion(folder: client.repo.name, versions: try await client.versionCount(), tools)
+            } catch {
+                await showFailure("Heres couldn't start tracking this folder.", error, in: window)
+                return
+            }
+            guard await ask(question, destructive: false, in: window) else { return }
+            do throws(GitError) {
+                let repository = try await keeper.startTracking(client)
+                window.close()
+                showRepository(repository)
+            } catch {
+                await showFailure("Heres couldn't start tracking this folder.", error, in: window)
+            }
+        }
+    }
+
+    /// Asks in a sheet, then deletes the folder's history and closes the window.
+    @objc func stopKeepingFolder(_ sender: Any?) {
+        guard isHistory, let window, window.attachedSheet == nil else { return }
+        let client = shown.client, tools = tools
+        Task {
+            let question: (message: String, detail: String, button: String)
+            do throws(GitError) {
+                question = AppWords.stopHistoryQuestion(folder: client.repo.name, count: try await client.versionCount(), tools)
+            } catch {
+                await showFailure("Heres couldn't stop keeping versions of this folder.", error, in: window)
+                return
+            }
+            guard await ask(question, destructive: true, in: window) else { return }
+            do throws(GitError) {
+                try await keeper.deleteHistory(client)
+                window.close()
+            } catch {
+                await showFailure("Heres couldn't stop keeping versions of this folder.", error, in: window)
+            }
+        }
+    }
+
     /// Gives the repository the mode a View ▸ Mode item stands for.
     @objc func chooseMode(_ sender: NSMenuItem) {
         guard let raw = sender.representedObject as? String, let mode = Mode(rawValue: raw) else { return }
@@ -139,12 +211,14 @@ final class RepoWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
         }
     }
 
-    /// Checks the repository's mode in View ▸ Mode, and disables the items of tools that aren't active.
+    /// Checks the repository's mode in View ▸ Mode and Keep Versions of This Folder while it keeps them, and disables the items of tools that aren't active.
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         if menuItem.action == #selector(chooseMode(_:)) {
             menuItem.state = menuItem.representedObject as? String == modes.mode(ofRepository: key).mode.rawValue ? .on : .off
             return true
         }
+        if menuItem.action == #selector(toggleKeptVersions(_:)) { menuItem.state = keeper.keeps(repository: key) ? .on : .off }
+        if menuItem.action == #selector(startTrackingFolder(_:)) || menuItem.action == #selector(stopKeepingFolder(_:)) { return isHistory }
         guard let action = menuItem.action, let owners = MainMenu.tools(for: action) else { return true }
         return owners.contains(where: tools.isActive)
     }
@@ -255,7 +329,7 @@ final class RepoWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
     @discardableResult
     private func addPage(_ client: GitClient, fetchOnOpen: Bool) -> WorktreePage {
         let page = WorktreePage(
-            client: client, selections: selections, agentStatus: agentStatus, modes: modes, fetchOnOpen: fetchOnOpen,
+            client: client, selections: selections, agentStatus: agentStatus, modes: modes, keeper: keeper, fetchOnOpen: fetchOnOpen,
             onRefsChange: { [weak self] in self?.readWorktrees() },
             showWorktree: { [weak self] path, open in
                 await self?.showWorktree(at: path, open: open) ?? .failure(code: "windowClosed", message: "The window was closed.")
@@ -280,7 +354,7 @@ final class RepoWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
                 client = page.client
             } else {
                 let runner = GitRunner(git: try GitLocator.find(), environment: ProcessInfo.processInfo.environment)
-                client = try await GitClient.open(URL(fileURLWithPath: path, isDirectory: true), runner: runner)
+                client = try await GitClient.open(URL(fileURLWithPath: path, isDirectory: true), runner: runner, histories: FolderHistory.folderURL)
                 guard RepoKey(root: client.repo.commonDir) == key else { return unlisted }
             }
             let folder = URL(fileURLWithPath: client.repo.root, isDirectory: true)
@@ -316,6 +390,26 @@ final class RepoWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
         alert.messageText = AppWords.text(title, tools)
         alert.informativeText = "FSEvents couldn't watch \(ListFormatter.localizedString(byJoining: page.watchedFolders)). Refresh with ⌘R."
         alert.beginSheetModal(for: window)
+    }
+
+    // the sheet's detail adds the comments closing the window discards
+    private func ask(_ question: (message: String, detail: String, button: String), destructive: Bool, in window: NSWindow) async -> Bool {
+        let unsent = unsentPages.reduce(0) { $0 + $1.count }
+        let alert = NSAlert()
+        alert.messageText = question.message
+        alert.informativeText = question.detail + (unsent > 0 ? " This window closes and discards \(Self.unsentPhrase(unsent))." : "")
+        alert.addButton(withTitle: question.button).hasDestructiveAction = destructive
+        alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
+        return await alert.beginSheetModal(for: window) == .alertFirstButtonReturn
+    }
+
+    private func showFailure(_ title: String, _ error: GitError, in window: NSWindow) async {
+        guard case .failure(_, let message) = BridgeReply(error) else { return }
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = title
+        alert.informativeText = message
+        _ = await alert.beginSheetModal(for: window)
     }
 
     private func setSubtitle() {
