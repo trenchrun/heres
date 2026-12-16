@@ -36,17 +36,19 @@ Tell the agent "Check my Heres comments", and it calls `read_reviews`. Without `
 
 ## Claude's desktop app
 
-Claude's desktop app, its chat and Cowork, known by its `clientInfo.name` `claude-ai`, starts the server without a project folder, ends a tool call after 240 seconds and has no channels. So the server offers it neither wait tool, `wait_for_selection` and `wait_for_review`, nor [push](#push), and its review tools ignore the folder the app starts the server in, as above. Its instructions leave out what it isn't offered.
+Claude's desktop app, its chat and Cowork, known by its `clientInfo.name`, `claude-ai`, or `local-agent-mode-` and the extension's name for the agent that runs its conversations, starts the server without a project folder, ends a tool call after 240 seconds and has no channels. So the server offers it neither wait tool, `wait_for_selection` and `wait_for_review`, nor [push](#push), and its review tools ignore the folder the app starts the server in, as above. Its instructions leave out what it isn't offered.
 
 ## The Claude app
 
-Heres carries `Heres.mcpb`, an MCP Bundle that Claude's desktop app installs as an extension, so Claude's chat can use Heres' tools. Open it with the Claude app, with Heres in `/Applications` or `~/Applications`:
+Heres carries `Heres.mcpb`, an MCP Bundle that Claude's desktop app installs as an extension, so Claude's chat can use Heres' tools. With Heres in `/Applications` or `~/Applications`, click Add to Claude App… in the Claude app row of [Setup](settings.md#setup), or open it with the Claude app:
 
 ```sh
 open -a Claude /Applications/Heres.app/Contents/Resources/Heres.mcpb
 ```
 
 Claude's window shows the extension and asks before installing it. The extension runs `heres mcp` from the Heres in `~/Applications`, else in `/Applications`, so it follows the app's updates. With Heres in neither, its server stops with an error saying to move Heres.app to the Applications folder and restart Claude. Remove it in Claude's Settings ▸ Extensions.
+
+In a Claude conversation with a folder, which runs on the Mac and edits the folder's files, "Check my Heres comments" reads your review and the comments' screenshots, and the agent's replies show on the comments. Heres sees the agent's work only from the files it changes. Whether the extension alone reaches Cowork is untested; the roadmap's [Agents outside the Claude Code CLI](modes-roadmap.md#agents-outside-the-claude-code-cli) has what a Cowork task did.
 
 ## Push
 

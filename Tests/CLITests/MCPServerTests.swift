@@ -622,10 +622,11 @@ private func frame(_ input: String) -> [FramedLine] {
         }
     }
 
-    @Test func claudesDesktopAppGetsNeitherWaitToolNorPushNorChannelAndInstructionsWithoutThem() async throws {
+    @Test(arguments: ["claude-ai", "local-agent-mode-Heres"])
+    func claudesDesktopAppGetsNeitherWaitToolNorPushNorChannelAndInstructionsWithoutThem(name: String) async throws {
         try await withPushRepo { root, state in
             let client = Client(tools: MCPTool.all, resources: [.selection], environment: pushEnvironment(root, state))
-            await client.request(1, "initialize", ["protocolVersion": "2025-11-25", "clientInfo": ["name": "claude-ai", "version": "0.14.10"]])
+            await client.request(1, "initialize", ["protocolVersion": "2025-11-25", "clientInfo": ["name": .string(name), "version": "1.0.0"]])
             let answer = try await client.next()?.result
             await client.send(#"{"jsonrpc": "2.0", "method": "notifications/initialized"}"#)
 

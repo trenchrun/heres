@@ -43,7 +43,7 @@ Connect… first shows a sheet of what will change, and changes nothing until yo
 - It runs the plugin's command, shown in full, which links the plugin to this copy of Heres. Heres accepts that command for Claude Code only when it's the one the sheet showed, and stops with an error naming any other.
 - Each new Claude Code session then gets Heres' skill, commands, hooks and tools. Heres changes nothing else.
 
-The plugin links to the copy of Heres that connected it: after moving or replacing that copy, Reconnect… links it again. The Claude desktop app's Code tab reads the same plugins, but Heres hasn't been tested there yet. A failed action shows its message under its row.
+The plugin links to the copy of Heres that connected it: after moving or replacing that copy, Reconnect… links it again. The Claude desktop app's Code tab runs the same plugin in its local sessions, with its hooks and tools. A failed action shows its message under its row.
 
 ## Modes
 

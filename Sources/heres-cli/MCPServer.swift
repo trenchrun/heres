@@ -44,6 +44,7 @@ enum MCPClient: Equatable, Sendable {
         switch name {
         case MCPServer.claudeCodeClient: self = .claudeCode
         case MCPServer.claudeDesktopClient: self = .claudeDesktop
+        case _ where name.hasPrefix(MCPServer.claudeDesktopAgentPrefix): self = .claudeDesktop
         default: self = .other
         }
     }
@@ -64,6 +65,8 @@ actor MCPServer {
     static let claudeCodeClient = "claude-code"
     /// The `clientInfo.name` of Claude's desktop app, its chat and Cowork, which end a call after 240 seconds and have no channels.
     static let claudeDesktopClient = "claude-ai"
+    /// The `clientInfo.name` prefix of the desktop app's local agent, which serves its conversations, before the extension's name.
+    static let claudeDesktopAgentPrefix = "local-agent-mode-"
 
     private var tools: [MCPTool]
     private var resources: [MCPResource]
