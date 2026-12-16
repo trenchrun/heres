@@ -124,7 +124,7 @@ extension CLI {
                 sends.append(WindowSelection(repo: window.repo, report: sent.report))
             }
             if let review = window.review, let sent = review.sent, isPending(sent.id, at: sent.at), try takeSend(sent.id, folder: delivered) {
-                reviews.append(ReviewEntry(repo: window.repo, review: review.id, sentID: sent.id, comments: review.sentComments))
+                reviews.append(ReviewEntry(repo: window.repo, commonDir: window.commonDir, review: review.id, sentID: sent.id, comments: review.sentComments))
             }
         }
         guard !sends.isEmpty || !reviews.isEmpty else { return none }

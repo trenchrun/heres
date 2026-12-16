@@ -19,6 +19,7 @@ enum MainMenu {
     private static let itemTools: [Selector: Set<String>] = [
         #selector(RepoWindowController.sendSelection(_:)): ["selection"], #selector(RepoWindowController.addComment(_:)): ["reviews"],
         #selector(RepoWindowController.sendReview(_:)): ["reviews"], #selector(RepoWindowController.focusSearch(_:)): ["laneGraph"],
+        #selector(RepoWindowController.copyMessage(_:)): ["reviews"],
         #selector(RepoWindowController.toggleDiffLayout(_:)): ["lineDiff", "whatChanged"],
         #selector(RepoWindowController.toggleUncommitted(_:)): ["uncommitted"],
         #selector(RepoWindowController.toggleWebsite(_:)): ["sitePreview"],
@@ -177,6 +178,7 @@ enum MainMenu {
         menu.addItem(withTitle: "Add Comment", action: #selector(RepoWindowController.addComment(_:)), keyEquivalent: "K")
         menu.addItem(withTitle: "Send Review to Agent", action: #selector(RepoWindowController.sendReview(_:)), keyEquivalent: "\r")
             .keyEquivalentModifierMask = [.command, .shift]
+        menu.addItem(withTitle: "Copy Review as Message", action: #selector(RepoWindowController.copyMessage(_:)), keyEquivalent: "")
         menu.addItem(toolSeparator())
         menu.addItem(withTitle: "Find…", action: #selector(RepoWindowController.focusSearch(_:)), keyEquivalent: "f")
         return menu

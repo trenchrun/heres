@@ -1,0 +1,200 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { messageComments, reviewMessage } from '../js/review-message.js';
+
+const A = 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678';
+const B = 'b2c3d4e5f60718293a4b5c6d7e8f901234567890';
+const OPENING = 'The user wrote these review comments in Heres, their Git client. Make the change each one asks for, then say by number what you did.';
+const PLAIN = 'The user asks for replies in plain words, without code, file names or git terms.';
+
+const comment = (fields) => ({ key: 1, number: 1, commit: A, file: 'app.js', text: 'Fix it.', reply: null, ...fields });
+const review = (...comments) => ({ id: 'r1', comments, nextKey: comments.length + 1 });
+const message = (comments, options = {}) => reviewMessage(comments, { instructions: null, subjects: new Map(), ...options });
+// the message's comment blocks, without the opening and the closing
+const blocks = (comments, options) => message(comments, options).text.split('\n\n').slice(1);
+
+test('messageComments numbers the drafts after the sent comments and takes them', () => {
+  const sent = comment({ key: 1, number: 2 });
+  const first = comment({ key: 2, number: null });
+  const second = comment({ key: 3, number: null });
+
+  const copy = messageComments(review(sent, second, first), null);
+
+  assert.deepEqual(copy.comments.map(({ key, number }) => [key, number]), [[2, 3], [3, 4]]);
+  assert.deepEqual(copy.review.comments.map(({ key, number }) => [key, number]), [[1, 2], [3, 4], [2, 3]]);
+  assert.equal(copy.numbered, true);
+});
+
+test('messageComments without drafts takes the sent comments without a reply, by number, leaving the review as it is', () => {
+  const replied = comment({ key: 1, number: 1, reply: { text: 'Done.', addressed: true } });
+  const third = comment({ key: 2, number: 3 });
+  const second = comment({ key: 3, number: 2 });
+  const current = review(replied, third, second);
+
+  const copy = messageComments(current, { key: null, text: '  ' });
+
+  assert.deepEqual(copy, { review: current, comments: [second, third], numbered: false });
+});
+
+test('messageComments refuses while the editor holds text, as Send Review does', () => {
+  const copy = messageComments(review(comment({ number: null })), { key: null, text: 'Half a thought' });
+
+  assert.deepEqual(copy, { refusal: "Finish the comment you're writing first." });
+});
+
+for (const [name, current] of [
+  ['no review', null],
+  ['only replied comments', review(comment({ reply: { text: 'Done.', addressed: false } }))],
+]) {
+  test(`messageComments refuses ${name}`, () => {
+    assert.deepEqual(messageComments(current, null), { refusal: 'Write a comment to copy it as a message.' });
+  });
+}
+
+for (const [name, fields, heading] of [
+  [
+    'lines on a commit with a known subject', { lines: { side: 'new', start: 40, end: 42 } },
+    '**1.** `app.js`, lines 40–42, in commit `a1b2c3d` (“New pricing page”)',
+  ],
+  ['a line on a commit without a known subject', { commit: B, lines: { side: 'new', start: 12, end: 12 } }, '**1.** `app.js`, line 12, in commit `b2c3d4e`'],
+  ['a whole file', {}, '**1.** `app.js`, in commit `a1b2c3d` (“New pricing page”)'],
+  ['the uncommitted changes', { commit: undefined, uncommitted: true }, '**1.** `app.js`, in the uncommitted changes'],
+  ['a range', { base: B }, '**1.** `app.js`, in commits `b2c3d4e..a1b2c3d`'],
+  ['the working tree against a base', { commit: undefined, base: B, uncommitted: true }, '**1.** `app.js`, in the working tree against `b2c3d4e`'],
+  [
+    'old-side lines', { lines: { side: 'old', start: 3, end: 5 } },
+    '**1.** `app.js`, lines 3–5 of the old version, in commit `a1b2c3d` (“New pricing page”)',
+  ],
+]) {
+  test(`reviewMessage heads a comment on ${name} with its file, lines and place`, () => {
+    const [block] = blocks([comment(fields)], { subjects: new Map([[A, 'New pricing page']]) });
+
+    assert.equal(block.split('\n')[0], heading);
+  });
+}
+
+test('reviewMessage heads a comment on a commit with an empty message without its subject', () => {
+  const [block] = blocks([comment()], { subjects: new Map([[A, '']]) });
+
+  assert.equal(block.split('\n')[0], '**1.** `app.js`, in commit `a1b2c3d`');
+});
+
+for (const [side, label] of [['old', 'Removed text'], ['new', 'Text']]) {
+  test(`reviewMessage names a prose quote on the ${side} side as ${label}`, () => {
+    const [block] = blocks([comment({ quote: 'Cats from $12', side })]);
+
+    assert.deepEqual(block.split('\n').slice(1), [`${label}: “Cats from $12”`, '> Fix it.']);
+  });
+}
+
+test('reviewMessage gives a page comment its page, element, quote and screenshot, then its text', () => {
+  const pin = comment({
+    page: '/pricing', element: { path: 'main > h2', html: '<h2>Cats</h2>' }, quote: 'Cats', side: 'new', screenshot: '/s/1.png', text: 'Friendlier.',
+  });
+
+  const [block] = blocks([pin]);
+
+  assert.deepEqual(block.split('\n').slice(1), ['Page: `/pricing`', 'Element: `main > h2`', 'Text: “Cats”', 'Screenshot 1', '> Friendlier.']);
+});
+
+test('reviewMessage opens with the request, then the instructions after a space', () => {
+  assert.equal(message([comment()], { instructions: PLAIN }).text.split('\n\n')[0], `${OPENING} ${PLAIN}`);
+});
+
+test('reviewMessage opens with the request alone without instructions', () => {
+  assert.equal(message([comment()]).text, `${OPENING}\n\n**1.** \`app.js\`, in commit \`a1b2c3d\`\n> Fix it.`);
+});
+
+test('reviewMessage keeps a comment\'s diff lines in a diff block, each after its kind\'s character', () => {
+  const diffLines = [
+    { kind: ' ', old: 11, new: 11, text: 'a {' },
+    { kind: '-', old: 12, new: null, text: '  color: #333;' },
+    { kind: '+', old: null, new: 12, text: '  color: #999;' },
+  ];
+
+  const [block] = blocks([comment({ lines: { side: 'new', start: 12, end: 12 }, diffLines })]);
+
+  assert.deepEqual(block.split('\n').slice(1), ['```diff', ' a {', '-  color: #333;', '+  color: #999;', '```', '> Fix it.']);
+});
+
+test('reviewMessage keeps 20 of 25 diff lines, followed by "…"', () => {
+  const diffLines = Array.from({ length: 25 }, (_, index) => ({ kind: '+', old: null, new: index + 1, text: `line ${index + 1}` }));
+
+  const lines = blocks([comment({ lines: { side: 'new', start: 1, end: 25 }, diffLines })])[0].split('\n');
+
+  assert.deepEqual(lines.slice(1, 3), ['```diff', '+line 1']);
+  assert.deepEqual(lines.slice(21, 25), ['+line 20', '…', '```', '> Fix it.']);
+});
+
+test('reviewMessage fences diff lines holding three backticks with four', () => {
+  const diffLines = [{ kind: '+', old: null, new: 1, text: '```js' }];
+
+  const [block] = blocks([comment({ lines: { side: 'new', start: 1, end: 1 }, diffLines })]);
+
+  assert.deepEqual(block.split('\n').slice(1, 4), ['````diff', '+```js', '````']);
+});
+
+test('reviewMessage quotes a text of several lines line by line', () => {
+  const [block] = blocks([comment({ text: 'First.\nSecond.' })]);
+
+  assert.deepEqual(block.split('\n').slice(1), ['> First.', '> Second.']);
+});
+
+test('reviewMessage closes one screenshot with its attachment', () => {
+  const { text, screenshots } = message([comment({ screenshot: '/s/1.png' })]);
+
+  assert.equal(text.split('\n\n').at(-1), 'Screenshot 1 follows as an attachment.');
+  assert.deepEqual(screenshots, ['/s/1.png']);
+});
+
+test('reviewMessage counts the screenshots in message order and closes several with their attachments', () => {
+  const comments = [
+    comment({ number: 1, screenshot: '/s/a.png' }),
+    comment({ number: 2 }),
+    comment({ number: 3, screenshot: '/s/b.png' }),
+  ];
+
+  const { text, screenshots } = message(comments);
+
+  const parts = text.split('\n\n');
+  assert.deepEqual([parts[1].split('\n')[1], parts[3].split('\n')[1]], ['Screenshot 1', 'Screenshot 2']);
+  assert.equal(parts.at(-1), 'Screenshots 1 to 2 follow as attachments, in that order.');
+  assert.deepEqual(screenshots, ['/s/a.png', '/s/b.png']);
+});
+
+test('reviewMessage builds the step\'s example: a page comment and a line comment', () => {
+  const comments = [
+    comment({
+      number: 3, file: 'pricing.html', lines: { side: 'new', start: 40, end: 42 }, page: '/pricing',
+      element: { path: 'main > section.prices > h2', html: '<h2>' }, quote: 'Cats from $12 a month', side: 'new', screenshot: '/s/x.png',
+      text: 'Make it friendlier.',
+    }),
+    comment({
+      number: 4, commit: undefined, uncommitted: true, file: 'styles.css', lines: { side: 'new', start: 12, end: 12 },
+      diffLines: [{ kind: '-', old: 12, new: null, text: '  color: #333;' }, { kind: '+', old: null, new: 12, text: '  color: #999;' }],
+      text: 'Too light to read.',
+    }),
+  ];
+
+  const { text } = message(comments, { instructions: PLAIN, subjects: new Map([[A, 'New pricing page']]) });
+
+  assert.equal(text, [
+    `${OPENING} ${PLAIN}`,
+    '',
+    '**3.** `pricing.html`, lines 40–42, in commit `a1b2c3d` (“New pricing page”)',
+    'Page: `/pricing`',
+    'Element: `main > section.prices > h2`',
+    'Text: “Cats from $12 a month”',
+    'Screenshot 1',
+    '> Make it friendlier.',
+    '',
+    '**4.** `styles.css`, line 12, in the uncommitted changes',
+    '```diff',
+    '-  color: #333;',
+    '+  color: #999;',
+    '```',
+    '> Too light to read.',
+    '',
+    'Screenshot 1 follows as an attachment.',
+  ].join('\n'));
+});

@@ -38,10 +38,7 @@ export function createSetupAssistantView(root, { onButton, onAction, onCopy, onT
   }
 
   function block(item) {
-    if (item.kind === 'row') {
-      rows.show({ kind: 'ready', rows: [item.row] });
-      return rows.node;
-    }
+    if (item.kind === 'row') return rows.node;
     if (item.kind === 'command') {
       const command = element('div', 'setup-command');
       command.append(element('code', 'setup-command-text', item.text), button(`copy ${item.id}`, item.label, false, () => onCopy(item.id, item.text)));
@@ -58,7 +55,10 @@ export function createSetupAssistantView(root, { onButton, onAction, onCopy, onT
     shownStep = step.id;
     frame.dataset.step = step.id;
     title.textContent = step.title;
-    content.replaceChildren(...step.content.map(block));
+    // a step's rows show together in one section, where its first row is
+    const stepRows = step.content.filter((item) => item.kind === 'row');
+    if (stepRows.length > 0) rows.show({ kind: 'ready', rows: stepRows.map((item) => item.row) });
+    content.replaceChildren(...step.content.filter((item) => item.kind !== 'row' || item === stepRows[0]).map(block));
     buttons.replaceChildren(
       ...step.buttons.map(({ id, label, enabled, primary }) => Object.assign(button(`step ${id}`, label, primary, () => onButton(id)), { disabled: !enabled })),
     );

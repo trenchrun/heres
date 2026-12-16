@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { GIT_TERMS, WORDS, fill, vocabulary } from '../js/words.js';
+import { CHECK_COMMENTS } from '../js/review-message.js';
 
 const PLACEHOLDER = /\{(\w+)\}/g;
 const forms = (text) => (typeof text === 'string' ? [text] : [text.one, text.other]);
@@ -45,6 +46,39 @@ test('the git terms hold every listed word in its forms', () => {
   const more = ['uncommitted', 'worktree', 'worktrees', 'HEAD', 'hash', 'upstream', 'remote', 'remotes', 'fetch', 'fetched', 'pull', 'pulled'];
   const rest = ['stash', 'stashed', 'checkout', 'check out', 'untracked', 'staged', 'detached', 'rebase', 'ref', 'refs'];
   for (const word of [...words, ...more, ...rest]) assert.match(word, terms);
+});
+
+test('Send Review\'s notice in each vocabulary fills in the sentence that makes an agent read the review', () => {
+  const sent = (words) => fill(WORDS[words].review.reviewSent, { sentence: CHECK_COMMENTS });
+
+  assert.deepEqual([sent('gitTerms'), sent('plainWords')], [
+    'Review sent. Without Heres\' hook, tell your agent: “Check my Heres comments”',
+    'Comments sent. Tell Claude: “Check my Heres comments”',
+  ]);
+});
+
+test('the copy notices count their comments and screenshots in each vocabulary', () => {
+  for (const words of ['gitTerms', 'plainWords']) {
+    const { messageCopied, screenshotsCopied } = WORDS[words].review;
+    assert.deepEqual([fill(messageCopied, { count: 1 }), fill(messageCopied, { count: 3 })], [
+      'Copied 1 comment as a message. Paste it where you talk to your agent.',
+      'Copied 3 comments as a message. Paste it where you talk to your agent.',
+    ], words);
+    assert.deepEqual([fill(screenshotsCopied, { count: 1 }), fill(screenshotsCopied, { count: 2 })], [
+      'Copied 1 screenshot. Paste it after the message.',
+      'Copied 2 screenshots. Paste them after the message.',
+    ], words);
+  }
+});
+
+test('the activity sentences are the same in both vocabularies', () => {
+  for (const words of ['gitTerms', 'plainWords']) {
+    const { changed, changedNow } = WORDS[words].plainStatus;
+    assert.deepEqual([fill(changed, { place: 'website', duration: '2 min' }), fill(changedNow, { place: 'website' })], [
+      'website changed 2 min ago',
+      'website changed just now',
+    ], words);
+  }
 });
 
 test('fill fills each placeholder from the values, as they are', () => {

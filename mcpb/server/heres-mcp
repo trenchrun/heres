@@ -1,0 +1,11 @@
+#!/bin/bash
+# Runs `heres mcp`, Heres' MCP server, from the Heres in ~/Applications, else in /Applications.
+
+for app in "$HOME/Applications/Heres.app" /Applications/Heres.app; do
+    helper="$app/Contents/Helpers/heres"
+    if [ -f "$helper" ] && [ -x "$helper" ]; then
+        exec "$helper" mcp
+    fi
+done
+echo "Heres isn't in ~/Applications or /Applications. Move Heres.app to your Applications folder, then restart Claude." >&2
+exit 1

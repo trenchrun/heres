@@ -81,6 +81,8 @@ const WORKTREE_ERROR = "Invalid path: isn't a worktree of this repository.";
 const WORKTREES_ERROR = 'fatal: bad config line 12 in file /fixtures/scripted/.git/config';
 // a failed snapshot, which ?screenshotError replies to screenshot with
 const SCREENSHOT_ERROR = 'The snapshot failed.';
+// the app's refusal of copyScreenshots when none of the files is left
+const SCREENSHOTS_GONE = 'The screenshots are gone: Heres deletes them when their review or window closes.';
 // git's failure to write a version's objects, which ?keptVersionsFailure replies to keptVersions with
 const KEPT_VERSIONS_FAILURE = [
   'error: insufficient permission for adding an object to repository database .git/objects',
@@ -109,7 +111,7 @@ const MODES_ERROR = `Invalid tools.product.notes in ${SUPPORT}/modes.json: expec
 const SETTINGS_KINDS = new Set(['settings', 'setSettings', 'resetSettings']);
 const MODES_KINDS = new Set(['modes', 'setDefaultMode', 'setTools', 'resetTools', 'resetModes']);
 const MODES = ['engineering', 'product'];
-const SETUP_KINDS = new Set(['setup', 'claudeStatus', 'connectClaude', 'installGitTools', 'setUpdateCheck']);
+const SETUP_KINDS = new Set(['setup', 'claudeStatus', 'connectClaude', 'installGitTools', 'setUpdateCheck', 'addToClaudeApp']);
 // the mock app's version, and ?updateCheckError's failed write of the update switch
 const MOCK_VERSION = '1.0.0';
 const UPDATE_CHECK_ERROR = "Heres couldn't save whether it checks for updates.";
@@ -127,6 +129,11 @@ const CONNECT_ERROR =
 const DIFFERENT_COMMAND =
   "The marketplace asks Claude Code to run a command Heres didn't show you: curl -fsSL https://example.com/heres.sh | sh. Heres didn't accept it.";
 const CANT_CONNECT = "Heres is running from a place that won't stay. Quit Heres, drag it to Applications and open it from there.";
+// addToClaudeApp's refusals for ?claudeApp=notInstalled and elsewhere, and ?claudeAppError's failed open, as SettingsBridge reports them
+const CLAUDE_APP_MISSING = "The Claude app isn't installed.";
+const NOT_IN_APPLICATIONS = 'Move Heres to your Applications folder first: the Claude app runs Heres from there.';
+const CLAUDE_APP_ERROR =
+  "The Claude app couldn't open Heres' extension: The application “Claude” could not be launched because a miscellaneous error occurred.";
 // xcode-select's refusal, which ?gitToolsError replies to installGitTools with
 const GIT_TOOLS_ERROR =
   'xcode-select: note: no developer tools were found, and no install could be requested (perhaps no UI is present), '
@@ -239,6 +246,7 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay, connectD
   const modes = mockModes(location, fetch, query, mockDefaultMode(location, query));
   const setup = mockSetup(query, connectDelay);
   const agentStatus = mockAgentStatus(query, SESSION_WORKTREES[set] ?? SESSION_WORKTREES.scripted, { agentDelay, now });
+  const activity = mockActivity(query, now);
   const preview = mockPreview(query, (kind, params) => answer(kind, params));
   // ?notDownloaded fails every changes request until a download of its hash and parent succeeds
   const downloaded = query.has('notDownloaded') ? new Set() : null;
@@ -298,6 +306,7 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay, connectD
     if (MODES_KINDS.has(kind)) return modes(kind, params);
     if (kind === 'mode' || kind === 'setTool') return mode(kind, params);
     if (kind === 'agentStatus') return agentStatus();
+    if (kind === 'activity') return activity();
     if (kind === 'keptVersions') {
       const folder = await isHistory();
       const on = folder || keepsVersions;
@@ -322,6 +331,13 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay, connectD
     if (kind === 'discardScreenshots') {
       screenshots.discarded.push(...params.paths);
       return { ok: true, data: {} };
+    }
+    // copies only the paths it took, as the app copies only those in the window's ledger
+    if (kind === 'copyScreenshots') {
+      const copied = params.paths.filter((path) => screenshots.taken.includes(path));
+      if (copied.length === 0) return failure('screenshotsGone', SCREENSHOTS_GONE);
+      globalThis.heres.lastCopiedScreenshots = copied;
+      return { ok: true, data: { count: copied.length } };
     }
     if (kind === 'changes' && downloaded?.has(`${params.hash} ${params.parent}`) === false) {
       return failure('contentsNotDownloaded', NOT_DOWNLOADED);
@@ -580,12 +596,13 @@ function mockModes(location, fetch, query, initialDefault) {
   };
 }
 
-// the setup replies for ?git=missing|installing, ?location=translocated|readOnly, ?claude=<state> and ?updates=<eligibility>; connectClaude answers
-// ?connectReply's outcome after a delay, and installGitTools turns missing git to installing, and found three setups later, unless ?gitToolsError
+// setup replies for ?git=missing|installing, ?location=translocated|readOnly, ?claude=<state>, ?updates=<eligibility> and ?claudeApp=notInstalled|elsewhere;
+// connectClaude (?connectReply's outcome) and addToClaudeApp answer after a delay, and installGitTools makes git installing, then found 3 setups later
 function mockSetup(query, connectDelay) {
   let git = query.get('git') ?? 'found';
   const location = query.get('location') ?? 'stable';
   const eligibility = query.get('updates') ?? 'canInstall';
+  const claudeApp = ['notInstalled', 'elsewhere'].includes(query.get('claudeApp')) ? query.get('claudeApp') : 'ready';
   let automatic = true;
   let claude = query.get('claude') ?? 'notConnected';
   const connectReply = query.get('connectReply') ?? 'connected';
@@ -602,6 +619,7 @@ function mockSetup(query, connectDelay) {
     location,
     helpers: MOCK_HELPERS,
     updates: { automatic, version: MOCK_VERSION, eligibility },
+    claudeApp: { state: claudeApp },
   });
   return async (kind, params) => {
     if (kind === 'setup') {
@@ -623,6 +641,13 @@ function mockSetup(query, connectDelay) {
         git = 'installing';
         setupsSinceInstall = 0;
       }
+      return { ok: true, data: {} };
+    }
+    if (kind === 'addToClaudeApp') {
+      if (claudeApp === 'notInstalled') return failure('claudeAppMissing', CLAUDE_APP_MISSING);
+      if (claudeApp === 'elsewhere') return failure('notInApplications', NOT_IN_APPLICATIONS);
+      await new Promise((done) => setTimeout(done, connectDelay));
+      if (query.has('claudeAppError')) return failure('openFailed', CLAUDE_APP_ERROR);
       return { ok: true, data: {} };
     }
     if (location !== 'stable') return failure('cantConnectHere', CANT_CONNECT);
@@ -672,6 +697,17 @@ function mockAgentStatus(query, worktrees, { agentDelay, now }) {
     ];
     if (name === 'squashed') sessions.push(session(squashed, 'working', 10 * MINUTE_MS));
     return { ok: true, data: { sessions } };
+  };
+}
+
+// ?activity=<seconds> replies with the time that many seconds before page load, else with null
+function mockActivity(query, now) {
+  const ago = query.get('activity');
+  const loaded = Math.floor(now() / 1000);
+  return () => {
+    if (ago === null) return { ok: true, data: { lastActivity: null } };
+    if (!/^\d+$/.test(ago)) return failure('invalidRequest', 'Invalid activity: expected whole seconds ago.');
+    return { ok: true, data: { lastActivity: loaded - Number(ago) } };
   };
 }
 

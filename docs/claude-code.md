@@ -44,6 +44,10 @@ Updates follow Heres itself: after `brew upgrade heres` or `install.sh`, new ses
 
 For [push](mcp.md#push), start Claude Code with `claude --dangerously-load-development-channels plugin:heres@heres`. Notices arrive as `<channel source="plugin:heres:heres">`.
 
+### The Claude app's Code tab
+
+The Code tab of Claude's desktop app runs its own Claude Code, which reads the same settings and plugins. Its local sessions get the plugin you connected: Heres shows their status, a Send reaches their next prompt, and the skill and tools read your review and reply to it.
+
 ### Migrating from the hand-added setup
 
 1. Remove Heres' hook entries from `settings.json`.

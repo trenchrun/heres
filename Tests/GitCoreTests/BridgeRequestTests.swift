@@ -703,6 +703,14 @@ private func saveCopyParams(name: String = "site-bbbbbbb.zip", extra: [String: J
         #expect { try BridgeRequest.decode(kind: "takeAutoFetch", params: ["fetch": .bool(true)]) } throws: { invalidField($0) == "fetch" }
     }
 
+    @Test func activityDecodesWithoutParams() throws {
+        #expect(try BridgeRequest.decode(kind: "activity", params: [:]) == .activity)
+    }
+
+    @Test func activityRejectsAParamNamingIt() {
+        #expect { try BridgeRequest.decode(kind: "activity", params: ["path": .string("/tmp")]) } throws: { invalidField($0) == "path" }
+    }
+
     @Test func modeDecodesWithoutParams() throws {
         #expect(try BridgeRequest.decode(kind: "mode", params: [:]) == .mode)
     }
@@ -886,6 +894,33 @@ private func saveCopyParams(name: String = "site-bbbbbbb.zip", extra: [String: J
     ] as [([String: JSONValue], String)])
     func discardScreenshotsRefusesNamingItsField(params: [String: JSONValue], field: String) {
         #expect { try BridgeRequest.decode(kind: "discardScreenshots", params: params) } throws: { invalidField($0) == field }
+    }
+
+    @Test func copyScreenshotsDecodesItsPathsInOrder() throws {
+        #expect(try BridgeRequest.decode(kind: "copyScreenshots", params: ["paths": strings(["/s/b.png", "/s/a.png"])])
+            == .copyScreenshots(["/s/b.png", "/s/a.png"]))
+    }
+
+    @Test func copyScreenshotsTakes100PathsUpToTheLengthLimit() throws {
+        let long = "/" + String(repeating: "s", count: ReviewComment.maxScreenshotPath - 5) + ".png"
+        let paths = (1...99).map { "/s/\($0).png" } + [long]
+
+        #expect(try BridgeRequest.decode(kind: "copyScreenshots", params: ["paths": strings(paths)]) == .copyScreenshots(paths))
+    }
+
+    @Test(arguments: [
+        ([:], "paths"),
+        (["paths": strings()], "paths"),
+        (["paths": strings((0...100).map { "/s/\($0).png" })], "paths"),
+        (["paths": .string("/s/a.png")], "paths"),
+        (["paths": .array([.string("/s/a.png"), .number(1)])], "paths[1]"),
+        (["paths": strings(["/s/a.png", "s/b.png"])], "paths[1]"),
+        (["paths": strings(["/s/a.jpg"])], "paths[0]"),
+        (["paths": strings(["/" + String(repeating: "s", count: ReviewComment.maxScreenshotPath - 4) + ".png"])], "paths[0]"),
+        (["paths": strings(["/s/a.png"]), "all": .bool(true)], "all"),
+    ] as [([String: JSONValue], String)])
+    func copyScreenshotsRefusesNamingItsField(params: [String: JSONValue], field: String) {
+        #expect { try BridgeRequest.decode(kind: "copyScreenshots", params: params) } throws: { invalidField($0) == field }
     }
 
     @Test(arguments: [true, false])

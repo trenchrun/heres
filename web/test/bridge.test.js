@@ -250,6 +250,28 @@ test('mock screenshot replies with numbered paths and discardScreenshots with no
   });
 });
 
+test('mock copyScreenshots copies the screenshots it took, in order, replying with their count and keeping them as heres.lastCopiedScreenshots', async () => {
+  const bridge = mockBridge();
+  const rect = { x: 0, y: 0, width: 10, height: 10 };
+  await bridge.request('screenshot', { view: 'page', rect });
+  await bridge.request('screenshot', { view: 'page', rect });
+
+  const reply = await bridge.request('copyScreenshots', { paths: ['/mock/screenshots/2.png', '/elsewhere/a.png', '/mock/screenshots/1.png'] });
+
+  assert.deepEqual({ reply, copied: globalThis.heres.lastCopiedScreenshots }, {
+    reply: { count: 2 },
+    copied: ['/mock/screenshots/2.png', '/mock/screenshots/1.png'],
+  });
+});
+
+test('mock copyScreenshots refuses with screenshotsGone when it took none of them', async () => {
+  await assert.rejects(mockBridge().request('copyScreenshots', { paths: ['/elsewhere/a.png'] }), {
+    code: 'screenshotsGone',
+    message: 'The screenshots are gone: Heres deletes them when their review or window closes.',
+  });
+  assert.equal(globalThis.heres.lastCopiedScreenshots, undefined);
+});
+
 test('mock screenshotError fails screenshot with screenshotFailed and takes none', async () => {
   await assert.rejects(mockBridge('?mock&screenshotError').request('screenshot', { view: 'page', rect: { x: 0, y: 0, width: 10, height: 10 } }), {
     code: 'screenshotFailed',
@@ -698,6 +720,24 @@ const MOCK_TASK = 'agent-status step 3/4: Statuses and their settings on the pag
 function statusBridge(search) {
   return createBridge(new URL(search, page), { fetch: readWebFile, agentDelay: 0, now: () => STATUS_NOW });
 }
+
+test('mock activity replies with the time ?activity seconds before page load, else null', async () => {
+  assert.deepEqual(await mockBridge().request('activity'), { lastActivity: null });
+  assert.deepEqual(await statusBridge('?mock&activity=120').request('activity'), { lastActivity: STATUS_NOW / 1000 - 120 });
+});
+
+test('mock activity keeps its time as the clock moves on', async () => {
+  let now = STATUS_NOW;
+  const bridge = createBridge(new URL('?mock&activity=120', page), { fetch: readWebFile, now: () => now });
+  const first = await bridge.request('activity');
+  now += 60_000;
+
+  assert.deepEqual([first, await bridge.request('activity')], [{ lastActivity: STATUS_NOW / 1000 - 120 }, { lastActivity: STATUS_NOW / 1000 - 120 }]);
+});
+
+test('mock activity fails for ?activity that isn\'t whole seconds', async () => {
+  await assert.rejects(statusBridge('?mock&activity=soon').request('activity'), /Invalid activity: expected whole seconds/);
+});
 
 test('mock agentStatus without sessions replies with no sessions', async () => {
   assert.deepEqual(await mockBridge().request('agentStatus'), { sessions: [] });
@@ -1276,6 +1316,7 @@ test('mock setup answers found git where Heres stays, with the app\'s helpers', 
     location: 'stable',
     helpers: '/Applications/Heres.app/Contents/Helpers',
     updates: { automatic: true, version: '1.0.0', eligibility: 'canInstall' },
+    claudeApp: { state: 'ready' },
   });
 });
 
@@ -1391,6 +1432,31 @@ test('mock connectClaude refuses away from a place that stays, and without claud
     message: "Heres is running from a place that won't stay. Quit Heres, drag it to Applications and open it from there.",
   });
   await assert.rejects(settingsBridge('?mock&claude=notFound').request('connectClaude'), { code: 'claudeNotFound', message: /^Claude Code wasn't found at / });
+});
+
+test('mock claudeApp sets the setup reply\'s Claude app state, ready by default', async () => {
+  const states = [];
+  for (const search of ['?mock', '?mock&claudeApp=notInstalled', '?mock&claudeApp=elsewhere']) {
+    states.push(parseSetupReply(await settingsBridge(search).request('setup')).claudeApp.state);
+  }
+
+  assert.deepEqual(states, ['ready', 'notInstalled', 'elsewhere']);
+});
+
+test('mock addToClaudeApp replies with nothing when ready, and fails as the app does otherwise or with claudeAppError', async () => {
+  assert.deepEqual(await settingsBridge().request('addToClaudeApp'), {});
+  await assert.rejects(settingsBridge('?mock&claudeApp=notInstalled').request('addToClaudeApp'), {
+    code: 'claudeAppMissing',
+    message: "The Claude app isn't installed.",
+  });
+  await assert.rejects(settingsBridge('?mock&claudeApp=elsewhere').request('addToClaudeApp'), {
+    code: 'notInApplications',
+    message: 'Move Heres to your Applications folder first: the Claude app runs Heres from there.',
+  });
+  await assert.rejects(setupBridge('?mock&claudeAppError').request('addToClaudeApp'), {
+    code: 'openFailed',
+    message: /^The Claude app couldn't open Heres' extension: .+\.$/,
+  });
 });
 
 test('mock installGitTools turns missing git to installing, and the third setup after it answers found', async () => {

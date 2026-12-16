@@ -11,6 +11,9 @@ func stubProgram(_ script: String) throws -> (folder: URL, program: URL) {
     return (folder, program)
 }
 
+private let claudeApp = URL(fileURLWithPath: "/Applications/Claude.app", isDirectory: true)
+private let home = URL(fileURLWithPath: "/Users/you", isDirectory: true)
+
 @Suite struct SetupChecksTests {
     @Test(arguments: [false, true], [false, true])
     func aFirstLaunchWins(needsModeChoice: Bool, gitMissing: Bool) {
@@ -42,6 +45,57 @@ func stubProgram(_ script: String) throws -> (folder: URL, program: URL) {
         defer { try? FileManager.default.removeItem(at: folder.deletingLastPathComponent()) }
 
         #expect(AppLocation.check(bundleURL: folder) == .stable)
+    }
+
+    @Test(arguments: ["/Applications/Heres.app", "/Users/you/Applications/Heres.app", "/Users/you/Downloads/Heres.app"])
+    func noClaudeAppIsNotInstalledWhereverHeresRuns(bundle: String) {
+        let state = ClaudeAppState.check(claudeApp: nil, bundleURL: URL(fileURLWithPath: bundle, isDirectory: true), home: home)
+
+        #expect(state == .notInstalled)
+    }
+
+    @Test(arguments: ["/Applications/Heres.app", "/Users/you/Applications/Heres.app", "/Users/you/Applications/Heres.app/"])
+    func heresInAnApplicationsFolderIsReady(bundle: String) {
+        let state = ClaudeAppState.check(claudeApp: claudeApp, bundleURL: URL(fileURLWithPath: bundle, isDirectory: true), home: home)
+
+        #expect(state == .ready)
+    }
+
+    @Test(arguments: [
+        "/Users/you/Downloads/Heres.app", "/private/var/folders/x/T/AppTranslocation/2F3A-41B6/d/Heres.app", "/Volumes/Heres/Heres.app",
+        "/Users/someone/Applications/Heres.app", "/Applications/Utilities/Heres.app",
+    ])
+    func heresElsewhereIsElsewhere(bundle: String) {
+        let state = ClaudeAppState.check(claudeApp: claudeApp, bundleURL: URL(fileURLWithPath: bundle, isDirectory: true), home: home)
+
+        #expect(state == .elsewhere)
+    }
+
+    @Test func aLinkToHeresInEitherApplicationsFolderIsReady() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("heres-setup-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let home = root.appendingPathComponent("home", isDirectory: true), links = root.appendingPathComponent("links", isDirectory: true)
+        let installed = home.appendingPathComponent("Applications/Heres.app", isDirectory: true)
+        try FileManager.default.createDirectory(at: installed, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: links, withIntermediateDirectories: true)
+        let toHome = links.appendingPathComponent("Home.app"), toSystem = links.appendingPathComponent("System.app")
+        try FileManager.default.createSymbolicLink(at: toHome, withDestinationURL: installed)
+        try FileManager.default.createSymbolicLink(atPath: toSystem.path, withDestinationPath: "/Applications/Heres.app")
+
+        #expect(ClaudeAppState.check(claudeApp: claudeApp, bundleURL: toHome, home: home) == .ready)
+        #expect(ClaudeAppState.check(claudeApp: claudeApp, bundleURL: toSystem, home: home) == .ready)
+    }
+
+    @Test func aLinkToHeresElsewhereIsElsewhere() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("heres-setup-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let home = root.appendingPathComponent("home", isDirectory: true), downloaded = home.appendingPathComponent("Downloads/Heres.app", isDirectory: true)
+        try FileManager.default.createDirectory(at: downloaded, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: home.appendingPathComponent("Applications"), withIntermediateDirectories: true)
+        let link = home.appendingPathComponent("Applications/Heres.app")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: downloaded)
+
+        #expect(ClaudeAppState.check(claudeApp: claudeApp, bundleURL: link, home: home) == .elsewhere)
     }
 
     @Test(arguments: [

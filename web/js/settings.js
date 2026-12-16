@@ -44,6 +44,8 @@ let setup = null;
 let setupFailure = null;
 // the Claude Code status, null while it is read
 let claude = null;
+// whether Add to Claude App… opened Claude since the setup was read
+let claudeAppOpened = false;
 const setupBusy = new Set();
 const setupErrors = {};
 let poll = null;
@@ -185,7 +187,7 @@ function showSetup() {
   const words = setupWords();
   if (setupFailure !== null) setupSection.show({ kind: 'failed', message: setupFailure });
   else if (setup === null || words === null) setupSection.show({ kind: 'loading' });
-  else setupSection.show({ kind: 'ready', rows: setupRows({ setup, claude, words, busy: setupBusy, errors: setupErrors }) });
+  else setupSection.show({ kind: 'ready', rows: setupRows({ setup, claude, words, busy: setupBusy, errors: setupErrors, claudeAppOpened }) });
 }
 
 // asks again every few seconds while Apple's installer runs, until git's state changes
@@ -194,6 +196,7 @@ async function readSetup() {
   try {
     setup = parseSetupReply(await requestSetup());
     setupFailure = null;
+    claudeAppOpened = false;
   } catch (error) {
     setupFailure = error.message;
   }
@@ -272,6 +275,11 @@ function setupAction(id) {
     runSetup(id, 'claude', readClaude);
   } else if (id === 'checkForUpdates') {
     runSetup(id, 'updates', () => bridge.request('checkForUpdates'));
+  } else if (id === 'addToClaudeApp') {
+    runSetup(id, 'claudeApp', async () => {
+      await bridge.request('addToClaudeApp');
+      claudeAppOpened = true;
+    });
   }
 }
 

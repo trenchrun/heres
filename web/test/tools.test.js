@@ -55,6 +55,7 @@ test('parseModeReply reads the fixture\'s Engineering reply: every switch on and
     choices: { changes: 'lineDiff', details: 'commitPane', history: 'laneGraph', words: 'gitTerms' },
     on: new Set(['cleanUp', 'fetch', 'newBranch', 'notes', 'pull', 'ranges', 'reviews', 'selection', 'status', 'switch', 'uncommitted', 'worktrees']),
     error: null,
+    reviewInstructions: null,
   });
 });
 
@@ -68,6 +69,8 @@ test('parseModeReply reads the fixture\'s Product reply', () => {
       'reviews', 'saveCopy', 'screenshots', 'sitePreview', 'svgCompare', 'taskCommits', 'unsaved',
     ]),
     error: null,
+    reviewInstructions: 'The user asks for replies in plain words, without code, file names or git terms. '
+      + 'The user asks you to commit once every comment has its reply.',
   });
 });
 
@@ -89,6 +92,7 @@ for (const [name, data, message] of [
   ['on holding a number', { ...engineeringReply, on: ['fetch', 1] }, /expected on to be an array of tool ids/],
   ['an error that is a number', { ...engineeringReply, error: 1 }, /expected error to be a message or null, got 1/],
   ['a missing error', { ...engineeringReply, error: undefined }, /expected error to be a message or null, got undefined/],
+  ['review instructions that are a number', { ...engineeringReply, reviewInstructions: 2 }, /expected reviewInstructions to be a text or null, got 2/],
 ]) {
   test(`parseModeReply rejects ${name}, naming the field`, () => {
     assert.throws(() => parseModeReply(data), message);
@@ -204,6 +208,7 @@ for (const [name, tools] of [
   ['previousNote', ['notes']],
   ['addComment', ['reviews']],
   ['sendReview', ['reviews']],
+  ['copyMessage', ['reviews']],
   ['nextComment', ['reviews']],
   ['previousComment', ['reviews']],
   ['toggleWebsite', ['sitePreview']],

@@ -74,16 +74,30 @@ enum MCPToolGroup: String, CaseIterable, Sendable {
 /// What a running call reaches.
 struct MCPCallContext: Sendable {
     let environment: MCPEnvironment
+    let client: MCPClient
     /// Sends `notifications/progress` when the request's `_meta.progressToken` was given; does nothing otherwise.
     let progress: @Sendable (_ progress: Double, _ total: Double?, _ message: String?) async -> Void
 }
 
+/// A block of a tool's result.
+enum MCPContent: Equatable, Sendable {
+    /// `{"type": "text", "text": …}`.
+    case text(String)
+    /// `{"type": "image", "data": <base64>, "mimeType": …}`.
+    case image(Data, mimeType: String)
+}
+
 /// How a tool call ended.
 enum MCPCallOutcome: Equatable {
-    /// `{"content": [{"type": "text", "text": text}]}`, with `"isError": true` when it failed.
-    case result(text: String, isError: Bool)
+    /// `{"content": [...]}`, with `"isError": true` when it failed.
+    case result(content: [MCPContent], isError: Bool)
     /// Ended on cancellation: no response.
     case cancelled
+
+    /// A result of one text block.
+    static func result(text: String, isError: Bool) -> MCPCallOutcome {
+        .result(content: [.text(text)], isError: isError)
+    }
 }
 
 /// A read-only resource as `resources/list` lists it, and what a read returns.
@@ -111,14 +125,17 @@ extension MCPTool {
     /// The tools that read the user's selection in Heres or wait for a Send.
     static let selectionTools = [readSelection, waitForSelection]
 
-    /// The tools that read reviews sent from Heres, wait for one or reply to its comments.
-    static let reviewTools = [readReviews, waitForReview, replyToReview]
+    /// The tools that read reviews sent from Heres and their screenshots, wait for one or reply to its comments.
+    static let reviewTools = [readReviews, readScreenshot, waitForReview, replyToReview]
 
     /// The tools that read the repository's worktree overview.
     static let worktreeTools = [readWorktrees]
 
     /// Every tool, in the order `tools/list` lists them.
     static let all = placeTools + selectionTools + reviewTools + worktreeTools + [takeSend]
+
+    /// The names of the tools that wait for a Send, which Claude's desktop app ends before the user sends.
+    static let waitTools: Set<String> = [waitForSelection.name, waitForReview.name]
 
     /// The most targets one `link` call takes.
     static let maxLinks = 100
@@ -289,14 +306,16 @@ extension MCPTool {
         name: "read_reviews", title: "Read reviews from Heres", group: .reviews,
         description: """
             Returns the reviews the user sent from Heres for the repository, as JSON: each worktree's review, the most recently shown first, \
-            with its comments still without a reply; all adds the replied ones. Call it when the user refers to their review in Heres. It takes \
-            each returned review's latest Send, so that Send doesn't arrive again with a prompt. Each review has repo, review (its id) and \
+            with its comments still without a reply; all adds the replied ones. Call it when the user asks you to check their Heres comments, or \
+            refers to their review in Heres. Without repo, in a session whose folder isn't in a repository, it reads the repository of the most \
+            recently used Heres window with such comments. It takes each returned review's latest Send, so that Send doesn't arrive again with \
+            a prompt. Each review has repo, review (its id) and \
             comments, each with number, from 1; commit, uncommitted and base, what it is on; file, relative to the top level; lines, with side, \
             start and end, absent on a whole-file comment; diffLines, the lines commented on as the user saw them, absent to fit the size limit \
             or when the user turned quoted lines off; quote, the text the user selected or pinned in a rendered view, to find by its words; \
             side, old or new, the version they saw; page, the website address that file serves; element, the pinned or selected element, \
-            with path, a CSS selector, and html, its start, absent as diffLines are; screenshot, the path of a PNG of what they saw, to read \
-            before fixing; text, in Markdown; and reply, with text and addressed, once given.
+            with path, a CSS selector, and html, its start, absent as diffLines are; screenshot, the path of a PNG of what they saw, to look \
+            at before fixing: read the file, or call read_screenshot; text, in Markdown; and reply, with text and addressed, once given.
             """,
         inputSchema: schema(["repo": repoProperty, "all": boolean("true lists every sent comment, with its reply.")]),
         annotations: ["readOnlyHint": .bool(false), "destructiveHint": .bool(false), "openWorldHint": .bool(false)],
@@ -309,13 +328,46 @@ extension MCPTool {
                 }
                 let environment = context.environment
                 let settings = try CLI.readSettings(besides: environment.stateFile)
-                let commonDir = try await CLI.reviewCommonDir(folder: folderURL(folder, environment), isAppRunning: environment.isAppRunning())
+                let named = try await reviewCommonDir(folder, context)
                 let snapshot = try CLI.readSnapshot(fileURL: environment.stateFile)
-                let entries = CLI.reviews(in: snapshot, commonDir: commonDir, comments: all ? \.comments : \.unrepliedComments)
+                let commonDir = named ?? CLI.recentReviewCommonDir(in: snapshot, comments: all ? \.comments : \.unrepliedComments)
+                let entries = commonDir.map { CLI.reviews(in: snapshot, commonDir: $0, comments: all ? \.comments : \.unrepliedComments) } ?? []
                 let instructions = CLI.reviewInstructions(commonDir: commonDir, besides: environment.stateFile) { environment.log($0.message) }
                 let text = try CLI.reviewsJSON(entries, instructions: instructions, within: settings.sizeLimit, quotingLines: settings.quotedLines)
                 try CLI.takeReviewSends(entries, folder: SelectionSnapshot.deliveredFolder(besides: environment.stateFile))
                 return text
+            }
+        })
+
+    /// Returns a review comment's screenshot as a JPEG image, for agents that can't read Heres' screenshots folder.
+    static let readScreenshot = MCPTool(
+        name: "read_screenshot", title: "Read a screenshot from Heres", group: .reviews,
+        description: """
+            Returns what the user saw when they wrote a review comment: its screenshot, as a JPEG image. Call it for each comment with a \
+            screenshot when you can't read the screenshot's file, before fixing that comment.
+            """,
+        inputSchema: schema([
+            "review": string("The review's id, as read_reviews or wait_for_review returns it."),
+            "comment": .object(["type": .string("integer"), "minimum": .number(1), "description": .string("The comment's number.")]),
+        ], required: ["review", "comment"]),
+        annotations: ["readOnlyHint": .bool(true), "destructiveHint": .bool(false), "openWorldHint": .bool(false)],
+        call: { arguments, context in
+            await runBlocks { (_) async throws(CLIError) -> [MCPContent] in
+                let fields = InputFields(values: arguments, prefix: "")
+                let (review, comment) = try decoding { () throws(NotesInputError) in
+                    try fields.rejectUnknownKeys(["review", "comment"], of: "read_screenshot's arguments")
+                    guard let raw = try fields.string("review") else { throw fields.mistake("review", "is missing") }
+                    guard let review = UUID(uuidString: raw) else { throw fields.mistake("review", "expected a UUID") }
+                    guard fields.isPresent("comment") else { throw fields.mistake("comment", "is missing") }
+                    guard case .number(let number) = fields.values["comment"], let comment = Int(exactly: number), comment >= 1 else {
+                        throw fields.mistake("comment", "expected a whole number from 1")
+                    }
+                    return (review, comment)
+                }
+                let environment = context.environment
+                let jpeg = try CLI.screenshotJPEG(
+                    review: review, comment: comment, stateFile: environment.stateFile, isAppRunning: environment.isAppRunning())
+                return [.text("Comment \(comment)'s screenshot:"), .image(jpeg, mimeType: "image/jpeg")]
             }
         })
 
@@ -338,7 +390,7 @@ extension MCPTool {
                 }
                 let environment = context.environment
                 let settings = try CLI.readSettings(besides: environment.stateFile)
-                let commonDir = try await CLI.reviewCommonDir(folder: folderURL(folder, environment), isAppRunning: environment.isAppRunning())
+                let commonDir = try await reviewCommonDir(folder, context)
                 let entry = try await reportingProgress(context, timeout: timeout, "Waiting for the user to press Send Review in Heres") {
                     () async throws(CLIError) in
                     try await CLI.waitForReview(
@@ -348,7 +400,9 @@ extension MCPTool {
                     if Task.isCancelled { return nil }
                     throw CLIError("No review was sent within \(timeout) seconds.")
                 }
-                let instructions = CLI.reviewInstructions(commonDir: commonDir, besides: environment.stateFile) { environment.log($0.message) }
+                let instructions = CLI.reviewInstructions(commonDir: commonDir ?? entry.commonDir, besides: environment.stateFile) {
+                    environment.log($0.message)
+                }
                 return try CLI.reviewsJSON([entry], instructions: instructions, within: settings.sizeLimit, quotingLines: settings.quotedLines)
             }
         })
@@ -468,7 +522,7 @@ extension MCPTool {
                 return String(output.dropLast())
             }
             if let review = window.review, let sent = review.sent, sent.id == id {
-                let entry = ReviewEntry(repo: window.repo, review: review.id, sentID: sent.id, comments: review.sentComments)
+                let entry = ReviewEntry(repo: window.repo, commonDir: window.commonDir, review: review.id, sentID: sent.id, comments: review.sentComments)
                 let instructions = CLI.reviewInstructions(commonDir: window.commonDir, besides: environment.stateFile) { environment.log($0.message) }
                 return try CLI.reviewsJSON([entry], instructions: instructions, within: settings.sizeLimit, quotingLines: settings.quotedLines)
             }
@@ -491,14 +545,21 @@ extension MCPTool {
         return places
     }
 
-    // a place tool is short, so it runs apart from the call's cancellation and finishes, as at the end of input;
-    // warnings follow the text, on their own lines, whether the call failed or not
     private static func run(_ body: @escaping @Sendable (_ warn: @escaping (String) -> Void) async throws(CLIError) -> String) async -> MCPCallOutcome {
+        await runBlocks { (warn) async throws(CLIError) -> [MCPContent] in [.text(try await body(warn))] }
+    }
+
+    // a place tool is short, so it runs apart from the call's cancellation and finishes, as at the end of input;
+    // warnings follow the first text, on their own lines, whether the call failed or not
+    private static func runBlocks(
+        _ body: @escaping @Sendable (_ warn: @escaping (String) -> Void) async throws(CLIError) -> [MCPContent]
+    ) async -> MCPCallOutcome {
         await Task {
             var warnings: [String] = []
             do throws(CLIError) {
-                let text = try await body { warnings.append($0) }
-                return .result(text: ([text] + warnings).joined(separator: "\n"), isError: false)
+                var content = try await body { warnings.append($0) }
+                if !warnings.isEmpty, case .text(let text)? = content.first { content[0] = .text(([text] + warnings).joined(separator: "\n")) }
+                return .result(content: content, isError: false)
             } catch {
                 return .result(text: ([error.message] + warnings).joined(separator: "\n"), isError: true)
             }
@@ -541,6 +602,15 @@ extension MCPTool {
 
     private static func openRepo(_ folder: String?, _ context: MCPCallContext) async throws(CLIError) -> CLI.Repo {
         try await CLI.Repo(folder: folderURL(folder, context.environment))
+    }
+
+    // repo's common dir, else the default folder's unless Claude's desktop app calls; nil when neither names one; first checks Heres runs
+    private static func reviewCommonDir(_ folder: String?, _ context: MCPCallContext) async throws(CLIError) -> String? {
+        let environment = context.environment
+        if folder != nil { return try await CLI.reviewCommonDir(folder: folderURL(folder, environment), isAppRunning: environment.isAppRunning()) }
+        guard environment.isAppRunning() else { throw CLIError("Heres isn't running.") }
+        guard context.client != .claudeDesktop else { return nil }
+        do throws(GitError) { return try await CLI.commonDir(of: environment.defaultFolder) } catch { throw CLIError(error) }
     }
 
     private static func placeResolver(_ repo: CLI.Repo, warn: @escaping (String) -> Void) -> PlaceResolver {
@@ -612,8 +682,9 @@ extension MCPTool {
 }
 
 extension CLI {
-    /// The instructions for the groups listed, with links unprompted or only on request, and Task commits' instruction after the opening sentence.
-    static func mcpInstructions(groups: Set<MCPToolGroup>, links: Bool, taskCommits: Bool = false) -> String {
+    /// The instructions for the groups listed, with links unprompted or on request, Task commits' instruction second, and the wait tools only with `waits`.
+    static func mcpInstructions(groups: Set<MCPToolGroup>, links: Bool, taskCommits: Bool = false, waits: Bool = true) -> String {
+        let waitForSelectionLine = "- When the user will pick something in Heres, tell them to press ⌘↩ to send a selection, then call `wait_for_selection`."
         func part(_ group: MCPToolGroup) -> String {
             switch group {
             case .places:
@@ -628,14 +699,15 @@ extension CLI {
                 """
                 - When the user refers to what they're looking at in Heres, such as "this commit" or "these lines", call `read_selection`. When they \
                 name another repository, pass a folder in it as `repo`, or call it with `all`.
-                - When the user will pick something in Heres, tell them to press ⌘↩ to send a selection, then call `wait_for_selection`.
-                """
+                """ + (waits ? "\n" + waitForSelectionLine : "")
             case .reviews:
-                """
-                - When the user will review in Heres, tell them to press ⇧⌘↩ to send a review, then call `wait_for_review`. Fix what each comment \
-                asks and reply with `reply_to_review` as each is done. Find working-tree lines by `diffLines`' text, since their numbers are as of \
-                the comment. Find rendered comments by `quote`'s text, and read each `screenshot`. Don't commit work under review unless asked.
-                """
+                "- When the user asks you to check their Heres comments, call `read_reviews`. "
+                    + (waits ? "When they will review in Heres, tell them to press ⇧⌘↩ to send a review, then call `wait_for_review`. " : "")
+                    + """
+                    Fix what each comment asks and reply with `reply_to_review` as each is done. Find working-tree lines by `diffLines`' text, since \
+                    their numbers are as of the comment. Find rendered comments by `quote`'s text, and look at each `screenshot`: read the file, or \
+                    call `read_screenshot`. Don't commit work under review unless asked.
+                    """
             case .worktrees:
                 """
                 - When the user asks what their worktrees hold, which overlap or which can be removed, call `read_worktrees`, and run its hints, \

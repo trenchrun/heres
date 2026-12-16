@@ -158,6 +158,8 @@ public enum AgentCosts {
     public static let screenshotHeight = 900
     /// The most visual tokens a screenshot costs an agent that reads it: ⌈width / 28⌉ × ⌈height / 28⌉ at the size cap.
     public static let screenshotTokens = 1_419
+    /// The most bytes of the JPEG `read_screenshot` returns, under Claude's tool result cap of about 150,000 characters after base64.
+    public static let mcpScreenshotBytes = 100_000
 
     static var sizeLimitsExpected: String {
         let listed = sizeLimits.map(String.init)

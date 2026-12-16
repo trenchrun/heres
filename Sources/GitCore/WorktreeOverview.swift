@@ -147,6 +147,18 @@ extension GitClient {
         return WorktreeOverview(base: base, commonDir: repo.commonDir, entries: entries)
     }
 
+    /// The client's own worktree's last activity in seconds since 1970, as the overview's `lastActivity`; nil when it has none.
+    public func activity() async throws(GitError) -> Int? {
+        let key = RepoKey(root: repo.root)
+        guard let worktree = try await worktrees().first(where: { RepoKey(root: $0.root) == key }) else {
+            throw .failed(exitCode: 0, stderr: "git worktree list doesn't list \(repo.root).")
+        }
+        let state = try await state(of: worktree, base: nil, full: true)
+        var time: Int?
+        if let head = worktree.head { time = try Self.times(parsing: try await git(.headTimes([head])))[head] }
+        return [time, state.modified].compactMap { $0 }.max()
+    }
+
     /// The best merge base of the detected base and this worktree's HEAD; throws `failed` saying why there is none.
     public func workBase() async throws(GitError) -> CommitHash {
         guard let base = try Self.base(parsing: try await git(.baseRefs)) else {
@@ -264,6 +276,17 @@ extension BridgeReply {
     public static func worktrees(full: Bool, on client: GitClient) async -> BridgeReply {
         do throws(GitError) {
             return .success(["overview": try await client.worktreeOverview(full: full).json])
+        } catch {
+            return BridgeReply(error)
+        }
+    }
+}
+
+extension BridgeReply {
+    /// Reads a client's own worktree's last activity and replies `{ lastActivity }`, a number or null, or with its error.
+    public static func activity(on client: GitClient) async -> BridgeReply {
+        do throws(GitError) {
+            return .success(["lastActivity": try await client.activity().map { .number(Double($0)) } ?? .null])
         } catch {
             return BridgeReply(error)
         }

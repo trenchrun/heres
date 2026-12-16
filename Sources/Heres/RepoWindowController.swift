@@ -289,6 +289,11 @@ final class RepoWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
         shown.send(.sendReview)
     }
 
+    /// Asks the shown page to copy its review as a message to paste into an agent's chat.
+    @objc func copyMessage(_ sender: Any?) {
+        shown.send(.copyMessage)
+    }
+
     @objc func previousComment(_ sender: Any?) {
         shown.send(.previousComment)
     }

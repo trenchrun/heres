@@ -39,6 +39,11 @@ struct ScreenshotLedger {
         return taken
     }
 
+    /// The requested paths this ledger holds, in the requested order, without forgetting them.
+    func held(_ requested: [String]) -> [String] {
+        requested.filter(paths.contains)
+    }
+
     /// Every path it holds, which it forgets.
     mutating func takeAll() -> [String] {
         defer { paths = [] }
@@ -100,6 +105,12 @@ enum Screenshots {
             throw ScreenshotFailure(message: "The screenshot couldn't be saved: \(error.localizedDescription)")
         }
         return url
+    }
+
+    /// Replaces the pasteboard's contents with the files' URLs, one item each, in order.
+    @MainActor static func copy(_ paths: [String], to pasteboard: NSPasteboard) {
+        pasteboard.clearContents()
+        pasteboard.writeObjects(paths.map { URL(fileURLWithPath: $0, isDirectory: false) as NSURL })
     }
 
     /// Deletes the files at the paths, logging a delete that fails; a missing file is fine.

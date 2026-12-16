@@ -27,6 +27,8 @@ private let engineeringOff = Set(fileViews).union([
 private let engineeringOn = Set(switches).subtracting(engineeringOff)
 private let productOff: Set = ["uncommitted", "worktrees", "ranges", "status", "selection", "fetch", "pull", "switch", "newBranch", "cleanUp"]
 private let productChoices: [ToolRegion: String] = [.words: "plainWords", .history: "timeline", .details: "timelineCard", .changes: "whatChanged"]
+private let bothReviewSentences = "The user asks for replies in plain words, without code, file names or git terms. "
+    + "The user asks you to commit once every comment has its reply."
 
 @Suite struct ToolCatalogTests {
     @Test func theToolsAreTheCatalogsInDisplayOrder() {
@@ -430,7 +432,7 @@ private let productChoices: [ToolRegion: String] = [.words: "plainWords", .histo
                         "reviews", "saveCopy", "screenshots", "sitePreview", "svgCompare", "taskCommits", "unsaved",
                     ].map(JSONValue.string)
                 ),
-                "error": .null,
+                "error": .null, "reviewInstructions": .string(bothReviewSentences),
             ])
         }
     }
@@ -443,6 +445,15 @@ private let productChoices: [ToolRegion: String] = [.words: "plainWords", .histo
             #expect(reply["own"] == .bool(false))
             #expect(reply["on"] == .array(engineeringOn.sorted().map(JSONValue.string)))
             #expect(reply["error"] == .null)
+            #expect(reply["reviewInstructions"] == .null)
+        }
+    }
+
+    @Test func theWindowReplyCarriesPlainRepliesSentenceAloneWhenOnlyItIsOn() throws {
+        try withModesFile(#"{"version":1,"defaultMode":"product","tools":{"product":{"taskCommits":false}}}"#) { url in
+            let reply = try ModeSettings.read(from: url).windowReply(commonDir: "/a/.git")
+
+            #expect(reply["reviewInstructions"] == .string("The user asks for replies in plain words, without code, file names or git terms."))
         }
     }
 
@@ -455,6 +466,7 @@ private let productChoices: [ToolRegion: String] = [.words: "plainWords", .histo
                 "words": .string("gitTerms"), "history": .string("laneGraph"), "details": .string("commitPane"), "changes": .string("lineDiff"),
             ]),
             "on": .array(engineeringOn.sorted().map(JSONValue.string)), "error": .string("modes.json couldn't be read"),
+            "reviewInstructions": .null,
         ])
     }
 

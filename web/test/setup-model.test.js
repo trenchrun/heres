@@ -6,10 +6,12 @@ const HELPERS = '/Applications/Heres.app/Contents/Helpers';
 const TERMINAL = 'claude plugin install heres --marketplace trenchrun/heres';
 const PASTE = 'Please connect Claude Code to Heres.';
 
-function setupReply({ git = 'found', location = 'stable', eligibility = 'canInstall', automatic = true } = {}) {
+function setupReply({ git = 'found', location = 'stable', eligibility = 'canInstall', automatic = true, claudeApp = 'ready' } = {}) {
   const updates = { automatic, version: '1.0.0', eligibility };
-  return { git: { state: git, path: git === 'found' ? '/usr/bin/git' : null }, location, helpers: HELPERS, updates };
+  return { git: { state: git, path: git === 'found' ? '/usr/bin/git' : null }, location, helpers: HELPERS, updates, claudeApp: { state: claudeApp } };
 }
+
+const CLAUDE_APP_STATES = ['notInstalled', 'elsewhere', 'ready'];
 
 const ELIGIBILITIES = ['canInstall', 'homebrew', 'unsigned', 'translocated', 'readOnly', 'notWritable'];
 
@@ -19,8 +21,8 @@ function claudeReply(state = 'notConnected', { version = null, message = null } 
 
 const connected = claudeReply('connected', { version: '0.3.1' });
 
-function rows({ setup = setupReply(), claude = claudeReply(), words = 'gitTerms', busy = new Set(), errors = {} } = {}) {
-  return setupRows({ setup, claude, words, busy, errors });
+function rows({ setup = setupReply(), claude = claudeReply(), words = 'gitTerms', busy = new Set(), errors = {}, claudeAppOpened } = {}) {
+  return setupRows({ setup, claude, words, busy, errors, claudeAppOpened });
 }
 
 function row(id, options) {
@@ -70,6 +72,19 @@ malformedSetup.push(
   ],
 );
 
+test('parseSetupReply accepts each Claude app state', () => {
+  for (const claudeApp of CLAUDE_APP_STATES) assert.deepEqual(parseSetupReply(setupReply({ claudeApp })), setupReply({ claudeApp }));
+});
+
+malformedSetup.push(
+  ['a reply without claudeApp', ({ claudeApp, ...data }) => data, /parseSetupReply: expected claudeApp to be an object, got undefined/],
+  [
+    'an unknown Claude app state',
+    (data) => ({ ...data, claudeApp: { state: 'installed' } }),
+    /expected claudeApp.state to be notInstalled, elsewhere or ready, got "installed"/,
+  ],
+);
+
 for (const [name, change, error] of malformedSetup) {
   test(`parseSetupReply names the field of ${name}`, () => {
     assert.throws(() => parseSetupReply(change(setupReply())), error);
@@ -105,9 +120,14 @@ for (const [name, change, error] of malformedClaude) {
   });
 }
 
-test('the rows are git, Claude Code then Updates where Heres runs from a place that stays', () => {
-  assert.deepEqual(rows().map((candidate) => [candidate.id, candidate.title]), [['git', 'Git'], ['claude', 'Claude Code'], ['updates', 'Updates']]);
-  assert.deepEqual(rows({ words: 'plainWords' }).map((candidate) => candidate.title), ['Folder history', 'Claude', 'Updates']);
+test('the rows are git, Claude Code, the Claude app then Updates where Heres runs from a place that stays', () => {
+  assert.deepEqual(rows().map((candidate) => [candidate.id, candidate.title]), [
+    ['git', 'Git'],
+    ['claude', 'Claude Code'],
+    ['claudeApp', 'Claude app'],
+    ['updates', 'Updates'],
+  ]);
+  assert.deepEqual(rows({ words: 'plainWords' }).map((candidate) => candidate.title), ['Folder history', 'Claude', 'Claude app', 'Updates']);
 });
 
 test('a translocated or read-only Heres adds the location row first, saying to move it to Applications', () => {
@@ -218,6 +238,62 @@ test('a status still loading shows Checking… without actions', () => {
   assert.deepEqual([claude.status, claude.detail, claude.actions, claude.command], ['Checking…', [], [], null]);
 });
 
+test('the Claude app row says to install the Claude app when it isn\'t, without an action, in both vocabularies', () => {
+  for (const words of ['gitTerms', 'plainWords']) {
+    const app = row('claudeApp', { setup: setupReply({ claudeApp: 'notInstalled' }), words });
+
+    assert.deepEqual(
+      [app.title, app.status, app.detail, app.actions, app.command],
+      ['Claude app', 'Not installed', ['Install the Claude app to use Heres in its chat.'], [], null],
+      words,
+    );
+  }
+});
+
+test('the Claude app row says to move Heres to Applications when it runs elsewhere, without an action, in both vocabularies', () => {
+  for (const words of ['gitTerms', 'plainWords']) {
+    const app = row('claudeApp', { setup: setupReply({ claudeApp: 'elsewhere' }), words });
+
+    assert.deepEqual(
+      [app.status, app.detail, app.actions, app.command],
+      ['Not available', ['Move Heres to your Applications folder to add it to the Claude app.'], [], null],
+      words,
+    );
+  }
+});
+
+test('the Claude app row offers Add to Claude App… when ready, saying what it adds in each vocabulary', () => {
+  const app = row('claudeApp');
+  const plain = row('claudeApp', { words: 'plainWords' });
+
+  assert.deepEqual([app.status, plain.status], ['Available', 'Available']);
+  assert.deepEqual(app.detail, [
+    'Adds Heres\' MCP tools to the Claude app\'s chat, which reads your review when you tell it “Check my Heres comments”. Claude asks before adding it.',
+  ]);
+  assert.deepEqual(plain.detail, [
+    'Lets Claude in the Claude app read your comments when you tell it “Check my Heres comments”. Claude asks before adding Heres.',
+  ]);
+  for (const candidate of [app, plain]) {
+    assert.deepEqual([candidate.actions, candidate.command], [[{ id: 'addToClaudeApp', label: 'Add to Claude App…', enabled: true }], null]);
+  }
+});
+
+test('after Add to Claude App… opens Claude, the row says to finish in Claude\'s window', () => {
+  for (const words of ['gitTerms', 'plainWords']) {
+    const app = row('claudeApp', { words, claudeAppOpened: true });
+
+    assert.equal(app.detail.length, 2, words);
+    assert.equal(app.detail[1], 'Finish in Claude\'s window.', words);
+  }
+});
+
+test('Add to Claude App… is disabled and says it opens Claude while it runs, and its failure shows under its row', () => {
+  const [, , app] = rows({ busy: new Set(['addToClaudeApp']), errors: { claudeApp: 'The Claude app isn\'t installed.' } });
+
+  assert.deepEqual(app.actions, [{ id: 'addToClaudeApp', label: 'Opening Claude…', enabled: false }]);
+  assert.equal(app.error, 'The Claude app isn\'t installed.');
+});
+
 test('Updates where Heres can install shows the version, the switch, what it contacts and Check Now', () => {
   const updates = row('updates');
 
@@ -274,13 +350,19 @@ test('the update switch is disabled while its write is in flight, and Check Now 
 
   assert.deepEqual([writing.toggle.enabled, writing.actions[0].enabled], [false, true]);
   assert.deepEqual([checking.toggle.enabled, checking.actions[0]], [true, { id: 'checkForUpdates', label: 'Check Now', enabled: false }]);
-  assert.deepEqual(failed.map((candidate) => candidate.error), [null, null, 'The switch couldn\'t be saved.']);
+  assert.deepEqual(failed.map((candidate) => candidate.error), [null, null, null, 'The switch couldn\'t be saved.']);
 });
 
 test('the rows other than Updates have no switch', () => {
   const all = rows({ setup: setupReply({ git: 'missing', location: 'translocated' }) });
 
-  assert.deepEqual(all.map((candidate) => [candidate.id, candidate.toggle]), [['location', null], ['git', null], ['claude', null], ['updates', all[3].toggle]]);
+  assert.deepEqual(all.map((candidate) => [candidate.id, candidate.toggle]), [
+    ['location', null],
+    ['git', null],
+    ['claude', null],
+    ['claudeApp', null],
+    ['updates', all[4].toggle],
+  ]);
 });
 
 test('away from a place that stays, Connect… and Reconnect… are disabled and point to the location row', () => {
@@ -333,8 +415,9 @@ function steps({
   shown,
   busy,
   errors,
+  claudeAppOpened,
 } = {}) {
-  return setupSteps({ reason, defaultMode, setup, claude, words, shown, busy, errors });
+  return setupSteps({ reason, defaultMode, setup, claude, words, shown, busy, errors, claudeAppOpened });
 }
 
 function step(id, options) {
@@ -444,6 +527,26 @@ test('the Claude Code step shows the Claude Code row in its vocabulary, with the
   assert.deepEqual([gitRow.actions.map((action) => action.label), gitRow.command.text], [['Connect…'], TERMINAL]);
   assert.match(plainRow.detail.join(' '), /lets Claude read your comments and show what it's doing in Heres/);
   assert.equal(plainRow.command, null);
+});
+
+test('the Claude Code step shows the Claude app row under Claude Code\'s, in each state and vocabulary', () => {
+  for (const words of ['gitTerms', 'plainWords']) {
+    for (const claudeApp of CLAUDE_APP_STATES) {
+      const claude = step('claude', { setup: setupReply({ claudeApp }), words });
+      const shown = claude.content.filter((block) => block.kind === 'row').map((block) => block.row);
+
+      assert.deepEqual(shown.map((candidate) => candidate.id), ['claude', 'claudeApp'], `${words} ${claudeApp}`);
+      assert.deepEqual(shown[1], row('claudeApp', { setup: setupReply({ claudeApp }), words }), `${words} ${claudeApp}`);
+    }
+  }
+});
+
+test('the Claude Code step\'s Claude app row says to finish in Claude\'s window after it opens, and its failure shows under the step', () => {
+  const claude = step('claude', { claudeAppOpened: true, errors: { claude: 'The Claude app isn\'t installed.' } });
+  const app = claude.content.find((block) => block.kind === 'row' && block.row.id === 'claudeApp').row;
+
+  assert.equal(app.detail.at(-1), 'Finish in Claude\'s window.');
+  assert.deepEqual([claude.error, app.error], ['The Claude app isn\'t installed.', null]);
 });
 
 test('the Claude Code row offers Connect…, Reconnect… or Copy Commands by state', () => {

@@ -824,6 +824,7 @@ select {
 }
 
 .review-send,
+.review-copy,
 .review-discard,
 .review-keep {
   flex: none;
@@ -844,7 +845,8 @@ select {
   font-weight: 600;
 }
 
-.review-send:disabled {
+.review-send:disabled,
+.review-copy:disabled {
   color: var(--fg-dim);
 }
 
@@ -3978,14 +3980,18 @@ body:has(.comment-editor .comment-input:not(:placeholder-shown)) .prose-change-b
   color: var(--banner-fg);
 }
 
-/* the step's title names its row, which shows only its status, detail and actions */
-.setup-step .setup-title {
+/* the step's title names its first row, which shows only its status, detail and actions; a row under it shows its own title */
+.setup-step .setup-row:first-child .setup-title {
   display: none;
 }
 
 .setup-step .setup-row {
   padding: 0;
   border-bottom: none;
+}
+
+.setup-step .setup-row + .setup-row {
+  margin-top: 20px;
 }
 
 .setup-step-buttons {

@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# Sets the release version: CFBundleShortVersionString and CFBundleVersion in resources/Info.plist, and version in plugin/.claude-plugin/plugin.json.
+# Sets the release version: CFBundleShortVersionString and CFBundleVersion in resources/Info.plist, and version in the plugin and MCP bundle manifests.
 # Usage: scripts/bump-version.sh <major>.<minor>.<patch>, higher than the current version; it edits the files only, without git.
 set -euo pipefail
 
@@ -8,7 +8,7 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
 
 info=resources/Info.plist
-manifest=plugin/.claude-plugin/plugin.json
+manifests=(plugin/.claude-plugin/plugin.json mcpb/manifest.json)
 form='<major>.<minor>.<patch>, each part 0 or a number without a leading zero'
 pattern='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
 key_line='"version"[[:space:]]*:'
@@ -43,21 +43,25 @@ for i in 0 1 2; do
 done
 $higher || fail "$version isn't higher than the current version $current"
 
-if [[ $(grep -c "$key_line" "$manifest") != 1 ]] || ! grep -Eq "$value_line" "$manifest" \
-	|| ! plutil -extract version raw -o - "$manifest" >/dev/null 2>&1; then
-	fail "$manifest must have exactly one line holding its top-level \"version\" key and string value"
-fi
+for manifest in "${manifests[@]}"; do
+	if [[ $(grep -c "$key_line" "$manifest") != 1 ]] || ! grep -Eq "$value_line" "$manifest" \
+		|| ! plutil -extract version raw -o - "$manifest" >/dev/null 2>&1; then
+		fail "$manifest must have exactly one line holding its top-level \"version\" key and string value"
+	fi
+done
 
 plutil -replace CFBundleShortVersionString -string "$version" "$info"
 plutil -replace CFBundleVersion -string "$version" "$info"
 
-# Only the value on the manifest's version line changes, keeping the rest of its bytes.
+# Only the value on a manifest's version line changes, keeping the rest of its bytes.
 edited=$(mktemp)
 trap 'rm -f "$edited"' EXIT
-sed -E "s/$value_line/\\1$version\\2/" "$manifest" >"$edited"
-cat "$edited" >"$manifest"
+for manifest in "${manifests[@]}"; do
+	sed -E "s/$value_line/\\1$version\\2/" "$manifest" >"$edited"
+	cat "$edited" >"$manifest"
+done
 
-for check in "$info CFBundleShortVersionString" "$info CFBundleVersion" "$manifest version"; do
+for check in "$info CFBundleShortVersionString" "$info CFBundleVersion" "${manifests[@]/%/ version}"; do
 	read -r file key <<<"$check"
 	found=$(plutil -extract "$key" raw -o - "$file") || fail "$file has no $key after the edit"
 	[[ $found == "$version" ]] || fail "$file's $key is \"$found\" after the edit, not $version"

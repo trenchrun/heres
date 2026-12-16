@@ -44,17 +44,18 @@ private struct Folders {
         return (SettingsBridge(fileURL: settingsFile, skills: skills, agentStatus: agentStatus ?? store(), modes: modes, setup: setup ?? services()), skills)
     }
 
-    // nothing is found by default, Connect's question answers no, and Heres 0.5.0 can install updates
+    // nothing is found by default, Connect's question answers no, Heres 0.5.0 can install updates, and opening a file succeeds
     @MainActor func services(
         runner: ScriptedRunner = ScriptedRunner([]), confirm: Bool = false, updates: UpdateChecker = updateChecker().0,
-        checkForUpdates: @escaping () -> Void = {}
+        checkForUpdates: @escaping () -> Void = {}, claudeApp: URL? = nil, opened: Opened = Opened()
     ) -> SetupServices {
         SetupServices(
             gitCandidates: [tools.appendingPathComponent("git")],
             developerTools: DeveloperTools(environment: [:], selectLink: tools.appendingPathComponent("select"), defaultFolders: []),
             bundleURL: app, home: root, claudeCandidates: [tools.appendingPathComponent("claude")], claudeRunner: { _ in runner },
             gitTools: GitToolsInstaller(xcodeSelect: tools.appendingPathComponent("xcode-select")), pasteboard: NSPasteboard(name: .init("heres-\(UUID())")),
-            openFolder: {}, confirm: { _, _ in confirm }, updates: updates, checkForUpdates: checkForUpdates)
+            openFolder: {}, confirm: { _, _ in confirm }, updates: updates, checkForUpdates: checkForUpdates, findClaudeApp: { claudeApp },
+            open: { file, app in try opened.open(file, app) })
     }
 
     func tool(_ name: String, _ script: String = "") throws {
@@ -110,6 +111,22 @@ private struct Folders {
 @MainActor private final class Calls {
     var count = 0
 }
+
+@MainActor private final class Opened {
+    var files: [(file: URL, app: URL)] = []
+    var failure: OpenFailure?
+
+    func open(_ file: URL, _ app: URL) throws {
+        if let failure { throw failure }
+        files.append((file, app))
+    }
+}
+
+private struct OpenFailure: LocalizedError {
+    var errorDescription: String? { "The application “Claude” could not be launched because a miscellaneous error occurred." }
+}
+
+private let claudeApp = URL(fileURLWithPath: "/Applications/Claude.app", isDirectory: true)
 
 private func data(_ reply: BridgeReply) throws -> [String: JSONValue] {
     guard case .success(let data) = reply else { throw ReplyFailure(reply: reply) }
@@ -448,7 +465,71 @@ private struct ReplyFailure: Error {
             "git": .object(["state": .string("found"), "path": .string(folders.tools.appendingPathComponent("git").path)]),
             "location": .string("stable"), "helpers": .string(folders.app.appendingPathComponent("Contents/Helpers").path),
             "updates": .object(["automatic": .bool(true), "version": .string("0.5.0"), "eligibility": .string("canInstall")]),
+            "claudeApp": .object(["state": .string("notInstalled")]),
         ])
+    }
+
+    @Test(arguments: [(false, "Applications", "notInstalled"), (true, "Applications", "ready"), (true, "Downloads", "elsewhere")])
+    func setupGivesTheClaudeAppsState(installed: Bool, folder: String, state: String) async throws {
+        let folders = try Folders()
+        defer { folders.remove() }
+        var services = folders.services(claudeApp: installed ? claudeApp : nil)
+        services.bundleURL = folders.root.appendingPathComponent("\(folder)/Heres.app", isDirectory: true)
+
+        let reply = try data(await folders.bridge(setup: services).0.reply(to: .setup, window: nil))
+
+        #expect(reply["claudeApp"] == .object(["state": .string(state)]))
+    }
+
+    @Test func addToClaudeAppOpensTheBundlesExtensionWithTheClaudeApp() async throws {
+        let folders = try Folders()
+        defer { folders.remove() }
+        let opened = Opened()
+
+        let reply = await folders.bridge(setup: folders.services(claudeApp: claudeApp, opened: opened)).0.reply(to: .addToClaudeApp, window: nil)
+
+        #expect(reply == .success([:]))
+        #expect(opened.files.map(\.file) == [folders.app.appendingPathComponent("Contents/Resources/Heres.mcpb", isDirectory: false)])
+        #expect(opened.files.map(\.app) == [claudeApp])
+    }
+
+    @Test func addToClaudeAppWithoutTheClaudeAppOpensNothing() async throws {
+        let folders = try Folders()
+        defer { folders.remove() }
+        let opened = Opened()
+
+        let reply = await folders.bridge(setup: folders.services(opened: opened)).0.reply(to: .addToClaudeApp, window: nil)
+
+        #expect(reply == .failure(code: "claudeAppMissing", message: "The Claude app isn't installed."))
+        #expect(opened.files.isEmpty)
+    }
+
+    @Test func addToClaudeAppOutsideApplicationsOpensNothing() async throws {
+        let folders = try Folders()
+        defer { folders.remove() }
+        let opened = Opened()
+        var services = folders.services(claudeApp: claudeApp, opened: opened)
+        services.bundleURL = folders.root.appendingPathComponent("Downloads/Heres.app", isDirectory: true)
+
+        let reply = await folders.bridge(setup: services).0.reply(to: .addToClaudeApp, window: nil)
+
+        #expect(reply == .failure(
+            code: "notInApplications", message: "Move Heres to your Applications folder first: the Claude app runs Heres from there."))
+        #expect(opened.files.isEmpty)
+    }
+
+    @Test func aFailedOpenCarriesItsMessage() async throws {
+        let folders = try Folders()
+        defer { folders.remove() }
+        let opened = Opened()
+        opened.failure = OpenFailure()
+
+        let reply = await folders.bridge(setup: folders.services(claudeApp: claudeApp, opened: opened)).0.reply(to: .addToClaudeApp, window: nil)
+
+        #expect(reply == .failure(
+            code: "openFailed",
+            message: "The Claude app couldn't open Heres' extension: The application “Claude” could not be launched because a miscellaneous error occurred."
+        ))
     }
 
     @Test(arguments: [

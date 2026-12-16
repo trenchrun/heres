@@ -220,7 +220,10 @@ import Testing
 
             let outcome = await call(MCPTool.readSelection, [:], repo.environment(Handoffs(), state: state))
 
-            guard case .result(let text, false) = outcome else { Issue.record("expected a result, got \(outcome)"); return }
+            guard case .result(let content, false) = outcome, case .text(let text)? = content.first else {
+                Issue.record("expected a result, got \(outcome)")
+                return
+            }
             #expect(text.utf16.count <= 6_000)
             let kept = try windows(outcome).windows.first?.report.lines.count ?? 0
             #expect(kept > 0 && kept < 400)
@@ -342,12 +345,112 @@ import Testing
     }
 
     @Test(arguments: ["read_reviews", "wait_for_review"])
-    func aFolderOutsideARepositoryFailsWithTheCLIsMessage(tool: String) async throws {
+    func aRepoOutsideARepositoryFailsWithTheCLIsMessage(tool: String) async throws {
         let repo = try ToolsRepo.require()
         try await withStateFolder { state in
-            let outcome = await call(try #require(reviewTools[tool]), [:], repo.environment(Handoffs(), defaultFolder: repo.directory, state: state))
+            let outcome = await call(try #require(reviewTools[tool]), ["repo": .string(repo.directory.path)], repo.environment(Handoffs(), state: state))
 
             #expect(outcome == .result(text: "\(repo.directory.path) isn't in a Git repository.", isError: true))
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func outsideARepositoryReadReviewsReadsTheMostRecentWindowsRepositoryWithTheCommentsAsked(all: Bool) async throws {
+        let repo = try ToolsRepo.require(), replied = try sentReview([reviewComment(1, reply: ReviewReply(text: "Done.", addressed: true))], carrying: [1])
+        let open = try sentReview([reviewComment(1)], carrying: [1]), older = try sentReview([reviewComment(1)], carrying: [1])
+        try await withStateFolder { state in
+            try state.write([
+                WindowSelection(repo: "/tmp/two", commonDir: "/tmp/two/.git", report: .empty, review: replied), repo.window(review: open),
+                WindowSelection(repo: "/tmp/three", commonDir: "/tmp/three/.git", report: .empty, review: older),
+            ])
+
+            let outcome = await call(MCPTool.readReviews, ["all": .bool(all)], repo.environment(Handoffs(), defaultFolder: repo.directory, state: state))
+
+            let entry = all
+                ? ReviewEntry(repo: "/tmp/two", review: replied.id, sentID: replied.sent?.id, comments: replied.comments)
+                : ReviewEntry(repo: repo.root.path, review: open.id, sentID: open.sent?.id, comments: open.comments)
+            #expect(outcome == .result(text: try CLI.reviewsJSON([entry]), isError: false))
+            #expect(try CLI.takeSend(#require(older.sent?.id), folder: state.delivered) == true)
+        }
+    }
+
+    @Test func claudesDesktopAppIgnoresADefaultFolderInARepository() async throws {
+        let repo = try ToolsRepo.require(), other = try sentReview([reviewComment(1)], carrying: [1])
+        try await withStateFolder { state in
+            try state.write([WindowSelection(repo: "/tmp/two", commonDir: "/tmp/two/.git", report: .empty, review: other), repo.window()])
+            try state.writeModes(#"{"version":1,"defaultMode":"product"}"#)
+
+            let outcome = await call(MCPTool.readReviews, [:], repo.environment(Handoffs(), state: state), client: .claudeDesktop)
+
+            let entry = ReviewEntry(repo: "/tmp/two", review: other.id, sentID: other.sent?.id, comments: other.comments)
+            #expect(outcome == .result(text: try CLI.reviewsJSON([entry], instructions: modeInstructions), isError: false))
+        }
+    }
+
+    @Test(arguments: [MCPClient.other, .claudeDesktop])
+    func withoutAWindowWithCommentsReadReviewsReturnsNoReviews(client: MCPClient) async throws {
+        let repo = try ToolsRepo.require(), replied = try sentReview([reviewComment(1, reply: ReviewReply(text: "Done.", addressed: true))], carrying: [1])
+        try await withStateFolder { state in
+            try state.write([WindowSelection(repo: "/tmp/two", commonDir: "/tmp/two/.git", report: .empty, review: replied), repo.window()])
+
+            let outcome = await call(MCPTool.readReviews, [:], repo.environment(Handoffs(), defaultFolder: repo.directory, state: state), client: client)
+
+            #expect(outcome == .result(text: #"{"reviews":[],"version":1}"#, isError: false))
+        }
+    }
+
+    @Test(arguments: [("read_reviews", MCPClient.other), ("read_reviews", .claudeDesktop), ("wait_for_review", .other)])
+    func withoutARepositoryHeresNotRunningIsStillAnError(tool: String, client: MCPClient) async throws {
+        let repo = try ToolsRepo.require()
+        try await withStateFolder { state in
+            try state.write([repo.window(review: try sentReview([reviewComment(1)], carrying: [1]))])
+            let environment = repo.environment(Handoffs(), defaultFolder: repo.directory, state: state, isAppRunning: { false })
+
+            let outcome = await call(try #require(reviewTools[tool]), [:], environment, client: client)
+
+            #expect(outcome == .result(text: "Heres isn't running.", isError: true))
+        }
+    }
+
+    @Test func outsideARepositoryWaitForReviewTakesASendReviewFromAnyRepositoryWithItsInstructions() async throws {
+        let repo = try ToolsRepo.require(), review = try sentReview([reviewComment(1)], carrying: [1])
+        try await withStateFolder { state in
+            try state.write([repo.window()])
+            try state.writeModes(#"{"version":1,"defaultMode":"engineering","repositories":{"\#(RepoKey(root: "/tmp/two/.git").path)":"product"}}"#)
+            let isAppRunning = appRunning { call in
+                if call == 3 { try? state.write([WindowSelection(repo: "/tmp/two", commonDir: "/tmp/two/.git", report: .empty, review: review), repo.window()]) }
+                return true
+            }
+
+            let outcome = await call(
+                MCPTool.waitForReview, ["timeout": 5], repo.environment(Handoffs(), defaultFolder: repo.directory, state: state, isAppRunning: isAppRunning))
+
+            let entry = ReviewEntry(repo: "/tmp/two", review: review.id, sentID: review.sent?.id, comments: review.comments)
+            #expect(outcome == .result(text: try CLI.reviewsJSON([entry], instructions: modeInstructions), isError: false))
+        }
+    }
+
+    @Test(arguments: [
+        (JSONValue.object(["comment": 1]), "review: is missing"), (["review": "abc", "comment": 1], "review: expected a UUID"),
+        (["review": .string(UUID().uuidString)], "comment: is missing"),
+        (["review": .string(UUID().uuidString), "comment": 0], "comment: expected a whole number from 1"),
+        (["review": .string(UUID().uuidString), "comment": 1, "all": true], "all: isn't a key of read_screenshot's arguments, which takes review and comment"),
+    ] as [(JSONValue, String)])
+    func aReadScreenshotMistakeIsNamed(arguments: JSONValue, message: String) async throws {
+        let repo = try ToolsRepo.require()
+
+        #expect(await call(MCPTool.readScreenshot, arguments, repo.environment(Handoffs())) == .result(text: message, isError: true))
+    }
+
+    @Test func readScreenshotReturnsItsTextAndTheJPEG() async throws {
+        let repo = try ToolsRepo.require()
+        try await withScreenshot(png(noise: 0)) { shot in
+            let arguments: JSONValue = ["review": .string(shot.review.uuidString), "comment": 1]
+
+            let outcome = await call(MCPTool.readScreenshot, arguments, repo.environment(Handoffs(), state: shot.state))
+
+            let jpeg = try CLI.screenshotJPEG(review: shot.review, comment: 1, stateFile: shot.state.file, isAppRunning: true)
+            #expect(outcome == .result(content: [.text("Comment 1's screenshot:"), .image(jpeg, mimeType: "image/jpeg")], isError: false))
         }
     }
 
@@ -478,7 +581,8 @@ import Testing
 
         let outcome = await call(MCPTool.readWorktrees, ["all": true], repo.environment(Handoffs()))
 
-        guard case .result(let text, false) = outcome, case .object(let printed) = try JSONDecoder().decode(JSONValue.self, from: Data(text.utf8)),
+        guard case .result(let content, false) = outcome, case .text(let text)? = content.first,
+              case .object(let printed) = try JSONDecoder().decode(JSONValue.self, from: Data(text.utf8)),
               case .array(let worktrees)? = printed["worktrees"], worktrees.count == 2, case .object(let linked) = worktrees[1],
               case .object(let comparison)? = linked["comparison"]
         else { Issue.record("expected the full overview, got \(outcome)"); return }
@@ -659,6 +763,21 @@ import Testing
         #expect(!CLI.mcpInstructions(groups: Set(MCPToolGroup.allCases), links: true).contains("a commit after each task"))
     }
 
+    @Test func withoutWaitsTheInstructionsLeaveOutTheWaitToolsAndKeepTheRest() {
+        let instructions = CLI.mcpInstructions(groups: [.selection, .reviews], links: true, waits: false)
+
+        #expect(!instructions.contains("wait_for") && !instructions.contains("⌘↩"))
+        #expect(["`read_selection`", "`read_reviews`", "`reply_to_review`", "`read_screenshot`", "`quote`"].allSatisfy(instructions.contains))
+    }
+
+    @Test func theReviewsPartTellsToReadReviewsWhenTheUserAsksToCheckTheirHeresComments() {
+        #expect(CLI.mcpInstructions(groups: [.reviews], links: true).contains("When the user asks you to check their Heres comments, call `read_reviews`."))
+    }
+
+    @Test func readReviewsDescriptionTellsToCallItToCheckTheUsersHeresComments() {
+        #expect(MCPTool.readReviews.description.contains("Call it when the user asks you to check their Heres comments"))
+    }
+
     @Test func withLinksOnLinksAreCitedWheneverPointingAtHistoryAndOffOnlyWhenTheUserAsksForHeres() {
         let on = CLI.mcpInstructions(groups: [.places], links: true), off = CLI.mcpInstructions(groups: [.places], links: false)
 
@@ -671,7 +790,7 @@ import Testing
     @Test func eachToolIsInItsGroupInTheServersOrder() {
         #expect(Dictionary(grouping: MCPTool.all, by: \.group).mapValues { $0.map(\.name) } == [
             .places: ["open", "link", "show_notes"], .selection: ["read_selection", "wait_for_selection"],
-            .reviews: ["read_reviews", "wait_for_review", "reply_to_review"], .worktrees: ["read_worktrees"], .push: ["take_send"],
+            .reviews: ["read_reviews", "read_screenshot", "wait_for_review", "reply_to_review"], .worktrees: ["read_worktrees"], .push: ["take_send"],
         ])
     }
 
@@ -687,9 +806,9 @@ import Testing
 }
 
 @Suite struct MCPCapsTests {
-    @Test(arguments: [true, false])
-    func theInstructionsWithEveryGroupOnStayWithinTheirCap(links: Bool) {
-        #expect(CLI.mcpInstructions(groups: Set(MCPToolGroup.allCases), links: links).utf16.count <= AgentCosts.mcpInstructions)
+    @Test(arguments: [(true, true), (false, true), (true, false), (false, false)])
+    func theInstructionsWithEveryGroupOnStayWithinTheirCap(links: Bool, waits: Bool) {
+        #expect(CLI.mcpInstructions(groups: Set(MCPToolGroup.allCases), links: links, waits: waits).utf16.count <= AgentCosts.mcpInstructions)
     }
 
     @Test(arguments: [true, false])
@@ -720,7 +839,7 @@ import Testing
 
 private let instructionMarkers: [MCPToolGroup: [String]] = [
     .places: ["`link`", "`open`", "`show_notes`"], .selection: ["`read_selection`", "`wait_for_selection`"],
-    .reviews: ["`wait_for_review`", "`reply_to_review`", "`quote`", "`screenshot`"], .worktrees: ["`read_worktrees`"], .push: ["<channel>", "`take_send`"],
+    .reviews: ["`read_reviews`", "`wait_for_review`", "`reply_to_review`", "`quote`", "`screenshot`", "`read_screenshot`"], .worktrees: ["`read_worktrees`"], .push: ["<channel>", "`take_send`"],
 ]
 
 private func switches(places: Bool = true, selection: Bool = true, reviews: Bool = true, worktrees: Bool = true, push: Bool = true) -> AgentSettings {
@@ -766,7 +885,9 @@ private func repliedReview() throws -> Review {
 }
 
 private func windows(_ outcome: MCPCallOutcome) throws -> SelectionSnapshot {
-    guard case .result(let text, false) = outcome else { throw CLIError("expected a result, got \(outcome)") }
+    guard case .result(let content, false) = outcome, case .text(let text)? = content.first else {
+        throw CLIError("expected a result, got \(outcome)")
+    }
     return try JSONDecoder().decode(SelectionSnapshot.self, from: Data(text.utf8))
 }
 
@@ -789,9 +910,9 @@ private func windows(_ outcome: MCPCallOutcome) throws -> SelectionSnapshot {
     }
 }
 
-private func call(_ tool: MCPTool, _ arguments: JSONValue, _ environment: MCPEnvironment) async -> MCPCallOutcome {
+private func call(_ tool: MCPTool, _ arguments: JSONValue, _ environment: MCPEnvironment, client: MCPClient = .other) async -> MCPCallOutcome {
     guard case .object(let object) = arguments else { return .result(text: "arguments aren't an object", isError: true) }
-    return await tool.call(object, MCPCallContext(environment: environment, progress: { _, _, _ in }))
+    return await tool.call(object, MCPCallContext(environment: environment, client: client, progress: { _, _, _ in }))
 }
 
 private struct Handoff: Equatable {

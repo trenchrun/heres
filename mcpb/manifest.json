@@ -1,0 +1,21 @@
+{
+  "manifest_version": "0.3",
+  "name": "heres",
+  "display_name": "Heres",
+  "version": "0.3.1",
+  "description": "Lets Claude read the comments you write in Heres, the Mac app that shows what your AI agent changed, and reply to them.",
+  "author": { "name": "Max Toskhoparan" },
+  "homepage": "https://github.com/trenchrun/heres",
+  "license": "MIT",
+  "icon": "icon.png",
+  "server": {
+    "type": "binary",
+    "entry_point": "server/heres-mcp",
+    "mcp_config": {
+      "command": "/bin/bash",
+      "args": ["${__dirname}/server/heres-mcp"],
+      "env": { "HOME": "${HOME}" }
+    }
+  },
+  "compatibility": { "platforms": ["darwin"] }
+}

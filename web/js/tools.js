@@ -1,6 +1,9 @@
 /** The modes' tools on the page: their names, the `mode` reply, the controls and actions each tool owns, and what needs a tool that's off. */
 
-/** @typedef {{ mode: string, own: boolean, choices: Record<string, string>, on: Set<string>, error: string|null, folder?: boolean }} Tools */
+/**
+ * @typedef {{ mode: string, own: boolean, choices: Record<string, string>, on: Set<string>, error: string|null, reviewInstructions: string|null,
+ *   folder?: boolean }} Tools
+ */
 
 /** The modes' names, by id. */
 export const MODE_NAMES = { engineering: 'Engineering', product: 'Product' };
@@ -89,6 +92,7 @@ const COMMAND_TOOLS = {
   previousNote: ['notes'],
   addComment: ['reviews'],
   sendReview: ['reviews'],
+  copyMessage: ['reviews'],
   nextComment: ['reviews'],
   previousComment: ['reviews'],
 };
@@ -100,7 +104,7 @@ const FOLDER_HIDDEN = new Set(['laneGraph', 'fetch', 'pull', 'getLatest', 'switc
 /** Checks the `mode` reply; throws naming the first field that isn't as expected. */
 export function parseModeReply(data) {
   if (!isObject(data)) throw malformed('the reply', 'an object', data);
-  const { mode, own, choices, on, error } = data;
+  const { mode, own, choices, on, error, reviewInstructions } = data;
   if (!Object.hasOwn(MODE_NAMES, mode)) throw malformed('mode', Object.keys(MODE_NAMES).join(' or '), mode);
   if (typeof own !== 'boolean') throw malformed('own', 'true or false', own);
   if (!isObject(choices) || !Object.values(choices).every((tool) => typeof tool === 'string')) {
@@ -108,7 +112,10 @@ export function parseModeReply(data) {
   }
   if (!Array.isArray(on) || !on.every((tool) => typeof tool === 'string')) throw malformed('on', 'an array of tool ids', on);
   if (error !== null && typeof error !== 'string') throw malformed('error', 'a message or null', error);
-  return { mode, own, choices: { ...choices }, on: new Set(on), error };
+  if (reviewInstructions !== null && typeof reviewInstructions !== 'string') {
+    throw malformed('reviewInstructions', 'a text or null', reviewInstructions);
+  }
+  return { mode, own, choices: { ...choices }, on: new Set(on), error, reviewInstructions };
 }
 
 /** Whether a folder's history hides a tool, as an off switch hides it. */

@@ -232,6 +232,7 @@ private struct Folder {
         let items: [(Selector, Set<String>)] = [
             (#selector(RepoWindowController.sendSelection(_:)), ["selection"]), (#selector(RepoWindowController.addComment(_:)), ["reviews"]),
             (#selector(RepoWindowController.sendReview(_:)), ["reviews"]), (#selector(RepoWindowController.focusSearch(_:)), ["laneGraph"]),
+            (#selector(RepoWindowController.copyMessage(_:)), ["reviews"]),
             (#selector(RepoWindowController.toggleDiffLayout(_:)), ["lineDiff", "whatChanged"]),
             (#selector(RepoWindowController.toggleUncommitted(_:)), ["uncommitted"]),
             (#selector(RepoWindowController.toggleWebsite(_:)), ["sitePreview"]),

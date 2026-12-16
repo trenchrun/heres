@@ -17,6 +17,7 @@ public enum SettingsRequest: Sendable, Equatable {
     case closeSetup
     case setUpdateCheck(Bool)
     case checkForUpdates
+    case addToClaudeApp
 
     /// The most characters `copyText` takes.
     public static let copyTextLimit = 10_000
@@ -27,7 +28,7 @@ public enum SettingsRequest: Sendable, Equatable {
     ]
     private static let setupKinds: [String: SettingsRequest] = [
         "setup": .setup, "claudeStatus": .claudeStatus, "connectClaude": .connectClaude, "installGitTools": .installGitTools,
-        "openFolder": .openFolder, "closeSetup": .closeSetup, "checkForUpdates": .checkForUpdates,
+        "openFolder": .openFolder, "closeSetup": .closeSetup, "checkForUpdates": .checkForUpdates, "addToClaudeApp": .addToClaudeApp,
     ]
 
     /// Decodes a payload's kind and params; throws `invalidRequest` naming the field at fault.

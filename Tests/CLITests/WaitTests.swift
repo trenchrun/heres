@@ -139,7 +139,7 @@ import Testing
                 return true
             }, pollInterval: .milliseconds(50))
 
-            #expect(entry == ReviewEntry(repo: "/tmp/one", review: first.id, sentID: second.sent?.id, comments: Array(second.comments.dropFirst())))
+            #expect(entry == ReviewEntry(repo: "/tmp/one", commonDir: "/tmp/one/.git", review: first.id, sentID: second.sent?.id, comments: Array(second.comments.dropFirst())))
             #expect(try CLI.takeSend(#require(second.sent?.id), folder: state.delivered) == false)
         }
     }
@@ -166,7 +166,7 @@ import Testing
                 return true
             }, pollInterval: .milliseconds(50))
 
-            #expect(entry == ReviewEntry(repo: "/tmp/one-side", review: side.id, sentID: side.sent?.id, comments: side.comments))
+            #expect(entry == ReviewEntry(repo: "/tmp/one-side", commonDir: "/tmp/one/.git", review: side.id, sentID: side.sent?.id, comments: side.comments))
             #expect(try CLI.takeSend(#require(other.sent?.id), folder: state.delivered) == true)
             #expect(try CLI.takeSend(sentA.id, folder: state.delivered) == true)
         }
@@ -184,6 +184,22 @@ import Testing
 
             #expect(entry == nil)
             #expect(try CLI.takeSend(#require(review.sent?.id), folder: state.delivered) == true)
+        }
+    }
+
+    @Test func withoutACommonDirASendReviewFromAnyRepositoryIsTakenWithItsCommonDirAndAPendingOneIsSkipped() async throws {
+        let pending = try sentReview([reviewComment(1)], carrying: [1]), other = try sentReview([reviewComment(1)], carrying: [1])
+        try await withStateFolder { state in
+            let first = WindowSelection(repo: "/tmp/one", commonDir: "/tmp/one/.git", report: current, review: pending)
+            try state.write([first])
+
+            let entry = try await CLI.waitForReview(fileURL: state.file, commonDir: nil, timeout: .seconds(5), isAppRunning: appRunning { call in
+                if call == 2 { try? state.write([WindowSelection(repo: "/tmp/two", commonDir: "/tmp/two/.git", report: current, review: other), first]) }
+                return true
+            }, pollInterval: .milliseconds(50))
+
+            #expect(entry == ReviewEntry(repo: "/tmp/two", commonDir: "/tmp/two/.git", review: other.id, sentID: other.sent?.id, comments: other.comments))
+            #expect(try CLI.takeSend(#require(pending.sent?.id), folder: state.delivered) == true)
         }
     }
 

@@ -1,4 +1,4 @@
-import { parseAgentStatus, plainStatus, toolbarStatus, trackStatuses, worktreeStatuses } from './agent-status.js';
+import { parseActivity, parseAgentStatus, plainStatus, toolbarStatus, trackStatuses, worktreeStatuses } from './agent-status.js';
 import { ignoredPatternsNotice, logAgents, parseAgentPatterns } from './agents.js';
 import { branchRows, labelRow, newBranchStart, switchNotice } from './branches.js';
 import { createBranchesView } from './branches-view.js';
@@ -75,6 +75,7 @@ import {
   unsentCount,
   updateDraft,
 } from './review.js';
+import { CHECK_COMMENTS, messageComments, reviewMessage } from './review-message.js';
 import { commentNode, createReviewBar } from './review-view.js';
 import {
   affectedPages,
@@ -126,7 +127,7 @@ const NO_NOTES = 'There are no notes from your agent.';
 const NO_COMMENTS = 'There are no comments in your review.';
 const NO_ROWS = { positions: [], column: null };
 // the tools before the mode is read: none is active
-const NO_TOOLS = { mode: 'engineering', own: false, choices: {}, on: new Set(), error: null };
+const NO_TOOLS = { mode: 'engineering', own: false, choices: {}, on: new Set(), error: null, reviewInstructions: null };
 // the panes whose labels take the window's words, by their words' keys
 const PANE_LABELS = { log: '#log', details: '#details', diff: '#diff', changes: '#changes' };
 // what arrived, as offers name it, for the switch a target needs
@@ -245,6 +246,7 @@ const reviewBar = createReviewBar(document.querySelector('#review'), {
   onStep: stepComment,
   onShowCurrent: () => goToComment(state.currentComment),
   onSend: sendReview,
+  onCopy: copyMessage,
   onClose: closeReview,
   onDiscard: endReview,
   onKeep: () => {
@@ -401,6 +403,10 @@ const state = {
   // the listed worktrees' agent sessions (null when unread) and the read's failure, and the branch selector's options
   sessions: null,
   statusFailure: null,
+  // the shown folder's last change in seconds (null when none, unread or not asked for), its read's failure, and whether the toolbar says it
+  activity: null,
+  activityFailure: null,
+  activityShown: false,
   options: [],
   selected: null,
   details: null,
@@ -442,7 +448,8 @@ const state = {
   editor: null,
   confirmingClose: false,
   commentReveal: null,
-  sendingReview: false,
+  // while Send Review or Copy as message runs, which each refuses while the other runs
+  reviewBusy: false,
   // the last setReview params tried, so each change reaches the app once
   reviewReported: JSON.stringify({ review: null, drafts: 0 }),
   reviewShareFailure: null,
@@ -516,6 +523,7 @@ const fetchCounts = latest(async (upstream) => parseAheadBehind(await bridge.req
 const fetchTracks = latest(async () => parseTracks(await bridge.request('tracks')));
 const fetchOverview = latest(async (reply) => (await reply).overview);
 const fetchAgentStatus = latest(async () => parseAgentStatus(await bridge.request('agentStatus')));
+const fetchActivity = latest(async () => parseActivity(await bridge.request('activity')));
 const fetchCandidates = latest(async () => (await bridge.request('cleanupCandidates')).candidates);
 const fetchMode = latest(async () => parseModeReply(await bridge.request('mode')));
 const fetchKept = latest(async () => parseKeptState(await bridge.request('keptVersions')));
@@ -725,7 +733,8 @@ function applyTools(modeTools) {
   if (!shown.newBranch) newBranch.close();
   if (!shown.cleanUp) cleanup.close();
   showWorktrees(worktreeOptions(state.worktrees, state.root, state.words));
-  showAgentStatus();
+  if (!isActive(before, 'plainStatus') && active('plainStatus')) loadActivity();
+  else showAgentStatus();
   showSync();
   showNotes();
   showReviewBar();
@@ -1759,23 +1768,80 @@ async function sendReview() {
     showNotice(refusal);
     return;
   }
-  if (state.sendingReview) return;
+  if (state.reviewBusy) return;
   const { review: numbered, sent } = numberDrafts(state.review);
   const params = { review: reviewParams(numbered), sent, drafts: unsentCount(numbered, state.editor) };
-  state.sendingReview = true;
+  state.reviewBusy = true;
   try {
     await bridge.request('sendReview', params);
   } catch (error) {
     showNotice(`Your review couldn't be sent: ${error.message}`, { failure: true });
     return;
   } finally {
-    state.sendingReview = false;
+    state.reviewBusy = false;
   }
-  const carried = new Map(numbered.comments.filter((comment) => sent.includes(comment.number)).map((comment) => [comment.key, comment]));
-  if (state.review?.id === numbered.id) state.review = { ...state.review, comments: state.review.comments.map((comment) => carried.get(comment.key) ?? comment) };
-  if (carried.has(state.editor?.key)) state.editor = null;
-  showNotice('Review sent to your agent.');
+  carryNumbered(numbered.id, numbered.comments.filter((comment) => sent.includes(comment.number)));
+  showNotice(fill(state.words.review.reviewSent, { sentence: CHECK_COMMENTS }), { action: { title: 'Copy', run: copyCheckComments } });
   showReview();
+}
+
+// Copy as message numbers the drafts as Send Review does and stores them, without a Send, then copies the message for its comments
+async function copyMessage() {
+  const copy = messageComments(state.review, state.editor);
+  if (copy.refusal !== undefined) {
+    showNotice(copy.refusal);
+    return;
+  }
+  if (state.reviewBusy) return;
+  state.reviewBusy = true;
+  try {
+    if (copy.numbered) {
+      try {
+        await bridge.request('setReview', { review: reviewParams(copy.review), drafts: unsentCount(copy.review, state.editor) });
+      } catch (error) {
+        showNotice(`Your comments couldn't be numbered: ${error.message}`, { failure: true });
+        return;
+      }
+      carryNumbered(copy.review.id, copy.comments);
+      showReview();
+    }
+    const subjects = new Map([...state.byHash].map(([hash, commit]) => [hash, commit.subject]));
+    const message = reviewMessage(copy.comments, { instructions: state.tools.reviewInstructions, subjects });
+    try {
+      await bridge.request('copyText', { text: message.text });
+    } catch (error) {
+      showNotice(`The message couldn't be copied: ${error.message}`, { failure: true });
+      return;
+    }
+    const action = message.screenshots.length === 0 ? null : { title: 'Copy Screenshots', run: () => copyScreenshots(message.screenshots) };
+    showNotice(fill(state.words.review.messageCopied, { count: copy.comments.length }), { action });
+  } finally {
+    state.reviewBusy = false;
+  }
+}
+
+// the numbered comments replace their drafts while the review is still open; drafts written or deleted meanwhile keep their state
+function carryNumbered(id, comments) {
+  const carried = new Map(comments.map((comment) => [comment.key, comment]));
+  if (state.review?.id === id) state.review = { ...state.review, comments: state.review.comments.map((comment) => carried.get(comment.key) ?? comment) };
+  if (carried.has(state.editor?.key)) state.editor = null;
+}
+
+async function copyScreenshots(paths) {
+  try {
+    const { count } = await bridge.request('copyScreenshots', { paths });
+    showNotice(fill(state.words.review.screenshotsCopied, { count }));
+  } catch (error) {
+    showNotice(error.code === 'screenshotsGone' ? error.message : `The screenshots couldn't be copied: ${error.message}`, { failure: true });
+  }
+}
+
+async function copyCheckComments() {
+  try {
+    await bridge.request('copyText', { text: CHECK_COMMENTS });
+  } catch (error) {
+    showNotice(`The sentence couldn't be copied: ${error.message}`, { failure: true });
+  }
 }
 
 function closeReview() {
@@ -1847,7 +1913,8 @@ function showReviewBar() {
   const at = order.indexOf(state.currentComment);
   const counts = reviewCounts(review);
   const confirming = state.confirmingClose ? unsent : null;
-  reviewBar.show({ position: at === -1 ? null : at + 1, count: order.length, countsText: countsText(counts), drafts: counts.drafts, confirming });
+  const copyable = counts.drafts > 0 || counts.sent > counts.addressed + counts.answered;
+  reviewBar.show({ position: at === -1 ? null : at + 1, count: order.length, countsText: countsText(counts), drafts: counts.drafts, copyable, confirming });
 }
 
 async function reportReview() {
@@ -1927,6 +1994,26 @@ async function loadAgentStatus() {
     state.statusFailure = `The agent statuses couldn't be read: ${error.message}`;
     showNotice(state.statusFailure, { failure: true });
   }
+  loadActivity();
+}
+
+// read while Plain status is on and no session reports a status for the shown folder; a failure shows in the footer once, until a read succeeds
+async function loadActivity() {
+  if (!active('plainStatus') || (state.sessions ?? []).some((session) => session.worktree === state.root)) {
+    state.activity = null;
+  } else {
+    try {
+      state.activity = await fetchActivity();
+      if (state.activityFailure !== null && notice.textContent === state.activityFailure) showNotice('');
+      state.activityFailure = null;
+    } catch (error) {
+      state.activity = null;
+      if (state.activityFailure === null) {
+        state.activityFailure = `The folder's last change couldn't be read: ${error.message}`;
+        showNotice(state.activityFailure, { failure: true });
+      }
+    }
+  }
   showAgentStatus();
 }
 
@@ -1938,14 +2025,22 @@ function showAgentStatus() {
     drafts.redraw(draftsContent(statuses));
   }
   const badge = showStatus(agentStatus, toolbarStatus(statuses, state.root, Date.now(), {}, state.words), active('status'));
-  const sentence = showStatus(agentSentence, plainStatus(statuses, state.root, folderPlaces(), Date.now(), state.words), active('plainStatus'));
+  const plain = plainStatus(statuses, state.root, folderPlaces(), Date.now(), state.words, { lastActivity: state.activity });
+  const sentence = showStatus(agentSentence, plain, active('plainStatus'));
+  state.activityShown = sentence && plain.state === 'activity';
   showTrackStatuses(statuses);
   if (!badge && !sentence) {
     clearInterval(statusTimer);
     statusTimer = null;
   } else {
-    statusTimer ??= setInterval(showAgentStatus, STATUS_INTERVAL);
+    statusTimer ??= setInterval(tickStatus, STATUS_INTERVAL);
   }
+}
+
+// the folder's last change is read again each minute while the toolbar says it, so it counts up and hides after the hour
+function tickStatus() {
+  if (state.activityShown) loadActivity();
+  else showAgentStatus();
 }
 
 function showStatus(node, status, on) {
@@ -3855,6 +3950,7 @@ function reload() {
   const full = overview.isOpen() || drafts.isOpen() ? bridge.request('worktrees', { full: true }) : null;
   load(full);
   loadUncommitted();
+  loadActivity();
   refreshRange();
   if (full !== null) loadOverview(full);
   if (branches.isOpen() && active('switch')) loadTracks();
@@ -3972,6 +4068,7 @@ bridge.onEvent((event) => {
   if (event.type === 'command' && event.name === 'previousNote') stepNote(-1);
   if (event.type === 'command' && event.name === 'addComment') addComment();
   if (event.type === 'command' && event.name === 'sendReview') sendReview();
+  if (event.type === 'command' && event.name === 'copyMessage') copyMessage();
   if (event.type === 'command' && event.name === 'nextComment') stepComment(1);
   if (event.type === 'command' && event.name === 'previousComment') stepComment(-1);
   if (event.type === 'replies') takeReplies();

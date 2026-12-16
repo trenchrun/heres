@@ -144,28 +144,28 @@ Each comment carries what the user saw and the most precise source location Here
 
 ## Agents outside the Claude Code CLI
 
-What Claude's documentation said in December 2026:
+What Claude's documentation said in December 2026, and what Heres' tests found:
 
 | Where the agent runs | What Heres can use |
 |---|---|
 | Claude Code CLI | the plugin, hooks, MCP, channels |
-| Code tab of the Claude desktop app, local session | its own copy of Claude Code, reading the CLI's settings: their hooks, user-scope plugins installed from the app's + menu or the CLI, MCP servers, and `.claude/launch.json` previews; plugin hooks implied but not stated; adding a marketplace in the tab not documented, though one added on claude.ai syncs; channels not documented |
+| Code tab of the Claude desktop app, local session | its own copy of Claude Code, reading the CLI's settings: their hooks, user-scope plugins installed from the app's + menu or the CLI, MCP servers, and `.claude/launch.json` previews; plugin hooks implied but not stated; adding a marketplace in the tab not documented, though one added on claude.ai syncs; channels not documented; tested with Claude Code 2.1.347 and the plugin from Connect…: a local session runs the plugin's hooks, so Heres shows its status, `SessionStart` adds Task commits' instruction and a Send Review arrives with the next prompt, and "Check my Heres comments" loads the skill, reads the review with `read_reviews`, and its `reply_to_review` shows on the card |
 | Cloud sessions, from claude.ai, the desktop app or a phone | the repository's `.claude/settings.json` hooks and `.mcp.json`, and the environment's setup script; the user's own plugins and hooks don't carry over; a project's cloud threads don't run the repository's hooks; work arrives as a pushed branch |
-| Cowork | folders connected to it; the plugins enabled on the claude.ai account, with their skills, hooks, and local MCP servers when the session runs on the Mac; it doesn't read `~/.claude`; git not documented |
-| Claude chat in the desktop app | local MCP servers as standalone `.mcpb` extensions, installed by opening the file; a plugin's local servers are ignored |
+| Cowork | folders connected to it; the plugins enabled on the claude.ai account, added there from a marketplace or a zip upload, with their skills and hooks, and their local MCP servers only when the session runs on the Mac, while new tasks run in the cloud by default; it doesn't read `~/.claude`; git not documented; tested with `Heres.mcpb` and an uploaded zip of the plugin both on: a task ran in the cloud, linked to the Mac and the folder, loaded the plugin's skill, and called Heres' tools on the Mac: `read_reviews` without `repo`, `read_screenshot`, and `reply_to_review`, which shows on the card; it edited the folder through Claude's file tools, but its command, run in Claude's Linux VM on the Mac, failed because the VM couldn't mount the folder, which was in `/tmp`, so it didn't commit; no plugin hook ran on the Mac, so Heres showed no status, and a Send Review didn't arrive with the next prompt; the upload also synced into Claude Code on the Mac as `heres@synced`, from the `My Uploads` marketplace |
+| Claude chat in the desktop app | local MCP servers as standalone `.mcpb` extensions, installed by opening the file, though the directory no longer lists them; a plugin's local servers and hooks are ignored; a tool call ends after 240 seconds, and a result, images included, is capped at about 150,000 characters; tested: a conversation with a folder runs on the Mac, edits the folder, which Plain status shows, and reaches the extension as `local-agent-mode-Heres`, beside `claude-ai`, which lists its tools; `read_reviews` without `repo`, `read_screenshot` and `reply_to_review` work |
 | Cursor, Codex | MCP; hooks vary (their own documentation, not checked) |
 | Lovable, Bolt, v0, Replit | nothing local; they sync to GitHub |
 
-Nothing documented lets a local app put a message into a desktop app or Cowork session; channels are documented for the CLI only.
+Nothing documented lets a local app put a message into a running desktop app or Cowork session: deep links (`claude://code/new?q=…`, `claude://cowork/new?q=…`) open a new session with the prompt filled in, not sent, and channels are documented for the CLI only.
 
 Every agent needs four things:
 
 1. **Versions exist**: see [Versions](#versions).
 2. **Heres sees them**: local folders as today; cloud sessions' and hosted builders' work after Fetch.
 3. **Comments reach the agent**:
-   - The prompt hook: the Claude Code CLI, and the desktop Code tab and Cowork if the plugin's hooks run there.
+   - The prompt hook: the Claude Code CLI and the desktop Code tab. A Cowork task in the cloud doesn't run a plugin's hooks on the Mac.
    - The agent reading them through MCP: Cowork, Claude chat, the desktop Code tab, Cursor. After Send, Heres shows "Tell Claude: *Check my Heres comments*" with a copy button, and the server's instructions do the rest.
-   - Copy as message: anything with a chat box, including cloud sessions and hosted builders.
+   - Copy as message: anything with a chat box, including cloud sessions and hosted builders. Tested in the Code tab, Claude chat and claude.ai in a browser: the message pastes as text, and a screenshot from Copy Screenshots as an image attachment.
    - The [mailbox relay](roadmap.md#mailbox): cloud sessions and phones.
 4. **Replies and status come back**:
    - `reply_to_review` from local MCP clients, and `heres review reply`, as today.
@@ -175,9 +175,9 @@ Every agent needs four things:
 
 Setup:
 
-- The desktop Code tab: the existing plugin, if it loads there.
+- The desktop Code tab: the existing plugin, which Connect… installs for the CLI and the tab alike.
 - Claude chat, and perhaps Cowork: a `Heres.mcpb` in the app, which "Connect to Claude" opens, running the command inside the app.
-- Cloud sessions: a message to paste that asks the agent to add the hooks and the setup script to the repository, since Heres doesn't change files itself.
+- Cloud sessions, in `draft-status`: a message to paste that asks the agent to add the hooks and the setup script to the repository, since Heres doesn't change files itself.
 
 ## Cloud sessions
 
@@ -218,10 +218,7 @@ Needed:
 ## Open
 
 - The modes' names. Names describing what the user sees (Preview, Source) contradict themselves once tools are mixed; names describing the work survive mixing.
-- Tests that settle the table in [Agents outside the Claude Code CLI](#agents-outside-the-claude-code-cli), the first for the reference user:
-  1. The plugin in the desktop app's Code tab: whether it installs from Heres' marketplace there, and whether its hook delivers a Send.
-  2. A Cowork plugin with Heres' MCP server and hooks.
-  3. A `.mcpb` in Claude chat. Claude's documentation says the directory's listings of extensions are deprecated: it lists local servers only inside plugins.
+- Cowork's hooks and tools, in [Agents outside the Claude Code CLI](#agents-outside-the-claude-code-cli). With the plugin uploaded to the claude.ai account, a task in the cloud loads its skill and reaches Heres' tools on the Mac, but runs none of its hooks there. Untested: whether a task that runs on the Mac runs them, and whether `Heres.mcpb` alone serves Cowork's tools.
 - The screenshots' size limit.
 - Quick Look: its views are native, beside the web view, so whether they fit the one scroll, and comments on them take the whole file only.
 
@@ -232,7 +229,7 @@ The `modes` branch is the base of every step: each plan is written and run on it
 - On `modes`, `.claude/run-plan.toml` starts each run from `origin/modes`, and CI runs for `modes` and the pull requests into it. The merge into `main` removes both.
 - Each plan is written in `feature-plans/<id>/` when its work starts, from this list and the plans before it.
 
-A step is **To do** until its plan is written, **Planned** from then until every step of its plan has landed on `modes`, and **Done** after. Steps 2.1 to 2.7 are Product mode for the reference user, after the first test in [Open](#open).
+A step is **To do** until its plan is written, **Planned** from then until every step of its plan has landed on `modes`, and **Done** after. Steps 2.1 to 2.7 are Product mode for the reference user, whose Code tab runs the plugin.
 
 | # | Step | What it brings | Status |
 |---|---|---|---|
@@ -245,12 +242,12 @@ A step is **To do** until its plan is written, **Planned** from then until every
 | 2.6 | [`version-actions`](../feature-plans/version-actions/summary.md) | Save a copy of this version, Get this version back | Done ([#35](https://github.com/trenchrun/heres/pull/35)) |
 | 2.7 | [`setup-without-terminal`](../feature-plans/setup-without-terminal/summary.md) | The setup assistant with the check for git and Connect to Claude, and updates installed in place | Planned |
 | 3 | [`heres-versions`](../feature-plans/heres-versions/summary.md) | Heres' own versions, history for folders without git, and Start tracking this folder | Planned |
-| 4 | `agents-outside-cli` | Reading comments through MCP with "Tell Claude", Copy as message, `Heres.mcpb`, after the second and third tests in [Open](#open) | To do |
+| 4 | `agents-outside-cli` | Reading comments through MCP with "Tell Claude", Copy as message, `Heres.mcpb` | To do |
 | 5.1 | `data-renderers` | A zip reader with the table, settings and notebook renderers | To do |
 | 5.2 | `document-renderers` | The Word document, PDF and slide renderers | To do |
 | 6 | `software-views` | The text the software shows, the agent's screenshots in notes, and screenshots the user drops onto comments | To do |
 | 7 | `server-previews` | Previews from running servers, and screenshots per version | To do |
-| 8 | `draft-status` | Draft status in plain words, only in a draft or part of your site, and replies from cloud sessions by commit trailer | To do |
+| 8 | `draft-status` | Draft status in plain words, only in a draft or part of your site, the setup message for cloud sessions, and replies from cloud sessions by commit trailer | To do |
 | 9 | `mailbox-relay` | The mailbox relay, which carries comments to cloud sessions and later serves Heres Mobile | To do |
 | 10 | `start-preview` | Start Preview, from `launch.json` | To do |
 | 11 | `quick-look` | Quick Look for the other file types, once [Open](#open) settles how its views fit | To do |

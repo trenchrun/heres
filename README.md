@@ -81,16 +81,18 @@ heres --commit HEAD~2  # a commit
 
 You can also open a folder from the app's File menu. [Usage](docs/cli.md) covers the rest.
 
-## Works with Claude Code
+## Works with Claude
 
-The `heres` plugin lets an agent cite history as links that open in Heres, walk you through its changes with notes, read what you've selected and take your review. To connect it, click Connect… under Setup in Heres ▸ Settings…: a sheet says what Claude Code will change before anything does. Or enter these in Claude Code, one at a time; Copy Commands there copies them when Heres doesn't find a `claude` command:
+The `heres` plugin lets an agent cite history as links that open in Heres, walk you through its changes with notes, read what you've selected and take your review. It works in Claude Code and in the Code tab of Claude's desktop app. To connect it, click Connect… under Setup in Heres ▸ Settings…: a sheet says what Claude Code will change before anything does. Or enter these in Claude Code, one at a time; Copy Commands there copies them when Heres doesn't find a `claude` command:
 
 ```
 /plugin marketplace add trenchrun/heres
 /plugin install heres@heres
 ```
 
-[Claude Code](docs/claude-code.md) covers the plugin and the setup without it, and any MCP client can use the same tools through the [MCP server](docs/mcp.md).
+For the chat of Claude's desktop app, Add to Claude App… under Setup adds Heres' tools, and Claude reads your review when you tell it "Check my Heres comments". For any other agent, Copy as Message copies your review as a message to paste into its chat, and Copy Screenshots its screenshots.
+
+[Claude Code](docs/claude-code.md) covers the plugin and the setup without it, [the Claude app](docs/mcp.md#the-claude-app) its extension, and any MCP client can use the same tools through the [MCP server](docs/mcp.md).
 
 ## Privacy
 

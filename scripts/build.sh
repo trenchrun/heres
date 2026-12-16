@@ -35,6 +35,16 @@ cp -R skills "$app/Contents/Resources/skills"
 cp -R plugin/skills/heres "$app/Contents/Resources/skills/heres"
 cp -R plugin "$app/Contents/Resources/plugin"
 
+# the MCP bundle Claude's desktop app installs: a zip with manifest.json at its root, sealed by the app's signature below
+staging="$root/build/mcpb"
+rm -rf "$staging"
+mkdir -p "$staging/server"
+cp mcpb/manifest.json "$staging/manifest.json"
+cp plugin/.claude-plugin/icon.png "$staging/icon.png"
+cp mcpb/server/heres-mcp "$staging/server/heres-mcp"
+chmod 755 "$staging/server/heres-mcp"
+(cd "$staging" && /usr/bin/zip -q -X -r "$app/Contents/Resources/Heres.mcpb" manifest.json icon.png server)
+
 if [[ -n "${HERES_SIGN_IDENTITY:-}" ]]; then
 	sign=(--sign "$HERES_SIGN_IDENTITY" --options runtime --timestamp)
 else

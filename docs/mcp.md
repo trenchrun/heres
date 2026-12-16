@@ -12,6 +12,7 @@ A tool works in the repository containing its `repo` argument, a folder. Without
 | `read_selection` | Returns what is selected in the repository's most recently focused window, or in every worktree open in a window, as `heres selection [--all]` does. |
 | `wait_for_selection` | Waits for the next selection you send with ⌘↩ and returns it, as `heres selection --wait` does. |
 | `read_reviews` | Returns the repository's reviews with their comments still without a reply, or every comment, and takes their Sends, as `heres review [--all]` does. |
+| `read_screenshot` | Returns a review comment's screenshot as a JPEG image. |
 | `wait_for_review` | Waits for the next review you send for the repository with ⇧⌘↩ and returns it, as `heres review --wait` does. |
 | `reply_to_review` | Shows replies on a review's comments, as `heres review reply` does. |
 | `read_worktrees` | Returns the repository's worktree overview, compact or with every field, as `heres worktrees [--all]` does. |
@@ -19,15 +20,35 @@ A tool works in the repository containing its `repo` argument, a folder. Without
 
 The tools take a place as a note does, and check it as `heres notes` does. Their output is the CLI's, within the same [settings](settings.md) and the repository's [mode](settings.md#modes).
 
-A review's comments made in a rendered view carry `quote`, `side`, `page`, `element` and `screenshot`, as [`heres review`](cli.md) prints them. The server's instructions have the agent find such a comment by its quote's text and read its screenshot.
+A review's comments made in a rendered view carry `quote`, `side`, `page`, `element` and `screenshot`, as [`heres review`](cli.md) prints them. The server's instructions have the agent find such a comment by its quote's text and look at its screenshot: by reading the file, or, for an agent that can't read Heres' folder, with `read_screenshot`. That tool returns the screenshot as a JPEG of at most 100,000 bytes, at a smaller size when it doesn't fit, and reads only PNGs in Heres' screenshots folder, named as Heres names them.
 
 A wait takes only a Send made after it starts, and gives up after its `timeout`, 600 seconds by default. Claude Code moves a call still running after 2 minutes to the background, so a wait doesn't hold up the session; a wait reports progress every minute, so the client doesn't end it as idle. A wait the client cancels takes nothing.
 
 The server also offers the selection as the resource `heres://selection`, as `read_selection` returns it. In Claude Code, `@heres:heres://selection` in a prompt attaches it from a hand-added server, and `@plugin:heres:heres:heres://selection` from the plugin's.
 
-[Settings](settings.md) turn off push and each group of tools: the place tools, `open`, `link` and `show_notes`; the selection tools, `read_selection`, `wait_for_selection` and the resource; the review tools, `read_reviews`, `wait_for_review` and `reply_to_review`; and the worktree tools, `read_worktrees`. The server lists only the groups left on, and its instructions, which tell the agent when to use each tool, leave out the rest. Its instructions have the agent cite links unprompted only while Links unprompted is on. The server reads these settings when a session starts it, so a change applies to new sessions.
+[Settings](settings.md) turn off push and each group of tools: the place tools, `open`, `link` and `show_notes`; the selection tools, `read_selection`, `wait_for_selection` and the resource; the review tools, `read_reviews`, `read_screenshot`, `wait_for_review` and `reply_to_review`; and the worktree tools, `read_worktrees`. The server lists only the groups left on, and its instructions, which tell the agent when to use each tool, leave out the rest. Its instructions have the agent cite links unprompted only while Links unprompted is on. The server reads these settings when a session starts it, so a change applies to new sessions.
 
 For clients other than Claude Code, which takes it from the [hook](claude-code.md#claude-code-hooks), the server's instructions also carry Task commits' instruction when the repository of the folder it starts in has it on in its [mode](settings.md#modes).
+
+## Reviews without a project folder
+
+Tell the agent "Check my Heres comments", and it calls `read_reviews`. Without `repo`, `read_reviews` and `wait_for_review` work in the repository of the session's folder when it is in one. Otherwise, `read_reviews` reads the repository of the most recently focused Heres window whose review has the comments asked for, and `wait_for_review` takes the next review you send from any window, with that repository's [mode](settings.md#modes) instructions. The other tools and `heres review` are unchanged.
+
+## Claude's desktop app
+
+Claude's desktop app, its chat and Cowork, known by its `clientInfo.name`, `claude-ai`, or `local-agent-mode-` and the extension's name for the agent that runs its conversations, starts the server without a project folder, ends a tool call after 240 seconds and has no channels. So the server offers it neither wait tool, `wait_for_selection` and `wait_for_review`, nor [push](#push), and its review tools ignore the folder the app starts the server in, as above. Its instructions leave out what it isn't offered.
+
+## The Claude app
+
+Heres carries `Heres.mcpb`, an MCP Bundle that Claude's desktop app installs as an extension, so Claude's chat can use Heres' tools. With Heres in `/Applications` or `~/Applications`, click Add to Claude App… in the Claude app row of [Setup](settings.md#setup), or open it with the Claude app:
+
+```sh
+open -a Claude /Applications/Heres.app/Contents/Resources/Heres.mcpb
+```
+
+Claude's window shows the extension and asks before installing it. The extension runs `heres mcp` from the Heres in `~/Applications`, else in `/Applications`, so it follows the app's updates. With Heres in neither, its server stops with an error saying to move Heres.app to the Applications folder and restart Claude. Remove it in Claude's Settings ▸ Extensions.
+
+In a Claude conversation with a folder, which runs on the Mac and edits the folder's files, "Check my Heres comments" reads your review and the comments' screenshots, and the agent's replies show on the comments. Heres sees the agent's work only from the files it changes. Whether the extension alone reaches Cowork is untested; the roadmap's [Agents outside the Claude Code CLI](modes-roadmap.md#agents-outside-the-claude-code-cli) has what a Cowork task did.
 
 ## Push
 

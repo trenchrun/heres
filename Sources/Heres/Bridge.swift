@@ -13,7 +13,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     enum Event {
         case refresh, shown, workingTree, focusSearch, toggleDiffLayout, toggleUncommitted, toggleWebsite, fetch, pull, getLatest, navigate, sendSelection
         case previousNote, nextNote, replies, addComment, sendReview, previousComment, nextComment, agentStatus, cleanUp, switchBranch, newBranch, modeChanged
-        case keptVersionsChanged
+        case keptVersionsChanged, copyMessage
         case preview(PreviewEvent), previewMark(PreviewSide, PreviewMessage)
     }
 
@@ -101,6 +101,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         case .replies: ["type": "replies"]
         case .addComment: ["type": "command", "name": "addComment"]
         case .sendReview: ["type": "command", "name": "sendReview"]
+        case .copyMessage: ["type": "command", "name": "copyMessage"]
         case .previousComment: ["type": "command", "name": "previousComment"]
         case .nextComment: ["type": "command", "name": "nextComment"]
         case .agentStatus: ["type": "agentStatus"]
@@ -198,6 +199,8 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             return await BridgeReply.worktrees(full: full, on: client)
         case .cleanupCandidates:
             return await BridgeReply.cleanupCandidates(on: client)
+        case .activity:
+            return await BridgeReply.activity(on: client)
         case .contextMenu(let items, let x, let y):
             return .success(["chosen": popUpMenu(items, x: x, y: y).map(JSONValue.string) ?? .null])
         case .revealInFinder(let path):
@@ -305,6 +308,13 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         case .discardScreenshots(let paths):
             Screenshots.delete(screenshots.take(paths))
             return .success([:])
+        case .copyScreenshots(let paths):
+            let existing = screenshots.held(paths).filter { FileManager.default.fileExists(atPath: $0) }
+            guard !existing.isEmpty else {
+                return .failure(code: "screenshotsGone", message: "The screenshots are gone: Heres deletes them when their review or window closes.")
+            }
+            Screenshots.copy(existing, to: .general)
+            return .success(["count": .number(Double(existing.count))])
         case .getBack(let request, let label):
             return await duringAction { await self.getBack(request, label: label) }
         case .undoGetBack(let id):
