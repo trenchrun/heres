@@ -68,7 +68,7 @@ Renderers, shared by both modes, run in the web view with no dependency:
 |---|---|
 | Prose: Markdown, plain text, `.docx` | the whole document in a reading layout with its changes inline, like tracked changes, from the word-diff module; Markdown rendered; a `.docx` is a zip of XML that the web view unpacks itself |
 | Tables: CSV, TSV, `.xlsx` | a grid with changed cells highlighted, and rows added and removed |
-| Settings: JSON, YAML | changes by key in plain words, such as "Price for Cats: 12 → 14", with colors as swatches |
+| Settings: JSON, YAML | changes by key in plain words, such as "prices › cats: 12 → 14", with colors as swatches |
 | Notebooks: `.ipynb` | cells and their outputs, charts included |
 | Images, SVG | side by side, and a slider that blends the two versions |
 | PDFs | pages side by side, as the web view renders them |
@@ -170,13 +170,13 @@ Every agent needs four things:
 4. **Replies and status come back**:
    - `reply_to_review` from local MCP clients, and `heres review reply`, as today.
    - A comment shows that its passage changed in a newer version, so the user sees what was acted on without a reply.
-   - From cloud sessions: Copy as message numbers the comments and asks the agent to add a trailer such as `Heres-Reply: 3 Made it friendlier` to the commit that addresses one. After Fetch, Heres shows it on the comment.
+   - From cloud sessions, in `draft-status`: Copy as message, which numbers the comments, asks the agent to add a trailer such as `Heres-Reply: 3 Made it friendlier` to the commit that addresses one. After Fetch, Heres shows it on the comment.
    - Without hooks, the status comes from file activity, such as "Website changed 2 minutes ago".
 
 Setup:
 
 - The desktop Code tab: the existing plugin, which Connect… installs for the CLI and the tab alike.
-- Claude chat, and perhaps Cowork: a `Heres.mcpb` in the app, which "Connect to Claude" opens, running the command inside the app.
+- Claude chat, and perhaps Cowork: `Heres.mcpb`, which Add to Claude App… opens in the Claude app, running `heres mcp` from the Heres in an Applications folder.
 - Cloud sessions, in `draft-status`: a message to paste that asks the agent to add the hooks and the setup script to the repository, since Heres doesn't change files itself.
 
 ## Cloud sessions
@@ -192,28 +192,21 @@ Setup:
   - Restoring a version writes files, "Start tracking this folder" runs `git init`, and combining a draft merges. Each is an explicit action, like Fetch and Pull. "Save a copy of this version" writes a new file and leaves history alone.
   - Heres' own versions write objects and a private ref in `.git` without a press each time, only in folders where that tool is on.
   - Start Preview runs a project's own command, the first project command Heres runs, only from its button and only as `launch.json` names it.
-  - Besides git, Heres runs `xcode-select --install` from the setup's Install button, the user's `claude` to connect its plugin after saying what changes, and `tar` to unpack an update. It contacts GitHub to check for updates, and replaces its own app only from Install and Relaunch.
+  - Besides git, Heres runs `xcode-select --install` from the setup's Install button, the user's `claude` to connect its plugin after saying what changes, and `tar` to unpack an update. It opens `Heres.mcpb` with the Claude app only from Add to Claude App…, and Claude's window asks before installing it. It contacts GitHub to check for updates, and replaces its own app only from Install and Relaunch.
 - **Git must be installed.** On a fresh Mac, `/usr/bin/git` is a stub that opens Apple's Command Line Tools installer. Heres tells the stub from a real git by checking files, never runs it without the tools behind it, and explains the dialog before its Install button opens it.
 
 ## Setup without a terminal
 
 Release criterion: someone who doesn't program sets Heres up without a terminal. Test it by handing such a person the download and watching without helping.
 
-Downloading and opening Heres needs neither a terminal nor Homebrew: the release's disk image is Developer ID signed and notarized. Setting up Claude Code still does:
+Downloading and opening Heres needs neither a terminal nor Homebrew: the release's disk image is Developer ID signed and notarized. The Mac App Store doesn't fit: its sandbox conflicts with running git, writing Claude Code's plugin folder and linking the command.
 
-1. The `heres` command must be on the PATH Claude Code runs with, or the plugin's hooks report errors.
-2. The plugin is added with `/plugin marketplace add` and `/plugin install`.
-
-The Mac App Store doesn't fit: its sandbox conflicts with running git, writing Claude Code's plugin folder and linking the command.
-
-Needed:
-
-- **A setup assistant** at first launch that asks for a mode, then checks for git and explains the Command Line Tools installer if git is missing, then offers Connect to Claude. Its words and steps follow the chosen mode, and Settings keeps the same controls.
-- **A "Connect to Claude" button** that does what `install.sh` and the `/plugin` commands do, after saying what it will change.
+- **A setup assistant** opens at first launch, while no mode is chosen or while git is missing, and from Heres ▸ Setup Assistant…. It asks for a mode, says to move Heres to Applications when it runs from a place that won't stay, explains the Command Line Tools installer when git is missing, then offers to connect Claude. Its words and steps follow the chosen mode, and Settings keeps the same controls.
+- **Connect…** does what `install.sh` and the `/plugin` commands do, after a sheet saying what it will change.
   - The plugin runs the command inside the app (`Heres.app/Contents/Helpers/heres`) instead of finding it on PATH: nobody in this audience edits a shell profile, and apps opened from the Dock may not see the shell's PATH. Claude Code's link mode installs the plugin as links into the app, which its scripts follow.
-  - When Heres can't find Claude Code to install the plugin itself, the button copies the `/plugin` commands, which the user enters in Claude Code and accepts the plugin's command. Claude Code ignores `--yes` and `--accept-command` inside a session, so an agent can't install it.
-  - For Claude chat, it opens `Heres.mcpb`.
-- **Updates in the app.** Without Homebrew, users never update. Heres checks GitHub Releases and installs a new version in place, after checking its checksum and that its Developer ID team is the running app's, without Sparkle, which would break the no-dependencies rule. Homebrew installs stay Homebrew's.
+  - When Heres can't find Claude Code, Copy Commands copies the `/plugin` commands, which the user enters in Claude Code and accepts the plugin's command. Claude Code ignores `--yes` and `--accept-command` inside a session, so an agent can't install it.
+- **Add to Claude App…** opens `Heres.mcpb` with Claude's desktop app, for Claude chat, when Heres runs from an Applications folder.
+- **Updates in the app.** Without Homebrew, users never update. Heres checks GitHub Releases at launch and daily, and installs a new version in place, after checking its checksum and that its Developer ID team is the running app's, without Sparkle, which would break the no-dependencies rule. Homebrew installs stay Homebrew's.
 
 ## Open
 
@@ -240,11 +233,12 @@ A step is **To do** until its plan is written, **Planned** from then until every
 | 2.4 | [`site-previews`](../feature-plans/site-previews/summary.md) | Static website previews | Done ([#31](https://github.com/trenchrun/heres/pull/31)) |
 | 2.5 | [`rendered-comments`](../feature-plans/rendered-comments/summary.md) | Comments with text, element pins and screenshots | Done ([#32](https://github.com/trenchrun/heres/pull/32)) |
 | 2.6 | [`version-actions`](../feature-plans/version-actions/summary.md) | Save a copy of this version, Get this version back | Done ([#35](https://github.com/trenchrun/heres/pull/35)) |
-| 2.7 | [`setup-without-terminal`](../feature-plans/setup-without-terminal/summary.md) | The setup assistant with the check for git and Connect to Claude, and updates installed in place | Planned |
-| 3 | [`heres-versions`](../feature-plans/heres-versions/summary.md) | Heres' own versions, history for folders without git, and Start tracking this folder | Planned |
-| 4 | `agents-outside-cli` | Reading comments through MCP with "Tell Claude", Copy as message, `Heres.mcpb` | To do |
-| 5.1 | `data-renderers` | A zip reader with the table, settings and notebook renderers | To do |
+| 2.7 | [`setup-without-terminal`](../feature-plans/setup-without-terminal/summary.md) | The setup assistant with the check for git and Connect to Claude, and updates installed in place | Done ([#37](https://github.com/trenchrun/heres/pull/37)) |
+| 3 | [`heres-versions`](../feature-plans/heres-versions/summary.md) | Heres' own versions, history for folders without git, and Start tracking this folder | Done ([#39](https://github.com/trenchrun/heres/pull/39)) |
+| 4 | [`agents-outside-cli`](../feature-plans/agents-outside-cli/summary.md) | Reading comments through MCP with "Tell Claude", Copy as message, `Heres.mcpb` | Done ([#40](https://github.com/trenchrun/heres/pull/40)) |
+| 5.1 | [`data-renderers`](../feature-plans/data-renderers/summary.md) | A zip reader with the table, settings and notebook renderers | Planned |
 | 5.2 | `document-renderers` | The Word document, PDF and slide renderers | To do |
+| 5.3 | `renderer-comments` | Comments on what the data and document renderers show: table cells with their sheet and range, settings with their key, notebook cells, Word paragraphs, PDF pages and slides | To do |
 | 6 | `software-views` | The text the software shows, the agent's screenshots in notes, and screenshots the user drops onto comments | To do |
 | 7 | `server-previews` | Previews from running servers, and screenshots per version | To do |
 | 8 | `draft-status` | Draft status in plain words, only in a draft or part of your site, the setup message for cloud sessions, and replies from cloud sessions by commit trailer | To do |
