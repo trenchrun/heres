@@ -7,8 +7,9 @@ let usage = """
                Records the scripted repo into web/test/fixtures/scripted.json, its note set into scripted-notes.json,
                its work tree after an agent's edits into scripted-edited.json, the Settings page's reply on the
                default settings into settings.json, the modes replies into modes.json, the website repo into
-               website.json, the book repo into book.json, its note set into book-notes.json, and the folder without
-               git, read through its history, into folder.json.
+               website.json, the book repo into book.json, its note set into book-notes.json, the data repo into
+               data.json, its note set into data-notes.json, and the folder without git, read through its history,
+               into folder.json.
            make-fixtures --from <repo> [--commits <n>] [--name <name>]
                Records a repo's refs, log and newest n commits (default 200) into web/dev-fixtures/<name>.json,
                named after the repo's folder by default.
@@ -204,7 +205,12 @@ struct Change {
 
 /// The kinds of file the page shows by a view, from a path's extension ignoring case, as `web/js/file-kinds.js` reads them, and website pages.
 enum FileKind {
-    case document, image, page
+    case document, image, page, table, spreadsheet, settings, notebook
+
+    /// What the page reads to show a file: its whole-file patch, or each side's `content`.
+    enum Read {
+        case patch, content
+    }
 
     init?(path: String) {
         let name = path.split(separator: "/").last ?? ""
@@ -213,7 +219,18 @@ enum FileKind {
         case "md", "markdown", "mdown", "mkd", "mkdn", "txt", "text": self = .document
         case "png", "jpg", "jpeg", "gif", "webp", "bmp", "ico", "tif", "tiff", "avif", "heic", "heif", "svg": self = .image
         case "html", "htm": self = .page
+        case "csv", "tsv", "tab": self = .table
+        case "xlsx", "xlsm": self = .spreadsheet
+        case "json", "jsonc", "yaml", "yml": self = .settings
+        case "ipynb": self = .notebook
         default: return nil
+        }
+    }
+
+    var reads: Read {
+        switch self {
+        case .document, .table, .settings, .notebook: .patch
+        case .image, .page, .spreadsheet: .content
         }
     }
 }
@@ -270,9 +287,9 @@ func recordChanges(of commit: String, against parent: String, with recorder: Rec
         var params: [String: JSONValue] = ["hash": hash, "parent": .string(parent), "path": .string(change.path)]
         if let oldPath = change.oldPath { params["oldPath"] = .string(oldPath) }
         try await recorder.record("fileDiff", params)
-        switch FileKind(path: change.path) {
-        case .document: try await recorder.record("fileDiff", params.merging(["full": .bool(true)]) { $1 })
-        case .image, .page:
+        switch FileKind(path: change.path)?.reads {
+        case .patch: try await recorder.record("fileDiff", params.merging(["full": .bool(true)]) { $1 })
+        case .content:
             if change.hasOldSide { try await recorder.record("content", ["hash": .string(parent), "path": .string(change.oldPath ?? change.path)]) }
             if change.hasNewSide { try await recorder.record("content", ["hash": hash, "path": .string(change.path)]) }
         case nil: break
@@ -296,9 +313,9 @@ func recordUncommitted(against base: String? = nil, with recorder: Recorder) asy
         var params: [String: JSONValue] = ["parent": parent, "path": .string(change.path)]
         if let oldPath = change.oldPath { params["oldPath"] = .string(oldPath) }
         try await recorder.record("uncommittedDiff", params)
-        switch FileKind(path: change.path) {
-        case .document: try await recorder.record("uncommittedDiff", params.merging(["full": .bool(true)]) { $1 })
-        case .image, .page:
+        switch FileKind(path: change.path)?.reads {
+        case .patch: try await recorder.record("uncommittedDiff", params.merging(["full": .bool(true)]) { $1 })
+        case .content:
             if change.hasOldSide { try await recorder.record("content", ["hash": parent, "path": .string(change.oldPath ?? change.path)]) }
             if change.hasNewSide { try await recorder.record("content", ["path": .string(change.path)]) }
         case nil: break
@@ -309,7 +326,7 @@ func recordUncommitted(against base: String? = nil, with recorder: Recorder) asy
     }
     for path in untrackedFiles(status) {
         try await recorder.record("untrackedDiff", ["path": .string(path)])
-        if [.image, .page].contains(FileKind(path: path)) { try await recorder.record("content", ["path": .string(path)]) }
+        if FileKind(path: path)?.reads == .content { try await recorder.record("content", ["path": .string(path)]) }
     }
 }
 
@@ -533,6 +550,40 @@ func recordBook() async throws {
     print("Wrote \(notesFile.path)")
 }
 
+/// Records the data repo's history and uncommitted changes, with its data files' whole-file patches and its workbooks' contents, into the committed fixtures.
+@MainActor
+func recordData() async throws {
+    let repo = try DataRepo.make()
+    defer { try? repo.remove() }
+    let client = try await isolatedClient(repo)
+    let root = URL(fileURLWithPath: client.repo.root)
+    let recorder = Recorder(client: client, name: "data", paths: [root.path: "/fixtures/data", root.deletingLastPathComponent().path: "/fixtures"])
+
+    try await recorder.record("repoInfo")
+    try await recorder.record("refs")
+    try await recorder.record("tracks")
+    for full in [false, true] { try await recorder.record("worktrees", ["full": .bool(full)]) }
+    let all = try commits(try await recorder.record("log", ["scope": .string("all")]))
+    for commit in all { try await recordCommit(commit, with: recorder) }
+    try await recordUncommitted(with: recorder)
+    // an empty listing, which Product mode's timeline reads
+    try await recorder.record("versions")
+
+    guard recorder.failures.isEmpty else {
+        throw ToolError(description: "Requests failed on the data repo:\n" + recorder.failures.joined(separator: "\n"))
+    }
+    let file = webRoot.appendingPathComponent("test/fixtures/data.json")
+    try recorder.write(to: file)
+    print("Wrote \(file.path)")
+
+    let notesFile = webRoot.appendingPathComponent("test/fixtures/data-notes.json")
+    try writeFixture(try dataNotes(hash: { subject in
+        guard let commit = all.first(where: { $0.subject == subject }) else { throw ToolError(description: "The data repo's log has no commit \"\(subject)\".") }
+        return commit.hash
+    }), to: notesFile)
+    print("Wrote \(notesFile.path)")
+}
+
 /// Records the folder without git's history: its versions, each one's changes against the version before, and the unsaved changes.
 @MainActor
 func recordFolder() async throws {
@@ -638,6 +689,24 @@ func bookNotes(hash: (String) throws -> String) throws -> NoteSet {
     ])
 }
 
+/// The mock note set on the data repo's commits, found by subject: notes on a record spanning two lines, a setting, an unchanged setting,
+/// a notebook cell and a workbook.
+func dataNotes(hash: (String) throws -> String) throws -> NoteSet {
+    func note(_ commit: String, file: String, lines: String? = nil, _ text: String) throws -> Note {
+        let anchor = try NoteAnchor(
+            commit: try CommitHash(hash(commit)), uncommitted: false, base: nil, file: try RepoPath(file), lines: try lines.map { try LineRange($0, side: .new) }
+        )
+        return try Note(anchor: anchor, text: text)
+    }
+    return try NoteSet(title: "The data folder's changes", notes: [
+        note("Fix two claim amounts", file: "data/claims.csv", lines: "13-14", "Hazel's claim spans two lines: its status holds a line break, inside quotes."),
+        note("Raise cat prices and add Premium", file: "site/prices.json", lines: "4", "Cats go from **12 to 14** a month, the first rise since launch."),
+        note("Retitle the site and tidy settings", file: "config/site.yaml", lines: "3", "The language stays English: the Dutch site has its own file."),
+        note("Rerun the claims analysis", file: "analysis/claims.ipynb", lines: "118", "The chart now colors each species, matching the site's palette."),
+        note("Update the budget", file: "reports/budget.xlsx", "*Notes* is now *Assumptions*, and Q3's claims have a sheet of their own."),
+    ])
+}
+
 /// Records the Settings page's `settings` reply on the default settings into the committed fixtures.
 func recordSettings() throws {
     let reply = BridgeReply.success(AgentSettings.defaults.replyData(skillsFailure: nil))
@@ -705,6 +774,7 @@ do {
         try await recordScripted()
         try await recordWebsite()
         try await recordBook()
+        try await recordData()
         try await recordFolder()
         try recordSettings()
         try recordModes()

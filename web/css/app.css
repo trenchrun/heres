@@ -3217,7 +3217,8 @@ tr.prose-highlight {
   background: var(--selection);
 }
 
-.prose-mark {
+.prose-mark,
+.table-mark {
   display: inline-block;
   margin-left: 8px;
   padding: 0 5px;
@@ -3592,6 +3593,565 @@ body:has(.comment-editor .comment-input:not(:placeholder-shown)) .prose-change-b
   font-size: 11px;
 }
 
+/* Table view and Spreadsheet view: grids with sticky column letters, row numbers and header row; what isn't the grid keeps to the visible width */
+
+.table-scroll {
+  --table-row: 22px;
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+}
+
+.table-content {
+  width: max-content;
+  min-width: 100%;
+  padding-bottom: 16px;
+  font: 12px/1.4 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+}
+
+.table-content > .diff-notes,
+.table-counts,
+.table-sheet-heading,
+.table-sheets,
+.table-empty,
+.table-span {
+  position: sticky;
+  left: 0;
+  box-sizing: border-box;
+  width: var(--table-visible-width, 100%);
+}
+
+.table-counts,
+.table-sheets,
+.table-empty {
+  padding: 6px 12px;
+  color: var(--fg-dim);
+}
+
+.table-sheet-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  padding: 14px 12px 6px;
+}
+
+.table-sheet-title {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.table-sheet-added {
+  color: var(--status-added);
+}
+
+.table-sheet-removed {
+  color: var(--status-deleted);
+}
+
+.table-sheet-changed,
+.table-sheet-renamed {
+  color: var(--status-renamed);
+}
+
+.table-sheet-counts {
+  color: var(--fg-dim);
+}
+
+.table-sheet-name {
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--fg);
+  font-size: 11px;
+}
+
+.table-sheet-name[aria-pressed='true'] {
+  background: var(--selection);
+}
+
+.table-grid {
+  border-spacing: 0;
+  font: var(--mono);
+}
+
+.table-grid th,
+.table-grid td {
+  box-sizing: border-box;
+  height: var(--table-row);
+  padding: 0 8px;
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  font-weight: normal;
+  text-align: left;
+  white-space: pre;
+}
+
+.table-letters th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--diff-gutter-bg);
+  color: var(--fg-dim);
+  text-align: center;
+}
+
+.table-header > th,
+.table-header > td {
+  position: sticky;
+  top: var(--table-row);
+  z-index: 2;
+  background: var(--bg);
+  font-weight: 600;
+}
+
+.table-grid .table-num {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--diff-gutter-bg);
+  color: var(--fg-dim);
+  text-align: right;
+  user-select: none;
+}
+
+.table-letters .table-corner,
+.table-header > .table-num {
+  left: 0;
+  z-index: 3;
+}
+
+.table-grid .table-row-removed > td,
+.table-grid .table-cell-removed {
+  background: var(--diff-del-bg);
+  color: var(--fg-dim);
+  text-decoration: line-through;
+}
+
+.table-grid .table-row-added > td,
+.table-grid .table-cell-added {
+  background: var(--diff-add-bg);
+}
+
+.table-grid .table-row-removed > .table-num,
+.table-letters .table-cell-removed {
+  background: var(--diff-del-gutter);
+}
+
+.table-grid .table-row-changed > .table-num {
+  color: var(--status-modified);
+  font-weight: 600;
+}
+
+.table-grid .table-row-added > .table-num,
+.table-letters .table-cell-added {
+  background: var(--diff-add-gutter);
+}
+
+.table-old {
+  border-radius: 2px;
+  background: var(--diff-del-word);
+  color: inherit;
+  text-decoration: line-through;
+}
+
+.table-old ~ .table-new {
+  border-radius: 2px;
+  background: var(--diff-add-word);
+}
+
+.table-grid .table-highlight > th,
+.table-grid .table-highlight > td {
+  box-shadow: inset 0 2px var(--accent), inset 0 -2px var(--accent);
+}
+
+.table-grid .table-highlight > :first-child {
+  box-shadow: inset 2px 2px var(--accent), inset 0 -2px var(--accent);
+}
+
+.table-grid .table-highlight > :last-child {
+  box-shadow: inset -2px 2px var(--accent), inset 0 -2px var(--accent);
+}
+
+.table-grid .table-fold-row > td,
+.table-grid .table-cards > td {
+  padding: 0;
+  font: 12px/1.4 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  white-space: normal;
+}
+
+.table-fold {
+  display: block;
+  margin: 3px 8px;
+  padding: 1px 8px;
+  border: 1px dashed var(--border);
+  border-radius: 4px;
+  background: var(--diff-gutter-bg);
+  color: var(--fg-dim);
+  font-size: 11px;
+}
+
+/* Settings view: a JSON or YAML file's changed settings under their parents' headings */
+
+.settings-file-scroll {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+}
+
+.settings-file-content {
+  padding: 0 0 16px;
+  font: 13px/1.5 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+}
+
+.settings-file-content > .diff-notes-top {
+  border-bottom: none;
+}
+
+.settings-file-counts,
+.settings-file-message {
+  padding: 6px 12px;
+  color: var(--fg-dim);
+  font-size: 12px;
+}
+
+.settings-file-group {
+  margin-top: 8px;
+}
+
+.settings-file-heading {
+  padding: 4px 12px 2px;
+  color: var(--fg-dim);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.settings-file-entry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  margin: 0 6px;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+
+.settings-file-headed > .settings-file-entry {
+  padding-left: 18px;
+}
+
+.settings-file-highlight {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.settings-file-key {
+  flex: none;
+  max-width: 40%;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.settings-file-entry > .settings-file-key::after {
+  content: ':';
+}
+
+.settings-file-value {
+  flex: 1 1 12rem;
+  min-width: 0;
+  font: var(--mono);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.settings-file-old,
+.settings-file-new,
+.settings-file-added,
+.settings-file-removed,
+.settings-file-delete,
+.settings-file-insert {
+  border-radius: 2px;
+  color: inherit;
+}
+
+.settings-file-old,
+.settings-file-removed,
+.settings-file-delete {
+  background: var(--diff-del-word);
+  text-decoration: line-through;
+}
+
+.settings-file-new,
+.settings-file-added,
+.settings-file-insert {
+  background: var(--diff-add-word);
+  text-decoration: none;
+}
+
+.settings-file-arrow {
+  color: var(--fg-dim);
+}
+
+.settings-file-empty {
+  color: var(--fg-dim);
+  font-family: -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+}
+
+.settings-file-swatch {
+  display: inline-block;
+  width: 0.9em;
+  height: 0.9em;
+  margin-right: 4px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  vertical-align: -0.1em;
+}
+
+.settings-file-mark {
+  padding: 0 5px;
+  font: 11px/1.6 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  text-decoration: none;
+}
+
+.settings-file-leaves {
+  margin: 2px 0 2px 4px;
+  padding-left: 10px;
+  border-left: 2px solid var(--border);
+}
+
+.settings-file-leaf {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+}
+
+.settings-file-leaf > .settings-file-key {
+  font-weight: normal;
+  color: var(--fg-dim);
+}
+
+.settings-file-leaf > .settings-file-key::after {
+  content: ':';
+}
+
+.settings-file-rest {
+  color: var(--fg-dim);
+  font-family: -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+}
+
+.settings-file-more {
+  display: block;
+  margin: 12px auto 0;
+  padding: 2px 12px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--fg);
+}
+
+/* Notebook view: a notebook's cells with their labels, sources and outputs; removed and added cells and outputs carry a bar */
+
+.notebook-scroll {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+}
+
+.notebook-content {
+  padding: 0 0 16px;
+  font: 13px/1.5 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+}
+
+.notebook-content > .diff-notes-top {
+  border-bottom: none;
+}
+
+.notebook-counts,
+.notebook-message {
+  padding: 6px 12px;
+  color: var(--fg-dim);
+  font-size: 12px;
+}
+
+.notebook-cell {
+  position: relative;
+  margin: 8px 12px;
+  padding: 6px 10px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.notebook-cell::before {
+  position: absolute;
+  top: -1px;
+  bottom: -1px;
+  left: -1px;
+  width: 3px;
+  border-radius: 6px 0 0 6px;
+  content: '';
+}
+
+.notebook-cell-changed::before {
+  background: var(--status-modified);
+}
+
+.notebook-cell-removed {
+  background: var(--diff-del-bg);
+}
+
+.notebook-cell-removed::before {
+  background: var(--status-deleted);
+}
+
+.notebook-cell-added {
+  background: var(--diff-add-bg);
+}
+
+.notebook-cell-added::before {
+  background: var(--status-added);
+}
+
+.notebook-highlight {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+.notebook-label {
+  margin-bottom: 4px;
+  color: var(--fg-dim);
+  font-size: 11px;
+}
+
+.notebook-markdown .prose-document {
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  font-size: 14px;
+}
+
+.notebook-markdown .prose-block:first-child {
+  margin-top: 0;
+}
+
+.notebook-pre {
+  margin: 0;
+  padding: 6px 8px;
+  border-radius: 4px;
+  background: var(--diff-gutter-bg);
+  font: var(--mono);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  tab-size: 4;
+}
+
+.notebook-lines {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  font: var(--mono);
+  line-height: 18px;
+}
+
+.notebook-outputs {
+  display: grid;
+  gap: 6px;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--border);
+}
+
+.notebook-output {
+  position: relative;
+  min-width: 0;
+}
+
+.notebook-output .notebook-pre {
+  background: none;
+  padding: 0 8px;
+}
+
+.notebook-output-removed,
+.notebook-output-added {
+  padding-left: 8px;
+  border-left: 3px solid;
+}
+
+.notebook-output-removed {
+  border-left-color: var(--status-deleted);
+  background: var(--diff-del-bg);
+}
+
+.notebook-output-added {
+  border-left-color: var(--status-added);
+  background: var(--diff-add-bg);
+}
+
+.notebook-stderr {
+  border-radius: 4px;
+  background: var(--error-bg);
+}
+
+.notebook-error-name {
+  padding: 0 8px;
+  color: var(--error);
+  font: var(--mono);
+  font-weight: 600;
+}
+
+.notebook-image {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+.notebook-compare > .image-compare {
+  padding: 4px 0;
+}
+
+.notebook-unshown {
+  padding: 0 8px;
+  color: var(--fg-dim);
+  font-style: italic;
+}
+
+.notebook-delete {
+  background: var(--diff-del-word);
+  color: inherit;
+  text-decoration: line-through;
+}
+
+.notebook-insert {
+  background: var(--diff-add-word);
+  color: inherit;
+  text-decoration: none;
+}
+
+.notebook-fold,
+.notebook-more {
+  display: block;
+  padding: 2px 8px;
+  border: 1px dashed var(--border);
+  border-radius: 4px;
+  background: var(--diff-gutter-bg);
+  color: var(--fg-dim);
+  font-size: 12px;
+  text-align: left;
+}
+
+.notebook-fold {
+  width: calc(100% - 24px);
+  margin: 8px 12px;
+}
+
+.notebook-more {
+  margin: 4px 8px;
+}
+
+.notebook-content > .diff-notes:not(.diff-notes-top) {
+  margin: 0 12px;
+  padding: 0 0 4px;
+}
+
 .changes-section {
   border-bottom: 1px solid var(--border);
 }
@@ -3618,16 +4178,20 @@ body:has(.comment-editor .comment-input:not(:placeholder-shown)) .prose-change-b
   color: var(--fg);
 }
 
-/* an embedded diff view takes its content's height; only long lines scroll, sideways */
+/* an embedded diff view takes its content's height; only long lines scroll, sideways; its sticky cells stack beneath its sticky header */
 
 .diff.embedded .diff-body {
   flex: none;
+  isolation: isolate;
 }
 
 .diff.embedded .diff-scroll,
 .diff.embedded .diff-stack,
 .diff.embedded .prose-scroll,
-.diff.embedded .image-scroll {
+.diff.embedded .image-scroll,
+.diff.embedded .table-scroll,
+.diff.embedded .settings-file-scroll,
+.diff.embedded .notebook-scroll {
   position: static;
   overflow-x: auto;
   overflow-y: hidden;

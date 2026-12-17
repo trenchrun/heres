@@ -139,6 +139,10 @@ test('modeRows gives Engineering a heading per region, a choice row per choice r
     ['fileViews', 'switch', 'readingView', false],
     ['fileViews', 'switch', 'imageCompare', false],
     ['fileViews', 'switch', 'svgCompare', false],
+    ['fileViews', 'switch', 'tableView', false],
+    ['fileViews', 'switch', 'spreadsheetView', false],
+    ['fileViews', 'switch', 'settingsView', false],
+    ['fileViews', 'switch', 'notebookView', false],
     ['fileViews', 'switch', 'sitePreview', false],
     ['workingState', 'switch', 'uncommitted', true],
     ['workingState', 'switch', 'unsaved', false],
@@ -215,6 +219,10 @@ test('modeRows heads File views after Changes and describes its switches', () =>
     ['Reading view', 'Text files as documents to read, with their changes marked inline.'],
     ['Image compare', 'Images side by side, or blended with a slider.'],
     ['SVG compare', 'SVG files drawn side by side, or blended with a slider.'],
+    ['Table view', 'CSV and TSV files as a grid, with changed cells highlighted and rows and columns added and removed.'],
+    ['Spreadsheet view', 'Excel workbooks as grids, sheet by sheet, with changed cells highlighted.'],
+    ['Settings view', 'JSON and YAML files as a list of the settings that changed, with colors as swatches.'],
+    ['Notebook view', 'Jupyter notebooks as their cells and outputs, charts included, with changes marked.'],
     ['Website preview', "A site's pages before and after what's selected, from the folder holding its index.html, in place of the changes."],
   ]);
 });

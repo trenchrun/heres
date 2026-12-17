@@ -3,15 +3,28 @@
 import { MODE_NAMES, isActive } from './tools.js';
 import { fill } from './words.js';
 
-/** @typedef {'markdown'|'text'|'image'|'svg'|'other'} Kind */
+/** @typedef {'markdown'|'text'|'image'|'svg'|'table'|'spreadsheet'|'settings'|'notebook'|'other'} Kind */
 
 const KINDS = new Map([
   ...['md', 'markdown', 'mdown', 'mkd', 'mkdn'].map((extension) => [extension, 'markdown']),
   ...['txt', 'text'].map((extension) => [extension, 'text']),
   ...['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'ico', 'tif', 'tiff', 'avif', 'heic', 'heif'].map((extension) => [extension, 'image']),
   ['svg', 'svg'],
+  ...['csv', 'tsv', 'tab'].map((extension) => [extension, 'table']),
+  ...['xlsx', 'xlsm'].map((extension) => [extension, 'spreadsheet']),
+  ...['json', 'jsonc', 'yaml', 'yml'].map((extension) => [extension, 'settings']),
+  ['ipynb', 'notebook'],
 ]);
-const TOOLS = { markdown: 'renderedMarkdown', text: 'readingView', image: 'imageCompare', svg: 'svgCompare' };
+const TOOLS = {
+  markdown: 'renderedMarkdown',
+  text: 'readingView',
+  image: 'imageCompare',
+  svg: 'svgCompare',
+  table: 'tableView',
+  spreadsheet: 'spreadsheetView',
+  settings: 'settingsView',
+  notebook: 'notebookView',
+};
 const TYPES = {
   png: 'image/png',
   jpg: 'image/jpeg',
@@ -28,12 +41,18 @@ const TYPES = {
   svg: 'image/svg+xml',
 };
 const NO_VIEW = new Set(['submodule', 'lfs', 'repository']);
+// the kinds whose views read text, which a file git reads as binary doesn't offer
+const TEXT_KINDS = new Set(['markdown', 'text', 'table', 'settings', 'notebook']);
 // each kind's chooser labels, without and with its view, and title, by key in the words' views group
 const CHOOSERS = {
   markdown: { off: 'lines', on: 'rendered', title: 'markdownTitle' },
   text: { off: 'lines', on: 'reading', title: 'textTitle' },
   image: { off: 'info', on: 'compare', title: 'imageTitle' },
   svg: { off: 'code', on: 'compare', title: 'svgTitle' },
+  table: { off: 'lines', on: 'table', title: 'tableTitle' },
+  spreadsheet: { off: 'info', on: 'table', title: 'spreadsheetTitle' },
+  settings: { off: 'lines', on: 'settings', title: 'settingsTitle' },
+  notebook: { off: 'lines', on: 'notebook', title: 'notebookTitle' },
 };
 
 /** The kind of a change's file from its path's extension, ignoring case: the new path, or the old one for a deletion. */
@@ -41,7 +60,7 @@ export function fileKind(change) {
   return KINDS.get(extension(change.path)) ?? 'other';
 }
 
-/** The switch that shows a kind with its view: renderedMarkdown, readingView, imageCompare, svgCompare, or null for other. */
+/** The switch that shows a kind with its view, such as renderedMarkdown or tableView, or null for a kind without a view. */
 export function viewTool(kind) {
   return TOOLS[kind] ?? null;
 }
@@ -51,10 +70,11 @@ export function imageType(path) {
   return Object.hasOwn(TYPES, extension(path)) ? TYPES[extension(path)] : null;
 }
 
-/** Whether a change's header offers its kind's view, by `classify`'s result: not for other files, submodules, LFS pointers, repositories or binary prose. */
+/** Whether a header offers a kind's view by `classify`'s result: not for submodules, LFS pointers, repositories or binary text; workbooks only binary. */
 export function offersView(kind, result) {
   if (viewTool(kind) === null || NO_VIEW.has(result.state)) return false;
-  return !(result.state === 'binary' && (kind === 'markdown' || kind === 'text'));
+  if (kind === 'spreadsheet') return result.state === 'binary';
+  return !(result.state === 'binary' && TEXT_KINDS.has(kind));
 }
 
 /** The header's chooser for a change in the window's tools: its switch, two options with labels, the chosen one and a title; null when it doesn't show. */

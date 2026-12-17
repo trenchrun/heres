@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { findPatch, parsePatch } from '../js/diff-parse.js';
-import { foldItems, itemOfRow, proseDiff } from '../js/prose-diff.js';
+import { foldItems, itemOfRow, proseDiff, wholeSides } from '../js/prose-diff.js';
 import { loadFixtures, recordedDiff } from './helpers.js';
 
 const book = loadFixtures('book');
@@ -393,4 +393,27 @@ test('the first version of notes.txt is an added file', () => {
   const prose = recordedProse('Start the book', 'notes.txt', 'text');
 
   assert.deepEqual([prose.status, prose.items.length], ['added', 3]);
+});
+
+test('wholeSides rebuilds a changed file\'s sides, each line with the hunk row showing it', () => {
+  assert.deepEqual(wholeSides(patch(' # Title', '-old line', '+new line', '+added', ' end')), {
+    old: { text: '# Title\nold line\nend\n', rows: [0, 1, 4] },
+    new: { text: '# Title\nnew line\nadded\nend\n', rows: [0, 2, 3, 4] },
+  });
+});
+
+test('wholeSides gives an added file an empty old side and a deleted file an empty new side', () => {
+  assert.deepEqual(wholeSides(patch('+a', '+b')), { old: { text: '', rows: [] }, new: { text: 'a\nb\n', rows: [0, 1] } });
+  assert.deepEqual(wholeSides(patch('-a', '-')), { old: { text: 'a\n\n', rows: [0, 1] }, new: { text: '', rows: [] } });
+});
+
+test('wholeSides drops each line\'s trailing CR', () => {
+  assert.deepEqual(wholeSides(patch(' a\r', '-b\r', '+c\r')).new, { text: 'a\nc\n', rows: [0, 2] });
+});
+
+test('wholeSides is null for a patch with two hunks, and for a binary file', () => {
+  const two = parsePatch('diff --git a/f.csv b/f.csv\n--- a/f.csv\n+++ b/f.csv\n@@ -1,1 +1,1 @@\n-a\n+b\n@@ -9,1 +9,1 @@\n-c\n+d\n')[0];
+
+  assert.equal(wholeSides(two), null);
+  assert.equal(wholeSides({ ...patch(' a'), binary: true, hunks: [] }), null);
 });

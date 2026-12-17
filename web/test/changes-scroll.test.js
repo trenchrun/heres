@@ -117,9 +117,34 @@ test('estimatedHeight grows with a line diff\'s changed lines', () => {
   assert.ok(estimatedHeight(change('a.js', { added: 10, deleted: 0 }), 'lines', SCREEN) > estimatedHeight(change('a.js'), 'lines', SCREEN));
 });
 
+for (const view of ['table', 'settings', 'notebook']) {
+  test(`estimatedHeight of a ${view} view grows with its changed lines`, () => {
+    assert.ok(estimatedHeight(change('f', { added: 10, deleted: 2 }), view, SCREEN) > estimatedHeight(change('f'), view, SCREEN));
+  });
+}
+
+test('estimatedHeight of a table is a grid row per changed line and the counts line, above the least height', () => {
+  const height = (added) => estimatedHeight(change('f.csv', { added, deleted: 0 }), 'table', SCREEN);
+
+  assert.ok(height(1) > 60);
+  assert.equal(height(3) - height(2), height(2) - height(1));
+});
+
+test('a table\'s grid row is shorter than a document\'s line, and a settings entry no taller than a grid row', () => {
+  const at = (view, added) => estimatedHeight(change('f', { added, deleted: 0 }), view, 10_000);
+  const height = (view) => at(view, 8) - at(view, 4);
+
+  assert.ok(height('table') < height('prose'));
+  assert.ok(height('settings') <= height('table'));
+  assert.equal(height('notebook'), height('prose'));
+});
+
 for (const [name, fields, view] of [
   ['a line diff', { added: 5000, deleted: 5000 }, 'lines'],
   ['a document', { added: 400, deleted: 0 }, 'prose'],
+  ['a table', { added: 400, deleted: 0 }, 'table'],
+  ['a settings file', { added: 400, deleted: 0 }, 'settings'],
+  ['a notebook', { added: 400, deleted: 0 }, 'notebook'],
   ['an untracked file without counts', { added: null, deleted: null, untracked: true }, 'lines'],
 ]) {
   test(`estimatedHeight of ${name} is at most one screen`, () => {
@@ -132,6 +157,7 @@ for (const [name, fields, view] of [
   ['a binary file', { added: null, deleted: null }, 'lines'],
   ['an image', { added: null, deleted: null }, 'image'],
   ['a one-line document', { added: 1, deleted: 0 }, 'prose'],
+  ['a workbook', { added: null, deleted: null }, 'table'],
 ]) {
   test(`estimatedHeight of ${name} is a body between the least height and a screen`, () => {
     const height = estimatedHeight(change('f', fields), view, SCREEN);

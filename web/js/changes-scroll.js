@@ -9,10 +9,15 @@ import { buildTree } from './file-tree.js';
 // the most sections shown before "Show N more files"
 const SECTION_CAP = 300;
 const MAX_LOADING = 4;
-// estimated heights in pixels: a diff row, a document's changed line, a state's or an image's body, and the least a body takes
+// estimated heights in pixels: a diff row, a document's changed line, a grid row and the letters and header rows above a grid, a settings entry,
+// a counts line, a state's or an image's body, and the least a body takes
 const ROW = 18;
 const CONTEXT_ROWS = 8;
 const PROSE_LINE = 28;
+const GRID_ROW = 22;
+const GRID_EDGE = 2;
+const ENTRY = 22;
+const COUNTS = 30;
 const STATE = 120;
 const IMAGE = 360;
 const MIN_HEIGHT = 60;
@@ -58,13 +63,15 @@ export function toLoad(boxes, { top, height }, { loaded, loading }) {
     .map(({ key }) => key);
 }
 
-/** A section body's estimated height in pixels before it loads, from its line counts and `view` (`lines`, `prose` or `image`), at most `screen`. */
+/** A section body's estimated height in pixels before it loads, from its line counts and `view`, such as `lines` or `table`, at most `screen`. */
 export function estimatedHeight(change, view, screen) {
   const lines = change.added === null ? null : change.added + change.deleted;
   let height = (lines + CONTEXT_ROWS) * ROW;
   if (view === 'image') height = IMAGE;
   else if (lines === null) height = change.untracked ? screen : STATE;
-  else if (view === 'prose') height = lines * PROSE_LINE + STATE;
+  else if (view === 'prose' || view === 'notebook') height = lines * PROSE_LINE + STATE;
+  else if (view === 'table') height = (lines + GRID_EDGE) * GRID_ROW + COUNTS;
+  else if (view === 'settings') height = lines * ENTRY + COUNTS;
   return Math.min(Math.max(height, MIN_HEIGHT), screen);
 }
 

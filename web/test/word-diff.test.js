@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { diffTokens, editSegments, MIN_SIMILARITY, pairLines, tokenize } from '../js/word-diff.js';
+import { diffTokens, editScript, editSegments, MIN_SIMILARITY, pairLines, tokenize } from '../js/word-diff.js';
 
 const hunk = (...lines) => ({ lines: lines.map((line) => ({ kind: line[0], text: line.slice(1) })) });
 
@@ -147,4 +147,32 @@ test('editSegments\' segments join back to each side\'s text', () => {
 
 test('MIN_SIMILARITY is the share pairLines needs to highlight a pair', () => {
   assert.equal(MIN_SIMILARITY, 0.4);
+});
+
+const flagged = (script) => ({ removed: [...script.removed], added: [...script.added] });
+
+test('editScript flags the strings a shortest edit script removes and adds, comparing whole items', () => {
+  const script = editScript(['C-1001', 'C-1002', 'C-1003', 'C-1004'], ['C-1001', 'C-1003', 'C-1003b', 'C-1004', 'C-1005']);
+
+  assert.deepEqual(flagged(script), { removed: [0, 1, 0, 0], added: [0, 0, 1, 0, 1] });
+});
+
+test('editScript of equal or empty arrays flags nothing, and of one empty side flags the other whole', () => {
+  assert.deepEqual(flagged(editScript(['a', 'b'], ['a', 'b'])), { removed: [0, 0], added: [0, 0] });
+  assert.deepEqual(flagged(editScript([], [])), { removed: [], added: [] });
+  assert.deepEqual(flagged(editScript([], ['a', 'b'])), { removed: [], added: [1, 1] });
+  assert.deepEqual(flagged(editScript(['a'], [])), { removed: [1], added: [] });
+});
+
+test('editScript compares numbers and tokens alike', () => {
+  assert.deepEqual(flagged(editScript([1, 2, 3], [1, 3, 4])), { removed: [0, 1, 0], added: [0, 0, 1] });
+  assert.deepEqual(flagged(editScript(tokenize('the grey houses'), tokenize('the slate houses'))), { removed: [0, 0, 1, 0, 0], added: [0, 0, 1, 0, 0] });
+});
+
+test('editScript gives null when the script needs more than maxEdits edits, and the script at exactly maxEdits', () => {
+  const [a, b] = [['a', 'b', 'c', 'd'], ['a', 'x', 'c', 'y']];
+
+  assert.deepEqual(flagged(editScript(a, b, 4)), { removed: [0, 1, 0, 1], added: [0, 1, 0, 1] });
+  assert.equal(editScript(a, b, 3), null);
+  assert.deepEqual(flagged(editScript(a, a, 0)), { removed: [0, 0, 0, 0], added: [0, 0, 0, 0] });
 });

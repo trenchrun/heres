@@ -13,6 +13,10 @@ test('each extension gives its kind, ignoring case', () => {
     text: ['txt', 'text', 'TXT'],
     image: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'ico', 'tif', 'tiff', 'avif', 'heic', 'heif', 'PNG', 'JpEg'],
     svg: ['svg', 'SVG'],
+    table: ['csv', 'tsv', 'tab', 'CSV', 'Tsv'],
+    spreadsheet: ['xlsx', 'xlsm', 'XLSX'],
+    settings: ['json', 'jsonc', 'yaml', 'yml', 'JSON', 'YmL'],
+    notebook: ['ipynb', 'IPYNB'],
   };
   for (const [kind, extensions] of Object.entries(kinds)) {
     for (const extension of extensions) assert.equal(fileKind(change(`docs/file.${extension}`)), kind, extension);
@@ -28,6 +32,8 @@ test('other extensions, no extension and dotfiles are other', () => {
 test('a deletion takes its kind from its old path, and a rename from its new path', () => {
   assert.equal(fileKind(change('images/sketch.jpg', { status: 'D' })), 'image');
   assert.equal(fileKind(change('notes.txt', { status: 'R', oldPath: 'notes.md' })), 'text');
+  assert.equal(fileKind(change('data/claims.csv', { status: 'D' })), 'table');
+  assert.equal(fileKind(change('site/prices.yaml', { status: 'R', oldPath: 'site/prices.json' })), 'settings');
 });
 
 test('each kind has its view\'s switch, and other has none', () => {
@@ -35,6 +41,10 @@ test('each kind has its view\'s switch, and other has none', () => {
   assert.equal(viewTool('text'), 'readingView');
   assert.equal(viewTool('image'), 'imageCompare');
   assert.equal(viewTool('svg'), 'svgCompare');
+  assert.equal(viewTool('table'), 'tableView');
+  assert.equal(viewTool('spreadsheet'), 'spreadsheetView');
+  assert.equal(viewTool('settings'), 'settingsView');
+  assert.equal(viewTool('notebook'), 'notebookView');
   assert.equal(viewTool('other'), null);
 });
 
@@ -67,11 +77,24 @@ test('a header offers its kind\'s view for every diff state but submodules, LFS 
   }
 });
 
-test('a binary image or SVG offers its view, and binary Markdown or text doesn\'t', () => {
+test('a binary image or SVG offers its view, and binary Markdown, text or a binary table doesn\'t', () => {
   assert.equal(offersView('image', { state: 'binary' }), true);
   assert.equal(offersView('svg', { state: 'binary' }), true);
   assert.equal(offersView('markdown', { state: 'binary' }), false);
   assert.equal(offersView('text', { state: 'binary' }), false);
+  assert.equal(offersView('table', { state: 'binary' }), false);
+});
+
+test('a table offers its view as text does, but not as a Git LFS pointer, a submodule or a repository', () => {
+  for (const state of ['text', 'large', 'empty', 'modeOnly', 'unchangedRename']) assert.equal(offersView('table', { state }), true, state);
+  for (const state of ['submodule', 'lfs', 'repository']) assert.equal(offersView('table', { state }), false, state);
+});
+
+test('a spreadsheet offers its view only while git reads it as binary', () => {
+  assert.equal(offersView('spreadsheet', { state: 'binary' }), true);
+  for (const state of ['text', 'large', 'empty', 'modeOnly', 'unchangedRename', 'submodule', 'lfs', 'repository']) {
+    assert.equal(offersView('spreadsheet', { state }), false, state);
+  }
 });
 
 test('other files never offer a view', () => {
@@ -190,4 +213,115 @@ test('the chooser doesn\'t show for an image or SVG that is a Git LFS pointer, a
     assert.equal(chooserState(change('cover.png'), { state }, on, WORDS.gitTerms), null, `image ${state}`);
     assert.equal(chooserState(change('map.svg'), { state }, on, WORDS.gitTerms), null, `svg ${state}`);
   }
+});
+
+test('a CSV or TSV file\'s chooser offers Diff or Lines, and Table', () => {
+  assert.deepEqual(chooserState(change('data/claims.csv'), TEXT, tools('engineering'), WORDS.gitTerms), {
+    tool: 'tableView',
+    on: false,
+    options: [
+      { on: false, label: 'Diff' },
+      { on: true, label: 'Table' },
+    ],
+    title: 'CSV and TSV files show this way in Engineering mode.',
+  });
+  assert.deepEqual(chooserState(change('data/breeds.tsv'), TEXT, tools('product', ['tableView']), WORDS.plainWords), {
+    tool: 'tableView',
+    on: true,
+    options: [
+      { on: false, label: 'Lines' },
+      { on: true, label: 'Table' },
+    ],
+    title: 'CSV and TSV files show this way in Product mode.',
+  });
+});
+
+test('a workbook\'s chooser offers Info or Details, and Table', () => {
+  const binary = { state: 'binary' };
+  assert.deepEqual(chooserState(change('reports/budget.xlsx'), binary, tools('engineering', ['spreadsheetView']), WORDS.gitTerms), {
+    tool: 'spreadsheetView',
+    on: true,
+    options: [
+      { on: false, label: 'Info' },
+      { on: true, label: 'Table' },
+    ],
+    title: 'Excel workbooks show this way in Engineering mode.',
+  });
+  assert.deepEqual(chooserState(change('reports/budget.xlsm', { status: 'A' }), binary, tools('product'), WORDS.plainWords), {
+    tool: 'spreadsheetView',
+    on: false,
+    options: [
+      { on: false, label: 'Details' },
+      { on: true, label: 'Table' },
+    ],
+    title: 'Excel workbooks show this way in Product mode.',
+  });
+});
+
+test('the chooser doesn\'t show for a binary or LFS table, or a workbook git reads as text', () => {
+  const on = tools('product', ['tableView', 'spreadsheetView']);
+  for (const state of ['binary', 'lfs']) assert.equal(chooserState(change('data/claims.csv'), { state }, on, WORDS.gitTerms), null, state);
+  for (const state of ['text', 'lfs']) assert.equal(chooserState(change('reports/budget.xlsx'), { state }, on, WORDS.gitTerms), null, state);
+});
+
+test('a settings file offers its view as text does, but not as binary, a Git LFS pointer, a submodule or a repository', () => {
+  for (const state of ['text', 'large', 'empty', 'modeOnly', 'unchangedRename']) assert.equal(offersView('settings', { state }), true, state);
+  for (const state of ['binary', 'submodule', 'lfs', 'repository']) assert.equal(offersView('settings', { state }), false, state);
+});
+
+test('a JSON or YAML file\'s chooser offers Diff or Lines, and Settings', () => {
+  assert.deepEqual(chooserState(change('site/prices.json'), TEXT, tools('engineering', ['settingsView']), WORDS.gitTerms), {
+    tool: 'settingsView',
+    on: true,
+    options: [
+      { on: false, label: 'Diff' },
+      { on: true, label: 'Settings' },
+    ],
+    title: 'JSON and YAML files show this way in Engineering mode.',
+  });
+  assert.deepEqual(chooserState(change('config/site.yaml'), { state: 'large' }, tools('product'), WORDS.plainWords), {
+    tool: 'settingsView',
+    on: false,
+    options: [
+      { on: false, label: 'Lines' },
+      { on: true, label: 'Settings' },
+    ],
+    title: 'JSON and YAML files show this way in Product mode.',
+  });
+});
+
+test('the chooser doesn\'t show for a binary or LFS settings file', () => {
+  const on = tools('product', ['settingsView']);
+  for (const state of ['binary', 'lfs']) assert.equal(chooserState(change('site/prices.json'), { state }, on, WORDS.gitTerms), null, state);
+});
+
+test('a notebook offers its view as text does, but not as binary, a Git LFS pointer, a submodule or a repository', () => {
+  for (const state of ['text', 'large', 'empty', 'modeOnly', 'unchangedRename']) assert.equal(offersView('notebook', { state }), true, state);
+  for (const state of ['binary', 'submodule', 'lfs', 'repository']) assert.equal(offersView('notebook', { state }), false, state);
+});
+
+test('a notebook\'s chooser offers Diff or Lines, and Notebook', () => {
+  assert.deepEqual(chooserState(change('analysis/claims.ipynb'), TEXT, tools('engineering', ['notebookView']), WORDS.gitTerms), {
+    tool: 'notebookView',
+    on: true,
+    options: [
+      { on: false, label: 'Diff' },
+      { on: true, label: 'Notebook' },
+    ],
+    title: 'Jupyter notebooks show this way in Engineering mode.',
+  });
+  assert.deepEqual(chooserState(change('analysis/claims.ipynb'), { state: 'large' }, tools('product'), WORDS.plainWords), {
+    tool: 'notebookView',
+    on: false,
+    options: [
+      { on: false, label: 'Lines' },
+      { on: true, label: 'Notebook' },
+    ],
+    title: 'Jupyter notebooks show this way in Product mode.',
+  });
+});
+
+test('the chooser doesn\'t show for a binary or LFS notebook', () => {
+  const on = tools('product', ['notebookView']);
+  for (const state of ['binary', 'lfs']) assert.equal(chooserState(change('analysis/claims.ipynb'), { state }, on, WORDS.gitTerms), null, state);
 });

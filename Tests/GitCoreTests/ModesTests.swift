@@ -15,7 +15,8 @@ private func stored(_ url: URL) throws -> [String: JSONValue] {
     try JSONDecoder().decode([String: JSONValue].self, from: Data(contentsOf: url))
 }
 
-private let fileViews = ["renderedMarkdown", "readingView", "imageCompare", "svgCompare", "sitePreview"]
+private let dataViews = ["tableView", "spreadsheetView", "settingsView", "notebookView"]
+private let fileViews = ["renderedMarkdown", "readingView", "imageCompare", "svgCompare"] + dataViews + ["sitePreview"]
 private let switches = fileViews + [
     "uncommitted", "unsaved", "keptVersions", "worktrees", "drafts", "ranges", "status", "plainStatus", "notes", "selection", "reviews", "screenshots",
     "taskCommits", "plainReplies", "fetch", "pull", "getLatest", "switch", "newBranch", "cleanUp", "getBack", "saveCopy",
@@ -25,7 +26,9 @@ private let engineeringOff = Set(fileViews).union([
     "unsaved", "keptVersions", "drafts", "plainStatus", "getLatest", "taskCommits", "plainReplies", "screenshots", "getBack", "saveCopy",
 ])
 private let engineeringOn = Set(switches).subtracting(engineeringOff)
-private let productOff: Set = ["uncommitted", "worktrees", "ranges", "status", "selection", "fetch", "pull", "switch", "newBranch", "cleanUp"]
+private let productOff: Set = [
+    "uncommitted", "worktrees", "ranges", "status", "selection", "fetch", "pull", "switch", "newBranch", "cleanUp",
+]
 private let productChoices: [ToolRegion: String] = [.words: "plainWords", .history: "timeline", .details: "timelineCard", .changes: "whatChanged"]
 private let bothReviewSentences = "The user asks for replies in plain words, without code, file names or git terms. "
     + "The user asks you to commit once every comment has its reply."
@@ -36,7 +39,8 @@ private let bothReviewSentences = "The user asks for replies in plain words, wit
             "gitTerms", "plainWords", "laneGraph", "timeline", "commitPane", "timelineCard", "lineDiff", "whatChanged",
         ] + switches)
         #expect(ToolCatalog.tools.map(\.region) == [
-            .words, .words, .history, .history, .details, .details, .changes, .changes, .fileViews, .fileViews, .fileViews, .fileViews, .fileViews,
+            .words, .words, .history, .history, .details, .details, .changes, .changes,
+            .fileViews, .fileViews, .fileViews, .fileViews, .fileViews, .fileViews, .fileViews, .fileViews, .fileViews,
             .workingState, .workingState, .workingState, .workingState, .workingState, .workingState,
             .agent, .agent, .agent, .agent, .agent, .agent, .agent, .agent, .actions, .actions, .actions, .actions, .actions, .actions, .actions, .actions,
         ])
@@ -93,6 +97,18 @@ private let bothReviewSentences = "The user asks for replies in plain words, wit
         #expect(Mode.allCases.map { ToolCatalog.defaults($0).on.intersection(["getBack", "saveCopy"]) } == [[], ["getBack", "saveCopy"]])
     }
 
+    @Test func theTableViewsAreOnInProductOnly() {
+        #expect(Mode.allCases.map { ToolCatalog.defaults($0).on.intersection(["tableView", "spreadsheetView"]) } == [[], ["tableView", "spreadsheetView"]])
+    }
+
+    @Test func theSettingsViewIsOnInProductOnly() {
+        #expect(Mode.allCases.map { ToolCatalog.defaults($0).on.contains("settingsView") } == [false, true])
+    }
+
+    @Test func theNotebookViewIsOnInProductOnly() {
+        #expect(Mode.allCases.map { ToolCatalog.defaults($0).on.contains("notebookView") } == [false, true])
+    }
+
     @Test func aScreenshotCostsTheVisualTokensOfTheSizeCap() {
         #expect([AgentCosts.screenshotWidth, AgentCosts.screenshotHeight, AgentCosts.screenshotTokens] == [1_200, 900, 43 * 33] as [Int])
     }
@@ -115,6 +131,10 @@ private let bothReviewSentences = "The user asks for replies in plain words, wit
 
     @Test func validateAcceptsTheFileViews() throws {
         try ToolCatalog.validate(["renderedMarkdown": .bool(true), "readingView": .bool(false), "imageCompare": .bool(true), "svgCompare": .bool(true)])
+    }
+
+    @Test func validateAcceptsTheDataViews() throws {
+        try ToolCatalog.validate(["tableView": .bool(true), "spreadsheetView": .bool(false), "settingsView": .bool(true), "notebookView": .bool(false)])
     }
 
     @Test func validateAcceptsTheNewSwitches() throws {
@@ -428,8 +448,9 @@ private let bothReviewSentences = "The user asks for replies in plain words, wit
                 ]),
                 "on": .array(
                     [
-                        "drafts", "getBack", "getLatest", "imageCompare", "keptVersions", "plainReplies", "plainStatus", "readingView", "renderedMarkdown",
-                        "reviews", "saveCopy", "screenshots", "sitePreview", "svgCompare", "taskCommits", "unsaved",
+                        "drafts", "getBack", "getLatest", "imageCompare", "keptVersions", "notebookView", "plainReplies", "plainStatus", "readingView",
+                        "renderedMarkdown", "reviews", "saveCopy", "screenshots", "settingsView", "sitePreview", "spreadsheetView", "svgCompare", "tableView",
+                        "taskCommits", "unsaved",
                     ].map(JSONValue.string)
                 ),
                 "error": .null, "reviewInstructions": .string(bothReviewSentences),

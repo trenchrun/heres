@@ -57,6 +57,7 @@
             "getLatest",
             "imageCompare",
             "keptVersions",
+            "notebookView",
             "notes",
             "plainReplies",
             "plainStatus",
@@ -65,8 +66,11 @@
             "reviews",
             "saveCopy",
             "screenshots",
+            "settingsView",
             "sitePreview",
+            "spreadsheetView",
             "svgCompare",
+            "tableView",
             "taskCommits",
             "unsaved"
           ],
@@ -157,6 +161,26 @@
                     {
                       "customized" : false,
                       "id" : "svgCompare",
+                      "on" : false
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "tableView",
+                      "on" : false
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "spreadsheetView",
+                      "on" : false
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "settingsView",
+                      "on" : false
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "notebookView",
                       "on" : false
                     },
                     {
@@ -362,6 +386,26 @@
                     {
                       "customized" : false,
                       "id" : "svgCompare",
+                      "on" : true
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "tableView",
+                      "on" : true
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "spreadsheetView",
+                      "on" : true
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "settingsView",
+                      "on" : true
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "notebookView",
                       "on" : true
                     },
                     {
