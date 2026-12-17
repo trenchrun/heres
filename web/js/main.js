@@ -99,6 +99,7 @@ import { commentMark, commentsOnSide, keepEditor, marginOrder, pageCommentFields
 import { createSiteView } from './site-view.js';
 import { actionStates, autoFetchNotice, fetchNotice, getLatestNotice, pullBlocker, pullNotice, pullsAfterFetch, trackingState } from './sync.js';
 import { createSyncView } from './sync-view.js';
+import { notebookDiff } from './notebook-diff.js';
 import { settingsDiff } from './settings-diff.js';
 import { csvDiff, workbookDiff } from './table-diff.js';
 import { compareWith, parseKeptState, parseVersions, unsavedBase, versionEntries } from './kept-versions.js';
@@ -114,17 +115,19 @@ import { readWorkbook, WorkbookError } from './workbook.js';
 import { createWorktreesView } from './worktrees-view.js';
 
 const SHARE_DELAY = 300;
-// the largest whole-file patches, in characters, that a document's view, the Table view and the Settings view render
+// the largest whole-file patches, in characters, that a document's view, the Table view, the Settings view and the Notebook view render
 const MAX_PROSE_SIZE = 1024 * 1024;
 const MAX_TABLE_SIZE = 4 * 1024 * 1024;
 const MAX_SETTINGS_SIZE = 1024 * 1024;
+const MAX_NOTEBOOK_SIZE = 10 * 1024 * 1024;
 const LINES = { kind: 'lines' };
-// the kinds shown as documents, by their whole-file patches like tables and settings, and as images, by their sides' content like workbooks
+// the kinds shown as documents, by their whole-file patches like tables, settings and notebooks, and as images, by their sides' content like
+// workbooks
 const DOCUMENTS = new Set(['markdown', 'text']);
-const WHOLE_FILE = new Set([...DOCUMENTS, 'table', 'settings']);
+const WHOLE_FILE = new Set([...DOCUMENTS, 'table', 'settings', 'notebook']);
 const IMAGES = new Set(['image', 'svg']);
 // the view a section's height is estimated by, for a kind shown by its view; prose for the others
-const SECTION_VIEWS = { image: 'image', svg: 'image', table: 'table', spreadsheet: 'table', settings: 'settings' };
+const SECTION_VIEWS = { image: 'image', svg: 'image', table: 'table', spreadsheet: 'table', settings: 'settings', notebook: 'notebook' };
 const STATUS_INTERVAL = 60_000;
 // the log reply of a folder's history, which holds no commits
 const NO_LOG = { log: '', limit: 0 };
@@ -621,6 +624,7 @@ async function viewedDiff(shown, kind, at, rawSize, loadHunks) {
   if (!WHOLE_FILE.has(kind) || (shown.result.state !== 'text' && shown.result.state !== 'large')) return { ...shown, view: LINES };
   if (kind === 'table') return tableView(shown, rawSize, loadHunks);
   if (kind === 'settings') return settingsView(shown, rawSize, loadHunks);
+  if (kind === 'notebook') return notebookView(shown, at, rawSize, loadHunks);
   const prose = rawSize <= MAX_PROSE_SIZE ? proseDiff(shown.file, kind) : { whole: false };
   const loadImage = kind === 'markdown' ? markdownImages(shown.change, at) : null;
   if (prose.whole) return { ...shown, view: { kind: 'prose', prose, docKind: kind, loadImage } };
@@ -656,6 +660,15 @@ async function settingsView(shown, rawSize, loadHunks) {
   if (!settings.whole) return { ...(await loadHunks()), view: { kind: 'lines', tooLong: true } };
   if (settings.error !== undefined) return { ...(await loadHunks()), view: { kind: 'lines', unreadableSettings: settings.error } };
   return { ...shown, view: { kind: 'settings', settings } };
+}
+
+// a notebook renders its cells when its whole-file patch is at most 10 MiB, holds the whole file and both sides read as nbformat 4, else
+// shows its patch with hunks and the fallback line; its Markdown cells load images as documents do
+async function notebookView(shown, at, rawSize, loadHunks) {
+  const notebook = rawSize <= MAX_NOTEBOOK_SIZE ? notebookDiff(shown.file) : { whole: false };
+  if (!notebook.whole) return { ...(await loadHunks()), view: { kind: 'lines', tooLong: true } };
+  if (notebook.error !== undefined) return { ...(await loadHunks()), view: { kind: 'lines', unreadableNotebook: notebook.error } };
+  return { ...shown, view: { kind: 'notebook', notebook, loadImage: markdownImages(shown.change, at) } };
 }
 
 // a workbook while git reads it as binary reads its sides' content into sheets, else shows the sizes with the reason; `working` is the

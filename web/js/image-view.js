@@ -14,55 +14,23 @@ export function createImageView(root, { onLayoutChange = () => {} } = {}) {
   let shown = null;
   // the drawn images' part of the view and what it shows, kept while cards alone change
   let drawn = null;
-  let draws = 0;
 
   function render() {
     const { compare, words, top } = shown;
-    if (drawn?.compare !== compare || drawn.words !== words || drawn.layout !== layout) drawn = { compare, words, layout, node: picture(compare, words) };
+    if (drawn?.compare !== compare || drawn.words !== words || drawn.layout !== layout) {
+      const node = compareNode(compare, {
+        layout,
+        words,
+        onLayoutChange: (value) => {
+          layout = value;
+          render();
+          onLayoutChange(value);
+        },
+      });
+      drawn = { compare, words, layout, node };
+    }
     const nodes = top.length > 0 ? [cardsBlock(top), drawn.node] : [drawn.node];
     root.replaceChildren(...nodes);
-  }
-
-  function picture(compare, words) {
-    const draw = ++draws;
-    const sides = compare.state === 'changed' ? [compare.old, compare.new] : [compare.side];
-    const images = sides.map((side) => {
-      const image = element('img', 'image-picture');
-      Object.assign(image, { alt: '', draggable: false, src: side.url });
-      return image;
-    });
-    const node = element('div', 'image-compare');
-    if (compare.state === 'changed') node.append(layoutControl(words), layout === 'blend' ? blend(images, sides, words) : sideBySide(images, sides, words));
-    else node.append(figure(images[0], sides[0], words.images[compare.state]));
-    Promise.all(images.map((image) => image.decode())).then(
-      () => {
-        if (draw !== draws) return;
-        images.forEach((image, at) => describe(node, at, image, sides[at]));
-        if (compare.state === 'changed' && layout === 'blend') fitBlend(node, images);
-      },
-      () => {
-        if (draw === draws) node.replaceChildren(undecodable(sides, words));
-      },
-    );
-    return node;
-  }
-
-  function layoutControl(words) {
-    const control = element('div', 'image-layout');
-    control.setAttribute('role', 'group');
-    control.setAttribute('aria-label', words.images.layout);
-    for (const value of LAYOUTS) {
-      const button = element('button', '', words.images[value]);
-      button.setAttribute('aria-pressed', String(value === layout));
-      button.addEventListener('click', () => {
-        if (value === layout) return;
-        layout = value;
-        render();
-        onLayoutChange(value);
-      });
-      control.append(button);
-    }
-    return control;
   }
 
   return {
@@ -77,6 +45,45 @@ export function createImageView(root, { onLayoutChange = () => {} } = {}) {
       if (shown !== null) render();
     },
   };
+}
+
+/** One image comparison (`compareState`'s added, removed or changed) as a node in `layout`, with the layout control that reports to `onLayoutChange`. */
+export function compareNode(compare, { layout, words, onLayoutChange }) {
+  const sides = compare.state === 'changed' ? [compare.old, compare.new] : [compare.side];
+  const images = sides.map((side) => {
+    const image = element('img', 'image-picture');
+    Object.assign(image, { alt: '', draggable: false, src: side.url });
+    return image;
+  });
+  const node = element('div', 'image-compare');
+  if (compare.state === 'changed') {
+    node.append(layoutControl(layout, words, onLayoutChange), layout === 'blend' ? blend(images, sides, words) : sideBySide(images, sides, words));
+  } else {
+    node.append(figure(images[0], sides[0], words.images[compare.state]));
+  }
+  Promise.all(images.map((image) => image.decode())).then(
+    () => {
+      images.forEach((image, at) => describe(node, at, image, sides[at]));
+      if (compare.state === 'changed' && layout === 'blend') fitBlend(node, images);
+    },
+    () => node.replaceChildren(undecodable(sides, words)),
+  );
+  return node;
+}
+
+function layoutControl(layout, words, onLayoutChange) {
+  const control = element('div', 'image-layout');
+  control.setAttribute('role', 'group');
+  control.setAttribute('aria-label', words.images.layout);
+  for (const value of LAYOUTS) {
+    const button = element('button', '', words.images[value]);
+    button.setAttribute('aria-pressed', String(value === layout));
+    button.addEventListener('click', () => {
+      if (value !== layout) onLayoutChange(value);
+    });
+    control.append(button);
+  }
+  return control;
 }
 
 function sideBySide(images, sides, words) {

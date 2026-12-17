@@ -44,13 +44,8 @@ test('each kind has its view\'s switch, and other has none', () => {
   assert.equal(viewTool('table'), 'tableView');
   assert.equal(viewTool('spreadsheet'), 'spreadsheetView');
   assert.equal(viewTool('settings'), 'settingsView');
+  assert.equal(viewTool('notebook'), 'notebookView');
   assert.equal(viewTool('other'), null);
-});
-
-test('notebooks have no view yet, so no chooser shows for them', () => {
-  const on = tools('product', ['renderedMarkdown', 'readingView', 'imageCompare', 'svgCompare', 'tableView', 'spreadsheetView', 'settingsView']);
-  assert.equal(viewTool('notebook'), null);
-  for (const state of ['text', 'binary', 'large']) assert.equal(chooserState(change('analysis/claims.ipynb'), { state }, on, WORDS.gitTerms), null, state);
 });
 
 test('each image extension has its MIME type, ignoring case, and other paths none', () => {
@@ -298,4 +293,35 @@ test('a JSON or YAML file\'s chooser offers Diff or Lines, and Settings', () => 
 test('the chooser doesn\'t show for a binary or LFS settings file', () => {
   const on = tools('product', ['settingsView']);
   for (const state of ['binary', 'lfs']) assert.equal(chooserState(change('site/prices.json'), { state }, on, WORDS.gitTerms), null, state);
+});
+
+test('a notebook offers its view as text does, but not as binary, a Git LFS pointer, a submodule or a repository', () => {
+  for (const state of ['text', 'large', 'empty', 'modeOnly', 'unchangedRename']) assert.equal(offersView('notebook', { state }), true, state);
+  for (const state of ['binary', 'submodule', 'lfs', 'repository']) assert.equal(offersView('notebook', { state }), false, state);
+});
+
+test('a notebook\'s chooser offers Diff or Lines, and Notebook', () => {
+  assert.deepEqual(chooserState(change('analysis/claims.ipynb'), TEXT, tools('engineering', ['notebookView']), WORDS.gitTerms), {
+    tool: 'notebookView',
+    on: true,
+    options: [
+      { on: false, label: 'Diff' },
+      { on: true, label: 'Notebook' },
+    ],
+    title: 'Jupyter notebooks show this way in Engineering mode.',
+  });
+  assert.deepEqual(chooserState(change('analysis/claims.ipynb'), { state: 'large' }, tools('product'), WORDS.plainWords), {
+    tool: 'notebookView',
+    on: false,
+    options: [
+      { on: false, label: 'Lines' },
+      { on: true, label: 'Notebook' },
+    ],
+    title: 'Jupyter notebooks show this way in Product mode.',
+  });
+});
+
+test('the chooser doesn\'t show for a binary or LFS notebook', () => {
+  const on = tools('product', ['notebookView']);
+  for (const state of ['binary', 'lfs']) assert.equal(chooserState(change('analysis/claims.ipynb'), { state }, on, WORDS.gitTerms), null, state);
 });

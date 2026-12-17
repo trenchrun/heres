@@ -4,6 +4,7 @@ import { splitRows, unifiedRows } from './diff-model.js';
 import { fileKind, viewTool } from './file-kinds.js';
 import { formatSize, shortHash } from './format.js';
 import { createImageView } from './image-view.js';
+import { createNotebookView } from './notebook-view.js';
 import { noteLabel, placeNotes } from './notes.js';
 import { noteCard } from './notes-view.js';
 import { placeProseComments } from './prose-comments.js';
@@ -28,9 +29,9 @@ const MODE_NAMES = { 100644: 'regular file', 100755: 'executable', 120000: 'symb
 const MIN_DIGITS = 2;
 const SELECTION_DELAY = 200;
 // the bodies' scrolled parts, whose positions a redraw keeps
-const SCROLLERS = '.diff-scroll, .diff-side, .diff-stack, .prose-scroll, .image-scroll, .table-scroll, .settings-file-scroll';
+const SCROLLERS = '.diff-scroll, .diff-side, .diff-stack, .prose-scroll, .image-scroll, .table-scroll, .settings-file-scroll, .notebook-scroll';
 // the file views whose items take cards under them and a target's highlight
-const ITEM_VIEWS = new Set(['prose', 'table', 'settings']);
+const ITEM_VIEWS = new Set(['prose', 'table', 'settings', 'notebook']);
 
 /** Creates the diff pane, or an `embedded` file section; callbacks get toggled layouts, a chosen view, clicks, selected lines, notes, comments and menus. */
 export function createDiffView(
@@ -102,7 +103,12 @@ export function createDiffView(
     onChangeAction: (action) => onChangeAction(action, current),
   });
   const imageRoot = element('div', 'image-scroll');
-  const images = createImageView(imageRoot, { onLayoutChange: onImageLayoutChange });
+  // a layout chosen in the image view or a notebook's comparison applies to both, then reaches the window
+  const changeImageLayout = (value) => {
+    setImageLayout(value);
+    onImageLayoutChange(value);
+  };
+  const images = createImageView(imageRoot, { onLayoutChange: changeImageLayout });
   const tableRoot = element('div', 'table-scroll');
   const tables = createTableView(tableRoot, {
     onToggleFold: (rows) => {
@@ -113,9 +119,19 @@ export function createDiffView(
 
   const settingsRoot = element('div', 'settings-file-scroll');
   const settingsList = createSettingsFileView(settingsRoot);
+  const notebookRoot = element('div', 'notebook-scroll');
+  const notebooks = createNotebookView(notebookRoot, {
+    renderLines: cellRows,
+    onToggleFold: (rows) => {
+      for (const row of rows) openRows.add(row);
+      redraw();
+    },
+    onLayoutChange: changeImageLayout,
+  });
 
   let words = WORDS.gitTerms;
   let layout = 'unified';
+  let imageLayout = 'sideBySide';
   let current = null;
   // the change the header shows, and whether the body shows that its diff loads
   let headed = null;
@@ -135,7 +151,7 @@ export function createDiffView(
   let drawnEditor = null;
   let commenting = true;
   let fileActions = false;
-  // the chooser's state, whether its choice waits for the mode, and a prose, table or settings view's opened folds' rows and highlighted target
+  // the chooser's state, whether its choice waits for the mode, and an item view's opened folds' rows and highlighted target
   let choice = null;
   let choosing = false;
   const openRows = new Set();
@@ -150,7 +166,8 @@ export function createDiffView(
   const showsImage = () => current?.view.kind === 'image';
   const showsTable = () => current?.view.kind === 'table';
   const showsSettings = () => current?.view.kind === 'settings';
-  const showsItems = () => showsProse() || showsTable() || showsSettings();
+  const showsNotebook = () => current?.view.kind === 'notebook';
+  const showsItems = () => ITEM_VIEWS.has(current?.view.kind);
   const showsRows = () =>
     current?.view.kind === 'lines' && (current.result.state === 'text' || (current.result.state === 'large' && revealed));
   const card = ({ note, inDiff = true }, placement) =>
@@ -256,7 +273,7 @@ export function createDiffView(
     return byItem;
   }
 
-  // a prose or table view's finder for `cardsUnder` and `targeted`: the item showing a row or the nearest before it
+  // a prose, table or notebook view's finder for `cardsUnder` and `targeted`: the item showing a row or the nearest before it
   const itemAtRow = (items) => (row) => (items.length === 0 ? null : itemOfRow(items, row));
 
   // the items holding a target's rows
@@ -322,6 +339,22 @@ export function createDiffView(
     body.replaceChildren(settingsRoot);
   }
 
+  // a cell takes the cards under its rows and a target's highlight; the view's comparisons follow the window's image layout
+  function renderNotebook(top, placed, placedComments, rows) {
+    const { notebook, loadImage } = current.view;
+    const itemAt = itemAtRow(notebook.items);
+    const shownTop = [...top];
+    const cards = rows ? cardsUnder(itemAt, placed, placedComments, shownTop) : new Map();
+    notebooks.show({ notebook, words, top: shownTop, cards, highlight: targeted(itemAt), openRows: openedRows(), imageLayout, loadImage });
+    body.replaceChildren(notebookRoot);
+  }
+
+  function setImageLayout(value) {
+    imageLayout = value;
+    images.setLayout(value);
+    notebooks.setImageLayout(value);
+  }
+
   function render() {
     const { change, file, result, view } = current;
     const rows = (showsRows() || showsItems()) && file.hunks.length > 0;
@@ -345,12 +378,19 @@ export function createDiffView(
       const values = { reason: words.settingsReasons[reason], side: words.settings[side === 'old' ? 'oldSide' : 'newSide'], line };
       top.unshift(element('div', 'diff-fallback', fill(words.settings.unreadable, values)));
     }
+    if (view.unreadableNotebook) {
+      const { side, reason, line, field } = view.unreadableNotebook;
+      const values = { reason: fill(words.notebookReasons[reason], { line, field }), side: words.notebooks[side === 'old' ? 'oldSide' : 'newSide'] };
+      top.unshift(element('div', 'diff-fallback', fill(words.notebooks.unreadable, values)));
+    }
     if (showsProse()) {
       renderProse(top, placed, rows);
     } else if (showsTable()) {
       renderTable(top, placed, placedComments, rows);
     } else if (showsSettings()) {
       renderSettings(top, placed, placedComments, rows);
+    } else if (showsNotebook()) {
+      renderNotebook(top, placed, placedComments, rows);
     } else if (showsImage()) {
       images.show({ compare: view.compare, words, top });
       body.replaceChildren(imageRoot);
@@ -402,6 +442,7 @@ export function createDiffView(
     if (revealTarget && showsProse()) prose.revealHighlight();
     if (revealTarget && showsTable()) tables.revealHighlight();
     if (revealTarget && showsSettings()) settingsList.revealHighlight();
+    if (revealTarget && showsNotebook()) notebooks.revealHighlight();
     revealTarget = false;
   }
 
@@ -495,7 +536,7 @@ export function createDiffView(
       current = { change, file, result, view };
       revealed = false;
       openRows.clear();
-      // a large diff keeps the target until the user reveals it; a prose, table or settings view highlights its items until another target
+      // a large diff keeps the target until the user reveals it; an item view highlights its items until another target
       const lines = result.state === 'text' || result.state === 'large' ? lineTarget : null;
       target = view.kind === 'lines' ? lines : null;
       itemTarget = ITEM_VIEWS.has(view.kind) ? (lines?.positions ?? null) : null;
@@ -508,6 +549,7 @@ export function createDiffView(
       tableRoot.scrollTop = 0;
       tableRoot.scrollLeft = 0;
       settingsRoot.scrollTop = 0;
+      notebookRoot.scrollTop = 0;
       render();
       revealItemTarget();
     },
@@ -588,7 +630,7 @@ export function createDiffView(
       currentNote = number;
       for (const node of noteCards()) node.classList.toggle('current', Number(node.dataset.note) === number);
     },
-    /** Selects a target's rows in the shown diff, or highlights a prose or table view's items, and scrolls to them; keeps it for a large diff. */
+    /** Selects a target's rows in the shown diff, or highlights a file view's items, and scrolls to them; keeps it for a large diff. */
     select(lineTarget) {
       if (showsItems()) {
         itemTarget = lineTarget?.positions ?? null;
@@ -611,9 +653,7 @@ export function createDiffView(
     /** Shows diffs in a layout, `unified` or `split`, without reporting it to `onLayoutChange`. */
     setLayout,
     /** Shows changed images in a layout, `sideBySide` or `blend`, without reporting it to `onImageLayoutChange`. */
-    setImageLayout(value) {
-      images.setLayout(value);
-    },
+    setImageLayout,
     /** Switches to the other layout and reports it to `onLayoutChange`. */
     toggleLayout,
     /** Redraws the pane's texts in the window's words, as `update` redraws the shown file. */
@@ -729,6 +769,20 @@ function rowsView(file, layout, top, under) {
   return scroll;
 }
 
+// a notebook cell's patch as unified rows with word highlights, without the hunk header or the missing final line break; its rows hold no
+// position, so selecting them selects none of the file's lines
+function cellRows(file) {
+  const node = element('div', 'notebook-lines');
+  const { oldCount, newCount } = file.hunks[0];
+  node.style.setProperty('--diff-digits', String(Math.max(String(Math.max(oldCount, newCount)).length, MIN_DIGITS)));
+  const lines = element('div', 'diff-lines');
+  for (const row of unifiedRows(file)) {
+    if (row.type === 'line') lines.append(lineRow({ ...row.line, noNewline: false }, row.ranges, [row.line.oldLine, row.line.newLine], null));
+  }
+  node.append(lines);
+  return node;
+}
+
 function fitWidth(scroller) {
   const width = `${scroller.clientWidth}px`;
   if (scroller.style.getPropertyValue('--diff-visible-width') === width) return false;
@@ -758,8 +812,10 @@ function linePositions(file) {
 
 function lineRow(line, ranges, numbers, position) {
   const row = element('div', `diff-row ${KIND_CLASSES[line.kind]}`);
-  row.dataset.hunk = String(position.hunk);
-  row.dataset.index = String(position.index);
+  if (position !== null) {
+    row.dataset.hunk = String(position.hunk);
+    row.dataset.index = String(position.index);
+  }
   const gutter = element('span', 'diff-gutter');
   for (const number of numbers) gutter.append(element('span', 'diff-num', number === null ? '' : String(number)));
   const code = element('span', 'diff-code');

@@ -23,6 +23,7 @@ const TOOLS = {
   table: 'tableView',
   spreadsheet: 'spreadsheetView',
   settings: 'settingsView',
+  notebook: 'notebookView',
 };
 const TYPES = {
   png: 'image/png',
@@ -51,6 +52,7 @@ const CHOOSERS = {
   table: { off: 'lines', on: 'table', title: 'tableTitle' },
   spreadsheet: { off: 'info', on: 'table', title: 'spreadsheetTitle' },
   settings: { off: 'lines', on: 'settings', title: 'settingsTitle' },
+  notebook: { off: 'lines', on: 'notebook', title: 'notebookTitle' },
 };
 
 /** The kind of a change's file from its path's extension, ignoring case: the new path, or the old one for a deletion. */

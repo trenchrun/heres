@@ -66,33 +66,28 @@ export function createProseView(root, { onToggleFold = () => {}, onPickComment =
       changes = false,
     }) {
       const { items } = prose;
-      const indices = new Map(items.map((item, at) => [item, at]));
       const besideItems = comments.beside.flatMap(({ item, ranges }) => [item, ...ranges.map((range) => range.item)]);
       const kept = [...cards.keys(), ...highlight, ...besideItems].flatMap((at) => items[at]?.rows.slice(0, 1) ?? []);
-      const doc = element('div', `prose-document prose-${docKind}`);
-      const topCards = [...top, ...comments.top];
-      if (topCards.length > 0) doc.append(cardsBlock(topCards, 'diff-notes-top'));
       const act = (at) => (change, action, target) => onChangeAction({ at, change, action, rect: plainRect(target.getBoundingClientRect()) });
-      const builder = documentBuilder(doc, {
+      const { doc, blocks } = documentNode(prose, {
+        docKind,
         words,
         plain: prose.status === 'added',
+        top: [...top, ...comments.top],
         cards,
         beside: new Set(comments.beside.map(({ item }) => item)),
         highlight,
+        openRows: [...openRows, ...kept],
         onToggleFold,
         loadImage,
         changes: changes ? (item, at) => ({ list: changesOf(item, prose.status), act: act(at) }) : null,
       });
-      for (const item of foldItems(items, [...openRows, ...kept])) {
-        if (item.kind === 'fold') builder.fold(item);
-        else builder.leaf(item, indices.get(item));
-      }
       for (const entry of comments.beside) markQuote(doc, entry, current, onPickComment);
       const margin = element('div', 'prose-margin');
       const holder = element('div', 'prose-layout');
       holder.append(doc, margin);
       root.replaceChildren(holder);
-      drawn = { holder, doc, margin, beside: comments.beside, blocks: builder.blocks };
+      drawn = { holder, doc, margin, beside: comments.beside, blocks };
       resized.disconnect();
       for (const node of [root, doc, ...comments.beside.map(({ node }) => node)]) resized.observe(node);
       layout();
@@ -124,6 +119,27 @@ export function createProseView(root, { onToggleFold = () => {}, onPickComment =
       resized.disconnect();
     },
   };
+}
+
+/** A prose model's blocks as a node, with inline changes and folds but no margin, cards, highlights or change actions; added or removed ones show plain. */
+export function proseBlocks({ prose, docKind, words, loadImage = null, openRows = [], onToggleFold = () => {} }) {
+  return documentNode(prose, { docKind, words, plain: prose.status !== 'changed', openRows, onToggleFold, loadImage }).doc;
+}
+
+// a model's document with the top's cards, its leaves and its folds, the rows in `openRows` kept open; `blocks` holds each item's cards block
+function documentNode(
+  prose,
+  { docKind, words, plain, top = [], cards = new Map(), beside = new Set(), highlight = new Set(), openRows, onToggleFold, loadImage, changes = null },
+) {
+  const indices = new Map(prose.items.map((item, at) => [item, at]));
+  const doc = element('div', `prose-document prose-${docKind}`);
+  if (top.length > 0) doc.append(cardsBlock(top, 'diff-notes-top'));
+  const builder = documentBuilder(doc, { words, plain, cards, beside, highlight, onToggleFold, loadImage, changes });
+  for (const item of foldItems(prose.items, openRows)) {
+    if (item.kind === 'fold') builder.fold(item);
+    else builder.leaf(item, indices.get(item));
+  }
+  return { doc, blocks: builder.blocks };
 }
 
 // appends leaves and folds to `doc`, opening and closing the quotes, lists, items and tables that hold them; `blocks` holds each item's cards block
