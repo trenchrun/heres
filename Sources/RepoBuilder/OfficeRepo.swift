@@ -24,7 +24,7 @@ public enum OfficeRepo {
         try repo.config("user.email", "you@example.com")
         try repo.write("policy/wording.docx", bytes: try Zip.archive(Docx.parts(wording(.first), lists: lists)))
         try repo.write("sales/pitch.pptx", bytes: try Zip.archive(Pptx.parts(pitch(refreshed: false))))
-        try repo.write("marketing/brochure.pdf", bytes: PDFWriter.document(brochure(updated: false), title: "Brochure"))
+        try repo.write("marketing/brochure.pdf", bytes: brochurePDF(updated: false, title: "Brochure"))
         try repo.commit("Start the office files", author: you)
 
         try repo.write("policy/wording.docx", bytes: try Zip.archive(Docx.parts(wording(.tightened), lists: lists)))
@@ -36,22 +36,22 @@ public enum OfficeRepo {
         try repo.write("sales/pitch.pptx", bytes: try Zip.archive(Pptx.parts(pitch(refreshed: true))))
         try repo.commit("Refresh the pitch" + claudeTrailer, author: you)
 
-        try repo.write("marketing/brochure.pdf", bytes: PDFWriter.document(brochure(updated: true), title: "Brochure"))
+        try repo.write("marketing/brochure.pdf", bytes: brochurePDF(updated: true, title: "Brochure"))
         try repo.commit("Update the brochure prices" + claudeTrailer, author: you)
 
-        try repo.write("claims/claim-form.pdf", bytes: PDFWriter.document(claimForm(office: "12 King Street, Manchester M2 4WU"), title: "Claim form"))
+        try repo.write("claims/claim-form.pdf", bytes: claimFormPDF(office: "12 King Street, Manchester M2 4WU"))
         try repo.write("policy/wording-2019.docx", bytes: wordDocument97)
         try repo.write("scans/damaged.pdf", bytes: damagedPDF)
         try repo.commit("Add the claim form and old files", author: you)
 
-        try repo.write("marketing/brochure.pdf", bytes: PDFWriter.document(brochure(updated: true), title: "Brochure 2024"))
+        try repo.write("marketing/brochure.pdf", bytes: brochurePDF(updated: true, title: "Brochure 2024"))
         try repo.commit("Re-export the brochure", author: you)
 
-        try repo.write("claims/claim-form.pdf", bytes: PDFWriter.document(claimForm(office: "1 Park Row, Leeds LS1 5AB"), title: "Claim form"))
+        try repo.write("claims/claim-form.pdf", bytes: claimFormPDF(office: "1 Park Row, Leeds LS1 5AB"))
         try repo.commit("Fix the claim form's address" + claudeTrailer, author: you)
 
         try repo.write("policy/wording.docx", bytes: try Zip.archive(Docx.parts(wording(.edited), lists: lists)))
-        try repo.write("marketing/flyer.pdf", bytes: PDFWriter.document([flyer], title: "Dental cover flyer"))
+        try repo.write("marketing/flyer.pdf", bytes: flyerPDF)
         for path in ["policy/wording.docx", "marketing/flyer.pdf"] { try repo.touch(path, at: changedAt) }
     }
 
@@ -246,6 +246,19 @@ public enum OfficeRepo {
         })
     }
 
+    /// The brochure: six US Letter pages, the last turned landscape, and a dental cover page second once `updated`, with new prices and cover color.
+    public static func brochurePDF(updated: Bool, title: String) -> Data {
+        PDFWriter.document(brochure(updated: updated), title: title)
+    }
+
+    /// The claim form: two A4 pages, the second naming the claims office's address.
+    public static func claimFormPDF(office: String) -> Data {
+        PDFWriter.document(claimForm(office: office), title: "Claim form")
+    }
+
+    /// The flyer: one A5 page.
+    public static let flyerPDF = PDFWriter.document([flyer], title: "Dental cover flyer")
+
     private static func brochure(updated: Bool) -> [PDFWriter.Page] {
         let cover = PDFWriter.Page(width: 612, height: 792, items: [
             .rectangle(x: 0, y: 612, width: 612, height: 180, rgb: updated ? 0x2A9D8F : 0xE67828),
@@ -311,8 +324,8 @@ public enum OfficeRepo {
     private static let wordDocument97 = Data([0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1] + [UInt8](repeating: 0, count: 16)
         + [0x3E, 0x00, 0x03, 0x00, 0xFE, 0xFF, 0x09, 0x00, 0x06, 0x00] + [UInt8](repeating: 0, count: 486))
 
-    // a PDF header, then a scan's bytes cut short: no objects, cross-reference table or trailer
-    private static let damagedPDF = Data("%PDF-1.4\n%".utf8) + Data([0xE2, 0xE3, 0xCF, 0xD3, 0x0A])
+    /// A PDF header, then a scan's bytes cut short: no objects, cross-reference table or trailer.
+    public static let damagedPDF = Data("%PDF-1.4\n%".utf8) + Data([0xE2, 0xE3, 0xCF, 0xD3, 0x0A])
         + Data((0..<512).map { UInt8($0 * 37 % 251) }) + Data(repeating: 0, count: 64)
 
     // 16×16, a black paw on orange, then on green

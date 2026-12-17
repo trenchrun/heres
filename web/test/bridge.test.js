@@ -112,6 +112,32 @@ test('an unrecorded request rejects with notRecorded, naming its kind and params
   });
 });
 
+const office = loadFixtures('office');
+const officeHash = (subject) => parseLog(recorded(office, 'log', { scope: 'all' })).commits.find((commit) => commit.subject === subject).hash;
+const brochure = 'marketing/brochure.pdf';
+
+test('mock pdfPage replays the page\'s drawing recorded at 600 pixels, whatever width it asks', async () => {
+  const hash = officeHash('Add the claim form and old files');
+
+  const data = await mockBridge('?mock=office').request('pdfPage', { hash, path: brochure, page: 7, width: 1400 });
+
+  assert.deepEqual(data, recorded(office, 'pdfPage', { hash, path: brochure, page: 7, width: 600 }));
+});
+
+test('mock pdfPage replays the drawing recorded for a page with the same fingerprint in another version', async () => {
+  const drawn = officeHash('Add the claim form and old files');
+
+  const data = await mockBridge('?mock=office').request('pdfPage', { hash: officeHash('Start the office files'), path: brochure, page: 2, width: 800 });
+
+  assert.deepEqual(data, recorded(office, 'pdfPage', { hash: drawn, path: brochure, page: 3, width: 600 }));
+});
+
+test('mock pdfPage past a recorded PDF\'s last page rejects with notRecorded', async () => {
+  const request = mockBridge('?mock=office').request('pdfPage', { hash: officeHash('Start the office files'), path: brochure, page: 7, width: 600 });
+
+  await assert.rejects(request, { code: 'notRecorded' });
+});
+
 test('a recorded error reply rejects with its code', async () => {
   const fixtures = {
     version: 1,

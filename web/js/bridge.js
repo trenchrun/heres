@@ -5,6 +5,8 @@ import { addressPath } from './site-preview.js';
 const ACTION_DELAY = 600;
 const AGENT_DELAY = 3000;
 const CONNECT_DELAY = 1000;
+// the width make-fixtures draws PDF pages at
+const RECORDED_PAGE_WIDTH = 600;
 // git's refusal of a pull that would overwrite local changes, which mock mode's ?actionError=fetch or pull replies with
 const ACTION_ERROR = [
   'error: Your local changes to the following files would be overwritten by merge:',
@@ -393,7 +395,8 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay, connectD
       const lines = reply.data.tracks.split('\n').filter((line) => line.startsWith(`${params.branch}\0`));
       return { ok: true, data: { tracks: lines.map((line) => `${line}\n`).join('') } };
     }
-    const key = requestKey(kind, params);
+    // a page's drawing replays at any width, scaled to its place
+    const key = requestKey(kind, kind === 'pdfPage' ? { ...params, width: RECORDED_PAGE_WIDTH } : params);
     const editedReply = WORKING_TREE_KINDS.has(kind) ? edited?.get(key) : undefined;
     const reply = editedReply ?? (await replies).get(key) ?? failure('notRecorded', `No recorded reply for ${key}.`);
     // ?clean keeps the recorded HEAD and drops every change against it; changes against a base replay as recorded
@@ -419,9 +422,24 @@ async function findReplies(location, set, fetch) {
     if (fixtures?.version !== 1 || !Array.isArray(fixtures.requests)) {
       throw bridgeError('invalidFixtures', `${folder}/${set}.json: expected version 1 with a requests array.`);
     }
-    return new Map(fixtures.requests.map((request) => [requestKey(request.kind, request.params), request.reply]));
+    const replies = new Map(fixtures.requests.map((request) => [requestKey(request.kind, request.params), request.reply]));
+    sharePageDrawings(fixtures.requests, replies);
+    return replies;
   }
   return null;
+}
+
+// make-fixtures draws each page fingerprint once: every recorded page with that fingerprint gets its drawing
+function sharePageDrawings(requests, replies) {
+  const pages = requests
+    .filter(({ kind, reply }) => kind === 'pdf' && reply.ok && reply.data.state === 'pages')
+    .flatMap(({ params, reply }) => reply.data.pages.map(({ fingerprint }, index) => ({
+      fingerprint,
+      key: requestKey('pdfPage', { hash: params.hash, path: params.path, page: index + 1, width: RECORDED_PAGE_WIDTH }),
+    })));
+  const drawings = new Map();
+  for (const { fingerprint, key } of pages) if (replies.has(key) && !drawings.has(fingerprint)) drawings.set(fingerprint, replies.get(key));
+  for (const { fingerprint, key } of pages) if (!replies.has(key) && drawings.has(fingerprint)) replies.set(key, drawings.get(fingerprint));
 }
 
 // the reply with the target of ?navigate=<hash>|uncommitted[&base=<hash>][&file=<path>[&lines=<n>[-<m>]][&side=old]], or ?notes' set, which the page takes once

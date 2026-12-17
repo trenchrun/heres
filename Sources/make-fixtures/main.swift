@@ -1,5 +1,6 @@
 import Foundation
 import GitCore
+import PDFPages
 import RepoBuilder
 
 let usage = """
@@ -71,15 +72,19 @@ final class Recorder {
     }
 
     private let client: GitClient
+    private let pdfs: PDFReader
     private let name: String
     private let root: String
     private let paths: [(real: String, recorded: String)]
     private var entries: [String: Entry] = [:]
     private(set) var failures: [String] = []
+    /// The fingerprints of the pages whose drawing is recorded.
+    var drawnPages: Set<String> = []
 
     /// Records from a client at `root`, `/fixtures/<name>` by default, writing each real folder path in `paths` as its mapped path in the replies.
     init(client: GitClient, name: String, root: String? = nil, paths: [String: String] = [:]) {
         self.client = client
+        self.pdfs = PDFReader(client: client)
         self.name = name
         self.root = root ?? "/fixtures/\(name)"
         self.paths = paths.sorted { $0.key.count > $1.key.count }.map { (real: $0.key, recorded: $0.value) }
@@ -92,7 +97,8 @@ final class Recorder {
         if let entry = entries[key] { return Self.data(of: entry.reply) }
 
         let reply: BridgeReply
-        switch try BridgeRequest.decode(kind: kind, params: params) {
+        let request = try BridgeRequest.decode(kind: kind, params: params)
+        switch request {
         case .repoInfo:
             guard case .success(var data) = BridgeReply.repoInfo(client.repo) else { preconditionFailure("repo info always succeeds") }
             data["root"] = .string(root)
@@ -105,8 +111,10 @@ final class Recorder {
             reply = recordingPaths(inData: await BridgeReply.worktrees(full: full, on: client))
         case .cleanupCandidates:
             reply = recordingPaths(inData: await BridgeReply.cleanupCandidates(on: client))
-        case .git(let request):
-            reply = await BridgeReply.run(request, on: client)
+        case .git(let gitRequest):
+            reply = await BridgeReply.run(gitRequest, on: client)
+        case .pdf, .pdfPage:
+            reply = await pdfs.reply(to: request)
         case .prefs, .setPrefs, .copyText, .takeNavigation, .showWorktree, .setSelection, .sendSelection, .setReview, .sendReview, .takeReplies, .contextMenu,
              .revealInFinder, .link, .agentStatus, .takeAutoFetch, .mode, .setTool, .preview, .previewCommand, .chooseSiteFolder, .screenshot,
              .discardScreenshots, .copyScreenshots, .previewPinMode, .previewPins, .revealSaved, .keptVersions, .setKeptVersions:
@@ -205,11 +213,11 @@ struct Change {
 
 /// The kinds of file the page shows by a view, from a path's extension ignoring case, as `web/js/file-kinds.js` reads them, and website pages.
 enum FileKind {
-    case document, image, page, table, spreadsheet, settings, notebook, word, slides
+    case document, image, page, table, spreadsheet, settings, notebook, word, slides, pdf
 
-    /// What the page reads to show a file: its whole-file patch, or each side's `content`.
+    /// What the page reads to show a file: its whole-file patch, each side's `content`, or each side's `pdf` and its pages' drawings.
     enum Read {
-        case patch, content
+        case patch, content, pages
     }
 
     init?(path: String) {
@@ -225,6 +233,7 @@ enum FileKind {
         case "ipynb": self = .notebook
         case "docx", "docm": self = .word
         case "pptx", "pptm": self = .slides
+        case "pdf": self = .pdf
         default: return nil
         }
     }
@@ -233,6 +242,7 @@ enum FileKind {
         switch self {
         case .document, .table, .settings, .notebook: .patch
         case .image, .page, .spreadsheet, .word, .slides: .content
+        case .pdf: .pages
         }
     }
 }
@@ -294,6 +304,9 @@ func recordChanges(of commit: String, against parent: String, with recorder: Rec
         case .content:
             if change.hasOldSide { try await recorder.record("content", ["hash": .string(parent), "path": .string(change.oldPath ?? change.path)]) }
             if change.hasNewSide { try await recorder.record("content", ["hash": hash, "path": .string(change.path)]) }
+        case .pages:
+            if change.hasOldSide { try await recordPages(at: .string(parent), path: change.oldPath ?? change.path, with: recorder) }
+            if change.hasNewSide { try await recordPages(at: hash, path: change.path, with: recorder) }
         case nil: break
         }
         let ids = [change.oldBlob, change.newBlob].filter { !$0.allSatisfy { $0 == "0" } }
@@ -320,6 +333,9 @@ func recordUncommitted(against base: String? = nil, with recorder: Recorder) asy
         case .content:
             if change.hasOldSide { try await recorder.record("content", ["hash": parent, "path": .string(change.oldPath ?? change.path)]) }
             if change.hasNewSide { try await recorder.record("content", ["path": .string(change.path)]) }
+        case .pages:
+            if change.hasOldSide { try await recordPages(at: parent, path: change.oldPath ?? change.path, with: recorder) }
+            if change.hasNewSide { try await recordPages(at: nil, path: change.path, with: recorder) }
         case nil: break
         }
         if !change.oldBlob.allSatisfy({ $0 == "0" }), change.oldMode != "160000" {
@@ -328,9 +344,33 @@ func recordUncommitted(against base: String? = nil, with recorder: Recorder) asy
     }
     for path in untrackedFiles(status) {
         try await recorder.record("untrackedDiff", ["path": .string(path)])
-        if FileKind(path: path)?.reads == .content { try await recorder.record("content", ["path": .string(path)]) }
+        switch FileKind(path: path)?.reads {
+        case .content: try await recorder.record("content", ["path": .string(path)])
+        case .pages: try await recordPages(at: nil, path: path, with: recorder)
+        case .patch, nil: break
+        }
     }
 }
+
+/// Records a PDF's `pdf` reply at a commit, or in the working tree without one, and each page drawn at the recorded width
+/// unless a page with the same fingerprint was drawn before, whose drawing mock mode replays for it.
+@MainActor
+func recordPages(at hash: JSONValue?, path: String, with recorder: Recorder) async throws {
+    var params: [String: JSONValue] = ["path": .string(path)]
+    params["hash"] = hash
+    guard let data = try await recorder.record("pdf", params), data["state"] == .string("pages") else { return }
+    guard case .array(let pages) = data["pages"] else { throw ToolError(description: "The pdf reply for \(path) has no pages.") }
+    for (index, page) in pages.enumerated() {
+        guard case .object(let fields) = page, case .string(let fingerprint) = fields["fingerprint"] else {
+            throw ToolError(description: "Page \(index + 1) of the pdf reply for \(path) has no fingerprint.")
+        }
+        guard recorder.drawnPages.insert(fingerprint).inserted else { continue }
+        try await recorder.record("pdfPage", params.merging(["page": .number(Double(index + 1)), "width": .number(Double(recordedPageWidth))]) { $1 })
+    }
+}
+
+/// The width in pixels each recorded page is drawn at, which mock mode replays at any width.
+let recordedPageWidth = 600
 
 /// Reads the untracked files' paths from `status --porcelain=v2 -z` output, leaving out untracked repositories.
 func untrackedFiles(_ status: String) -> [String] {

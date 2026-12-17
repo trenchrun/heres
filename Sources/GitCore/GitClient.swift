@@ -7,6 +7,11 @@ public struct RepoInfo: Sendable, Codable, Equatable {
     public let history: String
 }
 
+/// A file's bytes at a version, as the `content` request reads them.
+public enum FileContent: Sendable, Equatable {
+    case present(Data), absent, notRegular, tooLarge(size: Int)
+}
+
 /// Runs typed read-only requests, and the user's actions, in one repo opened at its top level.
 public struct GitClient: Sendable {
     /// The most bytes of a file the `content` request returns: 10 MiB, whose base64 fits in the runner's output limit.
@@ -169,6 +174,21 @@ public struct GitClient: Sendable {
             return GitResponse(outputs: ["files": try await git(.mentions(at: commit, root: root, names: names))])
         case .versions:
             return GitResponse(outputs: ["versions": try await git(.versions)])
+        }
+    }
+
+    /// Reads a file's bytes at a commit, or in the working tree when `commit` is nil, with `content`'s commands and limit.
+    public func fileContent(at commit: CommitHash?, path: RepoPath) async throws(GitError) -> FileContent {
+        guard let commit else {
+            guard let file = try workingFile(path, limit: Self.contentLimit) else { return .absent }
+            return file.bytes.map(FileContent.present) ?? .tooLarge(size: file.size)
+        }
+        return try await withoutLazyFetch { () async throws(GitError) in
+            let entry = try await git(.treeEntry(commit, path: path))
+            guard !entry.isEmpty else { return .absent }
+            guard let blob = try Self.regularBlob(in: entry) else { return .notRegular }
+            guard blob.size <= Self.contentLimit else { return .tooLarge(size: blob.size) }
+            return .present(try await runner.runBytes(.blob(blob.id), in: root))
         }
     }
 
@@ -345,13 +365,19 @@ public struct GitClient: Sendable {
 
     // the blob of a regular file's entry within the content limit; nil for no entry, another kind of entry or a larger blob
     private static func contentBlob(in entry: String) throws(GitError) -> CommitHash? {
-        guard !entry.isEmpty else { return nil }
+        guard !entry.isEmpty, let blob = try regularBlob(in: entry), blob.size <= contentLimit else { return nil }
+        return blob.id
+    }
+
+    // the blob and size of a regular file's `ls-tree -l` entry; nil for another kind of entry
+    private static func regularBlob(in entry: String) throws(GitError) -> (id: CommitHash, size: Int)? {
         let fields = entry.dropLast().split(separator: " ", omittingEmptySubsequences: false)
         guard entry.hasSuffix("\u{0}"), fields.count == 4, let id = try? CommitHash(String(fields[2])) else {
             throw .failed(exitCode: 0, stderr: "Unexpected output from git ls-tree: expected a mode, type, object id and size ending in NUL")
         }
-        guard ["100644", "100755"].contains(fields[0]), fields[1] == "blob", let size = Int(fields[3]), size <= contentLimit else { return nil }
-        return id
+        guard fileModes.contains(String(fields[0])), fields[1] == "blob" else { return nil }
+        guard let size = Int(fields[3]) else { throw malformed("ls-tree", "a blob's size, got \(fields[3])") }
+        return (id, size)
     }
 
     private static func fullHash(_ output: String) throws(GitError) -> CommitHash {
