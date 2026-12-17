@@ -68,6 +68,7 @@
             "screenshots",
             "settingsView",
             "sitePreview",
+            "slidesView",
             "spreadsheetView",
             "svgCompare",
             "tableView",
@@ -437,7 +438,7 @@
                     {
                       "customized" : false,
                       "id" : "slidesView",
-                      "on" : false
+                      "on" : true
                     },
                     {
                       "customized" : false,

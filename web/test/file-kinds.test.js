@@ -58,8 +58,12 @@ test('a Word document\'s switch is wordView', () => {
   assert.equal(viewTool('word'), 'wordView');
 });
 
-test('PDFs and slide decks have no view\'s switch yet', () => {
-  for (const kind of ['pdf', 'slides']) assert.equal(viewTool(kind), null, kind);
+test('a slide deck\'s switch is slidesView', () => {
+  assert.equal(viewTool('slides'), 'slidesView');
+});
+
+test('PDFs have no view\'s switch yet', () => {
+  assert.equal(viewTool('pdf'), null);
 });
 
 test('each image extension has its MIME type, ignoring case, and other paths none', () => {
@@ -115,9 +119,9 @@ test('other files never offer a view', () => {
   for (const state of ['text', 'binary', 'large', 'empty']) assert.equal(offersView('other', { state }), false, state);
 });
 
-test('PDFs and slide decks offer no view and show no chooser yet', () => {
-  const on = tools('product', ['renderedMarkdown', 'imageCompare', 'spreadsheetView', 'wordView']);
-  for (const path of ['marketing/brochure.pdf', 'sales/pitch.pptx', 'sales/macros.pptm']) {
+test('PDFs offer no view and show no chooser yet', () => {
+  const on = tools('product', ['renderedMarkdown', 'imageCompare', 'spreadsheetView', 'wordView', 'slidesView']);
+  for (const path of ['marketing/brochure.pdf', 'marketing/BROCHURE.PDF']) {
     for (const state of ['binary', 'text', 'large']) {
       assert.equal(offersView(fileKind(change(path)), { state }), false, `${path} ${state}`);
       assert.equal(chooserState(change(path), { state }, on, WORDS.plainWords), null, `${path} ${state}`);
@@ -382,4 +386,38 @@ test('a Word document\'s chooser offers Info or Details, and Document', () => {
 test('the chooser doesn\'t show for a Word document git reads as text or a Git LFS pointer', () => {
   const on = tools('product', ['wordView']);
   for (const state of ['text', 'lfs']) assert.equal(chooserState(change('policy/wording.docx'), { state }, on, WORDS.gitTerms), null, state);
+});
+
+test('a slide deck offers its view only while git reads it as binary', () => {
+  assert.equal(offersView('slides', { state: 'binary' }), true);
+  for (const state of ['text', 'large', 'empty', 'modeOnly', 'unchangedRename', 'submodule', 'lfs', 'repository']) {
+    assert.equal(offersView('slides', { state }), false, state);
+  }
+});
+
+test('a slide deck\'s chooser offers Info or Details, and Slides', () => {
+  const binary = { state: 'binary' };
+  assert.deepEqual(chooserState(change('sales/pitch.pptx'), binary, tools('engineering'), WORDS.gitTerms), {
+    tool: 'slidesView',
+    on: false,
+    options: [
+      { on: false, label: 'Info' },
+      { on: true, label: 'Slides' },
+    ],
+    title: 'PowerPoint decks show this way in Engineering mode.',
+  });
+  assert.deepEqual(chooserState(change('sales/macros.pptm', { status: 'D' }), binary, tools('product', ['slidesView']), WORDS.plainWords), {
+    tool: 'slidesView',
+    on: true,
+    options: [
+      { on: false, label: 'Details' },
+      { on: true, label: 'Slides' },
+    ],
+    title: 'PowerPoint decks show this way in Product mode.',
+  });
+});
+
+test('the chooser doesn\'t show for a slide deck git reads as text or a Git LFS pointer', () => {
+  const on = tools('product', ['slidesView']);
+  for (const state of ['text', 'lfs']) assert.equal(chooserState(change('sales/pitch.pptx'), { state }, on, WORDS.gitTerms), null, state);
 });

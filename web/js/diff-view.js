@@ -14,6 +14,7 @@ import { commentLabel, holdsText, placeComments } from './review.js';
 import { commentNode } from './review-view.js';
 import { entryOfRow } from './settings-diff.js';
 import { createSettingsFileView } from './settings-file-view.js';
+import { createSlidesView } from './slides-view.js';
 import { gridItems } from './table-diff.js';
 import { createTableView } from './table-view.js';
 import { TOOL_NAMES } from './tools.js';
@@ -30,7 +31,7 @@ const MIN_DIGITS = 2;
 const SELECTION_DELAY = 200;
 // the bodies' scrolled parts, whose positions a redraw keeps
 const SCROLLERS =
-  '.diff-scroll, .diff-side, .diff-stack, .prose-scroll, .image-scroll, .table-scroll, .settings-file-scroll, .notebook-scroll, .word-scroll';
+  '.diff-scroll, .diff-side, .diff-stack, .prose-scroll, .image-scroll, .table-scroll, .settings-file-scroll, .notebook-scroll, .word-scroll, .slides-scroll';
 // the file views whose items take cards under them and a target's highlight
 const ITEM_VIEWS = new Set(['prose', 'table', 'settings', 'notebook']);
 
@@ -121,6 +122,13 @@ export function createDiffView(
   const settingsRoot = element('div', 'settings-file-scroll');
   const settingsList = createSettingsFileView(settingsRoot);
   const wordRoot = element('div', 'word-scroll');
+  const slidesRoot = element('div', 'slides-scroll');
+  const slides = createSlidesView(slidesRoot, {
+    onToggleFold: (rows) => {
+      for (const row of rows) openRows.add(row);
+      redraw();
+    },
+  });
   const notebookRoot = element('div', 'notebook-scroll');
   const notebooks = createNotebookView(notebookRoot, {
     renderLines: cellRows,
@@ -170,6 +178,7 @@ export function createDiffView(
   const showsSettings = () => current?.view.kind === 'settings';
   const showsNotebook = () => current?.view.kind === 'notebook';
   const showsWord = () => current?.view.kind === 'word';
+  const showsSlides = () => current?.view.kind === 'slides';
   const showsItems = () => ITEM_VIEWS.has(current?.view.kind);
   const showsRows = () =>
     current?.view.kind === 'lines' && (current.result.state === 'text' || (current.result.state === 'large' && revealed));
@@ -366,6 +375,13 @@ export function createDiffView(
     body.replaceChildren(wordRoot);
   }
 
+  // a deck's slides under its top lines; its notes and comments are on the whole file, so all show at the top
+  function renderSlides(top) {
+    const { slides: model, loadImage } = current.view;
+    slides.show({ slides: model, words, top, openRows: [...openRows], loadImage });
+    body.replaceChildren(slidesRoot);
+  }
+
   function setImageLayout(value) {
     imageLayout = value;
     images.setLayout(value);
@@ -416,6 +432,8 @@ export function createDiffView(
       renderNotebook(top, placed, placedComments, rows);
     } else if (showsWord()) {
       renderWord(top);
+    } else if (showsSlides()) {
+      renderSlides(top);
     } else if (showsImage()) {
       images.show({ compare: view.compare, words, top });
       body.replaceChildren(imageRoot);
@@ -576,6 +594,7 @@ export function createDiffView(
       settingsRoot.scrollTop = 0;
       notebookRoot.scrollTop = 0;
       wordRoot.scrollTop = 0;
+      slidesRoot.scrollTop = 0;
       render();
       revealItemTarget();
     },
@@ -704,6 +723,7 @@ export function createDiffView(
       growing.disconnect();
       prose.dispose();
       tables.dispose();
+      slides.dispose();
     },
   };
 }

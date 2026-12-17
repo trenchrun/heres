@@ -28,6 +28,7 @@ const TOOLS = {
   settings: 'settingsView',
   notebook: 'notebookView',
   word: 'wordView',
+  slides: 'slidesView',
 };
 const TYPES = {
   png: 'image/png',
@@ -47,7 +48,7 @@ const TYPES = {
 const NO_VIEW = new Set(['submodule', 'lfs', 'repository']);
 // the kinds whose views read text, which a file git reads as binary doesn't offer, and those whose views read binary files only
 const TEXT_KINDS = new Set(['markdown', 'text', 'table', 'settings', 'notebook']);
-const BINARY_KINDS = new Set(['spreadsheet', 'word']);
+const BINARY_KINDS = new Set(['spreadsheet', 'word', 'slides']);
 // each kind's chooser labels, without and with its view, and title, by key in the words' views group
 const CHOOSERS = {
   markdown: { off: 'lines', on: 'rendered', title: 'markdownTitle' },
@@ -59,6 +60,7 @@ const CHOOSERS = {
   settings: { off: 'lines', on: 'settings', title: 'settingsTitle' },
   notebook: { off: 'lines', on: 'notebook', title: 'notebookTitle' },
   word: { off: 'info', on: 'document', title: 'wordTitle' },
+  slides: { off: 'info', on: 'slides', title: 'slidesTitle' },
 };
 
 /** The kind of a change's file from its path's extension, ignoring case: the new path, or the old one for a deletion. */
