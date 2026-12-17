@@ -313,7 +313,7 @@ test('mock off removes the switches it names from the mode\'s reply', async () =
     ...recorded(modes, 'mode', { mode: 'product' }),
     on: [
       'drafts', 'getBack', 'getLatest', 'imageCompare', 'keptVersions', 'plainReplies', 'readingView', 'renderedMarkdown', 'reviews', 'saveCopy',
-      'screenshots', 'sitePreview', 'spreadsheetView', 'svgCompare', 'tableView', 'taskCommits', 'unsaved',
+      'screenshots', 'settingsView', 'sitePreview', 'spreadsheetView', 'svgCompare', 'tableView', 'taskCommits', 'unsaved',
     ],
   });
 });
@@ -337,7 +337,8 @@ test('mock on turns on the switches it names in the mode\'s reply', async () => 
 
   assert.deepEqual(reply.on.toSorted(), [
     'drafts', 'getBack', 'getLatest', 'imageCompare', 'keptVersions', 'notes', 'plainReplies', 'plainStatus', 'readingView', 'renderedMarkdown',
-    'reviews', 'saveCopy', 'screenshots', 'sitePreview', 'spreadsheetView', 'status', 'svgCompare', 'tableView', 'taskCommits', 'unsaved', 'worktrees',
+    'reviews', 'saveCopy', 'screenshots', 'settingsView', 'sitePreview', 'spreadsheetView', 'status', 'svgCompare', 'tableView', 'taskCommits', 'unsaved',
+    'worktrees',
   ]);
 });
 
@@ -355,7 +356,7 @@ test('mock on applies after off', async () => {
 
   assert.deepEqual(reply.on.toSorted(), [
     'drafts', 'getBack', 'getLatest', 'imageCompare', 'keptVersions', 'notes', 'plainReplies', 'readingView', 'renderedMarkdown', 'reviews', 'saveCopy',
-    'screenshots', 'sitePreview', 'spreadsheetView', 'svgCompare', 'tableView', 'taskCommits', 'unsaved',
+    'screenshots', 'settingsView', 'sitePreview', 'spreadsheetView', 'svgCompare', 'tableView', 'taskCommits', 'unsaved',
   ]);
 });
 
@@ -379,7 +380,7 @@ test('mock setTool on answers {}, then sends modeChanged with the tool on in the
     {},
     [
       'drafts', 'getBack', 'getLatest', 'imageCompare', 'keptVersions', 'plainReplies', 'plainStatus', 'ranges', 'readingView', 'renderedMarkdown',
-      'reviews', 'saveCopy', 'screenshots', 'sitePreview', 'spreadsheetView', 'svgCompare', 'tableView', 'taskCommits', 'unsaved',
+      'reviews', 'saveCopy', 'screenshots', 'settingsView', 'sitePreview', 'spreadsheetView', 'svgCompare', 'tableView', 'taskCommits', 'unsaved',
     ],
   ]);
 });
@@ -395,7 +396,7 @@ test('mock setTool off answers {}, then sends modeChanged with the tool off in t
     {},
     [
       'drafts', 'getBack', 'getLatest', 'imageCompare', 'keptVersions', 'notes', 'plainReplies', 'plainStatus', 'ranges', 'readingView', 'reviews',
-      'saveCopy', 'screenshots', 'sitePreview', 'spreadsheetView', 'svgCompare', 'tableView', 'taskCommits', 'unsaved',
+      'saveCopy', 'screenshots', 'settingsView', 'sitePreview', 'spreadsheetView', 'svgCompare', 'tableView', 'taskCommits', 'unsaved',
     ],
   ]);
 });

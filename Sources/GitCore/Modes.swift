@@ -57,7 +57,7 @@ public enum ToolCatalog {
     })
 
     // the file views off in both modes
-    private static let offViews: Set = ["settingsView", "notebookView"]
+    private static let offViews: Set = ["notebookView"]
     private static let productOnlySwitches: Set = [
         "unsaved", "keptVersions", "drafts", "plainStatus", "getLatest", "taskCommits", "plainReplies", "screenshots", "getBack", "saveCopy",
     ]

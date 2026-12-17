@@ -11,6 +11,8 @@ import { itemOfRow } from './prose-diff.js';
 import { createProseView } from './prose-view.js';
 import { commentLabel, holdsText, placeComments } from './review.js';
 import { commentNode } from './review-view.js';
+import { entryOfRow } from './settings-diff.js';
+import { createSettingsFileView } from './settings-file-view.js';
 import { gridItems } from './table-diff.js';
 import { createTableView } from './table-view.js';
 import { TOOL_NAMES } from './tools.js';
@@ -25,6 +27,10 @@ const KIND_CLASSES = { ' ': 'diff-context', '-': 'diff-del', '+': 'diff-add' };
 const MODE_NAMES = { 100644: 'regular file', 100755: 'executable', 120000: 'symbolic link', 160000: 'submodule' };
 const MIN_DIGITS = 2;
 const SELECTION_DELAY = 200;
+// the bodies' scrolled parts, whose positions a redraw keeps
+const SCROLLERS = '.diff-scroll, .diff-side, .diff-stack, .prose-scroll, .image-scroll, .table-scroll, .settings-file-scroll';
+// the file views whose items take cards under them and a target's highlight
+const ITEM_VIEWS = new Set(['prose', 'table', 'settings']);
 
 /** Creates the diff pane, or an `embedded` file section; callbacks get toggled layouts, a chosen view, clicks, selected lines, notes, comments and menus. */
 export function createDiffView(
@@ -105,6 +111,9 @@ export function createDiffView(
     },
   });
 
+  const settingsRoot = element('div', 'settings-file-scroll');
+  const settingsList = createSettingsFileView(settingsRoot);
+
   let words = WORDS.gitTerms;
   let layout = 'unified';
   let current = null;
@@ -126,7 +135,7 @@ export function createDiffView(
   let drawnEditor = null;
   let commenting = true;
   let fileActions = false;
-  // the chooser's state, whether its choice waits for the mode, and a prose or table view's opened folds' rows and highlighted target
+  // the chooser's state, whether its choice waits for the mode, and a prose, table or settings view's opened folds' rows and highlighted target
   let choice = null;
   let choosing = false;
   const openRows = new Set();
@@ -140,7 +149,8 @@ export function createDiffView(
   const showsProse = () => current?.view.kind === 'prose';
   const showsImage = () => current?.view.kind === 'image';
   const showsTable = () => current?.view.kind === 'table';
-  const showsItems = () => showsProse() || showsTable();
+  const showsSettings = () => current?.view.kind === 'settings';
+  const showsItems = () => showsProse() || showsTable() || showsSettings();
   const showsRows = () =>
     current?.view.kind === 'lines' && (current.result.state === 'text' || (current.result.state === 'large' && revealed));
   const card = ({ note, inDiff = true }, placement) =>
@@ -229,31 +239,36 @@ export function createDiffView(
     reportLines([]);
   }
 
-  // the cards under the items holding their rows, by item index: notes, then line comments, each in their rows' order
-  function cardsUnder(items, placed, placedComments = null) {
+  // the cards under the items holding their rows, by item index: notes, then line comments, each in their rows' order; `itemAt(row)` finds the
+  // item's index, and cards whose row is in none go to `top`
+  function cardsUnder(itemAt, placed, placedComments = null, top = []) {
     const byItem = new Map();
     const add = (under, node) => {
       const keys = [...under.keys()].sort((a, b) => Number(a.split(':')[1]) - Number(b.split(':')[1]));
       for (const key of keys) {
-        const at = itemOfRow(items, Number(key.split(':')[1]));
-        byItem.set(at, [...(byItem.get(at) ?? []), ...under.get(key).map(node)]);
+        const at = itemAt(Number(key.split(':')[1]));
+        if (at === null) top.push(...under.get(key).map((entry) => node(entry, 'top')));
+        else byItem.set(at, [...(byItem.get(at) ?? []), ...under.get(key).map((entry) => node(entry, 'under'))]);
       }
     };
-    add(placed.under, (entry) => card(entry, 'under'));
-    if (placedComments !== null) add(placedComments.under, (entry) => commentItem(entry, 'under'));
+    add(placed.under, card);
+    if (placedComments !== null) add(placedComments.under, commentItem);
     return byItem;
   }
 
+  // a prose or table view's finder for `cardsUnder` and `targeted`: the item showing a row or the nearest before it
+  const itemAtRow = (items) => (row) => (items.length === 0 ? null : itemOfRow(items, row));
+
   // the items holding a target's rows
-  function targeted(items) {
-    return new Set(items.length === 0 ? [] : (itemTarget ?? []).map(({ index }) => itemOfRow(items, index)));
+  function targeted(itemAt) {
+    return new Set((itemTarget ?? []).map(({ index }) => itemAt(index)).filter((at) => at !== null));
   }
 
   // comments with a found quote sit beside its first item, line comments beside the item they'd be under; Undo this and Keep this show on a changed
   // document's changes while comments can be added and no editor holds text
   function renderProse(top, placed, rows) {
     const { prose: model, docKind } = current.view;
-    const highlight = targeted(model.items);
+    const highlight = targeted(itemAtRow(model.items));
     const placedComments = placeProseComments(model.items, current.file, comments, rows, older.map(({ comment }) => comment));
     const from = ({ comment, elsewhere }) => (elsewhere ? older.find((entry) => entry.comment === comment).from : null);
     const beside = placedComments.beside.map((entry) => ({
@@ -268,7 +283,7 @@ export function createDiffView(
       docKind,
       words,
       top,
-      cards: cardsUnder(model.items, placed),
+      cards: cardsUnder(itemAtRow(model.items), placed),
       highlight,
       openRows: openedRows(),
       loadImage: current.view.loadImage,
@@ -289,9 +304,22 @@ export function createDiffView(
     const table = current.view;
     const csv = table.sheets.length === 1 && table.sheets[0].name === null;
     const items = csv ? gridItems(table.sheets[0].table) : [];
-    const cards = rows ? cardsUnder(items, placed, placedComments) : new Map();
-    tables.show({ table, words, top, cards, highlight: targeted(items), openRows: openedRows() });
+    const cards = rows ? cardsUnder(itemAtRow(items), placed, placedComments) : new Map();
+    tables.show({ table, words, top, cards, highlight: targeted(itemAtRow(items)), openRows: openedRows() });
     body.replaceChildren(tableRoot);
+  }
+
+  // an entry takes the cards and a target's highlight on its rows; cards on rows in no entry go to the top with their lines
+  function renderSettings(top, placed, placedComments, rows) {
+    const { settings } = current.view;
+    const entryAt = (row) => {
+      const entry = entryOfRow(settings.entries, row);
+      return entry === null ? null : settings.entries.indexOf(entry);
+    };
+    const shownTop = [...top];
+    const cards = rows ? cardsUnder(entryAt, placed, placedComments, shownTop) : new Map();
+    settingsList.show({ settings, words, top: shownTop, cards, highlight: targeted(entryAt) });
+    body.replaceChildren(settingsRoot);
   }
 
   function render() {
@@ -312,10 +340,17 @@ export function createDiffView(
       const reason = words.tableReasons[view.unreadableWorkbook];
       top.unshift(element('div', 'diff-fallback', fill(words.tables.unreadableWorkbook, { reason })));
     }
+    if (view.unreadableSettings) {
+      const { side, reason, line } = view.unreadableSettings;
+      const values = { reason: words.settingsReasons[reason], side: words.settings[side === 'old' ? 'oldSide' : 'newSide'], line };
+      top.unshift(element('div', 'diff-fallback', fill(words.settings.unreadable, values)));
+    }
     if (showsProse()) {
       renderProse(top, placed, rows);
     } else if (showsTable()) {
       renderTable(top, placed, placedComments, rows);
+    } else if (showsSettings()) {
+      renderSettings(top, placed, placedComments, rows);
     } else if (showsImage()) {
       images.show({ compare: view.compare, words, top });
       body.replaceChildren(imageRoot);
@@ -340,7 +375,7 @@ export function createDiffView(
       body.replaceChildren(withTop(top, view));
     }
     fitting.disconnect();
-    if (rows && notes.length + comments.length > 0) {
+    if (rows && (top.length > 0 || notes.length + comments.length > 0)) {
       for (const scroller of body.querySelectorAll(layout === 'split' ? '.diff-side' : '.diff-scroll')) {
         fitWidth(scroller);
         fitting.observe(scroller);
@@ -366,6 +401,7 @@ export function createDiffView(
   function revealItemTarget() {
     if (revealTarget && showsProse()) prose.revealHighlight();
     if (revealTarget && showsTable()) tables.revealHighlight();
+    if (revealTarget && showsSettings()) settingsList.revealHighlight();
     revealTarget = false;
   }
 
@@ -376,7 +412,7 @@ export function createDiffView(
 
   function redraw() {
     clearSelection();
-    const scrolled = () => [...body.querySelectorAll('.diff-scroll, .diff-side, .diff-stack, .prose-scroll, .image-scroll, .table-scroll')];
+    const scrolled = () => [...body.querySelectorAll(SCROLLERS)];
     const positions = scrolled().map((node) => [node.scrollTop, node.scrollLeft]);
     render();
     scrolled().forEach((node, at) => {
@@ -459,10 +495,10 @@ export function createDiffView(
       current = { change, file, result, view };
       revealed = false;
       openRows.clear();
-      // a large diff keeps the target until the user reveals it; a prose or table view highlights its items until another target
+      // a large diff keeps the target until the user reveals it; a prose, table or settings view highlights its items until another target
       const lines = result.state === 'text' || result.state === 'large' ? lineTarget : null;
       target = view.kind === 'lines' ? lines : null;
-      itemTarget = view.kind === 'prose' || view.kind === 'table' ? (lines?.positions ?? null) : null;
+      itemTarget = ITEM_VIEWS.has(view.kind) ? (lines?.positions ?? null) : null;
       revealTarget = itemTarget !== null;
       setCards(cards);
       showHeader(change);
@@ -471,6 +507,7 @@ export function createDiffView(
       proseRoot.scrollTop = 0;
       tableRoot.scrollTop = 0;
       tableRoot.scrollLeft = 0;
+      settingsRoot.scrollTop = 0;
       render();
       revealItemTarget();
     },

@@ -3792,6 +3792,163 @@ body:has(.comment-editor .comment-input:not(:placeholder-shown)) .prose-change-b
   font-size: 11px;
 }
 
+/* Settings view: a JSON or YAML file's changed settings under their parents' headings */
+
+.settings-file-scroll {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+}
+
+.settings-file-content {
+  padding: 0 0 16px;
+  font: 13px/1.5 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+}
+
+.settings-file-content > .diff-notes-top {
+  border-bottom: none;
+}
+
+.settings-file-counts,
+.settings-file-message {
+  padding: 6px 12px;
+  color: var(--fg-dim);
+  font-size: 12px;
+}
+
+.settings-file-group {
+  margin-top: 8px;
+}
+
+.settings-file-heading {
+  padding: 4px 12px 2px;
+  color: var(--fg-dim);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.settings-file-entry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  margin: 0 6px;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+
+.settings-file-headed > .settings-file-entry {
+  padding-left: 18px;
+}
+
+.settings-file-highlight {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.settings-file-key {
+  flex: none;
+  max-width: 40%;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.settings-file-entry > .settings-file-key::after {
+  content: ':';
+}
+
+.settings-file-value {
+  flex: 1 1 12rem;
+  min-width: 0;
+  font: var(--mono);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.settings-file-old,
+.settings-file-new,
+.settings-file-added,
+.settings-file-removed,
+.settings-file-delete,
+.settings-file-insert {
+  border-radius: 2px;
+  color: inherit;
+}
+
+.settings-file-old,
+.settings-file-removed,
+.settings-file-delete {
+  background: var(--diff-del-word);
+  text-decoration: line-through;
+}
+
+.settings-file-new,
+.settings-file-added,
+.settings-file-insert {
+  background: var(--diff-add-word);
+  text-decoration: none;
+}
+
+.settings-file-arrow {
+  color: var(--fg-dim);
+}
+
+.settings-file-empty {
+  color: var(--fg-dim);
+  font-family: -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+}
+
+.settings-file-swatch {
+  display: inline-block;
+  width: 0.9em;
+  height: 0.9em;
+  margin-right: 4px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  vertical-align: -0.1em;
+}
+
+.settings-file-mark {
+  padding: 0 5px;
+  font: 11px/1.6 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  text-decoration: none;
+}
+
+.settings-file-leaves {
+  margin: 2px 0 2px 4px;
+  padding-left: 10px;
+  border-left: 2px solid var(--border);
+}
+
+.settings-file-leaf {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+}
+
+.settings-file-leaf > .settings-file-key {
+  font-weight: normal;
+  color: var(--fg-dim);
+}
+
+.settings-file-leaf > .settings-file-key::after {
+  content: ':';
+}
+
+.settings-file-rest {
+  color: var(--fg-dim);
+  font-family: -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+}
+
+.settings-file-more {
+  display: block;
+  margin: 12px auto 0;
+  padding: 2px 12px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--fg);
+}
+
 .changes-section {
   border-bottom: 1px solid var(--border);
 }
@@ -3828,7 +3985,8 @@ body:has(.comment-editor .comment-input:not(:placeholder-shown)) .prose-change-b
 .diff.embedded .diff-stack,
 .diff.embedded .prose-scroll,
 .diff.embedded .image-scroll,
-.diff.embedded .table-scroll {
+.diff.embedded .table-scroll,
+.diff.embedded .settings-file-scroll {
   position: static;
   overflow-x: auto;
   overflow-y: hidden;

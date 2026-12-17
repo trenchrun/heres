@@ -22,6 +22,7 @@ const TOOLS = {
   svg: 'svgCompare',
   table: 'tableView',
   spreadsheet: 'spreadsheetView',
+  settings: 'settingsView',
 };
 const TYPES = {
   png: 'image/png',
@@ -49,6 +50,7 @@ const CHOOSERS = {
   svg: { off: 'code', on: 'compare', title: 'svgTitle' },
   table: { off: 'lines', on: 'table', title: 'tableTitle' },
   spreadsheet: { off: 'info', on: 'table', title: 'spreadsheetTitle' },
+  settings: { off: 'lines', on: 'settings', title: 'settingsTitle' },
 };
 
 /** The kind of a change's file from its path's extension, ignoring case: the new path, or the old one for a deletion. */

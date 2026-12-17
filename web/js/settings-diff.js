@@ -3,6 +3,7 @@
 import { parseJsonDocument, SettingsError } from './json-document.js';
 import { wholeSides } from './prose-diff.js';
 import { editScript, editSegments } from './word-diff.js';
+import { fill } from './words.js';
 import { parseYamlDocument } from './yaml-document.js';
 
 /** @typedef {import('./json-document.js').SettingsNode} SettingsNode */
@@ -77,6 +78,27 @@ export function groupEntries(entries) {
 /** The entry whose rows hold a hunk row, or null. */
 export function entryOfRow(entries, row) {
   return entries.find((entry) => entry.rows.includes(row)) ?? null;
+}
+
+/** The counts line in the window's words, such as "3 settings changed, 1 added"; '' when nothing changed. */
+export function countsText(counts, words) {
+  const parts = [];
+  for (const name of ['changed', 'added', 'removed']) {
+    if (counts[name] === 0) continue;
+    // only the first part names settings
+    const text = parts.length === 0 ? words.settings[name] : words.settings[name === 'added' ? 'alsoAdded' : 'alsoRemoved'];
+    parts.push(fill(text, { count: counts[name] }));
+  }
+  return parts.join(', ');
+}
+
+/** A path's labels: keys as written, items by their identity, else "item 3" in plain words or "[2]" in git terms. */
+export function pathLabels(path, words) {
+  const first = Number(words.settings.firstItem);
+  return path.map((segment) => {
+    if ('key' in segment) return segment.key;
+    return segment.identity ?? fill(words.settings.item, { position: segment.index + first });
+  });
 }
 
 /** A CSS color a string value is, or null: #rgb, #rgba, #rrggbb, #rrggbbaa, or rgb(), rgba(), hsl(), hsla() with numbers and percents. */

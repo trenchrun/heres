@@ -99,6 +99,7 @@ import { commentMark, commentsOnSide, keepEditor, marginOrder, pageCommentFields
 import { createSiteView } from './site-view.js';
 import { actionStates, autoFetchNotice, fetchNotice, getLatestNotice, pullBlocker, pullNotice, pullsAfterFetch, trackingState } from './sync.js';
 import { createSyncView } from './sync-view.js';
+import { settingsDiff } from './settings-diff.js';
 import { csvDiff, workbookDiff } from './table-diff.js';
 import { compareWith, parseKeptState, parseVersions, unsavedBase, versionEntries } from './kept-versions.js';
 import { layoutTimeline, mainBranch } from './timeline.js';
@@ -113,16 +114,17 @@ import { readWorkbook, WorkbookError } from './workbook.js';
 import { createWorktreesView } from './worktrees-view.js';
 
 const SHARE_DELAY = 300;
-// the largest whole-file patches, in characters, that a document's view and the Table view render
+// the largest whole-file patches, in characters, that a document's view, the Table view and the Settings view render
 const MAX_PROSE_SIZE = 1024 * 1024;
 const MAX_TABLE_SIZE = 4 * 1024 * 1024;
+const MAX_SETTINGS_SIZE = 1024 * 1024;
 const LINES = { kind: 'lines' };
-// the kinds shown as documents, by their whole-file patches like tables, and as images, by their sides' content like workbooks
+// the kinds shown as documents, by their whole-file patches like tables and settings, and as images, by their sides' content like workbooks
 const DOCUMENTS = new Set(['markdown', 'text']);
-const WHOLE_FILE = new Set([...DOCUMENTS, 'table']);
+const WHOLE_FILE = new Set([...DOCUMENTS, 'table', 'settings']);
 const IMAGES = new Set(['image', 'svg']);
 // the view a section's height is estimated by, for a kind shown by its view; prose for the others
-const SECTION_VIEWS = { image: 'image', svg: 'image', table: 'table', spreadsheet: 'table' };
+const SECTION_VIEWS = { image: 'image', svg: 'image', table: 'table', spreadsheet: 'table', settings: 'settings' };
 const STATUS_INTERVAL = 60_000;
 // the log reply of a folder's history, which holds no commits
 const NO_LOG = { log: '', limit: 0 };
@@ -618,6 +620,7 @@ async function viewedDiff(shown, kind, at, rawSize, loadHunks) {
   if (kind === 'spreadsheet') return workbookView(shown, at);
   if (!WHOLE_FILE.has(kind) || (shown.result.state !== 'text' && shown.result.state !== 'large')) return { ...shown, view: LINES };
   if (kind === 'table') return tableView(shown, rawSize, loadHunks);
+  if (kind === 'settings') return settingsView(shown, rawSize, loadHunks);
   const prose = rawSize <= MAX_PROSE_SIZE ? proseDiff(shown.file, kind) : { whole: false };
   const loadImage = kind === 'markdown' ? markdownImages(shown.change, at) : null;
   if (prose.whole) return { ...shown, view: { kind: 'prose', prose, docKind: kind, loadImage } };
@@ -644,6 +647,15 @@ async function tableView(shown, rawSize, loadHunks) {
   if (diff.error !== undefined) return { ...(await loadHunks()), view: { kind: 'lines', unreadable: diff.error } };
   const sheet = { name: null, oldName: null, status: diff.status, shown: true, table: diff.table };
   return { ...shown, view: { kind: 'table', status: diff.status, sheets: [sheet] } };
+}
+
+// a JSON or YAML file renders its changed settings when its whole-file patch is at most 1 MiB, holds the whole file and both sides read, else
+// shows its patch with hunks and the fallback line
+async function settingsView(shown, rawSize, loadHunks) {
+  const settings = rawSize <= MAX_SETTINGS_SIZE ? settingsDiff(shown.file, shown.change.path) : { whole: false };
+  if (!settings.whole) return { ...(await loadHunks()), view: { kind: 'lines', tooLong: true } };
+  if (settings.error !== undefined) return { ...(await loadHunks()), view: { kind: 'lines', unreadableSettings: settings.error } };
+  return { ...shown, view: { kind: 'settings', settings } };
 }
 
 // a workbook while git reads it as binary reads its sides' content into sheets, else shows the sizes with the reason; `working` is the

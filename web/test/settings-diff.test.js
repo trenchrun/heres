@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { findPatch, parsePatch } from '../js/diff-parse.js';
-import { colorOf, entryOfRow, groupEntries, settingsDiff } from '../js/settings-diff.js';
+import { colorOf, countsText, entryOfRow, groupEntries, pathLabels, settingsDiff } from '../js/settings-diff.js';
+import { WORDS } from '../js/words.js';
 import { loadFixtures, recordedDiff } from './helpers.js';
 
 const data = loadFixtures('data');
@@ -261,4 +262,23 @@ test('Add breeds and a deploy file: the deploy file\'s second document is refuse
   const result = recordedSettings('Add breeds and a deploy file', 'deploy/app.yaml');
 
   assert.deepEqual(result, { whole: true, error: { side: 'new', reason: 'secondDocument', line: 8 } });
+});
+
+test('countsText names settings once, counting changed, added and removed settings in the one and other forms', () => {
+  for (const words of [WORDS.gitTerms, WORDS.plainWords]) {
+    assert.equal(countsText({ changed: 3, added: 1, removed: 0 }, words), '3 settings changed, 1 added');
+    assert.equal(countsText({ changed: 1, added: 2, removed: 1 }, words), '1 setting changed, 2 added, 1 removed');
+    assert.equal(countsText({ changed: 0, added: 1, removed: 2 }, words), '1 setting added, 2 removed');
+    assert.equal(countsText({ changed: 0, added: 0, removed: 1 }, words), '1 setting removed');
+  }
+});
+
+test('countsText is empty when nothing changed', () => {
+  assert.equal(countsText({ changed: 0, added: 0, removed: 0 }, WORDS.plainWords), '');
+});
+
+test('pathLabels gives keys as written and items by their identity, else by position in each vocabulary', () => {
+  const path = [{ key: 'plans' }, { index: 2, identity: null }, { key: 'price.monthly' }, { index: 0, identity: 'Basic' }];
+  assert.deepEqual(pathLabels(path, WORDS.gitTerms), ['plans', '[2]', 'price.monthly', 'Basic']);
+  assert.deepEqual(pathLabels(path, WORDS.plainWords), ['plans', 'item 3', 'price.monthly', 'Basic']);
 });

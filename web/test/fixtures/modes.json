@@ -65,6 +65,7 @@
             "reviews",
             "saveCopy",
             "screenshots",
+            "settingsView",
             "sitePreview",
             "spreadsheetView",
             "svgCompare",
@@ -399,7 +400,7 @@
                     {
                       "customized" : false,
                       "id" : "settingsView",
-                      "on" : false
+                      "on" : true
                     },
                     {
                       "customized" : false,

@@ -43,15 +43,14 @@ test('each kind has its view\'s switch, and other has none', () => {
   assert.equal(viewTool('svg'), 'svgCompare');
   assert.equal(viewTool('table'), 'tableView');
   assert.equal(viewTool('spreadsheet'), 'spreadsheetView');
+  assert.equal(viewTool('settings'), 'settingsView');
   assert.equal(viewTool('other'), null);
 });
 
-test('settings files and notebooks have no view yet, so no chooser shows for them', () => {
-  const on = tools('product', ['renderedMarkdown', 'readingView', 'imageCompare', 'svgCompare', 'tableView', 'spreadsheetView']);
-  for (const kind of ['settings', 'notebook']) assert.equal(viewTool(kind), null, kind);
-  for (const path of ['site/prices.json', 'config/site.yaml', 'analysis/claims.ipynb']) {
-    for (const state of ['text', 'binary', 'large']) assert.equal(chooserState(change(path), { state }, on, WORDS.gitTerms), null, `${path} ${state}`);
-  }
+test('notebooks have no view yet, so no chooser shows for them', () => {
+  const on = tools('product', ['renderedMarkdown', 'readingView', 'imageCompare', 'svgCompare', 'tableView', 'spreadsheetView', 'settingsView']);
+  assert.equal(viewTool('notebook'), null);
+  for (const state of ['text', 'binary', 'large']) assert.equal(chooserState(change('analysis/claims.ipynb'), { state }, on, WORDS.gitTerms), null, state);
 });
 
 test('each image extension has its MIME type, ignoring case, and other paths none', () => {
@@ -268,4 +267,35 @@ test('the chooser doesn\'t show for a binary or LFS table, or a workbook git rea
   const on = tools('product', ['tableView', 'spreadsheetView']);
   for (const state of ['binary', 'lfs']) assert.equal(chooserState(change('data/claims.csv'), { state }, on, WORDS.gitTerms), null, state);
   for (const state of ['text', 'lfs']) assert.equal(chooserState(change('reports/budget.xlsx'), { state }, on, WORDS.gitTerms), null, state);
+});
+
+test('a settings file offers its view as text does, but not as binary, a Git LFS pointer, a submodule or a repository', () => {
+  for (const state of ['text', 'large', 'empty', 'modeOnly', 'unchangedRename']) assert.equal(offersView('settings', { state }), true, state);
+  for (const state of ['binary', 'submodule', 'lfs', 'repository']) assert.equal(offersView('settings', { state }), false, state);
+});
+
+test('a JSON or YAML file\'s chooser offers Diff or Lines, and Settings', () => {
+  assert.deepEqual(chooserState(change('site/prices.json'), TEXT, tools('engineering', ['settingsView']), WORDS.gitTerms), {
+    tool: 'settingsView',
+    on: true,
+    options: [
+      { on: false, label: 'Diff' },
+      { on: true, label: 'Settings' },
+    ],
+    title: 'JSON and YAML files show this way in Engineering mode.',
+  });
+  assert.deepEqual(chooserState(change('config/site.yaml'), { state: 'large' }, tools('product'), WORDS.plainWords), {
+    tool: 'settingsView',
+    on: false,
+    options: [
+      { on: false, label: 'Lines' },
+      { on: true, label: 'Settings' },
+    ],
+    title: 'JSON and YAML files show this way in Product mode.',
+  });
+});
+
+test('the chooser doesn\'t show for a binary or LFS settings file', () => {
+  const on = tools('product', ['settingsView']);
+  for (const state of ['binary', 'lfs']) assert.equal(chooserState(change('site/prices.json'), { state }, on, WORDS.gitTerms), null, state);
 });

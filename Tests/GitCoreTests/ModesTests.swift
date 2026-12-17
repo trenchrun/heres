@@ -16,7 +16,7 @@ private func stored(_ url: URL) throws -> [String: JSONValue] {
 }
 
 private let dataViews = ["tableView", "spreadsheetView", "settingsView", "notebookView"]
-private let productOffViews = ["settingsView", "notebookView"]
+private let productOffViews = ["notebookView"]
 private let fileViews = ["renderedMarkdown", "readingView", "imageCompare", "svgCompare"] + dataViews + ["sitePreview"]
 private let switches = fileViews + [
     "uncommitted", "unsaved", "keptVersions", "worktrees", "drafts", "ranges", "status", "plainStatus", "notes", "selection", "reviews", "screenshots",
@@ -102,7 +102,11 @@ private let bothReviewSentences = "The user asks for replies in plain words, wit
         #expect(Mode.allCases.map { ToolCatalog.defaults($0).on.intersection(["tableView", "spreadsheetView"]) } == [[], ["tableView", "spreadsheetView"]])
     }
 
-    @Test func theOtherDataViewsAreOffInBothModes() {
+    @Test func theSettingsViewIsOnInProductOnly() {
+        #expect(Mode.allCases.map { ToolCatalog.defaults($0).on.contains("settingsView") } == [false, true])
+    }
+
+    @Test func theNotebookViewIsOffInBothModes() {
         #expect(Mode.allCases.map { ToolCatalog.defaults($0).on.isDisjoint(with: productOffViews) } == [true, true])
     }
 
@@ -446,7 +450,8 @@ private let bothReviewSentences = "The user asks for replies in plain words, wit
                 "on": .array(
                     [
                         "drafts", "getBack", "getLatest", "imageCompare", "keptVersions", "plainReplies", "plainStatus", "readingView", "renderedMarkdown",
-                        "reviews", "saveCopy", "screenshots", "sitePreview", "spreadsheetView", "svgCompare", "tableView", "taskCommits", "unsaved",
+                        "reviews", "saveCopy", "screenshots", "settingsView", "sitePreview", "spreadsheetView", "svgCompare", "tableView", "taskCommits",
+                        "unsaved",
                     ].map(JSONValue.string)
                 ),
                 "error": .null, "reviewInstructions": .string(bothReviewSentences),
