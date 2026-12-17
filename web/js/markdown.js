@@ -1,7 +1,8 @@
 /** Parses note text's Markdown subset (paragraphs, one-level lists, fenced code, inline code, bold and italic) and documents' inline Markdown. */
 
-/** @typedef {{ text: string, code?: true, strong?: true, em?: true, strike?: true, link?: string,
-               image?: { src: string, title: string|null }, break?: true }} Run */
+/** @typedef {{ text: string, code?: true, strong?: true, em?: true, underline?: true, strike?: true, link?: string,
+               image?: { src: string, title: string|null, crc?: number }, placeholder?: Placeholder, break?: true }} Run   placeholder: text '' */
+/** @typedef {'chart'|'diagram'|'shape'|'textBox'|'video'|'sound'|'object'} Placeholder   what an Office file holds that a view doesn't show */
 /** @typedef {{ type: 'paragraph', lines: Run[][] } | { type: 'list', ordered: boolean, start: number, items: Run[][][] }
              | { type: 'code', text: string }} Block */
 

@@ -1,6 +1,7 @@
-/** Merges a prose file's old and new blocks from its whole-file patch into one sequence with inline changes and folds. */
+/** Merges a prose file's old and new blocks, from its whole-file patch or from two sides' leaves, into one sequence with inline changes and folds. */
 
 import { parseDocument } from './markdown-document.js';
+import { textPatch } from './text-patch.js';
 import { diffTokens, editSegments, MIN_SIMILARITY } from './word-diff.js';
 
 /** @typedef {import('./markdown.js').Run} Run */
@@ -22,16 +23,28 @@ const WHITESPACE = /^\s*$/;
 export function proseDiff(file, kind) {
   const sides = wholeSides(file);
   if (sides === null) return { whole: false };
-  const lines = file.hunks[0]?.lines ?? [];
   const parse = kind === 'markdown' ? parseDocument : parseText;
-  const { groups, gaps } = grouped(lines, blocks(sides.old, parse), blocks(sides.new, parse));
-  const items = [];
-  gaps.forEach((gap, index) => {
-    items.push(...merged(gap.old, gap.new, true));
-    if (index < groups.length) items.push(...merged(groups[index].old, groups[index].new, false));
-  });
+  const items = mergedItems(file, blocks(sides.old, parse), blocks(sides.new, parse));
   const every = (kind) => items.length > 0 && items.every((item) => item.kind === kind);
   return { whole: true, status: every('added') ? 'added' : every('removed') ? 'removed' : 'changed', items };
+}
+
+/** Merges two sides' leaves by the prose diff's rules through `textPatch` of their keys, one line per leaf; null for a side the file lacks. */
+export function leafDiff(oldLeaves, newLeaves) {
+  const [oldSide, newSide] = [oldLeaves ?? [], newLeaves ?? []];
+  const keys = (leaves) => leaves.map((leaf) => `${leafKey(leaf)}\n`).join('');
+  const file = textPatch(keys(oldSide), keys(newSide));
+  const sides = wholeSides(file);
+  const items = mergedItems(file, blocks(sides.old, () => oldSide), blocks(sides.new, () => newSide));
+  return { whole: true, status: oldLeaves === null ? 'added' : newLeaves === null ? 'removed' : 'changed', items };
+}
+
+/** A leaf's key: one line of JSON of what shows of it, without its position, its paragraph number or a list's start. */
+export function leafKey(leaf) {
+  return JSON.stringify([
+    leaf.type, leaf.level ?? null, leaf.header ?? null, leaf.info ?? null, leaf.text ?? null, leaf.containers.map(containerKey),
+    leaf.runs?.map(runKey) ?? null, leaf.cells?.map((cell) => cell.map(runKey)) ?? null,
+  ]);
 }
 
 /** A whole-file patch's two sides as texts, by rules 1 and 2; null when the patch doesn't hold the whole file, or is binary or a submodule. */
@@ -99,6 +112,34 @@ export function itemOfRow(items, row) {
 
 function rowsOf(item) {
   return item.kind === 'fold' ? item.items.flatMap(rowsOf) : item.rows;
+}
+
+// the items of a whole-file patch's groups and the gaps between them, from each side's leaves
+function mergedItems(file, oldSide, newSide) {
+  const { groups, gaps } = grouped(file.hunks[0]?.lines ?? [], oldSide, newSide);
+  const items = [];
+  gaps.forEach((gap, index) => {
+    items.push(...merged(gap.old, gap.new, true));
+    if (index < groups.length) items.push(...merged(groups[index].old, groups[index].new, false));
+  });
+  return items;
+}
+
+function containerKey(container) {
+  switch (container.type) {
+    case 'list':
+      return [container.type, container.ordered, container.style ?? null];
+    case 'item':
+      return [container.type, container.task];
+    default:
+      return [container.type];
+  }
+}
+
+function runKey(run) {
+  const { text, code, strong, em, underline, strike, link, image, placeholder } = run;
+  return [text, code ?? false, strong ?? false, em ?? false, underline ?? false, strike ?? false, link ?? null,
+    image === undefined ? null : [image.src, image.title, image.crc ?? null], placeholder ?? null, run.break ?? false];
 }
 
 // no hunk, or one starting at line 1 of each side, or 0 for an empty side

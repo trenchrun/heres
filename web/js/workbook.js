@@ -1,20 +1,18 @@
 /** Reads `.xlsx` workbooks into sheets of cell display texts and formulas, within limits on inflated bytes and cells. */
 
-import { entryText, readZip, ZipError } from './zip.js';
-import { parseXml, xmlTokens, XmlError } from './xml.js';
+import { descendants, OfficeError, openPackage, partText, partXml, relationships } from './ooxml.js';
+import { xmlTokens, XmlError } from './xml.js';
 
 /** @typedef {{ text: string, formula: string|null }} WorkbookCell */
 /** @typedef {{ number: number, cells: Map<number, WorkbookCell> }} WorkbookRow  cells by column number from 1 */
 /** @typedef {{ name: string, sheetId: string, shown: true, rows: WorkbookRow[], columns: number } | { name: string, sheetId: string, shown: false }} Sheet */
 /** @typedef {{ sheets: Sheet[] }} Workbook */
 
-/** The most bytes a workbook's parts inflate to, together. */
-export const MAX_INFLATED = 100 * 1024 * 1024;
+export { MAX_INFLATED } from './ooxml.js';
 /** The most cells a workbook holds. */
 export const MAX_CELLS = 200_000;
 
 const WORKBOOK = 'xl/workbook.xml';
-const WORKBOOK_RELATIONSHIPS = 'xl/_rels/workbook.xml.rels';
 const GENERAL = { kind: 'general' };
 const DATE = { kind: 'date', date: true, time: false };
 const TIME = { kind: 'date', date: false, time: true };
@@ -52,7 +50,7 @@ export async function readWorkbook(bytes) {
   try {
     return await read(bytes);
   } catch (error) {
-    if (error instanceof ZipError) throw new WorkbookError(error.reason, error.message, { part: error.entry });
+    if (error instanceof OfficeError) throw new WorkbookError(error.reason, error.message, { part: error.part, line: error.line });
     throw error;
   }
 }
@@ -65,26 +63,18 @@ export function columnLetters(number) {
 }
 
 async function read(bytes) {
-  const zip = readZip(bytes);
-  if (!zip.entries.has(WORKBOOK)) throw new WorkbookError('notWorkbook', `readWorkbook: expected a part named ${WORKBOOK}`);
-  let left = MAX_INFLATED;
-  const text = async (part) => {
-    const content = await entryText(zip, part, left);
-    left -= zip.entries.get(part).size;
-    return content;
-  };
-
-  const workbook = inPart(WORKBOOK, parseXml, await text(WORKBOOK));
-  const relationships = zip.entries.has(WORKBOOK_RELATIONSHIPS)
-    ? relationshipsOf(inPart(WORKBOOK_RELATIONSHIPS, parseXml, await text(WORKBOOK_RELATIONSHIPS)))
-    : new Map();
-  const partOf = (type) => [...relationships.values()].find((relationship) => relationship.type === type)?.target ?? `xl/${type}.xml`;
+  const pkg = openPackage(bytes);
+  if (!pkg.zip.entries.has(WORKBOOK)) throw new WorkbookError('notWorkbook', `readWorkbook: expected a part named ${WORKBOOK}`);
+  const workbook = await partXml(pkg, WORKBOOK);
+  const internal = [...await relationships(pkg, WORKBOOK)].filter(([, relationship]) => !relationship.external);
+  const related = new Map(internal);
+  const partOf = (type) => internal.find(([, relationship]) => relationship.type === type)?.[1].target ?? `xl/${type}.xml`;
   const stringsPart = partOf('sharedStrings');
   const stylesPart = partOf('styles');
   const properties = descendants(workbook, 'workbookPr')[0]?.attributes.get('date1904');
   const context = {
-    strings: zip.entries.has(stringsPart) ? inPart(stringsPart, sharedStrings, await text(stringsPart)) : [],
-    formats: zip.entries.has(stylesPart) ? inPart(stylesPart, styleFormats, await text(stylesPart)) : [],
+    strings: pkg.zip.entries.has(stringsPart) ? inPart(stringsPart, sharedStrings, await partText(pkg, stringsPart)) : [],
+    formats: pkg.zip.entries.has(stylesPart) ? styleFormats(await partXml(pkg, stylesPart)) : [],
     date1904: properties === '1' || properties === 'true',
     cells: 0,
   };
@@ -93,13 +83,13 @@ async function read(bytes) {
   for (const sheet of descendants(workbook, 'sheet')) {
     const name = sheet.attributes.get('name') ?? '';
     const sheetId = sheet.attributes.get('sheetId') ?? '';
-    const relationship = relationships.get(relationshipId(sheet));
+    const relationship = related.get(relationshipId(sheet));
     if (relationship === undefined) throw new WorkbookError('notWorkbook', `readWorkbook: expected a relationship for the sheet ${JSON.stringify(name)}`);
     if (relationship.type !== 'worksheet') {
       sheets.push({ name, sheetId, shown: false });
       continue;
     }
-    const content = await text(relationship.target);
+    const content = await partText(pkg, relationship.target);
     sheets.push({ name, sheetId, shown: true, ...inPart(relationship.target, worksheet, content, context) });
   }
   return { sheets };
@@ -114,39 +104,10 @@ function inPart(part, reader, ...values) {
   }
 }
 
-function descendants(element, name, found = []) {
-  for (const child of element.children) {
-    if (typeof child === 'string') continue;
-    if (child.name === name) found.push(child);
-    descendants(child, name, found);
-  }
-  return found;
-}
-
 function relationshipId(sheet) {
   // r:id by its local name, since a file may bind the relationships namespace to any prefix
   for (const [name, value] of sheet.attributes) if (name.endsWith(':id')) return value;
   return undefined;
-}
-
-function relationshipsOf(root) {
-  const relationships = new Map();
-  for (const relationship of descendants(root, 'Relationship')) {
-    if (relationship.attributes.get('TargetMode') === 'External') continue;
-    const type = relationship.attributes.get('Type') ?? '';
-    const target = relationship.attributes.get('Target') ?? '';
-    relationships.set(relationship.attributes.get('Id'), { type: type.slice(type.lastIndexOf('/') + 1), target: partName(target) });
-  }
-  return relationships;
-}
-
-function partName(target) {
-  const segments = target.startsWith('/') ? [] : ['xl'];
-  for (const segment of target.split('/')) {
-    if (segment === '..') segments.pop();
-    else if (segment !== '' && segment !== '.') segments.push(segment);
-  }
-  return segments.join('/');
 }
 
 function sharedStrings(text) {
@@ -173,8 +134,7 @@ function sharedStrings(text) {
   return strings;
 }
 
-function styleFormats(text) {
-  const root = parseXml(text);
+function styleFormats(root) {
   const codes = new Map(descendants(root, 'numFmt').map((format) => [Number(format.attributes.get('numFmtId')), format.attributes.get('formatCode') ?? '']));
   const cellStyles = descendants(root, 'cellXfs')[0];
   if (cellStyles === undefined) return [];
