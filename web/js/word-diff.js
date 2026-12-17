@@ -106,8 +106,8 @@ function ranges(tokens, changed) {
   return result;
 }
 
-// flags the tokens a shortest edit script removes and adds, after setting the common prefix and suffix aside
-function editScript(a, b) {
+/** Flags the items a shortest edit script removes from `a` and adds from `b`, comparing with ===; null when it needs more than `maxEdits` edits. */
+export function editScript(a, b, maxEdits = Infinity) {
   const removed = new Uint8Array(a.length);
   const added = new Uint8Array(b.length);
   let start = 0;
@@ -118,17 +118,19 @@ function editScript(a, b) {
     endA--;
     endB--;
   }
-  myers(a.slice(start, endA), b.slice(start, endB), (index) => (removed[start + index] = 1), (index) => (added[start + index] = 1));
-  return { removed, added };
+  const onRemove = (index) => (removed[start + index] = 1);
+  const onAdd = (index) => (added[start + index] = 1);
+  return myers(a.slice(start, endA), b.slice(start, endB), maxEdits, onRemove, onAdd) ? { removed, added } : null;
 }
 
-// Myers' O((N+M)D) greedy search; each step keeps the furthest x per diagonal k, then the path is traced back
-function myers(a, b, onRemove, onAdd) {
+// Myers' O((N+M)D) greedy search; each step keeps the furthest x per diagonal k, then the path is traced back; false past maxEdits
+function myers(a, b, maxEdits, onRemove, onAdd) {
   const n = a.length;
   const m = b.length;
   const trace = [];
   let v = new Int32Array(3);
   for (let d = 0; ; d++) {
+    if (d > maxEdits) return false;
     // v holds step d - 1's diagonals -d-1 to d+1 at index k + d + 1; next is laid out the same way for step d + 1
     const next = new Int32Array(2 * d + 5);
     let done = false;
@@ -166,4 +168,5 @@ function myers(a, b, onRemove, onAdd) {
     }
     [x, y] = [previousX, previousY];
   }
+  return true;
 }

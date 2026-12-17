@@ -10,6 +10,7 @@ import { diffTokens, editSegments, MIN_SIMILARITY } from './word-diff.js';
              | { kind: 'changed', old: Leaf, new: Leaf, segments: Segment[] | null, cells: Segment[][] | null, formatting: boolean, rows: number[] }
              | { kind: 'removed' | 'added', block: Leaf, rows: number[] }
              | { kind: 'fold', items: Item[] }} Item */
+/** @typedef {{ text: string, rows: number[] }} WholeSide   rows[n - 1]: the hunk row showing line n */
 
 const MAX_PAIR_LENGTH = 20_000;
 const CONTEXT = 2;
@@ -19,10 +20,11 @@ const WHITESPACE = /^\s*$/;
 
 /** Merges a file's old and new blocks from its whole-file patch; `{ whole: false }` when the patch doesn't hold the whole file. */
 export function proseDiff(file, kind) {
-  if (file.binary || file.submodule || !holdsWholeFile(file.hunks)) return { whole: false };
+  const sides = wholeSides(file);
+  if (sides === null) return { whole: false };
   const lines = file.hunks[0]?.lines ?? [];
   const parse = kind === 'markdown' ? parseDocument : parseText;
-  const { groups, gaps } = grouped(lines, blocks(lines, '+', parse), blocks(lines, '-', parse));
+  const { groups, gaps } = grouped(lines, blocks(sides.old, parse), blocks(sides.new, parse));
   const items = [];
   gaps.forEach((gap, index) => {
     items.push(...merged(gap.old, gap.new, true));
@@ -30,6 +32,21 @@ export function proseDiff(file, kind) {
   });
   const every = (kind) => items.length > 0 && items.every((item) => item.kind === kind);
   return { whole: true, status: every('added') ? 'added' : every('removed') ? 'removed' : 'changed', items };
+}
+
+/** A whole-file patch's two sides as texts, by rules 1 and 2; null when the patch doesn't hold the whole file, or is binary or a submodule. */
+export function wholeSides(file) {
+  if (file.binary || file.submodule || !holdsWholeFile(file.hunks)) return null;
+  const sides = { old: { texts: [], rows: [] }, new: { texts: [], rows: [] } };
+  (file.hunks[0]?.lines ?? []).forEach((line, row) => {
+    const text = line.text.endsWith('\r') ? line.text.slice(0, -1) : line.text;
+    for (const side of line.kind === '-' ? [sides.old] : line.kind === '+' ? [sides.new] : [sides.old, sides.new]) {
+      side.texts.push(text);
+      side.rows.push(row);
+    }
+  });
+  const whole = ({ texts, rows }) => ({ text: texts.length === 0 ? '' : `${texts.join('\n')}\n`, rows });
+  return { old: whole(sides.old), new: whole(sides.new) };
 }
 
 /** Folds the unchanged stretches more than two blocks from a change, keeping open each block that shows one of the rows in `keep`. */
@@ -93,14 +110,8 @@ function holdsWholeFile(hunks) {
 }
 
 // a side's leaves, each with its rows and source lines, and the leaf index of each of the side's line numbers
-function blocks(lines, other, parse) {
-  const texts = [];
-  const rows = [];
-  lines.forEach((line, row) => {
-    if (line.kind === other) return;
-    texts.push(line.text.endsWith('\r') ? line.text.slice(0, -1) : line.text);
-    rows.push(row);
-  });
+function blocks({ text, rows }, parse) {
+  const texts = text === '' ? [] : text.slice(0, -1).split('\n');
   const leafAt = new Int32Array(texts.length + 1).fill(-1);
   const leaves = parse(texts.join('\n')).map((leaf, index) => {
     const [first, last] = leaf.lines;
