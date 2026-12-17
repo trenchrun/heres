@@ -3,13 +3,17 @@
 import { MODE_NAMES, isActive } from './tools.js';
 import { fill } from './words.js';
 
-/** @typedef {'markdown'|'text'|'image'|'svg'|'other'} Kind */
+/** @typedef {'markdown'|'text'|'image'|'svg'|'table'|'spreadsheet'|'settings'|'notebook'|'other'} Kind */
 
 const KINDS = new Map([
   ...['md', 'markdown', 'mdown', 'mkd', 'mkdn'].map((extension) => [extension, 'markdown']),
   ...['txt', 'text'].map((extension) => [extension, 'text']),
   ...['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'ico', 'tif', 'tiff', 'avif', 'heic', 'heif'].map((extension) => [extension, 'image']),
   ['svg', 'svg'],
+  ...['csv', 'tsv', 'tab'].map((extension) => [extension, 'table']),
+  ...['xlsx', 'xlsm'].map((extension) => [extension, 'spreadsheet']),
+  ...['json', 'jsonc', 'yaml', 'yml'].map((extension) => [extension, 'settings']),
+  ['ipynb', 'notebook'],
 ]);
 const TOOLS = { markdown: 'renderedMarkdown', text: 'readingView', image: 'imageCompare', svg: 'svgCompare' };
 const TYPES = {
@@ -41,7 +45,7 @@ export function fileKind(change) {
   return KINDS.get(extension(change.path)) ?? 'other';
 }
 
-/** The switch that shows a kind with its view: renderedMarkdown, readingView, imageCompare, svgCompare, or null for other. */
+/** The switch that shows a kind with its view: renderedMarkdown, readingView, imageCompare, svgCompare, or null for a kind without a view. */
 export function viewTool(kind) {
   return TOOLS[kind] ?? null;
 }

@@ -161,6 +161,26 @@
                     },
                     {
                       "customized" : false,
+                      "id" : "tableView",
+                      "on" : false
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "spreadsheetView",
+                      "on" : false
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "settingsView",
+                      "on" : false
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "notebookView",
+                      "on" : false
+                    },
+                    {
+                      "customized" : false,
                       "id" : "sitePreview",
                       "on" : false
                     }
@@ -363,6 +383,26 @@
                       "customized" : false,
                       "id" : "svgCompare",
                       "on" : true
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "tableView",
+                      "on" : false
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "spreadsheetView",
+                      "on" : false
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "settingsView",
+                      "on" : false
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "notebookView",
+                      "on" : false
                     },
                     {
                       "customized" : false,

@@ -1,14 +1,26 @@
-/** The one-line summary of a list of changes by kind of file: documents, images, then other files. */
+/** The one-line summary of a list of changes by kind of file: documents, tables, notebooks, settings files, images, then other files. */
 
 import { sections } from './changes-scroll.js';
 import { fileKind } from './file-kinds.js';
 import { fill } from './words.js';
 
-const GROUPS = { markdown: 'documents', text: 'documents', image: 'images', svg: 'images', other: 'otherFiles' };
+const GROUPS = {
+  markdown: 'documents',
+  text: 'documents',
+  table: 'tables',
+  spreadsheet: 'tables',
+  notebook: 'notebooks',
+  settings: 'settingsFiles',
+  image: 'images',
+  svg: 'images',
+  other: 'otherFiles',
+};
+// the groups that name their files, as documents do
+const NAMED = new Set(['documents', 'tables', 'notebooks', 'settingsFiles']);
 
 /** The summary line of a list of changes in the window's words, `more` unlisted ones counted as other files: a phrase per group, joined; '' for none. */
 export function changesSummary(changes, words, more = 0) {
-  const groups = { documents: [], images: [], otherFiles: [] };
+  const groups = { documents: [], tables: [], notebooks: [], settingsFiles: [], images: [], otherFiles: [] };
   for (const { change } of sections(changes, { showAll: true }).sections) groups[GROUPS[fileKind(change)]].push(change);
   const shown = Object.entries(groups).filter(([kind, group]) => group.length > 0 || (kind === 'otherFiles' && more > 0));
   const alone = shown.length === 1;
@@ -24,9 +36,9 @@ function phrase(kind, group, alone, texts) {
   const name = fileName(kind, group[0]);
   const count = group.length;
   if (count === 1) return fill(texts.one, { name, status });
-  if (kind === 'documents') {
+  if (NAMED.has(kind)) {
     if (count === 2) return fill(texts.two, { name, second: fileName(kind, group[1]), status });
-    return fill(texts.documents, { name, count: count - 1, status });
+    return fill(texts[kind], { name, count: count - 1, status });
   }
   if (kind === 'images') return fill(texts.images, { count, status });
   return fill(alone ? texts.files : texts.otherFiles, { count, status });

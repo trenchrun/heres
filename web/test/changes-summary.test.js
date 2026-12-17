@@ -111,12 +111,59 @@ test('groups go documents, images, then other files, whatever the files\' order'
   assert.equal(summary([change('c.js'), change('b.png'), change('a.md')]), 'a changed, b replaced and c.js changed');
 });
 
+test('tables, workbooks among them, notebooks and settings files each name one, two, or the first and a count of the others', () => {
+  assert.deepEqual(
+    [
+      summary([change('data/claims.csv')]),
+      summary([change('data/claims.csv'), change('reports/budget.xlsx')]),
+      summary([change('a.csv'), change('b.tsv'), change('c.tab'), change('d.xlsm')]),
+      summary([change('analysis/claims.ipynb', 'A')]),
+      summary([change('a.ipynb', 'A'), change('b.ipynb', 'A')]),
+      summary([change('a.ipynb', 'A'), change('b.ipynb', 'A'), change('c.ipynb', 'A')]),
+      summary([change('site/prices.json', 'D')]),
+      summary([change('.vscode/settings.jsonc'), change('config/site.yaml')]),
+      summary([change('a.json'), change('b.jsonc'), change('c.yaml'), change('d.yml')]),
+    ],
+    [
+      'claims changed',
+      'claims and budget changed',
+      'a and 3 other tables changed',
+      'claims added',
+      'a and b added',
+      'a and 2 other notebooks added',
+      'prices removed',
+      'settings and site changed',
+      'a and 3 other settings files changed',
+    ],
+  );
+});
+
+test('groups go documents, tables, notebooks, settings files, images, then other files', () => {
+  assert.equal(
+    summary([change('f.js'), change('e.png'), change('d.yaml'), change('c.ipynb'), change('b.xlsx'), change('a.md')]),
+    'a changed, b changed, c changed, d changed, e replaced and f.js changed',
+  );
+});
+
+test('unlisted changes count as other files after the named groups', () => {
+  assert.equal(
+    changesSummary([change('data/claims.csv'), change('site/prices.json')], WORDS.gitTerms, 2),
+    'claims changed, prices changed and 2 other files changed',
+  );
+});
+
 test('the book set\'s Start the book summarizes its two documents, three images and two other files', () => {
   assert.equal(summary(commitChanges('book', 'Start the book')), '01-arrival and notes added, 3 images added and 2 other files added');
 });
 
+test('the data set\'s Start the data folder summarizes its two tables, one notebook and three settings files', () => {
+  assert.equal(summary(commitChanges('data', 'Start the data folder')), 'claims and budget added, claims added and settings and 2 other settings files added');
+});
+
 test('both vocabularies give the same summary', () => {
-  for (const changes of [commitChanges('book', 'Start the book'), [change('a.md'), change('b.png'), change('c.js'), change('d.js')], []]) {
+  const data = ['a.csv', 'b.xlsx', 'c.csv', 'd.ipynb', 'e.ipynb', 'f.ipynb', 'g.json', 'h.yml', 'i.yaml'].map((path) => change(path));
+  const book = commitChanges('book', 'Start the book');
+  for (const changes of [book, commitChanges('data', 'Start the data folder'), data, [change('a.md'), change('b.png'), change('c.js'), change('d.js')], []]) {
     assert.equal(changesSummary(changes, WORDS.plainWords), changesSummary(changes, WORDS.gitTerms));
   }
 });

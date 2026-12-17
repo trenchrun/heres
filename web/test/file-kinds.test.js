@@ -13,6 +13,10 @@ test('each extension gives its kind, ignoring case', () => {
     text: ['txt', 'text', 'TXT'],
     image: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'ico', 'tif', 'tiff', 'avif', 'heic', 'heif', 'PNG', 'JpEg'],
     svg: ['svg', 'SVG'],
+    table: ['csv', 'tsv', 'tab', 'CSV', 'Tsv'],
+    spreadsheet: ['xlsx', 'xlsm', 'XLSX'],
+    settings: ['json', 'jsonc', 'yaml', 'yml', 'JSON', 'YmL'],
+    notebook: ['ipynb', 'IPYNB'],
   };
   for (const [kind, extensions] of Object.entries(kinds)) {
     for (const extension of extensions) assert.equal(fileKind(change(`docs/file.${extension}`)), kind, extension);
@@ -28,6 +32,8 @@ test('other extensions, no extension and dotfiles are other', () => {
 test('a deletion takes its kind from its old path, and a rename from its new path', () => {
   assert.equal(fileKind(change('images/sketch.jpg', { status: 'D' })), 'image');
   assert.equal(fileKind(change('notes.txt', { status: 'R', oldPath: 'notes.md' })), 'text');
+  assert.equal(fileKind(change('data/claims.csv', { status: 'D' })), 'table');
+  assert.equal(fileKind(change('site/prices.yaml', { status: 'R', oldPath: 'site/prices.json' })), 'settings');
 });
 
 test('each kind has its view\'s switch, and other has none', () => {
@@ -36,6 +42,14 @@ test('each kind has its view\'s switch, and other has none', () => {
   assert.equal(viewTool('image'), 'imageCompare');
   assert.equal(viewTool('svg'), 'svgCompare');
   assert.equal(viewTool('other'), null);
+});
+
+test('tables, spreadsheets, settings files and notebooks have no view yet, so no chooser shows for them', () => {
+  const on = tools('product', ['renderedMarkdown', 'readingView', 'imageCompare', 'svgCompare']);
+  for (const kind of ['table', 'spreadsheet', 'settings', 'notebook']) assert.equal(viewTool(kind), null, kind);
+  for (const path of ['data/claims.csv', 'data/breeds.tsv', 'reports/budget.xlsx', 'site/prices.json', 'config/site.yaml', 'analysis/claims.ipynb']) {
+    for (const state of ['text', 'binary', 'large']) assert.equal(chooserState(change(path), { state }, on, WORDS.gitTerms), null, `${path} ${state}`);
+  }
 });
 
 test('each image extension has its MIME type, ignoring case, and other paths none', () => {
