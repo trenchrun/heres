@@ -91,7 +91,7 @@ export const WORDS = {
       renamedFrom: 'Renamed from {name}',
       unchangedSheets: { one: 'Unchanged sheet:', other: 'Unchanged sheets:' },
       notShown: { one: 'Sheet without cells, not shown: {names}', other: 'Sheets without cells, not shown: {names}' },
-      unreadable: "This file can't be read as a table ({reason}, line {line}), so its diff show.",
+      unreadable: "This file can't be read as a table ({reason}, line {line}), so its diff shows.",
       unreadableWorkbook: "A version of this workbook can't be read: {reason}.",
     },
     tableReasons: {

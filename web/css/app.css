@@ -4178,10 +4178,11 @@ body:has(.comment-editor .comment-input:not(:placeholder-shown)) .prose-change-b
   color: var(--fg);
 }
 
-/* an embedded diff view takes its content's height; only long lines scroll, sideways */
+/* an embedded diff view takes its content's height; only long lines scroll, sideways; its sticky cells stack beneath its sticky header */
 
 .diff.embedded .diff-body {
   flex: none;
+  isolation: isolate;
 }
 
 .diff.embedded .diff-scroll,
