@@ -1,6 +1,7 @@
 /** Merges a notebook's old and new cells from its whole-file patch, with each changed cell's source and output changes, and folds. */
 
 import { NotebookError, outputKey, parseNotebook } from './notebook.js';
+import { pairedSequence } from './paired-sequence.js';
 import { foldItems, proseDiff, wholeSides } from './prose-diff.js';
 import { textPatch } from './text-patch.js';
 import { diffTokens, editScript, editSegments, MIN_SIMILARITY } from './word-diff.js';
@@ -112,41 +113,8 @@ function merged(oldCount, oldOf) {
 
 // equal cells kept by the shortest edit script of their types and sources; between them pairs by words, then removed, then added cells
 function byOrder(oldCells, newCells) {
-  const ids = new Map();
-  const keys = (cells) => cells.map((cell) => {
-    const key = `${cell.type}\n${cell.source}`;
-    if (!ids.has(key)) ids.set(key, ids.size);
-    return ids.get(key);
-  });
-  const script = editScript(keys(oldCells), keys(newCells));
-  const result = [];
-  const gap = (removed, added) => {
-    const [pairs, rest, extra] = [[], [], []];
-    for (let k = 0; k < Math.max(removed.length, added.length); k++) {
-      const [a, b] = [removed[k], added[k]];
-      if (a !== undefined && b !== undefined && alike(oldCells[a], newCells[b])) {
-        pairs.push([a, b]);
-      } else {
-        if (a !== undefined) rest.push([a, null]);
-        if (b !== undefined) extra.push([null, b]);
-      }
-    }
-    result.push(...pairs, ...rest, ...extra);
-  };
-  let [oldIndex, newIndex, removed, added] = [0, 0, [], []];
-  while (oldIndex < oldCells.length || newIndex < newCells.length) {
-    if (oldIndex < oldCells.length && script.removed[oldIndex]) {
-      removed.push(oldIndex++);
-    } else if (newIndex < newCells.length && script.added[newIndex]) {
-      added.push(newIndex++);
-    } else {
-      gap(removed, added);
-      [removed, added] = [[], []];
-      result.push([oldIndex++, newIndex++]);
-    }
-  }
-  gap(removed, added);
-  return result;
+  const key = (cell) => `${cell.type}\n${cell.source}`;
+  return pairedSequence(oldCells.map(key), newCells.map(key), (a, b) => alike(oldCells[a], newCells[b]));
 }
 
 function alike(a, b) {

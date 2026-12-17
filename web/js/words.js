@@ -201,6 +201,20 @@ export const WORDS = {
       sound: 'Sound not shown',
       object: 'Embedded object not shown',
     },
+    slides: {
+      changed: { one: '{count} slide changed', other: '{count} slides changed' },
+      added: { one: '{count} slide added', other: '{count} slides added' },
+      removed: { one: '{count} slide removed', other: '{count} slides removed' },
+      alsoAdded: '{count} added',
+      alsoRemoved: '{count} removed',
+    },
+    pages: {
+      changed: { one: '{count} page changed', other: '{count} pages changed' },
+      added: { one: '{count} page added', other: '{count} pages added' },
+      removed: { one: '{count} page removed', other: '{count} pages removed' },
+      alsoAdded: '{count} added',
+      alsoRemoved: '{count} removed',
+    },
     images: {
       added: 'Added',
       removed: 'Removed',
@@ -892,6 +906,20 @@ export const WORDS = {
       video: 'Video not shown',
       sound: 'Sound not shown',
       object: 'Embedded object not shown',
+    },
+    slides: {
+      changed: { one: '{count} slide changed', other: '{count} slides changed' },
+      added: { one: '{count} slide added', other: '{count} slides added' },
+      removed: { one: '{count} slide removed', other: '{count} slides removed' },
+      alsoAdded: '{count} added',
+      alsoRemoved: '{count} removed',
+    },
+    pages: {
+      changed: { one: '{count} page changed', other: '{count} pages changed' },
+      added: { one: '{count} page added', other: '{count} pages added' },
+      removed: { one: '{count} page removed', other: '{count} pages removed' },
+      alsoAdded: '{count} added',
+      alsoRemoved: '{count} removed',
     },
     images: {
       added: 'Added',
