@@ -8,8 +8,8 @@ let usage = """
                its work tree after an agent's edits into scripted-edited.json, the Settings page's reply on the
                default settings into settings.json, the modes replies into modes.json, the website repo into
                website.json, the book repo into book.json, its note set into book-notes.json, the data repo into
-               data.json, its note set into data-notes.json, and the folder without git, read through its history,
-               into folder.json.
+               data.json, its note set into data-notes.json, the office repo into office.json, its note set into
+               office-notes.json, and the folder without git, read through its history, into folder.json.
            make-fixtures --from <repo> [--commits <n>] [--name <name>]
                Records a repo's refs, log and newest n commits (default 200) into web/dev-fixtures/<name>.json,
                named after the repo's folder by default.
@@ -205,7 +205,7 @@ struct Change {
 
 /// The kinds of file the page shows by a view, from a path's extension ignoring case, as `web/js/file-kinds.js` reads them, and website pages.
 enum FileKind {
-    case document, image, page, table, spreadsheet, settings, notebook
+    case document, image, page, table, spreadsheet, settings, notebook, word, slides
 
     /// What the page reads to show a file: its whole-file patch, or each side's `content`.
     enum Read {
@@ -223,6 +223,8 @@ enum FileKind {
         case "xlsx", "xlsm": self = .spreadsheet
         case "json", "jsonc", "yaml", "yml": self = .settings
         case "ipynb": self = .notebook
+        case "docx", "docm": self = .word
+        case "pptx", "pptm": self = .slides
         default: return nil
         }
     }
@@ -230,7 +232,7 @@ enum FileKind {
     var reads: Read {
         switch self {
         case .document, .table, .settings, .notebook: .patch
-        case .image, .page, .spreadsheet: .content
+        case .image, .page, .spreadsheet, .word, .slides: .content
         }
     }
 }
@@ -584,6 +586,42 @@ func recordData() async throws {
     print("Wrote \(notesFile.path)")
 }
 
+/// Records the office repo's history and uncommitted changes, with its Word documents' and decks' contents, into the committed fixtures.
+@MainActor
+func recordOffice() async throws {
+    let repo = try OfficeRepo.make()
+    defer { try? repo.remove() }
+    let client = try await isolatedClient(repo)
+    let root = URL(fileURLWithPath: client.repo.root)
+    let recorder = Recorder(client: client, name: "office", paths: [root.path: "/fixtures/office", root.deletingLastPathComponent().path: "/fixtures"])
+
+    try await recorder.record("repoInfo")
+    try await recorder.record("refs")
+    try await recorder.record("tracks")
+    for full in [false, true] { try await recorder.record("worktrees", ["full": .bool(full)]) }
+    let all = try commits(try await recorder.record("log", ["scope": .string("all")]))
+    for commit in all { try await recordCommit(commit, with: recorder) }
+    try await recordUncommitted(with: recorder)
+    // an empty listing, which Product mode's timeline reads
+    try await recorder.record("versions")
+
+    guard recorder.failures.isEmpty else {
+        throw ToolError(description: "Requests failed on the office repo:\n" + recorder.failures.joined(separator: "\n"))
+    }
+    let file = webRoot.appendingPathComponent("test/fixtures/office.json")
+    try recorder.write(to: file)
+    print("Wrote \(file.path)")
+
+    let notesFile = webRoot.appendingPathComponent("test/fixtures/office-notes.json")
+    try writeFixture(try officeNotes(hash: { subject in
+        guard let commit = all.first(where: { $0.subject == subject }) else {
+            throw ToolError(description: "The office repo's log has no commit \"\(subject)\".")
+        }
+        return commit.hash
+    }), to: notesFile)
+    print("Wrote \(notesFile.path)")
+}
+
 /// Records the folder without git's history: its versions, each one's changes against the version before, and the unsaved changes.
 @MainActor
 func recordFolder() async throws {
@@ -707,6 +745,22 @@ func dataNotes(hash: (String) throws -> String) throws -> NoteSet {
     ])
 }
 
+/// The mock note set on the office repo's commits, found by subject: a file note on a Word document, a deck and two PDFs.
+func officeNotes(hash: (String) throws -> String) throws -> NoteSet {
+    func note(_ commit: String, file: String, _ text: String) throws -> Note {
+        try Note(anchor: try NoteAnchor(commit: try CommitHash(hash(commit)), uncommitted: false, base: nil, file: try RepoPath(file), lines: nil), text: text)
+    }
+    return try NoteSet(title: "The office files' changes", notes: [
+        note("Tighten the dental cover wording", file: "policy/wording.docx", "Dental cover now names **cleaning** as excluded, as the vets asked."),
+        note("Refresh the pitch", file: "sales/pitch.pptx", "The *Results* slide stays hidden until Q3's numbers are in."),
+        note(
+            "Update the brochure prices", file: "marketing/brochure.pdf",
+            "The new page 2 introduces dental cover, and the cover band takes the new brand color."
+        ),
+        note("Fix the claim form's address", file: "claims/claim-form.pdf", "Claims now go to the Leeds office."),
+    ])
+}
+
 /// Records the Settings page's `settings` reply on the default settings into the committed fixtures.
 func recordSettings() throws {
     let reply = BridgeReply.success(AgentSettings.defaults.replyData(skillsFailure: nil))
@@ -775,6 +829,7 @@ do {
         try await recordWebsite()
         try await recordBook()
         try await recordData()
+        try await recordOffice()
         try await recordFolder()
         try recordSettings()
         try recordModes()

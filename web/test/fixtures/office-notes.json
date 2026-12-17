@@ -1,0 +1,26 @@
+{
+  "notes" : [
+    {
+      "commit" : "36dd588083a452cef597527227c38f6f8e6d7c01",
+      "file" : "policy/wording.docx",
+      "text" : "Dental cover now names **cleaning** as excluded, as the vets asked."
+    },
+    {
+      "commit" : "eb18e6f4ae9454894b25e50f14c25bb61663b39c",
+      "file" : "sales/pitch.pptx",
+      "text" : "The *Results* slide stays hidden until Q3's numbers are in."
+    },
+    {
+      "commit" : "3d5a77af0687734b3b154f42269edd6739faa546",
+      "file" : "marketing/brochure.pdf",
+      "text" : "The new page 2 introduces dental cover, and the cover band takes the new brand color."
+    },
+    {
+      "commit" : "2aa5dca1a9ec9975fe817d40b67a6f107c89a315",
+      "file" : "claims/claim-form.pdf",
+      "text" : "Claims now go to the Leeds office."
+    }
+  ],
+  "title" : "The office files' changes",
+  "version" : 1
+}
