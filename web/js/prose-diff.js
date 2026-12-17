@@ -18,24 +18,26 @@ const CONTEXT = 2;
 const MIN_FOLD = 4;
 const BLANK = /^[ \t]*$/;
 const WHITESPACE = /^\s*$/;
+// the first of the private-use code points that stand for pictures' names in leafDiff's word diff
+const PICTURE_TOKEN = 0xf0000;
 
 /** Merges a file's old and new blocks from its whole-file patch; `{ whole: false }` when the patch doesn't hold the whole file. */
 export function proseDiff(file, kind) {
   const sides = wholeSides(file);
   if (sides === null) return { whole: false };
   const parse = kind === 'markdown' ? parseDocument : parseText;
-  const items = mergedItems(file, blocks(sides.old, parse), blocks(sides.new, parse));
+  const items = mergedItems(file, blocks(sides.old, parse), blocks(sides.new, parse), segments);
   const every = (kind) => items.length > 0 && items.every((item) => item.kind === kind);
   return { whole: true, status: every('added') ? 'added' : every('removed') ? 'removed' : 'changed', items };
 }
 
-/** Merges two sides' leaves by the prose diff's rules through `textPatch` of their keys, one line per leaf; null for a side the file lacks. */
+/** Merges two sides' leaves by the prose diff's rules through `textPatch` of their keys, one line per leaf, each picture one word; null for a missing side. */
 export function leafDiff(oldLeaves, newLeaves) {
   const [oldSide, newSide] = [oldLeaves ?? [], newLeaves ?? []];
   const keys = (leaves) => leaves.map((leaf) => `${leafKey(leaf)}\n`).join('');
   const file = textPatch(keys(oldSide), keys(newSide));
   const sides = wholeSides(file);
-  const items = mergedItems(file, blocks(sides.old, () => oldSide), blocks(sides.new, () => newSide));
+  const items = mergedItems(file, blocks(sides.old, () => oldSide), blocks(sides.new, () => newSide), pictureSegments);
   return { whole: true, status: oldLeaves === null ? 'added' : newLeaves === null ? 'removed' : 'changed', items };
 }
 
@@ -114,13 +116,13 @@ function rowsOf(item) {
   return item.kind === 'fold' ? item.items.flatMap(rowsOf) : item.rows;
 }
 
-// the items of a whole-file patch's groups and the gaps between them, from each side's leaves
-function mergedItems(file, oldSide, newSide) {
+// the items of a whole-file patch's groups and the gaps between them, from each side's leaves; `compare` gives a changed pair's segments
+function mergedItems(file, oldSide, newSide, compare) {
   const { groups, gaps } = grouped(file.hunks[0]?.lines ?? [], oldSide, newSide);
   const items = [];
   gaps.forEach((gap, index) => {
-    items.push(...merged(gap.old, gap.new, true));
-    if (index < groups.length) items.push(...merged(groups[index].old, groups[index].new, false));
+    items.push(...merged(gap.old, gap.new, true, compare));
+    if (index < groups.length) items.push(...merged(groups[index].old, groups[index].new, false, compare));
   });
   return items;
 }
@@ -221,14 +223,14 @@ function grouped(lines, oldSide, newSide) {
 }
 
 // pairs the k-th old leaf with the k-th new one, then lists the pairs, the removed leaves and the added ones
-function merged(oldLeaves, newLeaves, between) {
+function merged(oldLeaves, newLeaves, between, compare) {
   const pairs = [];
   const removed = [];
   const added = [];
   for (let k = 0; k < Math.max(oldLeaves.length, newLeaves.length); k++) {
     const [a, b] = [oldLeaves[k], newLeaves[k]];
     if (a !== undefined && b !== undefined && pairable(a, b, between)) {
-      pairs.push(pair(a, b));
+      pairs.push(pair(a, b, compare));
     } else {
       if (a !== undefined) removed.push({ kind: 'removed', block: a.leaf, rows: a.rows });
       if (b !== undefined) added.push({ kind: 'added', block: b.leaf, rows: b.rows });
@@ -245,7 +247,7 @@ function pairable(a, b, between) {
   return !between || (a.leaf.type === b.leaf.type && diffTokens(oldText, newText).similarity >= MIN_SIMILARITY);
 }
 
-function pair(a, b) {
+function pair(a, b, compare) {
   const rows = [...new Set([...a.rows, ...b.rows])].sort((x, y) => x - y);
   if (sameLines(a.source, b.source)) return { kind: 'unchanged', block: b.leaf, rows };
   const rowsCompared = a.leaf.type === 'row';
@@ -254,8 +256,8 @@ function pair(a, b) {
     kind: 'changed',
     old: a.leaf,
     new: b.leaf,
-    segments: rowsCompared ? null : segments(runsOf(a.leaf), runsOf(b.leaf)),
-    cells: rowsCompared ? a.leaf.cells.map((cell, index) => segments(cell, b.leaf.cells[index])) : null,
+    segments: rowsCompared ? null : compare(runsOf(a.leaf), runsOf(b.leaf)),
+    cells: rowsCompared ? a.leaf.cells.map((cell, index) => compare(cell, b.leaf.cells[index])) : null,
     formatting,
     rows,
   };
@@ -280,6 +282,24 @@ function segments(oldRuns, newRuns) {
     else result.push({ op, runs: cutRuns });
   }
   return result;
+}
+
+// segments in which each picture is one word: its name stands as one code point while the words are compared, so a renamed picture is deleted
+// and inserted whole
+function pictureSegments(oldRuns, newRuns) {
+  const tokens = new Map();
+  const names = new Map();
+  const tokenized = (run) => {
+    if (run.image === undefined) return run;
+    if (!tokens.has(run.text)) {
+      const token = String.fromCodePoint(PICTURE_TOKEN + tokens.size);
+      tokens.set(run.text, token);
+      names.set(token, run.text);
+    }
+    return { ...run, text: tokens.get(run.text) };
+  };
+  const named = (run) => (run.image === undefined ? run : { ...run, text: names.get(run.text) });
+  return segments(oldRuns.map(tokenized), newRuns.map(tokenized)).map(({ op, runs }) => ({ op, runs: runs.map(named) }));
 }
 
 // text with each whitespace run as one space, and each of its offsets' offset in the original

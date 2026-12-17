@@ -102,6 +102,8 @@ import { createSyncView } from './sync-view.js';
 import { notebookDiff } from './notebook-diff.js';
 import { settingsDiff } from './settings-diff.js';
 import { csvDiff, workbookDiff } from './table-diff.js';
+import { readDocx, wordDiff } from './docx.js';
+import { OfficeError, pictureUrl } from './ooxml.js';
 import { compareWith, parseKeptState, parseVersions, unsavedBase, versionEntries } from './kept-versions.js';
 import { layoutTimeline, mainBranch } from './timeline.js';
 import { createTimelineView } from './timeline-view.js';
@@ -127,7 +129,7 @@ const DOCUMENTS = new Set(['markdown', 'text']);
 const WHOLE_FILE = new Set([...DOCUMENTS, 'table', 'settings', 'notebook']);
 const IMAGES = new Set(['image', 'svg']);
 // the view a section's height is estimated by, for a kind shown by its view; prose for the others
-const SECTION_VIEWS = { image: 'image', svg: 'image', table: 'table', spreadsheet: 'table', settings: 'settings', notebook: 'notebook' };
+const SECTION_VIEWS = { image: 'image', svg: 'image', table: 'table', spreadsheet: 'table', settings: 'settings', notebook: 'notebook', word: 'document' };
 const STATUS_INTERVAL = 60_000;
 // the log reply of a folder's history, which holds no commits
 const NO_LOG = { log: '', limit: 0 };
@@ -621,6 +623,7 @@ async function uncommittedDiff(change, at, kind) {
 async function viewedDiff(shown, kind, at, rawSize, loadHunks) {
   if (IMAGES.has(kind)) return comparedDiff(shown, kind, at);
   if (kind === 'spreadsheet') return workbookView(shown, at);
+  if (kind === 'word') return wordView(shown, at);
   if (!WHOLE_FILE.has(kind) || (shown.result.state !== 'text' && shown.result.state !== 'large')) return { ...shown, view: LINES };
   if (kind === 'table') return tableView(shown, rawSize, loadHunks);
   if (kind === 'settings') return settingsView(shown, rawSize, loadHunks);
@@ -689,6 +692,41 @@ async function workbookView(shown, at) {
     if (!(error instanceof WorkbookError)) throw error;
     return { ...shown, view: { kind: 'lines', unreadableWorkbook: error.reason }, working };
   }
+}
+
+// a Word document while git reads it as binary reads its sides' content into the merged document, else shows the sizes with the reason;
+// `working` is the working side's size
+async function wordView(shown, at) {
+  if (shown.result.state !== 'binary') return { ...shown, view: LINES };
+  const sides = imageSides(shown.change, at);
+  const replies = await Promise.all([sides.old, sides.new].map((side) => side && bridge.request('content', side)));
+  const working = replies[1]?.working ?? '';
+  const read = replies.map((reply) => reply && contentOf(reply));
+  for (const reason of ['tooLarge', 'notRegular']) {
+    if (read.some((side) => side?.state === reason)) return { ...shown, view: { kind: 'lines', reason }, working };
+  }
+  try {
+    const [old, updated] = await Promise.all(read.map((side) => (side?.state === 'present' ? readDocx(side.bytes) : null)));
+    const { prose, tracked } = wordDiff(old, updated);
+    return { ...shown, view: { kind: 'word', prose, tracked, loadImage: wordPictures(old?.pkg ?? null, updated?.pkg ?? null) }, working };
+  } catch (error) {
+    if (!(error instanceof OfficeError)) throw error;
+    if (error.reason === 'tooMuchText') return { ...shown, view: { kind: 'lines', tooMuchText: true }, working };
+    const { reason, part, line } = error;
+    return { ...shown, view: { kind: 'lines', unreadableOffice: { kind: 'word', reason, part, line } }, working };
+  }
+}
+
+// a Word document's picture loader: each part from the package of the side showing it, kept by side and part while the view shows
+function wordPictures(old, updated) {
+  const loaded = new Map();
+  return ({ src, side }) => {
+    const pkg = side === 'old' ? old : updated;
+    if (pkg === null) return Promise.resolve({ reason: 'notFound', path: src });
+    const key = `${side}\0${src}`;
+    if (!loaded.has(key)) loaded.set(key, pictureUrl(pkg, src).catch((error) => ({ reason: 'failed', error: error.message })));
+    return loaded.get(key);
+  };
 }
 
 // a Markdown document's image loader: each source at the version of the block showing it, kept by version and path while the same file shows

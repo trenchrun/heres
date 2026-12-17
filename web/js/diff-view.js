@@ -9,7 +9,7 @@ import { noteLabel, placeNotes } from './notes.js';
 import { noteCard } from './notes-view.js';
 import { placeProseComments } from './prose-comments.js';
 import { itemOfRow } from './prose-diff.js';
-import { createProseView } from './prose-view.js';
+import { createProseView, proseBlocks } from './prose-view.js';
 import { commentLabel, holdsText, placeComments } from './review.js';
 import { commentNode } from './review-view.js';
 import { entryOfRow } from './settings-diff.js';
@@ -29,7 +29,8 @@ const MODE_NAMES = { 100644: 'regular file', 100755: 'executable', 120000: 'symb
 const MIN_DIGITS = 2;
 const SELECTION_DELAY = 200;
 // the bodies' scrolled parts, whose positions a redraw keeps
-const SCROLLERS = '.diff-scroll, .diff-side, .diff-stack, .prose-scroll, .image-scroll, .table-scroll, .settings-file-scroll, .notebook-scroll';
+const SCROLLERS =
+  '.diff-scroll, .diff-side, .diff-stack, .prose-scroll, .image-scroll, .table-scroll, .settings-file-scroll, .notebook-scroll, .word-scroll';
 // the file views whose items take cards under them and a target's highlight
 const ITEM_VIEWS = new Set(['prose', 'table', 'settings', 'notebook']);
 
@@ -119,6 +120,7 @@ export function createDiffView(
 
   const settingsRoot = element('div', 'settings-file-scroll');
   const settingsList = createSettingsFileView(settingsRoot);
+  const wordRoot = element('div', 'word-scroll');
   const notebookRoot = element('div', 'notebook-scroll');
   const notebooks = createNotebookView(notebookRoot, {
     renderLines: cellRows,
@@ -167,6 +169,7 @@ export function createDiffView(
   const showsTable = () => current?.view.kind === 'table';
   const showsSettings = () => current?.view.kind === 'settings';
   const showsNotebook = () => current?.view.kind === 'notebook';
+  const showsWord = () => current?.view.kind === 'word';
   const showsItems = () => ITEM_VIEWS.has(current?.view.kind);
   const showsRows = () =>
     current?.view.kind === 'lines' && (current.result.state === 'text' || (current.result.state === 'large' && revealed));
@@ -349,6 +352,20 @@ export function createDiffView(
     body.replaceChildren(notebookRoot);
   }
 
+  // a Word document's top lines, then its blocks; its notes and comments are on the whole file, so all show at the top
+  function renderWord(top) {
+    const { prose: model, tracked, loadImage } = current.view;
+    const onToggleFold = (rows) => {
+      for (const row of rows) openRows.add(row);
+      redraw();
+    };
+    const doc = proseBlocks({ prose: model, docKind: 'word', words, loadImage, openRows: [...openRows], onToggleFold });
+    const lines = [...(tracked ? [element('div', 'word-tracked', words.word.tracked)] : []), ...top];
+    if (lines.length > 0) doc.prepend(notesBlock(lines, 'diff-notes-top'));
+    wordRoot.replaceChildren(doc);
+    body.replaceChildren(wordRoot);
+  }
+
   function setImageLayout(value) {
     imageLayout = value;
     images.setLayout(value);
@@ -383,6 +400,12 @@ export function createDiffView(
       const values = { reason: fill(words.notebookReasons[reason], { line, field }), side: words.notebooks[side === 'old' ? 'oldSide' : 'newSide'] };
       top.unshift(element('div', 'diff-fallback', fill(words.notebooks.unreadable, values)));
     }
+    if (view.tooMuchText) top.unshift(element('div', 'diff-fallback', fill(words.views.tooMuchText, { view: viewName })));
+    if (view.unreadableOffice) {
+      const { kind, reason, part, line } = view.unreadableOffice;
+      const values = { reason: words.officeReasons[reason] ?? words.tableReasons[reason], part, line };
+      top.unshift(element('div', 'diff-fallback', fill(words[kind][part === null || line === null ? 'unreadable' : 'unreadableAt'], values)));
+    }
     if (showsProse()) {
       renderProse(top, placed, rows);
     } else if (showsTable()) {
@@ -391,6 +414,8 @@ export function createDiffView(
       renderSettings(top, placed, placedComments, rows);
     } else if (showsNotebook()) {
       renderNotebook(top, placed, placedComments, rows);
+    } else if (showsWord()) {
+      renderWord(top);
     } else if (showsImage()) {
       images.show({ compare: view.compare, words, top });
       body.replaceChildren(imageRoot);
@@ -550,6 +575,7 @@ export function createDiffView(
       tableRoot.scrollLeft = 0;
       settingsRoot.scrollTop = 0;
       notebookRoot.scrollTop = 0;
+      wordRoot.scrollTop = 0;
       render();
       revealItemTarget();
     },

@@ -72,7 +72,8 @@
             "svgCompare",
             "tableView",
             "taskCommits",
-            "unsaved"
+            "unsaved",
+            "wordView"
           ],
           "own" : true,
           "reviewInstructions" : "The user asks for replies in plain words, without code, file names or git terms. The user asks you to commit once every comment has its reply."
@@ -426,7 +427,7 @@
                     {
                       "customized" : false,
                       "id" : "wordView",
-                      "on" : false
+                      "on" : true
                     },
                     {
                       "customized" : false,

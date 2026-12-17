@@ -27,7 +27,7 @@ private let engineeringOff = Set(fileViews).union([
     "unsaved", "keptVersions", "drafts", "plainStatus", "getLatest", "taskCommits", "plainReplies", "screenshots", "getBack", "saveCopy",
 ])
 private let engineeringOn = Set(switches).subtracting(engineeringOff)
-private let productOff = Set(documentViews).union([
+private let productOff = Set(["pdfView", "slidesView"]).union([
     "uncommitted", "worktrees", "ranges", "status", "selection", "fetch", "pull", "switch", "newBranch", "cleanUp",
 ])
 private let productChoices: [ToolRegion: String] = [.words: "plainWords", .history: "timeline", .details: "timelineCard", .changes: "whatChanged"]
@@ -110,12 +110,19 @@ private let bothReviewSentences = "The user asks for replies in plain words, wit
         #expect(Mode.allCases.map { ToolCatalog.defaults($0).on.contains("notebookView") } == [false, true])
     }
 
-    @Test func theDocumentViewsFollowTheNotebookViewInTheFileViewsRegionOffInBothModes() {
+    @Test func theDocumentViewsFollowTheNotebookViewInTheFileViewsRegion() {
         let views = ToolCatalog.tools.filter { $0.region == .fileViews }.map(\.id)
         let notebook = views.firstIndex(of: "notebookView")!
 
         #expect(Array(views[(notebook + 1)...]) == documentViews + ["sitePreview"])
-        #expect(Mode.allCases.map { ToolCatalog.defaults($0).on.isDisjoint(with: documentViews) } == [true, true])
+    }
+
+    @Test func theWordViewIsOnInProductOnly() {
+        #expect(Mode.allCases.map { ToolCatalog.defaults($0).on.contains("wordView") } == [false, true])
+    }
+
+    @Test func thePDFAndSlidesViewsAreOffInBothModes() {
+        #expect(Mode.allCases.map { ToolCatalog.defaults($0).on.isDisjoint(with: ["pdfView", "slidesView"]) } == [true, true])
     }
 
     @Test func aScreenshotCostsTheVisualTokensOfTheSizeCap() {
@@ -463,7 +470,7 @@ private let bothReviewSentences = "The user asks for replies in plain words, wit
                     [
                         "drafts", "getBack", "getLatest", "imageCompare", "keptVersions", "notebookView", "plainReplies", "plainStatus", "readingView",
                         "renderedMarkdown", "reviews", "saveCopy", "screenshots", "settingsView", "sitePreview", "spreadsheetView", "svgCompare", "tableView",
-                        "taskCommits", "unsaved",
+                        "taskCommits", "unsaved", "wordView",
                     ].map(JSONValue.string)
                 ),
                 "error": .null, "reviewInstructions": .string(bothReviewSentences),

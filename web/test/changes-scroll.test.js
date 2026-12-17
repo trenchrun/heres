@@ -166,6 +166,15 @@ for (const [name, fields, view] of [
   });
 }
 
+for (const [name, fields] of [
+  ['without line counts', { added: null, deleted: null }],
+  ['with line counts', { added: 3, deleted: 1 }],
+]) {
+  test(`estimatedHeight of a document view ${name} is a screen`, () => {
+    assert.equal(estimatedHeight(change('policy/wording.docx', fields), 'document', SCREEN), SCREEN);
+  });
+}
+
 test('estimatedHeight never exceeds a screen smaller than the least height', () => {
   assert.equal(estimatedHeight(change('f'), 'lines', 40), 40);
 });

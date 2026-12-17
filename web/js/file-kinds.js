@@ -27,6 +27,7 @@ const TOOLS = {
   spreadsheet: 'spreadsheetView',
   settings: 'settingsView',
   notebook: 'notebookView',
+  word: 'wordView',
 };
 const TYPES = {
   png: 'image/png',
@@ -44,8 +45,9 @@ const TYPES = {
   svg: 'image/svg+xml',
 };
 const NO_VIEW = new Set(['submodule', 'lfs', 'repository']);
-// the kinds whose views read text, which a file git reads as binary doesn't offer
+// the kinds whose views read text, which a file git reads as binary doesn't offer, and those whose views read binary files only
 const TEXT_KINDS = new Set(['markdown', 'text', 'table', 'settings', 'notebook']);
+const BINARY_KINDS = new Set(['spreadsheet', 'word']);
 // each kind's chooser labels, without and with its view, and title, by key in the words' views group
 const CHOOSERS = {
   markdown: { off: 'lines', on: 'rendered', title: 'markdownTitle' },
@@ -56,6 +58,7 @@ const CHOOSERS = {
   spreadsheet: { off: 'info', on: 'table', title: 'spreadsheetTitle' },
   settings: { off: 'lines', on: 'settings', title: 'settingsTitle' },
   notebook: { off: 'lines', on: 'notebook', title: 'notebookTitle' },
+  word: { off: 'info', on: 'document', title: 'wordTitle' },
 };
 
 /** The kind of a change's file from its path's extension, ignoring case: the new path, or the old one for a deletion. */
@@ -73,10 +76,10 @@ export function imageType(path) {
   return Object.hasOwn(TYPES, extension(path)) ? TYPES[extension(path)] : null;
 }
 
-/** Whether a header offers a kind's view by `classify`'s result: not for submodules, LFS pointers, repositories or binary text; workbooks only binary. */
+/** Whether a header offers a kind's view by `classify`'s result: not for submodules, LFS pointers, repositories or binary text; Office files only binary. */
 export function offersView(kind, result) {
   if (viewTool(kind) === null || NO_VIEW.has(result.state)) return false;
-  if (kind === 'spreadsheet') return result.state === 'binary';
+  if (BINARY_KINDS.has(kind)) return result.state === 'binary';
   return !(result.state === 'binary' && TEXT_KINDS.has(kind));
 }
 

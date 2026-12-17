@@ -67,7 +67,9 @@ export function toLoad(boxes, { top, height }, { loaded, loading }) {
 export function estimatedHeight(change, view, screen) {
   const lines = change.added === null ? null : change.added + change.deleted;
   let height = (lines + CONTEXT_ROWS) * ROW;
-  if (view === 'image') height = IMAGE;
+  // git counts no lines of the binary files a document view shows
+  if (view === 'document') height = screen;
+  else if (view === 'image') height = IMAGE;
   else if (lines === null) height = change.untracked ? screen : STATE;
   else if (view === 'prose' || view === 'notebook') height = lines * PROSE_LINE + STATE;
   else if (view === 'table') height = (lines + GRID_EDGE) * GRID_ROW + COUNTS;

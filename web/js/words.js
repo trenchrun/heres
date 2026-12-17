@@ -74,6 +74,9 @@ export const WORDS = {
       settingsTitle: 'JSON and YAML files show this way in {mode} mode.',
       notebook: 'Notebook',
       notebookTitle: 'Jupyter notebooks show this way in {mode} mode.',
+      document: 'Document',
+      wordTitle: 'Word documents show this way in {mode} mode.',
+      tooMuchText: 'A version of this file holds over 1 MiB of text, too much for {view}.',
     },
     tables: {
       cells: { one: '{count} cell changed', other: '{count} cells changed' },
@@ -180,6 +183,24 @@ export const WORDS = {
       version: 'an nbformat other than 4',
       format: "a {field} field that isn't as nbformat 4 writes it",
     },
+    word: {
+      tracked: 'This document holds tracked changes. They show accepted: insertions kept, deletions left out.',
+      unreadable: "A version of this Word document can't be read: {reason}.",
+      unreadableAt: "A version of this Word document can't be read: {reason}, in {part} line {line}.",
+    },
+    officeReasons: {
+      notWord: "it isn't a Word document",
+      notDeck: "it isn't a PowerPoint deck",
+    },
+    placeholders: {
+      chart: 'Chart not shown',
+      diagram: 'Diagram not shown',
+      shape: 'Shape not shown',
+      textBox: 'Text box not shown',
+      video: 'Video not shown',
+      sound: 'Sound not shown',
+      object: 'Embedded object not shown',
+    },
     images: {
       added: 'Added',
       removed: 'Removed',
@@ -200,6 +221,7 @@ export const WORDS = {
       placeholderTooLarge: 'Over 10 MiB',
       placeholderNotRegular: 'Not a regular file',
       failed: "Couldn't load: {error}",
+      format: "{format} pictures don't show in Heres",
     },
     notes: {
       commit: 'this commit',
@@ -744,6 +766,9 @@ export const WORDS = {
       settingsTitle: 'JSON and YAML files show this way in {mode} mode.',
       notebook: 'Notebook',
       notebookTitle: 'Jupyter notebooks show this way in {mode} mode.',
+      document: 'Document',
+      wordTitle: 'Word documents show this way in {mode} mode.',
+      tooMuchText: 'A version of this file holds over 1 MiB of text, too much for {view}.',
     },
     tables: {
       cells: { one: '{count} cell changed', other: '{count} cells changed' },
@@ -850,6 +875,24 @@ export const WORDS = {
       version: 'a Jupyter format other than version 4',
       format: "a {field} field that isn't as Jupyter writes it",
     },
+    word: {
+      tracked: 'This document holds tracked changes. They show accepted: insertions kept, deletions left out.',
+      unreadable: "A version of this Word document can't be read: {reason}.",
+      unreadableAt: "A version of this Word document can't be read: {reason}, in {part} line {line}.",
+    },
+    officeReasons: {
+      notWord: "it isn't a Word document",
+      notDeck: "it isn't a PowerPoint deck",
+    },
+    placeholders: {
+      chart: 'Chart not shown',
+      diagram: 'Diagram not shown',
+      shape: 'Shape not shown',
+      textBox: 'Text box not shown',
+      video: 'Video not shown',
+      sound: 'Sound not shown',
+      object: 'Embedded object not shown',
+    },
     images: {
       added: 'Added',
       removed: 'Removed',
@@ -870,6 +913,7 @@ export const WORDS = {
       placeholderTooLarge: 'Over 10 MiB',
       placeholderNotRegular: 'A link or a folder',
       failed: "Couldn't load: {error}",
+      format: "{format} pictures don't show in Heres",
     },
     notes: {
       commit: 'this version',

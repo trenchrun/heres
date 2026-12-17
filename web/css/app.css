@@ -3391,6 +3391,35 @@ body:has(.comment-editor .comment-input:not(:placeholder-shown)) .prose-change-b
   font-style: italic;
 }
 
+/* Word view: underlined runs, placeholders for what doesn't draw, and the tracked-changes line above the document */
+
+.prose-document u {
+  text-decoration-line: underline;
+  text-underline-offset: 0.15em;
+}
+
+.prose-placeholder {
+  padding: 0 6px;
+  border: 1px dashed var(--border);
+  border-radius: 3px;
+  color: var(--fg-dim);
+  font-size: 0.85em;
+  font-style: italic;
+}
+
+.word-scroll {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+}
+
+.word-tracked {
+  padding: 4px 8px;
+  border-left: 3px solid var(--border);
+  color: var(--fg-dim);
+  font: 12px/1.4 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+}
+
 /* Image compare and SVG compare: images over a checkerboard, side by side or blended, never above their pixel size */
 
 .image-scroll {
@@ -4191,7 +4220,8 @@ body:has(.comment-editor .comment-input:not(:placeholder-shown)) .prose-change-b
 .diff.embedded .image-scroll,
 .diff.embedded .table-scroll,
 .diff.embedded .settings-file-scroll,
-.diff.embedded .notebook-scroll {
+.diff.embedded .notebook-scroll,
+.diff.embedded .word-scroll {
   position: static;
   overflow-x: auto;
   overflow-y: hidden;

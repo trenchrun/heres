@@ -412,7 +412,8 @@ test('Tighten the dental cover wording: the merged changes, in order', async () 
     [['equal', 'Dental']], [['equal', '£'], ['delete', '500'], ['insert', '750'], ['equal', ' a year']], [],
   ]);
   assert.deepEqual([logo.old.runs[0].image.crc === logo.new.runs[0].image.crc, segmentsOf(logo)],
-    [false, [['equal', 'Paws & Claws logo'], ['insert', ' in the new brand green']]]);
+    [false, [['delete', 'Paws & Claws logo'], ['insert', 'Paws & Claws logo in the new brand green']]]);
+  assert.deepEqual(logo.segments.map(({ runs }) => runs[0].image.crc), [logo.old.runs[0].image.crc, logo.new.runs[0].image.crc]);
   assert.deepEqual([phone.kind, runText(phone.block.runs)], ['removed', 'Our phone lines are open 8am to 6pm, Monday to Friday.']);
   assert.deepEqual([chat.kind, runText(chat.block.runs)], ['added', 'Chat with us in the app at any time, day or night.']);
 });

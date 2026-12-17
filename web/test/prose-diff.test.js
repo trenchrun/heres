@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { findPatch, parsePatch } from '../js/diff-parse.js';
 import { foldItems, itemOfRow, leafDiff, leafKey, proseDiff, wholeSides } from '../js/prose-diff.js';
+import { textPatch } from '../js/text-patch.js';
 import { loadFixtures, recordedDiff } from './helpers.js';
 
 const book = loadFixtures('book');
@@ -472,6 +473,44 @@ test('leafDiff: a picture whose part\'s CRC changed is a formatting change', () 
   const [pair] = leafItems([logo(1234)], [logo(5678)]);
 
   assert.deepEqual([pair.kind, pair.formatting], ['changed', true]);
+});
+
+test('leafDiff: a renamed picture shows whole, the old one deleted and the new one inserted, among its paragraph\'s words', () => {
+  const picture = (text, crc) => ({ text, image: { src: 'word/media/image1.png', title: null, crc } });
+  const old = paragraph('', [{ text: 'Our logo: ' }, picture('Paws logo', 1), { text: ' above the address.' }]);
+  const updated = paragraph('', [{ text: 'Our logo: ' }, picture('Paws logo in green', 2), { text: ' above our address.' }]);
+  const [pair] = leafItems([old], [updated]);
+
+  assert.deepEqual(pair.segments, [
+    { op: 'equal', runs: [{ text: 'Our logo: ' }] },
+    { op: 'delete', runs: [picture('Paws logo', 1)] },
+    { op: 'insert', runs: [picture('Paws logo in green', 2)] },
+    { op: 'equal', runs: [{ text: ' above ' }] },
+    { op: 'delete', runs: [{ text: 'the' }] },
+    { op: 'insert', runs: [{ text: 'our' }] },
+    { op: 'equal', runs: [{ text: ' address.' }] },
+  ]);
+});
+
+test('leafDiff: a picture whose name is the same stays whole in its equal words, in a row\'s cells too', () => {
+  const picture = { text: 'Paws logo', image: { src: 'word/media/image1.png', title: null, crc: 1 } };
+  const [pair] = leafItems([paragraph('', [picture, { text: ' Leeds' }])], [paragraph('', [picture, { text: ' York' }])]);
+  const row = (city) => ({ type: 'row', header: false, cells: [[picture], [{ text: city }]], containers: [{ type: 'table', align: [null, null] }] });
+  const [rowPair] = leafItems([row('Leeds')], [row('York')]);
+
+  assert.deepEqual(pair.segments, [
+    { op: 'equal', runs: [picture, { text: ' ' }] },
+    { op: 'delete', runs: [{ text: 'Leeds' }] },
+    { op: 'insert', runs: [{ text: 'York' }] },
+  ]);
+  assert.deepEqual(rowPair.cells[0], [{ op: 'equal', runs: [picture] }]);
+});
+
+test('Rendered Markdown still splits a picture\'s alt text by words', () => {
+  const file = textPatch('![Paws logo](logo.png)\n', '![Paws logo in green](logo.png)\n');
+  const [pair] = proseDiff(file, 'markdown').items;
+
+  assert.deepEqual(pair.segments.map(({ op, runs }) => [op, runs.map((run) => run.text).join('')]), [['equal', 'Paws logo'], ['insert', ' in green']]);
 });
 
 test('leafDiff: removed and added leaves between unchanged ones pair when their words are alike, else stay removed and added', () => {
