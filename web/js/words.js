@@ -153,6 +153,12 @@ export const WORDS = {
       unclosedFlow: 'an unclosed bracket',
       aliasExpansion: 'aliases expanding to over 1,000,000 values',
     },
+    notebooks: {
+      cellsChanged: { one: '{count} cell changed', other: '{count} cells changed' },
+      cellsAdded: { one: '{count} cell added', other: '{count} cells added' },
+      cellsRemoved: { one: '{count} cell removed', other: '{count} cells removed' },
+      outputsChanged: { one: '{count} output changed', other: '{count} outputs changed' },
+    },
     images: {
       added: 'Added',
       removed: 'Removed',
@@ -795,6 +801,12 @@ export const WORDS = {
       badIndentation: 'unexpected indentation',
       unclosedFlow: 'an unclosed bracket',
       aliasExpansion: 'aliases expanding to over 1,000,000 values',
+    },
+    notebooks: {
+      cellsChanged: { one: '{count} cell changed', other: '{count} cells changed' },
+      cellsAdded: { one: '{count} cell added', other: '{count} cells added' },
+      cellsRemoved: { one: '{count} cell removed', other: '{count} cells removed' },
+      outputsChanged: { one: '{count} output changed', other: '{count} outputs changed' },
     },
     images: {
       added: 'Added',
