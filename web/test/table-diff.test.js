@@ -1,8 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { findPatch, parsePatch } from '../js/diff-parse.js';
-import { csvDiff, foldRows, tableDiff, workbookDiff } from '../js/table-diff.js';
+import { countsText, csvDiff, foldRows, gridItems, shownText, tableDiff, workbookDiff } from '../js/table-diff.js';
 import { readWorkbook } from '../js/workbook.js';
+import { WORDS } from '../js/words.js';
 import { loadFixtures, recordedContent, recordedDiff } from './helpers.js';
 
 const data = loadFixtures('data');
@@ -184,6 +185,51 @@ test('an added table\'s rows and columns are all added, with its header, and a d
   assert.equal(deleted.header, null);
   assert.deepEqual(kinds(deleted), ['removed', 'removed']);
   assert.deepEqual(columns(deleted), [['A', 'removed', 0, null], ['B', 'removed', 1, null]]);
+});
+
+test('gridItems lists a table\'s header first, then its rows, and only its rows without a header', () => {
+  const headed = tableDiff(rows(['Claim', 'Pet'], ['C-1', 'Biscuit']), rows(['Claim', 'Pet'], ['C-1', 'Luna']));
+  const bare = tableDiff(rows(['1', '2']), rows(['1', '3']));
+
+  assert.deepEqual(gridItems(headed), [headed.header, ...headed.items]);
+  assert.deepEqual(gridItems(bare), bare.items);
+});
+
+const none = { cells: 0, rowsAdded: 0, rowsRemoved: 0, columnsAdded: 0, columnsRemoved: 0 };
+
+test('countsText names each count that isn\'t zero, in order, in both vocabularies', () => {
+  for (const words of [WORDS.gitTerms, WORDS.plainWords]) {
+    assert.equal(countsText({ cells: 12, rowsAdded: 3, rowsRemoved: 2, columnsAdded: 4, columnsRemoved: 1 }, words),
+      '12 cells changed, 3 rows added, 2 rows removed, 4 columns added, 1 column removed');
+    assert.equal(countsText({ ...none, cells: 1, rowsAdded: 1, rowsRemoved: 1, columnsAdded: 1 }, words),
+      '1 cell changed, 1 row added, 1 row removed, 1 column added');
+    assert.equal(countsText({ ...none, rowsRemoved: 5, columnsRemoved: 2 }, words), '5 rows removed, 2 columns removed');
+  }
+});
+
+test('countsText is empty when nothing changed', () => {
+  assert.equal(countsText(none, WORDS.gitTerms), '');
+  assert.equal(countsText(none, WORDS.plainWords), '');
+});
+
+test('shownText keeps a text of 199 or 200 characters whole, and cuts one of 201 to 200 with an ellipsis and its full text', () => {
+  const [short, whole, long] = [199, 200, 201].map((length) => 'a'.repeat(length - 1) + 'b');
+
+  assert.deepEqual(shownText(short), { text: short, full: null });
+  assert.deepEqual(shownText(whole), { text: whole, full: null });
+  assert.deepEqual(shownText(long), { text: `${'a'.repeat(199)}…`, full: long });
+});
+
+test('shownText shows line breaks, tabs and runs of spaces as one space', () => {
+  assert.deepEqual(shownText('12 Elm St\r\nApt 4'), { text: '12 Elm St Apt 4', full: null });
+  assert.deepEqual(shownText('a \t  b\n\nc'), { text: 'a b c', full: null });
+});
+
+test('shownText counts characters after joining whitespace, and never splits a character made of two code units', () => {
+  assert.deepEqual(shownText(`${'a'.repeat(100)}\n\n\n${'b'.repeat(99)}`), { text: `${'a'.repeat(100)} ${'b'.repeat(99)}`, full: null });
+  const emoji = '🐶'.repeat(201);
+
+  assert.deepEqual(shownText(emoji), { text: `${'🐶'.repeat(199)}…`, full: emoji });
 });
 
 function changedAt(count, ...changed) {

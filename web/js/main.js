@@ -22,7 +22,7 @@ import { createFilesView } from './files-view.js';
 import { filterCommits, scopeOptions } from './filter.js';
 import { shortHash } from './format.js';
 import { layoutGraph } from './graph.js';
-import { compareState, imageLayout, imageSides, parseContent, resolveImage } from './image-compare.js';
+import { compareState, contentOf, imageLayout, imageSides, parseContent, resolveImage } from './image-compare.js';
 import { changesOf, detachedHeads, folderName, refLabels, worktreeMarks, worktreeOptions } from './labels.js';
 import { createLogView } from './log-view.js';
 import { commitMenu, detailsMenu, diffMenu, fileActionsMenu, fileMenu, joinMenus, narrowReport, refMenu, unsavedMenu, worktreeMenu } from './menus.js';
@@ -99,6 +99,7 @@ import { commentMark, commentsOnSide, keepEditor, marginOrder, pageCommentFields
 import { createSiteView } from './site-view.js';
 import { actionStates, autoFetchNotice, fetchNotice, getLatestNotice, pullBlocker, pullNotice, pullsAfterFetch, trackingState } from './sync.js';
 import { createSyncView } from './sync-view.js';
+import { csvDiff, workbookDiff } from './table-diff.js';
 import { compareWith, parseKeptState, parseVersions, unsavedBase, versionEntries } from './kept-versions.js';
 import { layoutTimeline, mainBranch } from './timeline.js';
 import { createTimelineView } from './timeline-view.js';
@@ -108,15 +109,20 @@ import {
 import { followUncommitted, toggleState, uncommittedSummary } from './uncommitted.js';
 import { archiveName, cardActions, fileActions, getBackNotice, offersFileActions, saveNotice, undoNotice, versionLabel } from './version-actions.js';
 import { fill, vocabulary } from './words.js';
+import { readWorkbook, WorkbookError } from './workbook.js';
 import { createWorktreesView } from './worktrees-view.js';
 
 const SHARE_DELAY = 300;
-// the largest whole-file patch, in characters, that a file's view renders
+// the largest whole-file patches, in characters, that a document's view and the Table view render
 const MAX_PROSE_SIZE = 1024 * 1024;
+const MAX_TABLE_SIZE = 4 * 1024 * 1024;
 const LINES = { kind: 'lines' };
-// the kinds shown as documents, by their whole-file patches, and as images, by their sides' content
+// the kinds shown as documents, by their whole-file patches like tables, and as images, by their sides' content like workbooks
 const DOCUMENTS = new Set(['markdown', 'text']);
+const WHOLE_FILE = new Set([...DOCUMENTS, 'table']);
 const IMAGES = new Set(['image', 'svg']);
+// the view a section's height is estimated by, for a kind shown by its view; prose for the others
+const SECTION_VIEWS = { image: 'image', svg: 'image', table: 'table', spreadsheet: 'table' };
 const STATUS_INTERVAL = 60_000;
 // the log reply of a folder's history, which holds no commits
 const NO_LOG = { log: '', limit: 0 };
@@ -554,7 +560,7 @@ async function diffOf(change, { uncommitted, hash, parent, kind }) {
   // blobs for every change, not only binary ones: an LFS pointer without a diff driver diffs as text
   const ids = blobIds(change);
   const request = (full) => bridge.request('fileDiff', { hash, parent, path: change.path, oldPath: change.oldPath, ...(full ? { full } : {}) });
-  const [patch, blobs] = await Promise.all([request(DOCUMENTS.has(kind)), ids.length === 0 ? null : bridge.request('blobs', { ids })]);
+  const [patch, blobs] = await Promise.all([request(WHOLE_FILE.has(kind)), ids.length === 0 ? null : bridge.request('blobs', { ids })]);
   const loadHunks = async () => shownDiff(change, (await request(false)).diff, blobs);
   return viewedDiff(shownDiff(change, patch.diff, blobs), kind, at, patch.diff.length, loadHunks);
 }
@@ -571,8 +577,7 @@ async function loadSection(change) {
 // the view a section's height is estimated by
 function sectionView(change) {
   const kind = viewKind(change, state.tools);
-  if (kind === null) return 'lines';
-  return IMAGES.has(kind) ? 'image' : 'prose';
+  return kind === null ? 'lines' : (SECTION_VIEWS[kind] ?? 'prose');
 }
 
 // the overview giving the other worktrees' changes marks, or why it failed; the history loads either way
@@ -595,7 +600,7 @@ async function uncommittedDiff(change, at, kind) {
     wholeFile
       ? bridge.request('untrackedDiff', { path: change.path })
       : bridge.request('uncommittedDiff', { parent: at.parent, path: change.path, oldPath: change.oldPath, ...(full ? { full } : {}) });
-  const [patch, blobs] = await Promise.all([request(DOCUMENTS.has(kind)), ids.length === 0 ? null : bridge.request('blobs', { ids })]);
+  const [patch, blobs] = await Promise.all([request(WHOLE_FILE.has(kind)), ids.length === 0 ? null : bridge.request('blobs', { ids })]);
   const keys = [key, kind, patch.diff, patch.working];
   const shown = await viewedDiff(shownDiff(change, patch.diff, blobs, parseWorking(patch)), kind, at, patch.diff.length, async () => {
     const hunks = wholeFile ? patch : await request(false);
@@ -607,10 +612,12 @@ async function uncommittedDiff(change, at, kind) {
 }
 
 // a document shown by its view renders its whole-file patch when that is at most 1 MiB and holds the whole file, else shows its patch with
-// hunks and the fallback line; an image shown by its view compares its sides; other states show as the line diff shows them
+// hunks and the fallback line; an image shown by its view compares its sides, and a workbook merges them; other states show as the line diff
 async function viewedDiff(shown, kind, at, rawSize, loadHunks) {
   if (IMAGES.has(kind)) return comparedDiff(shown, kind, at);
-  if (!DOCUMENTS.has(kind) || (shown.result.state !== 'text' && shown.result.state !== 'large')) return { ...shown, view: LINES };
+  if (kind === 'spreadsheet') return workbookView(shown, at);
+  if (!WHOLE_FILE.has(kind) || (shown.result.state !== 'text' && shown.result.state !== 'large')) return { ...shown, view: LINES };
+  if (kind === 'table') return tableView(shown, rawSize, loadHunks);
   const prose = rawSize <= MAX_PROSE_SIZE ? proseDiff(shown.file, kind) : { whole: false };
   const loadImage = kind === 'markdown' ? markdownImages(shown.change, at) : null;
   if (prose.whole) return { ...shown, view: { kind: 'prose', prose, docKind: kind, loadImage } };
@@ -627,6 +634,36 @@ async function comparedDiff(shown, kind, at) {
   const compare = compareState(shown.change, old, updated);
   const view = compare.state === 'info' ? { kind: 'lines', reason: compare.reason } : { kind: 'image', compare };
   return { ...shown, view, working: replies[1]?.working ?? '' };
+}
+
+// a CSV or TSV file renders its whole-file patch as one sheet when that is at most 4 MiB, holds the whole file and reads, else shows its
+// patch with hunks and the fallback line
+async function tableView(shown, rawSize, loadHunks) {
+  const diff = rawSize <= MAX_TABLE_SIZE ? csvDiff(shown.file, shown.change.path) : { whole: false };
+  if (!diff.whole) return { ...(await loadHunks()), view: { kind: 'lines', tooLong: true } };
+  if (diff.error !== undefined) return { ...(await loadHunks()), view: { kind: 'lines', unreadable: diff.error } };
+  const sheet = { name: null, oldName: null, status: diff.status, shown: true, table: diff.table };
+  return { ...shown, view: { kind: 'table', status: diff.status, sheets: [sheet] } };
+}
+
+// a workbook while git reads it as binary reads its sides' content into sheets, else shows the sizes with the reason; `working` is the
+// working side's size
+async function workbookView(shown, at) {
+  if (shown.result.state !== 'binary') return { ...shown, view: LINES };
+  const sides = imageSides(shown.change, at);
+  const replies = await Promise.all([sides.old, sides.new].map((side) => side && bridge.request('content', side)));
+  const working = replies[1]?.working ?? '';
+  const read = replies.map((reply) => reply && contentOf(reply));
+  for (const reason of ['tooLarge', 'notRegular']) {
+    if (read.some((side) => side?.state === reason)) return { ...shown, view: { kind: 'lines', reason }, working };
+  }
+  try {
+    const [old, updated] = await Promise.all(read.map((side) => (side?.state === 'present' ? readWorkbook(side.bytes) : null)));
+    return { ...shown, view: { kind: 'table', ...workbookDiff(old, updated) }, working };
+  } catch (error) {
+    if (!(error instanceof WorkbookError)) throw error;
+    return { ...shown, view: { kind: 'lines', unreadableWorkbook: error.reason }, working };
+  }
 }
 
 // a Markdown document's image loader: each source at the version of the block showing it, kept by version and path while the same file shows
@@ -3365,7 +3402,7 @@ function lineSelection({ change, file, result, view }, lines) {
     return null;
   }
   const notices = shown === 'some' ? [fill(texts.someLinesInDiff, { lines: name })] : [];
-  if (result.state === 'large' && view.kind !== 'prose') notices.push(fill(texts.selectedOnShow, { lines: shown === 'some' ? 'They' : subject, count }));
+  if (result.state === 'large' && view.kind === 'lines') notices.push(fill(texts.selectedOnShow, { lines: shown === 'some' ? 'They' : subject, count }));
   if (notices.length > 0) showNotice(notices.join(' '));
   return { side, positions };
 }

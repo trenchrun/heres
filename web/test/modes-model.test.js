@@ -169,12 +169,10 @@ test('modeRows gives Engineering a heading per region, a choice row per choice r
   ]);
 });
 
-test('modeRows gives Product its switches, with the data views and the tools Engineering needs off', () => {
+test('modeRows gives Product its switches, with the settings and notebook views and the tools Engineering needs off', () => {
   const off = modeRows(parseModesReply(reply()), 'product').filter((row) => row.kind === 'switch' && !row.value);
 
   assert.deepEqual(off.map((row) => row.label), [
-    'Table view',
-    'Spreadsheet view',
     'Settings view',
     'Notebook view',
     'Uncommitted',

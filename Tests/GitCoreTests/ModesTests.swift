@@ -16,6 +16,7 @@ private func stored(_ url: URL) throws -> [String: JSONValue] {
 }
 
 private let dataViews = ["tableView", "spreadsheetView", "settingsView", "notebookView"]
+private let productOffViews = ["settingsView", "notebookView"]
 private let fileViews = ["renderedMarkdown", "readingView", "imageCompare", "svgCompare"] + dataViews + ["sitePreview"]
 private let switches = fileViews + [
     "uncommitted", "unsaved", "keptVersions", "worktrees", "drafts", "ranges", "status", "plainStatus", "notes", "selection", "reviews", "screenshots",
@@ -26,7 +27,9 @@ private let engineeringOff = Set(fileViews).union([
     "unsaved", "keptVersions", "drafts", "plainStatus", "getLatest", "taskCommits", "plainReplies", "screenshots", "getBack", "saveCopy",
 ])
 private let engineeringOn = Set(switches).subtracting(engineeringOff)
-private let productOff = Set(dataViews).union(["uncommitted", "worktrees", "ranges", "status", "selection", "fetch", "pull", "switch", "newBranch", "cleanUp"])
+private let productOff = Set(productOffViews).union([
+    "uncommitted", "worktrees", "ranges", "status", "selection", "fetch", "pull", "switch", "newBranch", "cleanUp",
+])
 private let productChoices: [ToolRegion: String] = [.words: "plainWords", .history: "timeline", .details: "timelineCard", .changes: "whatChanged"]
 private let bothReviewSentences = "The user asks for replies in plain words, without code, file names or git terms. "
     + "The user asks you to commit once every comment has its reply."
@@ -95,8 +98,12 @@ private let bothReviewSentences = "The user asks for replies in plain words, wit
         #expect(Mode.allCases.map { ToolCatalog.defaults($0).on.intersection(["getBack", "saveCopy"]) } == [[], ["getBack", "saveCopy"]])
     }
 
-    @Test func theDataViewsAreOffInBothModes() {
-        #expect(Mode.allCases.map { ToolCatalog.defaults($0).on.isDisjoint(with: dataViews) } == [true, true])
+    @Test func theTableViewsAreOnInProductOnly() {
+        #expect(Mode.allCases.map { ToolCatalog.defaults($0).on.intersection(["tableView", "spreadsheetView"]) } == [[], ["tableView", "spreadsheetView"]])
+    }
+
+    @Test func theOtherDataViewsAreOffInBothModes() {
+        #expect(Mode.allCases.map { ToolCatalog.defaults($0).on.isDisjoint(with: productOffViews) } == [true, true])
     }
 
     @Test func aScreenshotCostsTheVisualTokensOfTheSizeCap() {
@@ -439,7 +446,7 @@ private let bothReviewSentences = "The user asks for replies in plain words, wit
                 "on": .array(
                     [
                         "drafts", "getBack", "getLatest", "imageCompare", "keptVersions", "plainReplies", "plainStatus", "readingView", "renderedMarkdown",
-                        "reviews", "saveCopy", "screenshots", "sitePreview", "svgCompare", "taskCommits", "unsaved",
+                        "reviews", "saveCopy", "screenshots", "sitePreview", "spreadsheetView", "svgCompare", "tableView", "taskCommits", "unsaved",
                     ].map(JSONValue.string)
                 ),
                 "error": .null, "reviewInstructions": .string(bothReviewSentences),

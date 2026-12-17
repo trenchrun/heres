@@ -66,7 +66,7 @@ test('parseModeReply reads the fixture\'s Product reply', () => {
     choices: { changes: 'whatChanged', details: 'timelineCard', history: 'timeline', words: 'plainWords' },
     on: new Set([
       'drafts', 'getBack', 'getLatest', 'imageCompare', 'keptVersions', 'notes', 'plainReplies', 'plainStatus', 'readingView', 'renderedMarkdown',
-      'reviews', 'saveCopy', 'screenshots', 'sitePreview', 'svgCompare', 'taskCommits', 'unsaved',
+      'reviews', 'saveCopy', 'screenshots', 'sitePreview', 'spreadsheetView', 'svgCompare', 'tableView', 'taskCommits', 'unsaved',
     ]),
     error: null,
     reviewInstructions: 'The user asks for replies in plain words, without code, file names or git terms. '

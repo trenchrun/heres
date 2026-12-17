@@ -4,6 +4,7 @@ import { csvDelimiter, CsvError, parseCsv } from './csv.js';
 import { foldItems, wholeSides } from './prose-diff.js';
 import { editScript } from './word-diff.js';
 import { columnLetters } from './workbook.js';
+import { fill } from './words.js';
 
 /** @typedef {{ letter: string, status: 'paired'|'removed'|'added', old: number|null, new: number|null }} Column   indices into each side's cells */
 /** @typedef {{ text: string, status: 'same'|'changed'|'removed'|'added', old?: string, formula?: { old: string|null, new: string|null } }} Cell */
@@ -16,6 +17,8 @@ import { columnLetters } from './workbook.js';
 
 const MAX_EDITS = 2000;
 const LOOK_AHEAD = 50;
+const MAX_SHOWN = 200;
+const COUNTS = ['cells', 'rowsAdded', 'rowsRemoved', 'columnsAdded', 'columnsRemoved'];
 
 /** Merges two tables' rows, each `{ number, cells, formulas?, rows? }`; `rows` are hunk rows, which items carry for placement. */
 export function tableDiff(oldRows, newRows) {
@@ -81,7 +84,7 @@ export function csvDiff(file, path) {
     }
   }
   const table = tableDiff(rows.old, rows.new);
-  const all = table.header === null ? table.items : [table.header, ...table.items];
+  const all = gridItems(table);
   const every = (kind) => all.length > 0 && all.every((item) => item.kind === kind);
   return { whole: true, status: every('added') ? 'added' : every('removed') ? 'removed' : 'changed', table };
 }
@@ -107,9 +110,30 @@ export function workbookDiff(oldBook, newBook) {
   return { status: oldBook === null ? 'added' : newBook === null ? 'removed' : 'changed', sheets };
 }
 
+/** A table's rows in the grid's order, its header first: the items a table view's cards and highlights name by index. */
+export function gridItems(table) {
+  return table.header === null ? table.items : [table.header, ...table.items];
+}
+
 /** Folds a table's items as `foldItems` folds prose, keeping open each row that shows one of the rows in `keep`. */
 export function foldRows(items, keep = []) {
   return foldItems(items, keep);
+}
+
+/** The counts line in the window's words, such as "12 cells changed, 3 rows added"; '' when nothing changed. */
+export function countsText(counts, words) {
+  return COUNTS.filter((name) => counts[name] > 0)
+    .map((name) => fill(words.tables[name], { count: counts[name] }))
+    .join(', ');
+}
+
+/** A cell's text as the grid shows it: whitespace runs as one space, cut at 200 characters with "…"; `full` when it was cut. */
+export function shownText(text) {
+  const joined = /\s/.test(text) ? text.replace(/\s+/g, ' ') : text;
+  if (joined.length <= MAX_SHOWN) return { text: joined, full: null };
+  const characters = [...joined];
+  if (characters.length <= MAX_SHOWN) return { text: joined, full: null };
+  return { text: `${characters.slice(0, MAX_SHOWN - 1).join('')}…`, full: text };
 }
 
 // rule 1: a first row with a cell, every cell non-empty, the cells distinct, and one not a number

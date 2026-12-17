@@ -11,6 +11,8 @@ import { itemOfRow } from './prose-diff.js';
 import { createProseView } from './prose-view.js';
 import { commentLabel, holdsText, placeComments } from './review.js';
 import { commentNode } from './review-view.js';
+import { gridItems } from './table-diff.js';
+import { createTableView } from './table-view.js';
 import { TOOL_NAMES } from './tools.js';
 import { WORDS, fill } from './words.js';
 
@@ -95,6 +97,13 @@ export function createDiffView(
   });
   const imageRoot = element('div', 'image-scroll');
   const images = createImageView(imageRoot, { onLayoutChange: onImageLayoutChange });
+  const tableRoot = element('div', 'table-scroll');
+  const tables = createTableView(tableRoot, {
+    onToggleFold: (rows) => {
+      for (const row of rows) openRows.add(row);
+      redraw();
+    },
+  });
 
   let words = WORDS.gitTerms;
   let layout = 'unified';
@@ -117,11 +126,11 @@ export function createDiffView(
   let drawnEditor = null;
   let commenting = true;
   let fileActions = false;
-  // the chooser's state, whether its choice waits for the mode, and the prose view's opened folds' rows and highlighted target
+  // the chooser's state, whether its choice waits for the mode, and a prose or table view's opened folds' rows and highlighted target
   let choice = null;
   let choosing = false;
   const openRows = new Set();
-  let proseTarget = null;
+  let itemTarget = null;
   let revealTarget = false;
 
   // cards under rows take their scroller's visible width, which leaves out a scroll bar, and their heights follow it
@@ -130,6 +139,8 @@ export function createDiffView(
   });
   const showsProse = () => current?.view.kind === 'prose';
   const showsImage = () => current?.view.kind === 'image';
+  const showsTable = () => current?.view.kind === 'table';
+  const showsItems = () => showsProse() || showsTable();
   const showsRows = () =>
     current?.view.kind === 'lines' && (current.result.state === 'text' || (current.result.state === 'large' && revealed));
   const card = ({ note, inDiff = true }, placement) =>
@@ -194,7 +205,7 @@ export function createDiffView(
   function showMessage(change, text, error = false) {
     current = null;
     target = null;
-    proseTarget = null;
+    itemTarget = null;
     loading = false;
     choice = null;
     showChooser();
@@ -218,22 +229,31 @@ export function createDiffView(
     reportLines([]);
   }
 
-  // notes under an item follow the rows they're under
-  function proseNotes(items, placed) {
-    const keys = [...placed.under.keys()].sort((a, b) => Number(a.split(':')[1]) - Number(b.split(':')[1]));
+  // the cards under the items holding their rows, by item index: notes, then line comments, each in their rows' order
+  function cardsUnder(items, placed, placedComments = null) {
     const byItem = new Map();
-    for (const key of keys) {
-      const at = itemOfRow(items, Number(key.split(':')[1]));
-      byItem.set(at, [...(byItem.get(at) ?? []), ...placed.under.get(key).map((entry) => card(entry, 'under'))]);
-    }
+    const add = (under, node) => {
+      const keys = [...under.keys()].sort((a, b) => Number(a.split(':')[1]) - Number(b.split(':')[1]));
+      for (const key of keys) {
+        const at = itemOfRow(items, Number(key.split(':')[1]));
+        byItem.set(at, [...(byItem.get(at) ?? []), ...under.get(key).map(node)]);
+      }
+    };
+    add(placed.under, (entry) => card(entry, 'under'));
+    if (placedComments !== null) add(placedComments.under, (entry) => commentItem(entry, 'under'));
     return byItem;
+  }
+
+  // the items holding a target's rows
+  function targeted(items) {
+    return new Set(items.length === 0 ? [] : (itemTarget ?? []).map(({ index }) => itemOfRow(items, index)));
   }
 
   // comments with a found quote sit beside its first item, line comments beside the item they'd be under; Undo this and Keep this show on a changed
   // document's changes while comments can be added and no editor holds text
   function renderProse(top, placed, rows) {
     const { prose: model, docKind } = current.view;
-    const highlight = new Set((proseTarget ?? []).map(({ index }) => itemOfRow(model.items, index)));
+    const highlight = targeted(model.items);
     const placedComments = placeProseComments(model.items, current.file, comments, rows, older.map(({ comment }) => comment));
     const from = ({ comment, elsewhere }) => (elsewhere ? older.find((entry) => entry.comment === comment).from : null);
     const beside = placedComments.beside.map((entry) => ({
@@ -243,15 +263,14 @@ export function createDiffView(
       ranges: entry.ranges,
       side: entry.elsewhere ? 'new' : entry.comment.side,
     }));
-    const opened = [...openRows, ...(proseTarget ?? []).map(({ index }) => index)];
     prose.show({
       prose: model,
       docKind,
       words,
       top,
-      cards: proseNotes(model.items, placed),
+      cards: cardsUnder(model.items, placed),
       highlight,
-      openRows: opened,
+      openRows: openedRows(),
       loadImage: current.view.loadImage,
       comments: { top: placedComments.top.map((entry) => commentItem(entry, 'top', from(entry))), beside },
       current: currentComment,
@@ -261,9 +280,23 @@ export function createDiffView(
     prose.layout();
   }
 
+  function openedRows() {
+    return [...openRows, ...(itemTarget ?? []).map(({ index }) => index)];
+  }
+
+  // a CSV's items take the cards under their rows and a target's highlight; a workbook's cards are all at the top
+  function renderTable(top, placed, placedComments, rows) {
+    const table = current.view;
+    const csv = table.sheets.length === 1 && table.sheets[0].name === null;
+    const items = csv ? gridItems(table.sheets[0].table) : [];
+    const cards = rows ? cardsUnder(items, placed, placedComments) : new Map();
+    tables.show({ table, words, top, cards, highlight: targeted(items), openRows: openedRows() });
+    body.replaceChildren(tableRoot);
+  }
+
   function render() {
     const { change, file, result, view } = current;
-    const rows = (showsRows() || showsProse()) && file.hunks.length > 0;
+    const rows = (showsRows() || showsItems()) && file.hunks.length > 0;
     const placed = placeNotes(file, notes, rows);
     const placedComments = showsProse() ? null : placeComments(file, comments, rows);
     const top = placed.top.map((entry) => card(entry, 'top'));
@@ -271,8 +304,18 @@ export function createDiffView(
     const viewName = TOOL_NAMES[viewTool(fileKind(change))];
     if (view.tooLong) top.unshift(element('div', 'diff-fallback', fill(words.views.tooLong, { view: viewName })));
     if (view.reason) top.unshift(element('div', 'diff-fallback', fill(words.images[view.reason], { view: viewName })));
+    if (view.unreadable) {
+      const { reason, line } = view.unreadable;
+      top.unshift(element('div', 'diff-fallback', fill(words.tables.unreadable, { reason: words.tableReasons[reason], line })));
+    }
+    if (view.unreadableWorkbook) {
+      const reason = words.tableReasons[view.unreadableWorkbook];
+      top.unshift(element('div', 'diff-fallback', fill(words.tables.unreadableWorkbook, { reason })));
+    }
     if (showsProse()) {
       renderProse(top, placed, rows);
+    } else if (showsTable()) {
+      renderTable(top, placed, placedComments, rows);
     } else if (showsImage()) {
       images.show({ compare: view.compare, words, top });
       body.replaceChildren(imageRoot);
@@ -320,8 +363,9 @@ export function createDiffView(
     }
   }
 
-  function revealProseTarget() {
+  function revealItemTarget() {
     if (revealTarget && showsProse()) prose.revealHighlight();
+    if (revealTarget && showsTable()) tables.revealHighlight();
     revealTarget = false;
   }
 
@@ -332,13 +376,13 @@ export function createDiffView(
 
   function redraw() {
     clearSelection();
-    const scrolled = () => [...body.querySelectorAll('.diff-scroll, .diff-side, .diff-stack, .prose-scroll, .image-scroll')];
+    const scrolled = () => [...body.querySelectorAll('.diff-scroll, .diff-side, .diff-stack, .prose-scroll, .image-scroll, .table-scroll')];
     const positions = scrolled().map((node) => [node.scrollTop, node.scrollLeft]);
     render();
     scrolled().forEach((node, at) => {
       if (at < positions.length) [node.scrollTop, node.scrollLeft] = positions[at];
     });
-    revealProseTarget();
+    revealItemTarget();
   }
 
   // cards under a split row leave the same height in both columns, so the rows on both sides stay aligned
@@ -415,24 +459,26 @@ export function createDiffView(
       current = { change, file, result, view };
       revealed = false;
       openRows.clear();
-      // a large diff keeps the target until the user reveals it; a prose view highlights its blocks until another target
-      const targeted = result.state === 'text' || result.state === 'large' ? lineTarget : null;
-      target = view.kind === 'lines' ? targeted : null;
-      proseTarget = view.kind === 'prose' ? (targeted?.positions ?? null) : null;
-      revealTarget = proseTarget !== null;
+      // a large diff keeps the target until the user reveals it; a prose or table view highlights its items until another target
+      const lines = result.state === 'text' || result.state === 'large' ? lineTarget : null;
+      target = view.kind === 'lines' ? lines : null;
+      itemTarget = view.kind === 'prose' || view.kind === 'table' ? (lines?.positions ?? null) : null;
+      revealTarget = itemTarget !== null;
       setCards(cards);
       showHeader(change);
       toggle.hidden = view.kind !== 'lines';
       commentButton.hidden = !commenting;
       proseRoot.scrollTop = 0;
+      tableRoot.scrollTop = 0;
+      tableRoot.scrollLeft = 0;
       render();
-      revealProseTarget();
+      revealItemTarget();
     },
     /** Redraws the shown file with a new patch, its cards and `view`, keeping the scroll position, opened folds and a large diff the user showed. */
     update(change, file, result, cards = {}, view = { kind: 'lines' }) {
       current = { change, file, result, view };
       target = null;
-      proseTarget = null;
+      itemTarget = null;
       setCards(cards);
       showHeader(change);
       toggle.hidden = view.kind !== 'lines';
@@ -491,9 +537,9 @@ export function createDiffView(
     selectedRuns() {
       return showsProse() ? prose.selectedRuns() : null;
     },
-    /** Returns the selected diff lines' positions, and the split layout's column holding them all, `old` or `new`, else null; none in a prose or image view. */
+    /** Returns the selected diff lines' positions, and the split layout's column holding them all, `old` or `new`, else null; none in a file view. */
     selectedRows() {
-      if (showsProse() || showsImage()) return { positions: [], column: null };
+      if (showsItems() || showsImage()) return { positions: [], column: null };
       const rows = selectedRowNodes(body);
       const columns = [...body.querySelectorAll('.diff-split .diff-lines')];
       const sides = new Set(rows.map((row) => ['old', 'new'][columns.indexOf(row.parentElement)] ?? null));
@@ -505,11 +551,11 @@ export function createDiffView(
       currentNote = number;
       for (const node of noteCards()) node.classList.toggle('current', Number(node.dataset.note) === number);
     },
-    /** Selects a target's rows in the shown diff, or highlights a prose view's blocks, and scrolls to them; keeps it for a large diff; null clears it. */
+    /** Selects a target's rows in the shown diff, or highlights a prose or table view's items, and scrolls to them; keeps it for a large diff. */
     select(lineTarget) {
-      if (showsProse()) {
-        proseTarget = lineTarget?.positions ?? null;
-        revealTarget = proseTarget !== null;
+      if (showsItems()) {
+        itemTarget = lineTarget?.positions ?? null;
+        revealTarget = itemTarget !== null;
         redraw();
         return;
       }
@@ -554,6 +600,7 @@ export function createDiffView(
       fitting.disconnect();
       growing.disconnect();
       prose.dispose();
+      tables.dispose();
     },
   };
 }

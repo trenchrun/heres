@@ -66,7 +66,9 @@
             "saveCopy",
             "screenshots",
             "sitePreview",
+            "spreadsheetView",
             "svgCompare",
+            "tableView",
             "taskCommits",
             "unsaved"
           ],
@@ -387,12 +389,12 @@
                     {
                       "customized" : false,
                       "id" : "tableView",
-                      "on" : false
+                      "on" : true
                     },
                     {
                       "customized" : false,
                       "id" : "spreadsheetView",
-                      "on" : false
+                      "on" : true
                     },
                     {
                       "customized" : false,
