@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
+import { crc32, deflateRawSync } from 'node:zlib';
 import { addsWholeFile } from '../js/diff-model.js';
 import { parseChanges, parseLog, parseUncommitted } from '../js/parse.js';
 
@@ -27,6 +28,12 @@ export function recordedDiff(fixtures, subject, path, { full = false } = {}) {
   if (full) params.full = true;
   const ids = [change.oldBlob, change.newBlob].filter((id) => !/^0+$/.test(id));
   return { change, diff: recorded(fixtures, 'fileDiff', params).diff, blobs: recorded(fixtures, 'blobs', { ids }) };
+}
+
+export function recordedContent(fixtures, subject, path) {
+  const { commits } = parseLog(recorded(fixtures, 'log', { scope: 'all' }));
+  const { hash } = commits.find((candidate) => candidate.subject === subject);
+  return new Uint8Array(Buffer.from(recorded(fixtures, 'content', { hash, path }).content, 'base64'));
 }
 
 export function recordedUncommitted(fixtures, path, base) {
@@ -104,4 +111,47 @@ export function generatedHistory(count, branchCount, seed) {
     }
   }
   return created.reverse();
+}
+
+export function zipArchive(entries, { disk = 0, comment = '' } = {}) {
+  const encoder = new TextEncoder();
+  const locals = [];
+  const centrals = [];
+  let offset = 0;
+  for (const entry of entries) {
+    const name = encoder.encode(entry.name);
+    const data = typeof entry.data === 'string' ? encoder.encode(entry.data) : entry.data;
+    const method = entry.method ?? (entry.stored ? 0 : 8);
+    const body = entry.body ?? (method === 0 ? data : deflateRawSync(data));
+    const fields = Buffer.alloc(24);
+    fields.writeUInt16LE(entry.flags ?? 0x0800, 0);
+    fields.writeUInt16LE(method, 2);
+    fields.writeUInt16LE(0x0021, 6);
+    fields.writeUInt32LE(entry.crc ?? crc32(data), 8);
+    fields.writeUInt32LE(entry.compressedSize ?? body.length, 12);
+    fields.writeUInt32LE(entry.size ?? data.length, 16);
+    fields.writeUInt16LE(name.length, 20);
+    const local = Buffer.concat([u32(0x04034b50), u16(20), fields, name, body]);
+    centrals.push(Buffer.concat([u32(0x02014b50), u16(20), u16(20), fields, u16(0), u16(entry.disk ?? 0), u16(0), u32(0), u32(entry.offset ?? offset), name]));
+    locals.push(local);
+    offset += local.length;
+  }
+  const directory = Buffer.concat(centrals);
+  const comments = encoder.encode(comment);
+  const end = Buffer.concat([
+    u32(0x06054b50), u16(disk), u16(disk), u16(entries.length), u16(entries.length), u32(directory.length), u32(offset), u16(comments.length), comments,
+  ]);
+  return new Uint8Array(Buffer.concat([...locals, directory, end]));
+}
+
+function u16(value) {
+  const bytes = Buffer.alloc(2);
+  bytes.writeUInt16LE(value);
+  return bytes;
+}
+
+function u32(value) {
+  const bytes = Buffer.alloc(4);
+  bytes.writeUInt32LE(value);
+  return bytes;
 }
