@@ -1,0 +1,1282 @@
+{
+  "name" : "data",
+  "requests" : [
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "20687a66d8922c9799264532a7eb8c3dbdbddbdc",
+          "d9685dec53ed951bb730fc8d094fdaf47a5e4ec0"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "20687a66d8922c9799264532a7eb8c3dbdbddbdc blob 1311\nd9685dec53ed951bb730fc8d094fdaf47a5e4ec0 blob 1351\n",
+          "small" : ""
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "20687a66d8922c9799264532a7eb8c3dbdbddbdc"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "20687a66d8922c9799264532a7eb8c3dbdbddbdc blob 1311\n",
+          "small" : ""
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "21c17dccce33359f28ac9732aaf5857e44379f33",
+          "d42f8a7262bc87e429f7e1106b91408f7f274cbf"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "21c17dccce33359f28ac9732aaf5857e44379f33 blob 3634\nd42f8a7262bc87e429f7e1106b91408f7f274cbf blob 4059\n",
+          "small" : ""
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "21c17dccce33359f28ac9732aaf5857e44379f33"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "21c17dccce33359f28ac9732aaf5857e44379f33 blob 3634\n",
+          "small" : ""
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "3a276278f9b6a7cff99da06a4f3513f9c931a83e",
+          "45fdb0e56395eafd9ebee99bdd218ee8a7fc17dd"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "3a276278f9b6a7cff99da06a4f3513f9c931a83e blob 283\n45fdb0e56395eafd9ebee99bdd218ee8a7fc17dd blob 284\n",
+          "small" : "3a276278f9b6a7cff99da06a4f3513f9c931a83e blob 283\nBreed\tSpecies\tSize\tLifespan\nLabrador Retriever\tDog\tLarge\t10–12\nBorder Collie\tDog\tMedium\t12–15\nFrench Bulldog\tDog\tSmall\t10–12\nDachshund\tDog\tSmall\t12–16\nMaine Coon\tCat\tLarge\t13–14\nSiamse\tCat\tMedium\t15–20\nBritish Shorthair\tCat\tMedium\t12–17\nHolland Lop\tRabbit\tSmall\t7–12\n\n45fdb0e56395eafd9ebee99bdd218ee8a7fc17dd blob 284\nBreed\tSpecies\tSize\tLifespan\nLabrador Retriever\tDog\tLarge\t10–12\nBorder Collie\tDog\tMedium\t12–15\nFrench Bulldog\tDog\tSmall\t10–12\nDachshund\tDog\tSmall\t12–16\nMaine Coon\tCat\tLarge\t13–14\nSiamese\tCat\tMedium\t15–20\nBritish Shorthair\tCat\tMedium\t12–17\nHolland Lop\tRabbit\tSmall\t7–12\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "3a276278f9b6a7cff99da06a4f3513f9c931a83e"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "3a276278f9b6a7cff99da06a4f3513f9c931a83e blob 283\n",
+          "small" : "3a276278f9b6a7cff99da06a4f3513f9c931a83e blob 283\nBreed\tSpecies\tSize\tLifespan\nLabrador Retriever\tDog\tLarge\t10–12\nBorder Collie\tDog\tMedium\t12–15\nFrench Bulldog\tDog\tSmall\t10–12\nDachshund\tDog\tSmall\t12–16\nMaine Coon\tCat\tLarge\t13–14\nSiamse\tCat\tMedium\t15–20\nBritish Shorthair\tCat\tMedium\t12–17\nHolland Lop\tRabbit\tSmall\t7–12\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "43f8232510a28f02d5557a72ee82a73be5583808",
+          "58dac32dfe42606735ee205a606a845b858513b5"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "43f8232510a28f02d5557a72ee82a73be5583808 blob 482\n58dac32dfe42606735ee205a606a845b858513b5 blob 514\n",
+          "small" : "43f8232510a28f02d5557a72ee82a73be5583808 blob 482\n# Settings for the public site\ntitle: Paws & Claws Insurance\nlanguage: en\ntagline: \"Cover for every \\\"good boy\\\" and \\\"good girl\\\"\"\ndescription: >\n  Simple pet insurance for cats, dogs and rabbits,\n  with claims paid in days.\ntags: [pets, insurance]\nnav:\n  - name: Home\n    url: /\n  - name: Prices\n    url: /prices\n  - name: Claims\n    url: /claims\ndefaults: &defaults\n  layout: page\n  sidebar: false\nblog:\n  <<: *defaults\n  sidebar: true\nhelp:\n  <<: *defaults\n  title: Help centre\n\n58dac32dfe42606735ee205a606a845b858513b5 blob 514\n# Settings for the public site\ntitle: Paws & Claws Pet Insurance\nlanguage: en\ntagline: \"Cover for every \\\"good boy\\\" and \\\"good girl\\\"\"\ndescription: >\n  Simple pet insurance for cats, dogs and rabbits,\n  with most claims paid within three days.\ntags: [pets, insurance]\nnav:\n  - name: Home\n    url: /\n  - name: Plans and prices\n    url: /prices\n  - name: Claims\n    url: /claims\ndefaults: &defaults\n  layout: article\n  sidebar: false\nblog:\n  <<: *defaults\n  sidebar: true\nhelp:\n  <<: *defaults\n  title: Help centre\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "43f8232510a28f02d5557a72ee82a73be5583808"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "43f8232510a28f02d5557a72ee82a73be5583808 blob 482\n",
+          "small" : "43f8232510a28f02d5557a72ee82a73be5583808 blob 482\n# Settings for the public site\ntitle: Paws & Claws Insurance\nlanguage: en\ntagline: \"Cover for every \\\"good boy\\\" and \\\"good girl\\\"\"\ndescription: >\n  Simple pet insurance for cats, dogs and rabbits,\n  with claims paid in days.\ntags: [pets, insurance]\nnav:\n  - name: Home\n    url: /\n  - name: Prices\n    url: /prices\n  - name: Claims\n    url: /claims\ndefaults: &defaults\n  layout: page\n  sidebar: false\nblog:\n  <<: *defaults\n  sidebar: true\nhelp:\n  <<: *defaults\n  title: Help centre\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "4ff083ba9e13c4fcd378e40c700dc02835d3dbe1",
+          "ffbb2af7bb2c50a074f4b29caf7cf5092aed1a22"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "4ff083ba9e13c4fcd378e40c700dc02835d3dbe1 blob 364\nffbb2af7bb2c50a074f4b29caf7cf5092aed1a22 blob 420\n",
+          "small" : "4ff083ba9e13c4fcd378e40c700dc02835d3dbe1 blob 364\n{\n  \"currency\": \"EUR\",\n  \"prices\": {\n    \"cats\": 12,\n    \"dogs\": 18,\n    \"rabbits\": 7.5\n  },\n  \"colors\": {\n    \"brand\": \"#ff6600\",\n    \"accent\": \"rgb(42, 157, 143)\"\n  },\n  \"plans\": [\n    {\n      \"id\": \"basic\",\n      \"name\": \"Basic\",\n      \"monthly\": 9\n    },\n    {\n      \"id\": \"plus\",\n      \"name\": \"Plus\",\n      \"monthly\": 15\n    }\n  ],\n  \"launchDiscount\": 0.1\n}\n\nffbb2af7bb2c50a074f4b29caf7cf5092aed1a22 blob 420\n{\n  \"currency\": \"EUR\",\n  \"prices\": {\n    \"cats\": 14,\n    \"dogs\": 18,\n    \"rabbits\": 7.5\n  },\n  \"colors\": {\n    \"brand\": \"#00aa66\",\n    \"accent\": \"rgb(42, 157, 143)\"\n  },\n  \"plans\": [\n    {\n      \"id\": \"basic\",\n      \"name\": \"Basic\",\n      \"monthly\": 9\n    },\n    {\n      \"id\": \"plus\",\n      \"name\": \"Plus\",\n      \"monthly\": 15\n    },\n    {\n      \"id\": \"premium\",\n      \"name\": \"Premium\",\n      \"monthly\": 24\n    }\n  ]\n}\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "4ff083ba9e13c4fcd378e40c700dc02835d3dbe1"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "4ff083ba9e13c4fcd378e40c700dc02835d3dbe1 blob 364\n",
+          "small" : "4ff083ba9e13c4fcd378e40c700dc02835d3dbe1 blob 364\n{\n  \"currency\": \"EUR\",\n  \"prices\": {\n    \"cats\": 12,\n    \"dogs\": 18,\n    \"rabbits\": 7.5\n  },\n  \"colors\": {\n    \"brand\": \"#ff6600\",\n    \"accent\": \"rgb(42, 157, 143)\"\n  },\n  \"plans\": [\n    {\n      \"id\": \"basic\",\n      \"name\": \"Basic\",\n      \"monthly\": 9\n    },\n    {\n      \"id\": \"plus\",\n      \"name\": \"Plus\",\n      \"monthly\": 15\n    }\n  ],\n  \"launchDiscount\": 0.1\n}\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "8b0d7139cf1f389b33834f5e8942be150a3b3607",
+          "683ce7fa2dcb54ae6fbf83927ff785512d8eee15"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "8b0d7139cf1f389b33834f5e8942be150a3b3607 blob 178\n683ce7fa2dcb54ae6fbf83927ff785512d8eee15 blob 178\n",
+          "small" : "8b0d7139cf1f389b33834f5e8942be150a3b3607 blob 178\napiVersion: v1\nkind: Service\nmetadata:\n  name: claims-api\nspec:\n  ports:\n    - port: 80\n---\napiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: claims-api\nspec:\n  replicas: 2\n\n683ce7fa2dcb54ae6fbf83927ff785512d8eee15 blob 178\napiVersion: v1\nkind: Service\nmetadata:\n  name: claims-api\nspec:\n  ports:\n    - port: 80\n---\napiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: claims-api\nspec:\n  replicas: 3\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "8b0d7139cf1f389b33834f5e8942be150a3b3607"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "8b0d7139cf1f389b33834f5e8942be150a3b3607 blob 178\n",
+          "small" : "8b0d7139cf1f389b33834f5e8942be150a3b3607 blob 178\napiVersion: v1\nkind: Service\nmetadata:\n  name: claims-api\nspec:\n  ports:\n    - port: 80\n---\napiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: claims-api\nspec:\n  replicas: 2\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "99351a973e437b3ade4241c6bf32db15208da01a",
+          "036ce2fafecb3135b20a90318239762ea24bc243"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "99351a973e437b3ade4241c6bf32db15208da01a blob 3194\n036ce2fafecb3135b20a90318239762ea24bc243 blob 3683\n",
+          "small" : ""
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "99351a973e437b3ade4241c6bf32db15208da01a"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "99351a973e437b3ade4241c6bf32db15208da01a blob 3194\n",
+          "small" : ""
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "9a4f70bc6ad95f1d43890b41c899fae77c9d93c1",
+          "368c614dcb4164efc4a070d91aade7579bfac0ca"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "9a4f70bc6ad95f1d43890b41c899fae77c9d93c1 blob 281\n368c614dcb4164efc4a070d91aade7579bfac0ca blob 290\n",
+          "small" : "9a4f70bc6ad95f1d43890b41c899fae77c9d93c1 blob 281\n{\n  // Two spaces, as the notebooks use\n  \"editor.tabSize\": 2,\n  \"editor.formatOnSave\": true,\n  /* Generated files the team never\n     edits by hand */\n  \"files.exclude\": {\n    \"**/.ipynb_checkpoints\": true,\n    \"**/__pycache__\": true\n  },\n  \"files.trimTrailingWhitespace\": true\n}\n\n368c614dcb4164efc4a070d91aade7579bfac0ca blob 290\n{\n  // Four spaces, as the analysis scripts use\n  \"editor.tabSize\": 4,\n  \"editor.formatOnSave\": true,\n  /* Generated files the team never\n     edits by hand */\n  \"files.exclude\": {\n    \"**/.ipynb_checkpoints\": true,\n    \"**/__pycache__\": true\n  },\n  \"files.trimTrailingWhitespace\": true,\n}\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "9a4f70bc6ad95f1d43890b41c899fae77c9d93c1"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "9a4f70bc6ad95f1d43890b41c899fae77c9d93c1 blob 281\n",
+          "small" : "9a4f70bc6ad95f1d43890b41c899fae77c9d93c1 blob 281\n{\n  // Two spaces, as the notebooks use\n  \"editor.tabSize\": 2,\n  \"editor.formatOnSave\": true,\n  /* Generated files the team never\n     edits by hand */\n  \"files.exclude\": {\n    \"**/.ipynb_checkpoints\": true,\n    \"**/__pycache__\": true\n  },\n  \"files.trimTrailingWhitespace\": true\n}\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "d3693df563c658fca719e32aae0e888052adf221"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "d3693df563c658fca719e32aae0e888052adf221 blob 1525\n",
+          "small" : ""
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "d9685dec53ed951bb730fc8d094fdaf47a5e4ec0",
+          "d3693df563c658fca719e32aae0e888052adf221"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "d9685dec53ed951bb730fc8d094fdaf47a5e4ec0 blob 1351\nd3693df563c658fca719e32aae0e888052adf221 blob 1525\n",
+          "small" : ""
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "ffbb2af7bb2c50a074f4b29caf7cf5092aed1a22"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "ffbb2af7bb2c50a074f4b29caf7cf5092aed1a22 blob 420\n",
+          "small" : "ffbb2af7bb2c50a074f4b29caf7cf5092aed1a22 blob 420\n{\n  \"currency\": \"EUR\",\n  \"prices\": {\n    \"cats\": 14,\n    \"dogs\": 18,\n    \"rabbits\": 7.5\n  },\n  \"colors\": {\n    \"brand\": \"#00aa66\",\n    \"accent\": \"rgb(42, 157, 143)\"\n  },\n  \"plans\": [\n    {\n      \"id\": \"basic\",\n      \"name\": \"Basic\",\n      \"monthly\": 9\n    },\n    {\n      \"id\": \"plus\",\n      \"name\": \"Plus\",\n      \"monthly\": 15\n    },\n    {\n      \"id\": \"premium\",\n      \"name\": \"Premium\",\n      \"monthly\": 24\n    }\n  ]\n}\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "changes",
+      "params" : {
+        "hash" : "0d09e4584e5c57b8a0a7a573206b59efa85f6bac",
+        "parent" : "8d9ef453eec2dd39169425b00332cd0a16e45ebf"
+      },
+      "reply" : {
+        "data" : {
+          "diffTree" : ":000000 100644 0000000000000000000000000000000000000000 3a276278f9b6a7cff99da06a4f3513f9c931a83e A\u0000data/breeds.tsv\u0000:000000 100644 0000000000000000000000000000000000000000 8b0d7139cf1f389b33834f5e8942be150a3b3607 A\u0000deploy/app.yaml\u00009\t0\tdata/breeds.tsv\u000014\t0\tdeploy/app.yaml\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "changes",
+      "params" : {
+        "hash" : "137a8a65214c132ed3b7239106d829d8c9b0f659",
+        "parent" : "fc9805f3086698dba1fa0d2b03ac43faf86c4e71"
+      },
+      "reply" : {
+        "data" : {
+          "diffTree" : ":100644 100644 20687a66d8922c9799264532a7eb8c3dbdbddbdc d9685dec53ed951bb730fc8d094fdaf47a5e4ec0 M\u0000data/claims.csv\u00004\t3\tdata/claims.csv\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "changes",
+      "params" : {
+        "hash" : "151dc7425f3dde6eeff62f4c2481b45c60d60132",
+        "parent" : "3f383f716111d6b172811c383b33900beee8ce6c"
+      },
+      "reply" : {
+        "data" : {
+          "diffTree" : ":100644 100644 4ff083ba9e13c4fcd378e40c700dc02835d3dbe1 ffbb2af7bb2c50a074f4b29caf7cf5092aed1a22 M\u0000site/prices.json\u00008\t4\tsite/prices.json\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "changes",
+      "params" : {
+        "hash" : "1e13cfd9817c491a67c54c72fe772f1bdd119107",
+        "parent" : "bb4d2f4d034253cec7a4b491ca6ca1a245b12100"
+      },
+      "reply" : {
+        "data" : {
+          "diffTree" : ":100644 100644 9a4f70bc6ad95f1d43890b41c899fae77c9d93c1 368c614dcb4164efc4a070d91aade7579bfac0ca M\u0000.vscode/settings.json\u0000:100644 100644 43f8232510a28f02d5557a72ee82a73be5583808 58dac32dfe42606735ee205a606a845b858513b5 M\u0000config/site.yaml\u00003\t3\t.vscode/settings.json\u00004\t4\tconfig/site.yaml\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "changes",
+      "params" : {
+        "hash" : "3362d6127478c4e4f97a4a86f45f1dfc3ce9c3ac",
+        "parent" : "0d09e4584e5c57b8a0a7a573206b59efa85f6bac"
+      },
+      "reply" : {
+        "data" : {
+          "diffTree" : ":100644 100644 3a276278f9b6a7cff99da06a4f3513f9c931a83e 45fdb0e56395eafd9ebee99bdd218ee8a7fc17dd M\u0000data/breeds.tsv\u0000:100644 100644 8b0d7139cf1f389b33834f5e8942be150a3b3607 683ce7fa2dcb54ae6fbf83927ff785512d8eee15 M\u0000deploy/app.yaml\u00001\t1\tdata/breeds.tsv\u00001\t1\tdeploy/app.yaml\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "changes",
+      "params" : {
+        "hash" : "3f383f716111d6b172811c383b33900beee8ce6c",
+        "parent" : "137a8a65214c132ed3b7239106d829d8c9b0f659"
+      },
+      "reply" : {
+        "data" : {
+          "diffTree" : ":100644 100644 d9685dec53ed951bb730fc8d094fdaf47a5e4ec0 d3693df563c658fca719e32aae0e888052adf221 M\u0000data/claims.csv\u000032\t32\tdata/claims.csv\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "changes",
+      "params" : {
+        "hash" : "8d9ef453eec2dd39169425b00332cd0a16e45ebf",
+        "parent" : "1e13cfd9817c491a67c54c72fe772f1bdd119107"
+      },
+      "reply" : {
+        "data" : {
+          "diffTree" : ":100644 100644 21c17dccce33359f28ac9732aaf5857e44379f33 d42f8a7262bc87e429f7e1106b91408f7f274cbf M\u0000analysis/claims.ipynb\u000038\t21\tanalysis/claims.ipynb\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "changes",
+      "params" : {
+        "hash" : "bb4d2f4d034253cec7a4b491ca6ca1a245b12100",
+        "parent" : "151dc7425f3dde6eeff62f4c2481b45c60d60132"
+      },
+      "reply" : {
+        "data" : {
+          "diffTree" : ":100644 100644 99351a973e437b3ade4241c6bf32db15208da01a 036ce2fafecb3135b20a90318239762ea24bc243 M\u0000reports/budget.xlsx\u0000-\t-\treports/budget.xlsx\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "changes",
+      "params" : {
+        "hash" : "fc9805f3086698dba1fa0d2b03ac43faf86c4e71",
+        "parent" : "empty"
+      },
+      "reply" : {
+        "data" : {
+          "diffTree" : ":000000 100644 0000000000000000000000000000000000000000 9a4f70bc6ad95f1d43890b41c899fae77c9d93c1 A\u0000.vscode/settings.json\u0000:000000 100644 0000000000000000000000000000000000000000 21c17dccce33359f28ac9732aaf5857e44379f33 A\u0000analysis/claims.ipynb\u0000:000000 100644 0000000000000000000000000000000000000000 43f8232510a28f02d5557a72ee82a73be5583808 A\u0000config/site.yaml\u0000:000000 100644 0000000000000000000000000000000000000000 20687a66d8922c9799264532a7eb8c3dbdbddbdc A\u0000data/claims.csv\u0000:000000 100644 0000000000000000000000000000000000000000 99351a973e437b3ade4241c6bf32db15208da01a A\u0000reports/budget.xlsx\u0000:000000 100644 0000000000000000000000000000000000000000 4ff083ba9e13c4fcd378e40c700dc02835d3dbe1 A\u0000site/prices.json\u000012\t0\t.vscode/settings.json\u0000156\t0\tanalysis/claims.ipynb\u000024\t0\tconfig/site.yaml\u000032\t0\tdata/claims.csv\u0000-\t-\treports/budget.xlsx\u000025\t0\tsite/prices.json\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "commit",
+      "params" : {
+        "hash" : "0d09e4584e5c57b8a0a7a573206b59efa85f6bac"
+      },
+      "reply" : {
+        "data" : {
+          "show" : "0d09e4584e5c57b8a0a7a573206b59efa85f6bac\u00008d9ef453eec2dd39169425b00332cd0a16e45ebf\u0000Priya Nair\u0000you@example.com\u00001700000480\u0000Test Committer\u0000committer@example.com\u00001700000480\u0000Add breeds and a deploy file\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "commit",
+      "params" : {
+        "hash" : "137a8a65214c132ed3b7239106d829d8c9b0f659"
+      },
+      "reply" : {
+        "data" : {
+          "show" : "137a8a65214c132ed3b7239106d829d8c9b0f659\u0000fc9805f3086698dba1fa0d2b03ac43faf86c4e71\u0000Priya Nair\u0000you@example.com\u00001700000120\u0000Test Committer\u0000committer@example.com\u00001700000120\u0000Fix two claim amounts\n\nCo-Authored-By: Claude Sonnet 5 <noreply@anthropic.com>\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "commit",
+      "params" : {
+        "hash" : "151dc7425f3dde6eeff62f4c2481b45c60d60132"
+      },
+      "reply" : {
+        "data" : {
+          "show" : "151dc7425f3dde6eeff62f4c2481b45c60d60132\u00003f383f716111d6b172811c383b33900beee8ce6c\u0000Priya Nair\u0000you@example.com\u00001700000240\u0000Test Committer\u0000committer@example.com\u00001700000240\u0000Raise cat prices and add Premium\n\nCo-Authored-By: Claude Sonnet 5 <noreply@anthropic.com>\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "commit",
+      "params" : {
+        "hash" : "1e13cfd9817c491a67c54c72fe772f1bdd119107"
+      },
+      "reply" : {
+        "data" : {
+          "show" : "1e13cfd9817c491a67c54c72fe772f1bdd119107\u0000bb4d2f4d034253cec7a4b491ca6ca1a245b12100\u0000Priya Nair\u0000you@example.com\u00001700000360\u0000Test Committer\u0000committer@example.com\u00001700000360\u0000Retitle the site and tidy settings\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "commit",
+      "params" : {
+        "hash" : "3362d6127478c4e4f97a4a86f45f1dfc3ce9c3ac"
+      },
+      "reply" : {
+        "data" : {
+          "show" : "3362d6127478c4e4f97a4a86f45f1dfc3ce9c3ac\u00000d09e4584e5c57b8a0a7a573206b59efa85f6bac\u0000Priya Nair\u0000you@example.com\u00001700000540\u0000Test Committer\u0000committer@example.com\u00001700000540\u0000Fix a breed and scale the deploy\n\nCo-Authored-By: Claude Sonnet 5 <noreply@anthropic.com>\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "commit",
+      "params" : {
+        "hash" : "3f383f716111d6b172811c383b33900beee8ce6c"
+      },
+      "reply" : {
+        "data" : {
+          "show" : "3f383f716111d6b172811c383b33900beee8ce6c\u0000137a8a65214c132ed3b7239106d829d8c9b0f659\u0000Priya Nair\u0000you@example.com\u00001700000180\u0000Test Committer\u0000committer@example.com\u00001700000180\u0000Add a region column\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "commit",
+      "params" : {
+        "hash" : "8d9ef453eec2dd39169425b00332cd0a16e45ebf"
+      },
+      "reply" : {
+        "data" : {
+          "show" : "8d9ef453eec2dd39169425b00332cd0a16e45ebf\u00001e13cfd9817c491a67c54c72fe772f1bdd119107\u0000Priya Nair\u0000you@example.com\u00001700000420\u0000Test Committer\u0000committer@example.com\u00001700000420\u0000Rerun the claims analysis\n\nCo-Authored-By: Claude Sonnet 5 <noreply@anthropic.com>\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "commit",
+      "params" : {
+        "hash" : "bb4d2f4d034253cec7a4b491ca6ca1a245b12100"
+      },
+      "reply" : {
+        "data" : {
+          "show" : "bb4d2f4d034253cec7a4b491ca6ca1a245b12100\u0000151dc7425f3dde6eeff62f4c2481b45c60d60132\u0000Priya Nair\u0000you@example.com\u00001700000300\u0000Test Committer\u0000committer@example.com\u00001700000300\u0000Update the budget\n\nCo-Authored-By: Claude Sonnet 5 <noreply@anthropic.com>\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "commit",
+      "params" : {
+        "hash" : "fc9805f3086698dba1fa0d2b03ac43faf86c4e71"
+      },
+      "reply" : {
+        "data" : {
+          "show" : "fc9805f3086698dba1fa0d2b03ac43faf86c4e71\u0000\u0000Priya Nair\u0000you@example.com\u00001700000060\u0000Test Committer\u0000committer@example.com\u00001700000060\u0000Start the data folder\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "content",
+      "params" : {
+        "hash" : "151dc7425f3dde6eeff62f4c2481b45c60d60132",
+        "path" : "reports/budget.xlsx"
+      },
+      "reply" : {
+        "data" : {
+          "content" : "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",
+          "entry" : "100644 blob 99351a973e437b3ade4241c6bf32db15208da01a 3194\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "content",
+      "params" : {
+        "hash" : "bb4d2f4d034253cec7a4b491ca6ca1a245b12100",
+        "path" : "reports/budget.xlsx"
+      },
+      "reply" : {
+        "data" : {
+          "content" : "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",
+          "entry" : "100644 blob 036ce2fafecb3135b20a90318239762ea24bc243 3683\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "content",
+      "params" : {
+        "hash" : "fc9805f3086698dba1fa0d2b03ac43faf86c4e71",
+        "path" : "reports/budget.xlsx"
+      },
+      "reply" : {
+        "data" : {
+          "content" : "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",
+          "entry" : "100644 blob 99351a973e437b3ade4241c6bf32db15208da01a 3194\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "full" : true,
+        "hash" : "0d09e4584e5c57b8a0a7a573206b59efa85f6bac",
+        "parent" : "8d9ef453eec2dd39169425b00332cd0a16e45ebf",
+        "path" : "data/breeds.tsv"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/data/breeds.tsv b/data/breeds.tsv\nnew file mode 100644\nindex 0000000..3a27627\n--- /dev/null\n+++ b/data/breeds.tsv\n@@ -0,0 +1,9 @@\n+Breed\tSpecies\tSize\tLifespan\n+Labrador Retriever\tDog\tLarge\t10–12\n+Border Collie\tDog\tMedium\t12–15\n+French Bulldog\tDog\tSmall\t10–12\n+Dachshund\tDog\tSmall\t12–16\n+Maine Coon\tCat\tLarge\t13–14\n+Siamse\tCat\tMedium\t15–20\n+British Shorthair\tCat\tMedium\t12–17\n+Holland Lop\tRabbit\tSmall\t7–12\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "full" : true,
+        "hash" : "0d09e4584e5c57b8a0a7a573206b59efa85f6bac",
+        "parent" : "8d9ef453eec2dd39169425b00332cd0a16e45ebf",
+        "path" : "deploy/app.yaml"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/deploy/app.yaml b/deploy/app.yaml\nnew file mode 100644\nindex 0000000..8b0d713\n--- /dev/null\n+++ b/deploy/app.yaml\n@@ -0,0 +1,14 @@\n+apiVersion: v1\n+kind: Service\n+metadata:\n+  name: claims-api\n+spec:\n+  ports:\n+    - port: 80\n+---\n+apiVersion: apps/v1\n+kind: Deployment\n+metadata:\n+  name: claims-api\n+spec:\n+  replicas: 2\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "full" : true,
+        "hash" : "137a8a65214c132ed3b7239106d829d8c9b0f659",
+        "parent" : "fc9805f3086698dba1fa0d2b03ac43faf86c4e71",
+        "path" : "data/claims.csv"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/data/claims.csv b/data/claims.csv\nindex 20687a6..d9685de 100644\n--- a/data/claims.csv\n+++ b/data/claims.csv\n@@ -1,32 +1,33 @@\n Claim,Pet,Species,Amount,Date,Status\n C-1001,Biscuit,Dog,240.00,2024-01-03,Paid\n C-1002,Miso,Cat,85.50,2024-01-04,Paid\n C-1003,Pepper,Dog,1120.00,2024-01-06,Paid\n-C-1004,Luna,Cat,312.75,2024-01-09,Pending\n+C-1004,Luna,Cat,321.75,2024-01-09,Pending\n C-1005,\"Bean, the second\",Rabbit,64.00,2024-01-11,Paid\n C-1006,Otis,Dog,450.00,2024-01-12,Denied\n C-1007,Nori,Cat,129.99,2024-01-15,Paid\n C-1008,Maple,Dog,2380.00,2024-01-17,Pending\n C-1009,Ziggy,Cat,98.00,2024-01-18,Paid\n C-1010,Clover,Rabbit,175.25,2024-01-20,Paid\n C-1011,Rufus,Dog,610.00,2024-01-22,Paid\n C-1012,Hazel,Dog,780.00,2024-01-24,\"Pending\n awaiting vet notes\"\n C-1013,Tofu,Cat,56.40,2024-01-25,Paid\n C-1014,Bruno,Dog,1340.00,2024-01-27,Denied\n C-1015,Willow,Cat,220.00,2024-01-29,Paid\n C-1016,Pip,Rabbit,47.80,2024-01-30,Paid\n C-1017,Scout,Dog,395.00,2024-02-01,Paid\n C-1018,Mochi,Cat,142.60,2024-02-03,Pending\n-C-1019,Jasper,Dog,870.00,2024-02-05,Paid\n+C-1019,Jasper,Dog,807.00,2024-02-05,Paid\n C-1020,Poppy,Cat,199.99,2024-02-06,Paid\n C-1021,Archie,Dog,515.00,2024-02-08,Paid\n C-1022,Juniper,Rabbit,88.00,2024-02-10,Denied\n C-1023,Teddy,Dog,1675.50,2024-02-12,Paid\n C-1024,Olive,Cat,310.00,2024-02-13,Paid\n C-1025,Murphy,Dog,725.00,2024-02-15,Pending\n-C-1026,Saffron,Cat,64.90,2024-02-17,Paid\n C-1027,Ollie,Dog,455.00,2024-02-19,Paid\n C-1028,Fig,Rabbit,132.00,2024-02-21,Paid\n+C-1031,Benny,Dog,410.00,2024-02-21,Paid\n+C-1032,Kiwi,Cat,95.00,2024-02-22,Pending\n C-1029,Rocco,Dog,990.00,2024-02-23,Pending\n C-1030,Sesame,Cat,178.35,2024-02-26,Paid\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "full" : true,
+        "hash" : "151dc7425f3dde6eeff62f4c2481b45c60d60132",
+        "parent" : "3f383f716111d6b172811c383b33900beee8ce6c",
+        "path" : "site/prices.json"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/site/prices.json b/site/prices.json\nindex 4ff083b..ffbb2af 100644\n--- a/site/prices.json\n+++ b/site/prices.json\n@@ -1,25 +1,29 @@\n {\n   \"currency\": \"EUR\",\n   \"prices\": {\n-    \"cats\": 12,\n+    \"cats\": 14,\n     \"dogs\": 18,\n     \"rabbits\": 7.5\n   },\n   \"colors\": {\n-    \"brand\": \"#ff6600\",\n+    \"brand\": \"#00aa66\",\n     \"accent\": \"rgb(42, 157, 143)\"\n   },\n   \"plans\": [\n     {\n       \"id\": \"basic\",\n       \"name\": \"Basic\",\n       \"monthly\": 9\n     },\n     {\n       \"id\": \"plus\",\n       \"name\": \"Plus\",\n       \"monthly\": 15\n+    },\n+    {\n+      \"id\": \"premium\",\n+      \"name\": \"Premium\",\n+      \"monthly\": 24\n     }\n-  ],\n-  \"launchDiscount\": 0.1\n+  ]\n }\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "full" : true,
+        "hash" : "1e13cfd9817c491a67c54c72fe772f1bdd119107",
+        "parent" : "bb4d2f4d034253cec7a4b491ca6ca1a245b12100",
+        "path" : ".vscode/settings.json"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/.vscode/settings.json b/.vscode/settings.json\nindex 9a4f70b..368c614 100644\n--- a/.vscode/settings.json\n+++ b/.vscode/settings.json\n@@ -1,12 +1,12 @@\n {\n-  // Two spaces, as the notebooks use\n-  \"editor.tabSize\": 2,\n+  // Four spaces, as the analysis scripts use\n+  \"editor.tabSize\": 4,\n   \"editor.formatOnSave\": true,\n   /* Generated files the team never\n      edits by hand */\n   \"files.exclude\": {\n     \"**/.ipynb_checkpoints\": true,\n     \"**/__pycache__\": true\n   },\n-  \"files.trimTrailingWhitespace\": true\n+  \"files.trimTrailingWhitespace\": true,\n }\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "full" : true,
+        "hash" : "1e13cfd9817c491a67c54c72fe772f1bdd119107",
+        "parent" : "bb4d2f4d034253cec7a4b491ca6ca1a245b12100",
+        "path" : "config/site.yaml"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/config/site.yaml b/config/site.yaml\nindex 43f8232..58dac32 100644\n--- a/config/site.yaml\n+++ b/config/site.yaml\n@@ -1,24 +1,24 @@\n # Settings for the public site\n-title: Paws & Claws Insurance\n+title: Paws & Claws Pet Insurance\n language: en\n tagline: \"Cover for every \\\"good boy\\\" and \\\"good girl\\\"\"\n description: >\n   Simple pet insurance for cats, dogs and rabbits,\n-  with claims paid in days.\n+  with most claims paid within three days.\n tags: [pets, insurance]\n nav:\n   - name: Home\n     url: /\n-  - name: Prices\n+  - name: Plans and prices\n     url: /prices\n   - name: Claims\n     url: /claims\n defaults: &defaults\n-  layout: page\n+  layout: article\n   sidebar: false\n blog:\n   <<: *defaults\n   sidebar: true\n help:\n   <<: *defaults\n   title: Help centre\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "full" : true,
+        "hash" : "3362d6127478c4e4f97a4a86f45f1dfc3ce9c3ac",
+        "parent" : "0d09e4584e5c57b8a0a7a573206b59efa85f6bac",
+        "path" : "data/breeds.tsv"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/data/breeds.tsv b/data/breeds.tsv\nindex 3a27627..45fdb0e 100644\n--- a/data/breeds.tsv\n+++ b/data/breeds.tsv\n@@ -1,9 +1,9 @@\n Breed\tSpecies\tSize\tLifespan\n Labrador Retriever\tDog\tLarge\t10–12\n Border Collie\tDog\tMedium\t12–15\n French Bulldog\tDog\tSmall\t10–12\n Dachshund\tDog\tSmall\t12–16\n Maine Coon\tCat\tLarge\t13–14\n-Siamse\tCat\tMedium\t15–20\n+Siamese\tCat\tMedium\t15–20\n British Shorthair\tCat\tMedium\t12–17\n Holland Lop\tRabbit\tSmall\t7–12\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "full" : true,
+        "hash" : "3362d6127478c4e4f97a4a86f45f1dfc3ce9c3ac",
+        "parent" : "0d09e4584e5c57b8a0a7a573206b59efa85f6bac",
+        "path" : "deploy/app.yaml"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/deploy/app.yaml b/deploy/app.yaml\nindex 8b0d713..683ce7f 100644\n--- a/deploy/app.yaml\n+++ b/deploy/app.yaml\n@@ -1,14 +1,14 @@\n apiVersion: v1\n kind: Service\n metadata:\n   name: claims-api\n spec:\n   ports:\n     - port: 80\n ---\n apiVersion: apps/v1\n kind: Deployment\n metadata:\n   name: claims-api\n spec:\n-  replicas: 2\n+  replicas: 3\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "full" : true,
+        "hash" : "3f383f716111d6b172811c383b33900beee8ce6c",
+        "parent" : "137a8a65214c132ed3b7239106d829d8c9b0f659",
+        "path" : "data/claims.csv"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/data/claims.csv b/data/claims.csv\nindex d9685de..d3693df 100644\n--- a/data/claims.csv\n+++ b/data/claims.csv\n@@ -1,33 +1,33 @@\n-Claim,Pet,Species,Amount,Date,Status\n-C-1001,Biscuit,Dog,240.00,2024-01-03,Paid\n-C-1002,Miso,Cat,85.50,2024-01-04,Paid\n-C-1003,Pepper,Dog,1120.00,2024-01-06,Paid\n-C-1004,Luna,Cat,321.75,2024-01-09,Pending\n-C-1005,\"Bean, the second\",Rabbit,64.00,2024-01-11,Paid\n-C-1006,Otis,Dog,450.00,2024-01-12,Denied\n-C-1007,Nori,Cat,129.99,2024-01-15,Paid\n-C-1008,Maple,Dog,2380.00,2024-01-17,Pending\n-C-1009,Ziggy,Cat,98.00,2024-01-18,Paid\n-C-1010,Clover,Rabbit,175.25,2024-01-20,Paid\n-C-1011,Rufus,Dog,610.00,2024-01-22,Paid\n-C-1012,Hazel,Dog,780.00,2024-01-24,\"Pending\n+Claim,Pet,Species,Region,Amount,Date,Status\n+C-1001,Biscuit,Dog,North,240.00,2024-01-03,Paid\n+C-1002,Miso,Cat,South,85.50,2024-01-04,Paid\n+C-1003,Pepper,Dog,East,1120.00,2024-01-06,Paid\n+C-1004,Luna,Cat,West,321.75,2024-01-09,Pending\n+C-1005,\"Bean, the second\",Rabbit,North,64.00,2024-01-11,Paid\n+C-1006,Otis,Dog,South,450.00,2024-01-12,Denied\n+C-1007,Nori,Cat,East,129.99,2024-01-15,Paid\n+C-1008,Maple,Dog,West,2380.00,2024-01-17,Paid\n+C-1009,Ziggy,Cat,North,98.00,2024-01-18,Paid\n+C-1010,Clover,Rabbit,South,175.25,2024-01-20,Paid\n+C-1011,Rufus,Dog,East,610.00,2024-01-22,Paid\n+C-1012,Hazel,Dog,West,780.00,2024-01-24,\"Pending\n awaiting vet notes\"\n-C-1013,Tofu,Cat,56.40,2024-01-25,Paid\n-C-1014,Bruno,Dog,1340.00,2024-01-27,Denied\n-C-1015,Willow,Cat,220.00,2024-01-29,Paid\n-C-1016,Pip,Rabbit,47.80,2024-01-30,Paid\n-C-1017,Scout,Dog,395.00,2024-02-01,Paid\n-C-1018,Mochi,Cat,142.60,2024-02-03,Pending\n-C-1019,Jasper,Dog,807.00,2024-02-05,Paid\n-C-1020,Poppy,Cat,199.99,2024-02-06,Paid\n-C-1021,Archie,Dog,515.00,2024-02-08,Paid\n-C-1022,Juniper,Rabbit,88.00,2024-02-10,Denied\n-C-1023,Teddy,Dog,1675.50,2024-02-12,Paid\n-C-1024,Olive,Cat,310.00,2024-02-13,Paid\n-C-1025,Murphy,Dog,725.00,2024-02-15,Pending\n-C-1027,Ollie,Dog,455.00,2024-02-19,Paid\n-C-1028,Fig,Rabbit,132.00,2024-02-21,Paid\n-C-1031,Benny,Dog,410.00,2024-02-21,Paid\n-C-1032,Kiwi,Cat,95.00,2024-02-22,Pending\n-C-1029,Rocco,Dog,990.00,2024-02-23,Pending\n-C-1030,Sesame,Cat,178.35,2024-02-26,Paid\n+C-1013,Tofu,Cat,North,56.40,2024-01-25,Paid\n+C-1014,Bruno,Dog,South,1340.00,2024-01-27,Denied\n+C-1015,Willow,Cat,East,220.00,2024-01-29,Paid\n+C-1016,Pip,Rabbit,West,47.80,2024-01-30,Paid\n+C-1017,Scout,Dog,North,395.00,2024-02-01,Paid\n+C-1018,Mochi,Cat,South,142.60,2024-02-03,Pending\n+C-1019,Jasper,Dog,East,807.00,2024-02-05,Paid\n+C-1020,Poppy,Cat,West,199.99,2024-02-06,Paid\n+C-1021,Archie,Dog,North,515.00,2024-02-08,Paid\n+C-1022,Juniper,Rabbit,South,88.00,2024-02-10,Denied\n+C-1023,Teddy,Dog,East,1675.50,2024-02-12,Paid\n+C-1024,Olive,Cat,West,310.00,2024-02-13,Paid\n+C-1025,Murphy,Dog,North,725.00,2024-02-15,Pending\n+C-1027,Ollie,Dog,East,455.00,2024-02-19,Paid\n+C-1028,Fig,Rabbit,West,132.00,2024-02-21,Paid\n+C-1031,Benny,Dog,East,410.00,2024-02-21,Paid\n+C-1032,Kiwi,Cat,West,95.00,2024-02-22,Pending\n+C-1029,Rocco,Dog,North,990.00,2024-02-23,Pending\n+C-1030,Sesame,Cat,South,178.35,2024-02-26,Paid\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "full" : true,
+        "hash" : "8d9ef453eec2dd39169425b00332cd0a16e45ebf",
+        "parent" : "1e13cfd9817c491a67c54c72fe772f1bdd119107",
+        "path" : "analysis/claims.ipynb"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/analysis/claims.ipynb b/analysis/claims.ipynb\nindex 21c17dc..d42f8a7 100644\n--- a/analysis/claims.ipynb\n+++ b/analysis/claims.ipynb\n@@ -1,156 +1,173 @@\n {\n  \"cells\": [\n   {\n    \"cell_type\": \"markdown\",\n    \"id\": \"title\",\n    \"metadata\": {},\n    \"source\": [\n     \"# Claims analysis\\n\",\n     \"\\n\",\n-    \"Claim amounts from `data/claims.csv`, by species.\"\n+    \"Claim amounts from `data/claims.csv`, by species and region.\"\n    ]\n   },\n   {\n    \"cell_type\": \"code\",\n-   \"execution_count\": 3,\n+   \"execution_count\": 1,\n    \"id\": \"load\",\n    \"metadata\": {},\n    \"outputs\": [\n     {\n      \"name\": \"stdout\",\n      \"output_type\": \"stream\",\n      \"text\": [\n-      \"30 claims\\n\"\n+      \"31 claims\\n\"\n      ]\n     }\n    ],\n    \"source\": [\n     \"import pandas as pd\\n\",\n     \"\\n\",\n     \"claims = pd.read_csv(\\\"../data/claims.csv\\\")\\n\",\n     \"print(len(claims), \\\"claims\\\")\"\n    ]\n   },\n   {\n    \"cell_type\": \"code\",\n-   \"execution_count\": 4,\n+   \"execution_count\": 2,\n    \"id\": \"totals\",\n    \"metadata\": {},\n    \"outputs\": [\n     {\n      \"data\": {\n       \"text/html\": [\n        \"<div>\\n\",\n        \"<table border=\\\"1\\\" class=\\\"dataframe\\\">\\n\",\n        \"  <thead>\\n\",\n        \"    <tr><th>Species</th><th>Amount</th></tr>\\n\",\n        \"  </thead>\\n\",\n        \"  <tbody>\\n\",\n        \"    <tr><td>Cat</td><td>1922.88</td></tr>\\n\",\n        \"    <tr><td>Dog</td><td>12255.50</td></tr>\\n\",\n        \"    <tr><td>Rabbit</td><td>507.05</td></tr>\\n\",\n        \"  </tbody>\\n\",\n        \"</table>\\n\",\n        \"</div>\"\n       ],\n       \"text/plain\": [\n        \"Species\\n\",\n        \"Cat        1922.88\\n\",\n        \"Dog       12255.50\\n\",\n        \"Rabbit      507.05\\n\",\n        \"Name: Amount, dtype: float64\"\n       ]\n      },\n-     \"execution_count\": 4,\n+     \"execution_count\": 2,\n      \"metadata\": {},\n      \"output_type\": \"execute_result\"\n     }\n    ],\n    \"source\": [\n     \"claims.groupby(\\\"Species\\\")[\\\"Amount\\\"].sum()\"\n    ]\n   },\n   {\n    \"cell_type\": \"code\",\n-   \"execution_count\": 6,\n+   \"execution_count\": 3,\n+   \"id\": \"regions\",\n+   \"metadata\": {},\n+   \"outputs\": [\n+    {\n+     \"data\": {\n+      \"text/plain\": [\n+       \"Region\\n\",\n+       \"East     4813.49\\n\",\n+       \"North    3497.40\\n\",\n+       \"South    2302.85\\n\",\n+       \"West     4426.54\\n\",\n+       \"Name: Amount, dtype: float64\"\n+      ]\n+     },\n+     \"execution_count\": 3,\n+     \"metadata\": {},\n+     \"output_type\": \"execute_result\"\n+    }\n+   ],\n+   \"source\": [\n+    \"claims.groupby(\\\"Region\\\")[\\\"Amount\\\"].sum()\"\n+   ]\n+  },\n+  {\n+   \"cell_type\": \"code\",\n+   \"execution_count\": 4,\n    \"id\": \"chart\",\n    \"metadata\": {},\n    \"outputs\": [\n     {\n      \"data\": {\n-      \"image/png\": \"iVBORw0KGgoAAAANSUhEUgAAAEAAAAAoCAIAAADBrGu+AAAATklEQVR42u3ZQQ0AIAwEwYpCCCZwhk+QwIekbTKbMzDvi9O8AAAAAKgJGGs/BwAAAAAAkM0GAAAAAAAAAAAAyGMDAAAAAHwCzFY5OMp0Ac58gHcQxom7AAAAAElFTkSuQmCC\\n\",\n+      \"image/png\": \"iVBORw0KGgoAAAANSUhEUgAAAEAAAAAoCAIAAADBrGu+AAAAXElEQVR42u3ZMRmAIBSFUeIYwJEQzu52IA4D2aihEd7AAnL+7xY4803v4iUAgKkAvRzhAAAAALYAnE8LBwAAAAAAAAAAAAAAMArI9Q4HAAAAAADwc8C1VC6mafoAPxkxGwtfyesAAAAASUVORK5CYII=\\n\",\n       \"text/plain\": [\n        \"<Figure size 640x400 with 1 Axes>\"\n       ]\n      },\n      \"metadata\": {},\n      \"output_type\": \"display_data\"\n     }\n    ],\n    \"source\": [\n-    \"ax = claims.groupby(\\\"Species\\\")[\\\"Amount\\\"].sum().plot.bar()\\n\",\n+    \"colors = [\\\"#3465a4\\\", \\\"#e67828\\\", \\\"#3ca05a\\\"]\\n\",\n+    \"ax = claims.groupby(\\\"Species\\\")[\\\"Amount\\\"].sum().plot.bar(color=colors)\\n\",\n     \"ax.set_ylabel(\\\"Amount (EUR)\\\")\"\n    ]\n   },\n   {\n    \"attachments\": {\n     \"paw.png\": {\n      \"image/png\": \"iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAATklEQVR42mP4TyJgwCXxrEKDBA1A1RBEQANEBVw1XA+yTgaspuJiIzTgMhVTnAGXu5EZWGwgxw9Y3YYZVpRpwKoaTQ+dnYQrTmiQ+PAAAPvHfDcA6KBTAAAAAElFTkSuQmCC\"\n     }\n    },\n    \"cell_type\": \"markdown\",\n    \"id\": \"logo\",\n    \"metadata\": {},\n    \"source\": [\n     \"![Paw](attachment:paw.png)\\n\",\n     \"\\n\",\n     \"Charts use the team's colors.\"\n    ]\n   },\n-  {\n-   \"cell_type\": \"markdown\",\n-   \"id\": \"next-steps\",\n-   \"metadata\": {},\n-   \"source\": [\n-    \"## Next steps\\n\",\n-    \"\\n\",\n-    \"- split the totals by region once the column lands\"\n-   ]\n-  },\n   {\n    \"cell_type\": \"code\",\n-   \"execution_count\": 7,\n+   \"execution_count\": 5,\n    \"id\": \"vets\",\n    \"metadata\": {},\n    \"outputs\": [\n     {\n      \"ename\": \"KeyError\",\n      \"evalue\": \"'Vet'\",\n      \"output_type\": \"error\",\n      \"traceback\": [\n       \"\\u001b[0;31m---------------------------------------------------------------------------\\u001b[0m\",\n       \"\\u001b[0;31mKeyError\\u001b[0m                                  Traceback (most recent call last)\",\n-      \"Cell \\u001b[0;32mIn[7], line 1\\u001b[0m\\n\\u001b[0;32m----> 1\\u001b[0m claims[\\\"Vet\\\"].value_counts()\\n\",\n+      \"Cell \\u001b[0;32mIn[5], line 1\\u001b[0m\\n\\u001b[0;32m----> 1\\u001b[0m claims[\\\"Vet\\\"].value_counts()\\n\",\n       \"\\u001b[0;31mKeyError\\u001b[0m: 'Vet'\"\n      ]\n     }\n    ],\n    \"source\": [\n     \"claims[\\\"Vet\\\"].value_counts()\"\n    ]\n   }\n  ],\n  \"metadata\": {\n   \"kernelspec\": {\n    \"display_name\": \"Python 3\",\n    \"language\": \"python\",\n    \"name\": \"python3\"\n   },\n   \"language_info\": {\n    \"name\": \"python\",\n-   \"version\": \"3.12.2\"\n+   \"version\": \"3.12.4\"\n   }\n  },\n  \"nbformat\": 4,\n  \"nbformat_minor\": 5\n }\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "full" : true,
+        "hash" : "fc9805f3086698dba1fa0d2b03ac43faf86c4e71",
+        "parent" : "empty",
+        "path" : ".vscode/settings.json"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/.vscode/settings.json b/.vscode/settings.json\nnew file mode 100644\nindex 0000000..9a4f70b\n--- /dev/null\n+++ b/.vscode/settings.json\n@@ -0,0 +1,12 @@\n+{\n+  // Two spaces, as the notebooks use\n+  \"editor.tabSize\": 2,\n+  \"editor.formatOnSave\": true,\n+  /* Generated files the team never\n+     edits by hand */\n+  \"files.exclude\": {\n+    \"**/.ipynb_checkpoints\": true,\n+    \"**/__pycache__\": true\n+  },\n+  \"files.trimTrailingWhitespace\": true\n+}\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "full" : true,
+        "hash" : "fc9805f3086698dba1fa0d2b03ac43faf86c4e71",
+        "parent" : "empty",
+        "path" : "analysis/claims.ipynb"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/analysis/claims.ipynb b/analysis/claims.ipynb\nnew file mode 100644\nindex 0000000..21c17dc\n--- /dev/null\n+++ b/analysis/claims.ipynb\n@@ -0,0 +1,156 @@\n+{\n+ \"cells\": [\n+  {\n+   \"cell_type\": \"markdown\",\n+   \"id\": \"title\",\n+   \"metadata\": {},\n+   \"source\": [\n+    \"# Claims analysis\\n\",\n+    \"\\n\",\n+    \"Claim amounts from `data/claims.csv`, by species.\"\n+   ]\n+  },\n+  {\n+   \"cell_type\": \"code\",\n+   \"execution_count\": 3,\n+   \"id\": \"load\",\n+   \"metadata\": {},\n+   \"outputs\": [\n+    {\n+     \"name\": \"stdout\",\n+     \"output_type\": \"stream\",\n+     \"text\": [\n+      \"30 claims\\n\"\n+     ]\n+    }\n+   ],\n+   \"source\": [\n+    \"import pandas as pd\\n\",\n+    \"\\n\",\n+    \"claims = pd.read_csv(\\\"../data/claims.csv\\\")\\n\",\n+    \"print(len(claims), \\\"claims\\\")\"\n+   ]\n+  },\n+  {\n+   \"cell_type\": \"code\",\n+   \"execution_count\": 4,\n+   \"id\": \"totals\",\n+   \"metadata\": {},\n+   \"outputs\": [\n+    {\n+     \"data\": {\n+      \"text/html\": [\n+       \"<div>\\n\",\n+       \"<table border=\\\"1\\\" class=\\\"dataframe\\\">\\n\",\n+       \"  <thead>\\n\",\n+       \"    <tr><th>Species</th><th>Amount</th></tr>\\n\",\n+       \"  </thead>\\n\",\n+       \"  <tbody>\\n\",\n+       \"    <tr><td>Cat</td><td>1922.88</td></tr>\\n\",\n+       \"    <tr><td>Dog</td><td>12255.50</td></tr>\\n\",\n+       \"    <tr><td>Rabbit</td><td>507.05</td></tr>\\n\",\n+       \"  </tbody>\\n\",\n+       \"</table>\\n\",\n+       \"</div>\"\n+      ],\n+      \"text/plain\": [\n+       \"Species\\n\",\n+       \"Cat        1922.88\\n\",\n+       \"Dog       12255.50\\n\",\n+       \"Rabbit      507.05\\n\",\n+       \"Name: Amount, dtype: float64\"\n+      ]\n+     },\n+     \"execution_count\": 4,\n+     \"metadata\": {},\n+     \"output_type\": \"execute_result\"\n+    }\n+   ],\n+   \"source\": [\n+    \"claims.groupby(\\\"Species\\\")[\\\"Amount\\\"].sum()\"\n+   ]\n+  },\n+  {\n+   \"cell_type\": \"code\",\n+   \"execution_count\": 6,\n+   \"id\": \"chart\",\n+   \"metadata\": {},\n+   \"outputs\": [\n+    {\n+     \"data\": {\n+      \"image/png\": \"iVBORw0KGgoAAAANSUhEUgAAAEAAAAAoCAIAAADBrGu+AAAATklEQVR42u3ZQQ0AIAwEwYpCCCZwhk+QwIekbTKbMzDvi9O8AAAAAKgJGGs/BwAAAAAAkM0GAAAAAAAAAAAAyGMDAAAAAHwCzFY5OMp0Ac58gHcQxom7AAAAAElFTkSuQmCC\\n\",\n+      \"text/plain\": [\n+       \"<Figure size 640x400 with 1 Axes>\"\n+      ]\n+     },\n+     \"metadata\": {},\n+     \"output_type\": \"display_data\"\n+    }\n+   ],\n+   \"source\": [\n+    \"ax = claims.groupby(\\\"Species\\\")[\\\"Amount\\\"].sum().plot.bar()\\n\",\n+    \"ax.set_ylabel(\\\"Amount (EUR)\\\")\"\n+   ]\n+  },\n+  {\n+   \"attachments\": {\n+    \"paw.png\": {\n+     \"image/png\": \"iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAATklEQVR42mP4TyJgwCXxrEKDBA1A1RBEQANEBVw1XA+yTgaspuJiIzTgMhVTnAGXu5EZWGwgxw9Y3YYZVpRpwKoaTQ+dnYQrTmiQ+PAAAPvHfDcA6KBTAAAAAElFTkSuQmCC\"\n+    }\n+   },\n+   \"cell_type\": \"markdown\",\n+   \"id\": \"logo\",\n+   \"metadata\": {},\n+   \"source\": [\n+    \"![Paw](attachment:paw.png)\\n\",\n+    \"\\n\",\n+    \"Charts use the team's colors.\"\n+   ]\n+  },\n+  {\n+   \"cell_type\": \"markdown\",\n+   \"id\": \"next-steps\",\n+   \"metadata\": {},\n+   \"source\": [\n+    \"## Next steps\\n\",\n+    \"\\n\",\n+    \"- split the totals by region once the column lands\"\n+   ]\n+  },\n+  {\n+   \"cell_type\": \"code\",\n+   \"execution_count\": 7,\n+   \"id\": \"vets\",\n+   \"metadata\": {},\n+   \"outputs\": [\n+    {\n+     \"ename\": \"KeyError\",\n+     \"evalue\": \"'Vet'\",\n+     \"output_type\": \"error\",\n+     \"traceback\": [\n+      \"\\u001b[0;31m---------------------------------------------------------------------------\\u001b[0m\",\n+      \"\\u001b[0;31mKeyError\\u001b[0m                                  Traceback (most recent call last)\",\n+      \"Cell \\u001b[0;32mIn[7], line 1\\u001b[0m\\n\\u001b[0;32m----> 1\\u001b[0m claims[\\\"Vet\\\"].value_counts()\\n\",\n+      \"\\u001b[0;31mKeyError\\u001b[0m: 'Vet'\"\n+     ]\n+    }\n+   ],\n+   \"source\": [\n+    \"claims[\\\"Vet\\\"].value_counts()\"\n+   ]\n+  }\n+ ],\n+ \"metadata\": {\n+  \"kernelspec\": {\n+   \"display_name\": \"Python 3\",\n+   \"language\": \"python\",\n+   \"name\": \"python3\"\n+  },\n+  \"language_info\": {\n+   \"name\": \"python\",\n+   \"version\": \"3.12.2\"\n+  }\n+ },\n+ \"nbformat\": 4,\n+ \"nbformat_minor\": 5\n+}\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "full" : true,
+        "hash" : "fc9805f3086698dba1fa0d2b03ac43faf86c4e71",
+        "parent" : "empty",
+        "path" : "config/site.yaml"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/config/site.yaml b/config/site.yaml\nnew file mode 100644\nindex 0000000..43f8232\n--- /dev/null\n+++ b/config/site.yaml\n@@ -0,0 +1,24 @@\n+# Settings for the public site\n+title: Paws & Claws Insurance\n+language: en\n+tagline: \"Cover for every \\\"good boy\\\" and \\\"good girl\\\"\"\n+description: >\n+  Simple pet insurance for cats, dogs and rabbits,\n+  with claims paid in days.\n+tags: [pets, insurance]\n+nav:\n+  - name: Home\n+    url: /\n+  - name: Prices\n+    url: /prices\n+  - name: Claims\n+    url: /claims\n+defaults: &defaults\n+  layout: page\n+  sidebar: false\n+blog:\n+  <<: *defaults\n+  sidebar: true\n+help:\n+  <<: *defaults\n+  title: Help centre\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "full" : true,
+        "hash" : "fc9805f3086698dba1fa0d2b03ac43faf86c4e71",
+        "parent" : "empty",
+        "path" : "data/claims.csv"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/data/claims.csv b/data/claims.csv\nnew file mode 100644\nindex 0000000..20687a6\n--- /dev/null\n+++ b/data/claims.csv\n@@ -0,0 +1,32 @@\n+Claim,Pet,Species,Amount,Date,Status\n+C-1001,Biscuit,Dog,240.00,2024-01-03,Paid\n+C-1002,Miso,Cat,85.50,2024-01-04,Paid\n+C-1003,Pepper,Dog,1120.00,2024-01-06,Paid\n+C-1004,Luna,Cat,312.75,2024-01-09,Pending\n+C-1005,\"Bean, the second\",Rabbit,64.00,2024-01-11,Paid\n+C-1006,Otis,Dog,450.00,2024-01-12,Denied\n+C-1007,Nori,Cat,129.99,2024-01-15,Paid\n+C-1008,Maple,Dog,2380.00,2024-01-17,Pending\n+C-1009,Ziggy,Cat,98.00,2024-01-18,Paid\n+C-1010,Clover,Rabbit,175.25,2024-01-20,Paid\n+C-1011,Rufus,Dog,610.00,2024-01-22,Paid\n+C-1012,Hazel,Dog,780.00,2024-01-24,\"Pending\n+awaiting vet notes\"\n+C-1013,Tofu,Cat,56.40,2024-01-25,Paid\n+C-1014,Bruno,Dog,1340.00,2024-01-27,Denied\n+C-1015,Willow,Cat,220.00,2024-01-29,Paid\n+C-1016,Pip,Rabbit,47.80,2024-01-30,Paid\n+C-1017,Scout,Dog,395.00,2024-02-01,Paid\n+C-1018,Mochi,Cat,142.60,2024-02-03,Pending\n+C-1019,Jasper,Dog,870.00,2024-02-05,Paid\n+C-1020,Poppy,Cat,199.99,2024-02-06,Paid\n+C-1021,Archie,Dog,515.00,2024-02-08,Paid\n+C-1022,Juniper,Rabbit,88.00,2024-02-10,Denied\n+C-1023,Teddy,Dog,1675.50,2024-02-12,Paid\n+C-1024,Olive,Cat,310.00,2024-02-13,Paid\n+C-1025,Murphy,Dog,725.00,2024-02-15,Pending\n+C-1026,Saffron,Cat,64.90,2024-02-17,Paid\n+C-1027,Ollie,Dog,455.00,2024-02-19,Paid\n+C-1028,Fig,Rabbit,132.00,2024-02-21,Paid\n+C-1029,Rocco,Dog,990.00,2024-02-23,Pending\n+C-1030,Sesame,Cat,178.35,2024-02-26,Paid\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "full" : true,
+        "hash" : "fc9805f3086698dba1fa0d2b03ac43faf86c4e71",
+        "parent" : "empty",
+        "path" : "site/prices.json"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/site/prices.json b/site/prices.json\nnew file mode 100644\nindex 0000000..4ff083b\n--- /dev/null\n+++ b/site/prices.json\n@@ -0,0 +1,25 @@\n+{\n+  \"currency\": \"EUR\",\n+  \"prices\": {\n+    \"cats\": 12,\n+    \"dogs\": 18,\n+    \"rabbits\": 7.5\n+  },\n+  \"colors\": {\n+    \"brand\": \"#ff6600\",\n+    \"accent\": \"rgb(42, 157, 143)\"\n+  },\n+  \"plans\": [\n+    {\n+      \"id\": \"basic\",\n+      \"name\": \"Basic\",\n+      \"monthly\": 9\n+    },\n+    {\n+      \"id\": \"plus\",\n+      \"name\": \"Plus\",\n+      \"monthly\": 15\n+    }\n+  ],\n+  \"launchDiscount\": 0.1\n+}\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "0d09e4584e5c57b8a0a7a573206b59efa85f6bac",
+        "parent" : "8d9ef453eec2dd39169425b00332cd0a16e45ebf",
+        "path" : "data/breeds.tsv"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/data/breeds.tsv b/data/breeds.tsv\nnew file mode 100644\nindex 0000000..3a27627\n--- /dev/null\n+++ b/data/breeds.tsv\n@@ -0,0 +1,9 @@\n+Breed\tSpecies\tSize\tLifespan\n+Labrador Retriever\tDog\tLarge\t10–12\n+Border Collie\tDog\tMedium\t12–15\n+French Bulldog\tDog\tSmall\t10–12\n+Dachshund\tDog\tSmall\t12–16\n+Maine Coon\tCat\tLarge\t13–14\n+Siamse\tCat\tMedium\t15–20\n+British Shorthair\tCat\tMedium\t12–17\n+Holland Lop\tRabbit\tSmall\t7–12\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "0d09e4584e5c57b8a0a7a573206b59efa85f6bac",
+        "parent" : "8d9ef453eec2dd39169425b00332cd0a16e45ebf",
+        "path" : "deploy/app.yaml"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/deploy/app.yaml b/deploy/app.yaml\nnew file mode 100644\nindex 0000000..8b0d713\n--- /dev/null\n+++ b/deploy/app.yaml\n@@ -0,0 +1,14 @@\n+apiVersion: v1\n+kind: Service\n+metadata:\n+  name: claims-api\n+spec:\n+  ports:\n+    - port: 80\n+---\n+apiVersion: apps/v1\n+kind: Deployment\n+metadata:\n+  name: claims-api\n+spec:\n+  replicas: 2\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "137a8a65214c132ed3b7239106d829d8c9b0f659",
+        "parent" : "fc9805f3086698dba1fa0d2b03ac43faf86c4e71",
+        "path" : "data/claims.csv"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/data/claims.csv b/data/claims.csv\nindex 20687a6..d9685de 100644\n--- a/data/claims.csv\n+++ b/data/claims.csv\n@@ -2,7 +2,7 @@ Claim,Pet,Species,Amount,Date,Status\n C-1001,Biscuit,Dog,240.00,2024-01-03,Paid\n C-1002,Miso,Cat,85.50,2024-01-04,Paid\n C-1003,Pepper,Dog,1120.00,2024-01-06,Paid\n-C-1004,Luna,Cat,312.75,2024-01-09,Pending\n+C-1004,Luna,Cat,321.75,2024-01-09,Pending\n C-1005,\"Bean, the second\",Rabbit,64.00,2024-01-11,Paid\n C-1006,Otis,Dog,450.00,2024-01-12,Denied\n C-1007,Nori,Cat,129.99,2024-01-15,Paid\n@@ -18,15 +18,16 @@ C-1015,Willow,Cat,220.00,2024-01-29,Paid\n C-1016,Pip,Rabbit,47.80,2024-01-30,Paid\n C-1017,Scout,Dog,395.00,2024-02-01,Paid\n C-1018,Mochi,Cat,142.60,2024-02-03,Pending\n-C-1019,Jasper,Dog,870.00,2024-02-05,Paid\n+C-1019,Jasper,Dog,807.00,2024-02-05,Paid\n C-1020,Poppy,Cat,199.99,2024-02-06,Paid\n C-1021,Archie,Dog,515.00,2024-02-08,Paid\n C-1022,Juniper,Rabbit,88.00,2024-02-10,Denied\n C-1023,Teddy,Dog,1675.50,2024-02-12,Paid\n C-1024,Olive,Cat,310.00,2024-02-13,Paid\n C-1025,Murphy,Dog,725.00,2024-02-15,Pending\n-C-1026,Saffron,Cat,64.90,2024-02-17,Paid\n C-1027,Ollie,Dog,455.00,2024-02-19,Paid\n C-1028,Fig,Rabbit,132.00,2024-02-21,Paid\n+C-1031,Benny,Dog,410.00,2024-02-21,Paid\n+C-1032,Kiwi,Cat,95.00,2024-02-22,Pending\n C-1029,Rocco,Dog,990.00,2024-02-23,Pending\n C-1030,Sesame,Cat,178.35,2024-02-26,Paid\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "151dc7425f3dde6eeff62f4c2481b45c60d60132",
+        "parent" : "3f383f716111d6b172811c383b33900beee8ce6c",
+        "path" : "site/prices.json"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/site/prices.json b/site/prices.json\nindex 4ff083b..ffbb2af 100644\n--- a/site/prices.json\n+++ b/site/prices.json\n@@ -1,12 +1,12 @@\n {\n   \"currency\": \"EUR\",\n   \"prices\": {\n-    \"cats\": 12,\n+    \"cats\": 14,\n     \"dogs\": 18,\n     \"rabbits\": 7.5\n   },\n   \"colors\": {\n-    \"brand\": \"#ff6600\",\n+    \"brand\": \"#00aa66\",\n     \"accent\": \"rgb(42, 157, 143)\"\n   },\n   \"plans\": [\n@@ -19,7 +19,11 @@\n       \"id\": \"plus\",\n       \"name\": \"Plus\",\n       \"monthly\": 15\n+    },\n+    {\n+      \"id\": \"premium\",\n+      \"name\": \"Premium\",\n+      \"monthly\": 24\n     }\n-  ],\n-  \"launchDiscount\": 0.1\n+  ]\n }\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "1e13cfd9817c491a67c54c72fe772f1bdd119107",
+        "parent" : "bb4d2f4d034253cec7a4b491ca6ca1a245b12100",
+        "path" : ".vscode/settings.json"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/.vscode/settings.json b/.vscode/settings.json\nindex 9a4f70b..368c614 100644\n--- a/.vscode/settings.json\n+++ b/.vscode/settings.json\n@@ -1,6 +1,6 @@\n {\n-  // Two spaces, as the notebooks use\n-  \"editor.tabSize\": 2,\n+  // Four spaces, as the analysis scripts use\n+  \"editor.tabSize\": 4,\n   \"editor.formatOnSave\": true,\n   /* Generated files the team never\n      edits by hand */\n@@ -8,5 +8,5 @@\n     \"**/.ipynb_checkpoints\": true,\n     \"**/__pycache__\": true\n   },\n-  \"files.trimTrailingWhitespace\": true\n+  \"files.trimTrailingWhitespace\": true,\n }\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "1e13cfd9817c491a67c54c72fe772f1bdd119107",
+        "parent" : "bb4d2f4d034253cec7a4b491ca6ca1a245b12100",
+        "path" : "config/site.yaml"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/config/site.yaml b/config/site.yaml\nindex 43f8232..58dac32 100644\n--- a/config/site.yaml\n+++ b/config/site.yaml\n@@ -1,20 +1,20 @@\n # Settings for the public site\n-title: Paws & Claws Insurance\n+title: Paws & Claws Pet Insurance\n language: en\n tagline: \"Cover for every \\\"good boy\\\" and \\\"good girl\\\"\"\n description: >\n   Simple pet insurance for cats, dogs and rabbits,\n-  with claims paid in days.\n+  with most claims paid within three days.\n tags: [pets, insurance]\n nav:\n   - name: Home\n     url: /\n-  - name: Prices\n+  - name: Plans and prices\n     url: /prices\n   - name: Claims\n     url: /claims\n defaults: &defaults\n-  layout: page\n+  layout: article\n   sidebar: false\n blog:\n   <<: *defaults\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "3362d6127478c4e4f97a4a86f45f1dfc3ce9c3ac",
+        "parent" : "0d09e4584e5c57b8a0a7a573206b59efa85f6bac",
+        "path" : "data/breeds.tsv"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/data/breeds.tsv b/data/breeds.tsv\nindex 3a27627..45fdb0e 100644\n--- a/data/breeds.tsv\n+++ b/data/breeds.tsv\n@@ -4,6 +4,6 @@ Border Collie\tDog\tMedium\t12–15\n French Bulldog\tDog\tSmall\t10–12\n Dachshund\tDog\tSmall\t12–16\n Maine Coon\tCat\tLarge\t13–14\n-Siamse\tCat\tMedium\t15–20\n+Siamese\tCat\tMedium\t15–20\n British Shorthair\tCat\tMedium\t12–17\n Holland Lop\tRabbit\tSmall\t7–12\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "3362d6127478c4e4f97a4a86f45f1dfc3ce9c3ac",
+        "parent" : "0d09e4584e5c57b8a0a7a573206b59efa85f6bac",
+        "path" : "deploy/app.yaml"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/deploy/app.yaml b/deploy/app.yaml\nindex 8b0d713..683ce7f 100644\n--- a/deploy/app.yaml\n+++ b/deploy/app.yaml\n@@ -11,4 +11,4 @@ kind: Deployment\n metadata:\n   name: claims-api\n spec:\n-  replicas: 2\n+  replicas: 3\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "3f383f716111d6b172811c383b33900beee8ce6c",
+        "parent" : "137a8a65214c132ed3b7239106d829d8c9b0f659",
+        "path" : "data/claims.csv"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/data/claims.csv b/data/claims.csv\nindex d9685de..d3693df 100644\n--- a/data/claims.csv\n+++ b/data/claims.csv\n@@ -1,33 +1,33 @@\n-Claim,Pet,Species,Amount,Date,Status\n-C-1001,Biscuit,Dog,240.00,2024-01-03,Paid\n-C-1002,Miso,Cat,85.50,2024-01-04,Paid\n-C-1003,Pepper,Dog,1120.00,2024-01-06,Paid\n-C-1004,Luna,Cat,321.75,2024-01-09,Pending\n-C-1005,\"Bean, the second\",Rabbit,64.00,2024-01-11,Paid\n-C-1006,Otis,Dog,450.00,2024-01-12,Denied\n-C-1007,Nori,Cat,129.99,2024-01-15,Paid\n-C-1008,Maple,Dog,2380.00,2024-01-17,Pending\n-C-1009,Ziggy,Cat,98.00,2024-01-18,Paid\n-C-1010,Clover,Rabbit,175.25,2024-01-20,Paid\n-C-1011,Rufus,Dog,610.00,2024-01-22,Paid\n-C-1012,Hazel,Dog,780.00,2024-01-24,\"Pending\n+Claim,Pet,Species,Region,Amount,Date,Status\n+C-1001,Biscuit,Dog,North,240.00,2024-01-03,Paid\n+C-1002,Miso,Cat,South,85.50,2024-01-04,Paid\n+C-1003,Pepper,Dog,East,1120.00,2024-01-06,Paid\n+C-1004,Luna,Cat,West,321.75,2024-01-09,Pending\n+C-1005,\"Bean, the second\",Rabbit,North,64.00,2024-01-11,Paid\n+C-1006,Otis,Dog,South,450.00,2024-01-12,Denied\n+C-1007,Nori,Cat,East,129.99,2024-01-15,Paid\n+C-1008,Maple,Dog,West,2380.00,2024-01-17,Paid\n+C-1009,Ziggy,Cat,North,98.00,2024-01-18,Paid\n+C-1010,Clover,Rabbit,South,175.25,2024-01-20,Paid\n+C-1011,Rufus,Dog,East,610.00,2024-01-22,Paid\n+C-1012,Hazel,Dog,West,780.00,2024-01-24,\"Pending\n awaiting vet notes\"\n-C-1013,Tofu,Cat,56.40,2024-01-25,Paid\n-C-1014,Bruno,Dog,1340.00,2024-01-27,Denied\n-C-1015,Willow,Cat,220.00,2024-01-29,Paid\n-C-1016,Pip,Rabbit,47.80,2024-01-30,Paid\n-C-1017,Scout,Dog,395.00,2024-02-01,Paid\n-C-1018,Mochi,Cat,142.60,2024-02-03,Pending\n-C-1019,Jasper,Dog,807.00,2024-02-05,Paid\n-C-1020,Poppy,Cat,199.99,2024-02-06,Paid\n-C-1021,Archie,Dog,515.00,2024-02-08,Paid\n-C-1022,Juniper,Rabbit,88.00,2024-02-10,Denied\n-C-1023,Teddy,Dog,1675.50,2024-02-12,Paid\n-C-1024,Olive,Cat,310.00,2024-02-13,Paid\n-C-1025,Murphy,Dog,725.00,2024-02-15,Pending\n-C-1027,Ollie,Dog,455.00,2024-02-19,Paid\n-C-1028,Fig,Rabbit,132.00,2024-02-21,Paid\n-C-1031,Benny,Dog,410.00,2024-02-21,Paid\n-C-1032,Kiwi,Cat,95.00,2024-02-22,Pending\n-C-1029,Rocco,Dog,990.00,2024-02-23,Pending\n-C-1030,Sesame,Cat,178.35,2024-02-26,Paid\n+C-1013,Tofu,Cat,North,56.40,2024-01-25,Paid\n+C-1014,Bruno,Dog,South,1340.00,2024-01-27,Denied\n+C-1015,Willow,Cat,East,220.00,2024-01-29,Paid\n+C-1016,Pip,Rabbit,West,47.80,2024-01-30,Paid\n+C-1017,Scout,Dog,North,395.00,2024-02-01,Paid\n+C-1018,Mochi,Cat,South,142.60,2024-02-03,Pending\n+C-1019,Jasper,Dog,East,807.00,2024-02-05,Paid\n+C-1020,Poppy,Cat,West,199.99,2024-02-06,Paid\n+C-1021,Archie,Dog,North,515.00,2024-02-08,Paid\n+C-1022,Juniper,Rabbit,South,88.00,2024-02-10,Denied\n+C-1023,Teddy,Dog,East,1675.50,2024-02-12,Paid\n+C-1024,Olive,Cat,West,310.00,2024-02-13,Paid\n+C-1025,Murphy,Dog,North,725.00,2024-02-15,Pending\n+C-1027,Ollie,Dog,East,455.00,2024-02-19,Paid\n+C-1028,Fig,Rabbit,West,132.00,2024-02-21,Paid\n+C-1031,Benny,Dog,East,410.00,2024-02-21,Paid\n+C-1032,Kiwi,Cat,West,95.00,2024-02-22,Pending\n+C-1029,Rocco,Dog,North,990.00,2024-02-23,Pending\n+C-1030,Sesame,Cat,South,178.35,2024-02-26,Paid\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "8d9ef453eec2dd39169425b00332cd0a16e45ebf",
+        "parent" : "1e13cfd9817c491a67c54c72fe772f1bdd119107",
+        "path" : "analysis/claims.ipynb"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/analysis/claims.ipynb b/analysis/claims.ipynb\nindex 21c17dc..d42f8a7 100644\n--- a/analysis/claims.ipynb\n+++ b/analysis/claims.ipynb\n@@ -7,12 +7,12 @@\n    \"source\": [\n     \"# Claims analysis\\n\",\n     \"\\n\",\n-    \"Claim amounts from `data/claims.csv`, by species.\"\n+    \"Claim amounts from `data/claims.csv`, by species and region.\"\n    ]\n   },\n   {\n    \"cell_type\": \"code\",\n-   \"execution_count\": 3,\n+   \"execution_count\": 1,\n    \"id\": \"load\",\n    \"metadata\": {},\n    \"outputs\": [\n@@ -20,7 +20,7 @@\n      \"name\": \"stdout\",\n      \"output_type\": \"stream\",\n      \"text\": [\n-      \"30 claims\\n\"\n+      \"31 claims\\n\"\n      ]\n     }\n    ],\n@@ -33,7 +33,7 @@\n   },\n   {\n    \"cell_type\": \"code\",\n-   \"execution_count\": 4,\n+   \"execution_count\": 2,\n    \"id\": \"totals\",\n    \"metadata\": {},\n    \"outputs\": [\n@@ -61,7 +61,7 @@\n        \"Name: Amount, dtype: float64\"\n       ]\n      },\n-     \"execution_count\": 4,\n+     \"execution_count\": 2,\n      \"metadata\": {},\n      \"output_type\": \"execute_result\"\n     }\n@@ -72,13 +72,39 @@\n   },\n   {\n    \"cell_type\": \"code\",\n-   \"execution_count\": 6,\n+   \"execution_count\": 3,\n+   \"id\": \"regions\",\n+   \"metadata\": {},\n+   \"outputs\": [\n+    {\n+     \"data\": {\n+      \"text/plain\": [\n+       \"Region\\n\",\n+       \"East     4813.49\\n\",\n+       \"North    3497.40\\n\",\n+       \"South    2302.85\\n\",\n+       \"West     4426.54\\n\",\n+       \"Name: Amount, dtype: float64\"\n+      ]\n+     },\n+     \"execution_count\": 3,\n+     \"metadata\": {},\n+     \"output_type\": \"execute_result\"\n+    }\n+   ],\n+   \"source\": [\n+    \"claims.groupby(\\\"Region\\\")[\\\"Amount\\\"].sum()\"\n+   ]\n+  },\n+  {\n+   \"cell_type\": \"code\",\n+   \"execution_count\": 4,\n    \"id\": \"chart\",\n    \"metadata\": {},\n    \"outputs\": [\n     {\n      \"data\": {\n-      \"image/png\": \"iVBORw0KGgoAAAANSUhEUgAAAEAAAAAoCAIAAADBrGu+AAAATklEQVR42u3ZQQ0AIAwEwYpCCCZwhk+QwIekbTKbMzDvi9O8AAAAAKgJGGs/BwAAAAAAkM0GAAAAAAAAAAAAyGMDAAAAAHwCzFY5OMp0Ac58gHcQxom7AAAAAElFTkSuQmCC\\n\",\n+      \"image/png\": \"iVBORw0KGgoAAAANSUhEUgAAAEAAAAAoCAIAAADBrGu+AAAAXElEQVR42u3ZMRmAIBSFUeIYwJEQzu52IA4D2aihEd7AAnL+7xY4803v4iUAgKkAvRzhAAAAALYAnE8LBwAAAAAAAAAAAAAAMArI9Q4HAAAAAADwc8C1VC6mafoAPxkxGwtfyesAAAAASUVORK5CYII=\\n\",\n       \"text/plain\": [\n        \"<Figure size 640x400 with 1 Axes>\"\n       ]\n@@ -88,7 +114,8 @@\n     }\n    ],\n    \"source\": [\n-    \"ax = claims.groupby(\\\"Species\\\")[\\\"Amount\\\"].sum().plot.bar()\\n\",\n+    \"colors = [\\\"#3465a4\\\", \\\"#e67828\\\", \\\"#3ca05a\\\"]\\n\",\n+    \"ax = claims.groupby(\\\"Species\\\")[\\\"Amount\\\"].sum().plot.bar(color=colors)\\n\",\n     \"ax.set_ylabel(\\\"Amount (EUR)\\\")\"\n    ]\n   },\n@@ -107,19 +134,9 @@\n     \"Charts use the team's colors.\"\n    ]\n   },\n-  {\n-   \"cell_type\": \"markdown\",\n-   \"id\": \"next-steps\",\n-   \"metadata\": {},\n-   \"source\": [\n-    \"## Next steps\\n\",\n-    \"\\n\",\n-    \"- split the totals by region once the column lands\"\n-   ]\n-  },\n   {\n    \"cell_type\": \"code\",\n-   \"execution_count\": 7,\n+   \"execution_count\": 5,\n    \"id\": \"vets\",\n    \"metadata\": {},\n    \"outputs\": [\n@@ -130,7 +147,7 @@\n      \"traceback\": [\n       \"\\u001b[0;31m---------------------------------------------------------------------------\\u001b[0m\",\n       \"\\u001b[0;31mKeyError\\u001b[0m                                  Traceback (most recent call last)\",\n-      \"Cell \\u001b[0;32mIn[7], line 1\\u001b[0m\\n\\u001b[0;32m----> 1\\u001b[0m claims[\\\"Vet\\\"].value_counts()\\n\",\n+      \"Cell \\u001b[0;32mIn[5], line 1\\u001b[0m\\n\\u001b[0;32m----> 1\\u001b[0m claims[\\\"Vet\\\"].value_counts()\\n\",\n       \"\\u001b[0;31mKeyError\\u001b[0m: 'Vet'\"\n      ]\n     }\n@@ -148,7 +165,7 @@\n   },\n   \"language_info\": {\n    \"name\": \"python\",\n-   \"version\": \"3.12.2\"\n+   \"version\": \"3.12.4\"\n   }\n  },\n  \"nbformat\": 4,\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "bb4d2f4d034253cec7a4b491ca6ca1a245b12100",
+        "parent" : "151dc7425f3dde6eeff62f4c2481b45c60d60132",
+        "path" : "reports/budget.xlsx"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/reports/budget.xlsx b/reports/budget.xlsx\nindex 99351a9..036ce2f 100644\nBinary files a/reports/budget.xlsx and b/reports/budget.xlsx differ\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "fc9805f3086698dba1fa0d2b03ac43faf86c4e71",
+        "parent" : "empty",
+        "path" : ".vscode/settings.json"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/.vscode/settings.json b/.vscode/settings.json\nnew file mode 100644\nindex 0000000..9a4f70b\n--- /dev/null\n+++ b/.vscode/settings.json\n@@ -0,0 +1,12 @@\n+{\n+  // Two spaces, as the notebooks use\n+  \"editor.tabSize\": 2,\n+  \"editor.formatOnSave\": true,\n+  /* Generated files the team never\n+     edits by hand */\n+  \"files.exclude\": {\n+    \"**/.ipynb_checkpoints\": true,\n+    \"**/__pycache__\": true\n+  },\n+  \"files.trimTrailingWhitespace\": true\n+}\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "fc9805f3086698dba1fa0d2b03ac43faf86c4e71",
+        "parent" : "empty",
+        "path" : "analysis/claims.ipynb"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/analysis/claims.ipynb b/analysis/claims.ipynb\nnew file mode 100644\nindex 0000000..21c17dc\n--- /dev/null\n+++ b/analysis/claims.ipynb\n@@ -0,0 +1,156 @@\n+{\n+ \"cells\": [\n+  {\n+   \"cell_type\": \"markdown\",\n+   \"id\": \"title\",\n+   \"metadata\": {},\n+   \"source\": [\n+    \"# Claims analysis\\n\",\n+    \"\\n\",\n+    \"Claim amounts from `data/claims.csv`, by species.\"\n+   ]\n+  },\n+  {\n+   \"cell_type\": \"code\",\n+   \"execution_count\": 3,\n+   \"id\": \"load\",\n+   \"metadata\": {},\n+   \"outputs\": [\n+    {\n+     \"name\": \"stdout\",\n+     \"output_type\": \"stream\",\n+     \"text\": [\n+      \"30 claims\\n\"\n+     ]\n+    }\n+   ],\n+   \"source\": [\n+    \"import pandas as pd\\n\",\n+    \"\\n\",\n+    \"claims = pd.read_csv(\\\"../data/claims.csv\\\")\\n\",\n+    \"print(len(claims), \\\"claims\\\")\"\n+   ]\n+  },\n+  {\n+   \"cell_type\": \"code\",\n+   \"execution_count\": 4,\n+   \"id\": \"totals\",\n+   \"metadata\": {},\n+   \"outputs\": [\n+    {\n+     \"data\": {\n+      \"text/html\": [\n+       \"<div>\\n\",\n+       \"<table border=\\\"1\\\" class=\\\"dataframe\\\">\\n\",\n+       \"  <thead>\\n\",\n+       \"    <tr><th>Species</th><th>Amount</th></tr>\\n\",\n+       \"  </thead>\\n\",\n+       \"  <tbody>\\n\",\n+       \"    <tr><td>Cat</td><td>1922.88</td></tr>\\n\",\n+       \"    <tr><td>Dog</td><td>12255.50</td></tr>\\n\",\n+       \"    <tr><td>Rabbit</td><td>507.05</td></tr>\\n\",\n+       \"  </tbody>\\n\",\n+       \"</table>\\n\",\n+       \"</div>\"\n+      ],\n+      \"text/plain\": [\n+       \"Species\\n\",\n+       \"Cat        1922.88\\n\",\n+       \"Dog       12255.50\\n\",\n+       \"Rabbit      507.05\\n\",\n+       \"Name: Amount, dtype: float64\"\n+      ]\n+     },\n+     \"execution_count\": 4,\n+     \"metadata\": {},\n+     \"output_type\": \"execute_result\"\n+    }\n+   ],\n+   \"source\": [\n+    \"claims.groupby(\\\"Species\\\")[\\\"Amount\\\"].sum()\"\n+   ]\n+  },\n+  {\n+   \"cell_type\": \"code\",\n+   \"execution_count\": 6,\n+   \"id\": \"chart\",\n+   \"metadata\": {},\n+   \"outputs\": [\n+    {\n+     \"data\": {\n+      \"image/png\": \"iVBORw0KGgoAAAANSUhEUgAAAEAAAAAoCAIAAADBrGu+AAAATklEQVR42u3ZQQ0AIAwEwYpCCCZwhk+QwIekbTKbMzDvi9O8AAAAAKgJGGs/BwAAAAAAkM0GAAAAAAAAAAAAyGMDAAAAAHwCzFY5OMp0Ac58gHcQxom7AAAAAElFTkSuQmCC\\n\",\n+      \"text/plain\": [\n+       \"<Figure size 640x400 with 1 Axes>\"\n+      ]\n+     },\n+     \"metadata\": {},\n+     \"output_type\": \"display_data\"\n+    }\n+   ],\n+   \"source\": [\n+    \"ax = claims.groupby(\\\"Species\\\")[\\\"Amount\\\"].sum().plot.bar()\\n\",\n+    \"ax.set_ylabel(\\\"Amount (EUR)\\\")\"\n+   ]\n+  },\n+  {\n+   \"attachments\": {\n+    \"paw.png\": {\n+     \"image/png\": \"iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAATklEQVR42mP4TyJgwCXxrEKDBA1A1RBEQANEBVw1XA+yTgaspuJiIzTgMhVTnAGXu5EZWGwgxw9Y3YYZVpRpwKoaTQ+dnYQrTmiQ+PAAAPvHfDcA6KBTAAAAAElFTkSuQmCC\"\n+    }\n+   },\n+   \"cell_type\": \"markdown\",\n+   \"id\": \"logo\",\n+   \"metadata\": {},\n+   \"source\": [\n+    \"![Paw](attachment:paw.png)\\n\",\n+    \"\\n\",\n+    \"Charts use the team's colors.\"\n+   ]\n+  },\n+  {\n+   \"cell_type\": \"markdown\",\n+   \"id\": \"next-steps\",\n+   \"metadata\": {},\n+   \"source\": [\n+    \"## Next steps\\n\",\n+    \"\\n\",\n+    \"- split the totals by region once the column lands\"\n+   ]\n+  },\n+  {\n+   \"cell_type\": \"code\",\n+   \"execution_count\": 7,\n+   \"id\": \"vets\",\n+   \"metadata\": {},\n+   \"outputs\": [\n+    {\n+     \"ename\": \"KeyError\",\n+     \"evalue\": \"'Vet'\",\n+     \"output_type\": \"error\",\n+     \"traceback\": [\n+      \"\\u001b[0;31m---------------------------------------------------------------------------\\u001b[0m\",\n+      \"\\u001b[0;31mKeyError\\u001b[0m                                  Traceback (most recent call last)\",\n+      \"Cell \\u001b[0;32mIn[7], line 1\\u001b[0m\\n\\u001b[0;32m----> 1\\u001b[0m claims[\\\"Vet\\\"].value_counts()\\n\",\n+      \"\\u001b[0;31mKeyError\\u001b[0m: 'Vet'\"\n+     ]\n+    }\n+   ],\n+   \"source\": [\n+    \"claims[\\\"Vet\\\"].value_counts()\"\n+   ]\n+  }\n+ ],\n+ \"metadata\": {\n+  \"kernelspec\": {\n+   \"display_name\": \"Python 3\",\n+   \"language\": \"python\",\n+   \"name\": \"python3\"\n+  },\n+  \"language_info\": {\n+   \"name\": \"python\",\n+   \"version\": \"3.12.2\"\n+  }\n+ },\n+ \"nbformat\": 4,\n+ \"nbformat_minor\": 5\n+}\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "fc9805f3086698dba1fa0d2b03ac43faf86c4e71",
+        "parent" : "empty",
+        "path" : "config/site.yaml"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/config/site.yaml b/config/site.yaml\nnew file mode 100644\nindex 0000000..43f8232\n--- /dev/null\n+++ b/config/site.yaml\n@@ -0,0 +1,24 @@\n+# Settings for the public site\n+title: Paws & Claws Insurance\n+language: en\n+tagline: \"Cover for every \\\"good boy\\\" and \\\"good girl\\\"\"\n+description: >\n+  Simple pet insurance for cats, dogs and rabbits,\n+  with claims paid in days.\n+tags: [pets, insurance]\n+nav:\n+  - name: Home\n+    url: /\n+  - name: Prices\n+    url: /prices\n+  - name: Claims\n+    url: /claims\n+defaults: &defaults\n+  layout: page\n+  sidebar: false\n+blog:\n+  <<: *defaults\n+  sidebar: true\n+help:\n+  <<: *defaults\n+  title: Help centre\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "fc9805f3086698dba1fa0d2b03ac43faf86c4e71",
+        "parent" : "empty",
+        "path" : "data/claims.csv"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/data/claims.csv b/data/claims.csv\nnew file mode 100644\nindex 0000000..20687a6\n--- /dev/null\n+++ b/data/claims.csv\n@@ -0,0 +1,32 @@\n+Claim,Pet,Species,Amount,Date,Status\n+C-1001,Biscuit,Dog,240.00,2024-01-03,Paid\n+C-1002,Miso,Cat,85.50,2024-01-04,Paid\n+C-1003,Pepper,Dog,1120.00,2024-01-06,Paid\n+C-1004,Luna,Cat,312.75,2024-01-09,Pending\n+C-1005,\"Bean, the second\",Rabbit,64.00,2024-01-11,Paid\n+C-1006,Otis,Dog,450.00,2024-01-12,Denied\n+C-1007,Nori,Cat,129.99,2024-01-15,Paid\n+C-1008,Maple,Dog,2380.00,2024-01-17,Pending\n+C-1009,Ziggy,Cat,98.00,2024-01-18,Paid\n+C-1010,Clover,Rabbit,175.25,2024-01-20,Paid\n+C-1011,Rufus,Dog,610.00,2024-01-22,Paid\n+C-1012,Hazel,Dog,780.00,2024-01-24,\"Pending\n+awaiting vet notes\"\n+C-1013,Tofu,Cat,56.40,2024-01-25,Paid\n+C-1014,Bruno,Dog,1340.00,2024-01-27,Denied\n+C-1015,Willow,Cat,220.00,2024-01-29,Paid\n+C-1016,Pip,Rabbit,47.80,2024-01-30,Paid\n+C-1017,Scout,Dog,395.00,2024-02-01,Paid\n+C-1018,Mochi,Cat,142.60,2024-02-03,Pending\n+C-1019,Jasper,Dog,870.00,2024-02-05,Paid\n+C-1020,Poppy,Cat,199.99,2024-02-06,Paid\n+C-1021,Archie,Dog,515.00,2024-02-08,Paid\n+C-1022,Juniper,Rabbit,88.00,2024-02-10,Denied\n+C-1023,Teddy,Dog,1675.50,2024-02-12,Paid\n+C-1024,Olive,Cat,310.00,2024-02-13,Paid\n+C-1025,Murphy,Dog,725.00,2024-02-15,Pending\n+C-1026,Saffron,Cat,64.90,2024-02-17,Paid\n+C-1027,Ollie,Dog,455.00,2024-02-19,Paid\n+C-1028,Fig,Rabbit,132.00,2024-02-21,Paid\n+C-1029,Rocco,Dog,990.00,2024-02-23,Pending\n+C-1030,Sesame,Cat,178.35,2024-02-26,Paid\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "fc9805f3086698dba1fa0d2b03ac43faf86c4e71",
+        "parent" : "empty",
+        "path" : "reports/budget.xlsx"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/reports/budget.xlsx b/reports/budget.xlsx\nnew file mode 100644\nindex 0000000..99351a9\nBinary files /dev/null and b/reports/budget.xlsx differ\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "fc9805f3086698dba1fa0d2b03ac43faf86c4e71",
+        "parent" : "empty",
+        "path" : "site/prices.json"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/site/prices.json b/site/prices.json\nnew file mode 100644\nindex 0000000..4ff083b\n--- /dev/null\n+++ b/site/prices.json\n@@ -0,0 +1,25 @@\n+{\n+  \"currency\": \"EUR\",\n+  \"prices\": {\n+    \"cats\": 12,\n+    \"dogs\": 18,\n+    \"rabbits\": 7.5\n+  },\n+  \"colors\": {\n+    \"brand\": \"#ff6600\",\n+    \"accent\": \"rgb(42, 157, 143)\"\n+  },\n+  \"plans\": [\n+    {\n+      \"id\": \"basic\",\n+      \"name\": \"Basic\",\n+      \"monthly\": 9\n+    },\n+    {\n+      \"id\": \"plus\",\n+      \"name\": \"Plus\",\n+      \"monthly\": 15\n+    }\n+  ],\n+  \"launchDiscount\": 0.1\n+}\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "log",
+      "params" : {
+        "scope" : "all"
+      },
+      "reply" : {
+        "data" : {
+          "limit" : 50000,
+          "log" : "3362d6127478c4e4f97a4a86f45f1dfc3ce9c3ac\u00000d09e4584e5c57b8a0a7a573206b59efa85f6bac\u0000Priya Nair\u0000you@example.com\u00001700000540\u0000Fix a breed and scale the deploy\u0000Claude Sonnet 5 <noreply@anthropic.com>\u00000d09e4584e5c57b8a0a7a573206b59efa85f6bac\u00008d9ef453eec2dd39169425b00332cd0a16e45ebf\u0000Priya Nair\u0000you@example.com\u00001700000480\u0000Add breeds and a deploy file\u0000\u00008d9ef453eec2dd39169425b00332cd0a16e45ebf\u00001e13cfd9817c491a67c54c72fe772f1bdd119107\u0000Priya Nair\u0000you@example.com\u00001700000420\u0000Rerun the claims analysis\u0000Claude Sonnet 5 <noreply@anthropic.com>\u00001e13cfd9817c491a67c54c72fe772f1bdd119107\u0000bb4d2f4d034253cec7a4b491ca6ca1a245b12100\u0000Priya Nair\u0000you@example.com\u00001700000360\u0000Retitle the site and tidy settings\u0000\u0000bb4d2f4d034253cec7a4b491ca6ca1a245b12100\u0000151dc7425f3dde6eeff62f4c2481b45c60d60132\u0000Priya Nair\u0000you@example.com\u00001700000300\u0000Update the budget\u0000Claude Sonnet 5 <noreply@anthropic.com>\u0000151dc7425f3dde6eeff62f4c2481b45c60d60132\u00003f383f716111d6b172811c383b33900beee8ce6c\u0000Priya Nair\u0000you@example.com\u00001700000240\u0000Raise cat prices and add Premium\u0000Claude Sonnet 5 <noreply@anthropic.com>\u00003f383f716111d6b172811c383b33900beee8ce6c\u0000137a8a65214c132ed3b7239106d829d8c9b0f659\u0000Priya Nair\u0000you@example.com\u00001700000180\u0000Add a region column\u0000\u0000137a8a65214c132ed3b7239106d829d8c9b0f659\u0000fc9805f3086698dba1fa0d2b03ac43faf86c4e71\u0000Priya Nair\u0000you@example.com\u00001700000120\u0000Fix two claim amounts\u0000Claude Sonnet 5 <noreply@anthropic.com>\u0000fc9805f3086698dba1fa0d2b03ac43faf86c4e71\u0000\u0000Priya Nair\u0000you@example.com\u00001700000060\u0000Start the data folder\u0000\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "refs",
+      "params" : {
+
+      },
+      "reply" : {
+        "data" : {
+          "agentPatterns" : "",
+          "forEachRef" : "3362d6127478c4e4f97a4a86f45f1dfc3ce9c3ac\u0000\u0000refs/heads/main\u0000\u0000*\n",
+          "head" : "3362d6127478c4e4f97a4a86f45f1dfc3ce9c3ac\n",
+          "remotes" : "",
+          "upstreams" : "refs/heads/main\u0000\n",
+          "userEmail" : "you@example.com\u0000",
+          "worktrees" : "worktree /fixtures/data\u0000HEAD 3362d6127478c4e4f97a4a86f45f1dfc3ce9c3ac\u0000branch refs/heads/main\u0000\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "repoInfo",
+      "params" : {
+
+      },
+      "reply" : {
+        "data" : {
+          "hasCommits" : true,
+          "history" : "git",
+          "isShallow" : false,
+          "name" : "repo",
+          "objectFormat" : "sha1",
+          "root" : "/fixtures/data"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "tracks",
+      "params" : {
+
+      },
+      "reply" : {
+        "data" : {
+          "tracks" : "refs/heads/main\u0000\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "uncommitted",
+      "params" : {
+
+      },
+      "reply" : {
+        "data" : {
+          "diffIndex" : ":100644 100644 d3693df563c658fca719e32aae0e888052adf221 0000000000000000000000000000000000000000 M\u0000data/claims.csv\u0000:100644 100644 ffbb2af7bb2c50a074f4b29caf7cf5092aed1a22 0000000000000000000000000000000000000000 M\u0000site/prices.json\u00001\t1\tdata/claims.csv\u00001\t1\tsite/prices.json\u0000",
+          "head" : "3362d6127478c4e4f97a4a86f45f1dfc3ce9c3ac\n",
+          "status" : "1 .M N... 100644 100644 100644 d3693df563c658fca719e32aae0e888052adf221 d3693df563c658fca719e32aae0e888052adf221 data/claims.csv\u00001 .M N... 100644 100644 100644 ffbb2af7bb2c50a074f4b29caf7cf5092aed1a22 ffbb2af7bb2c50a074f4b29caf7cf5092aed1a22 site/prices.json\u0000? data/new-signups.csv\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "uncommittedDiff",
+      "params" : {
+        "full" : true,
+        "parent" : "3362d6127478c4e4f97a4a86f45f1dfc3ce9c3ac",
+        "path" : "data/claims.csv"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/data/claims.csv b/data/claims.csv\nindex d3693df..de2a969 100644\n--- a/data/claims.csv\n+++ b/data/claims.csv\n@@ -1,33 +1,33 @@\n Claim,Pet,Species,Region,Amount,Date,Status\n C-1001,Biscuit,Dog,North,240.00,2024-01-03,Paid\n C-1002,Miso,Cat,South,85.50,2024-01-04,Paid\n C-1003,Pepper,Dog,East,1120.00,2024-01-06,Paid\n C-1004,Luna,Cat,West,321.75,2024-01-09,Pending\n C-1005,\"Bean, the second\",Rabbit,North,64.00,2024-01-11,Paid\n C-1006,Otis,Dog,South,450.00,2024-01-12,Denied\n C-1007,Nori,Cat,East,129.99,2024-01-15,Paid\n C-1008,Maple,Dog,West,2380.00,2024-01-17,Paid\n C-1009,Ziggy,Cat,North,98.00,2024-01-18,Paid\n C-1010,Clover,Rabbit,South,175.25,2024-01-20,Paid\n C-1011,Rufus,Dog,East,610.00,2024-01-22,Paid\n C-1012,Hazel,Dog,West,780.00,2024-01-24,\"Pending\n awaiting vet notes\"\n C-1013,Tofu,Cat,North,56.40,2024-01-25,Paid\n C-1014,Bruno,Dog,South,1340.00,2024-01-27,Denied\n C-1015,Willow,Cat,East,220.00,2024-01-29,Paid\n C-1016,Pip,Rabbit,West,47.80,2024-01-30,Paid\n C-1017,Scout,Dog,North,395.00,2024-02-01,Paid\n C-1018,Mochi,Cat,South,142.60,2024-02-03,Pending\n C-1019,Jasper,Dog,East,807.00,2024-02-05,Paid\n C-1020,Poppy,Cat,West,199.99,2024-02-06,Paid\n C-1021,Archie,Dog,North,515.00,2024-02-08,Paid\n C-1022,Juniper,Rabbit,South,88.00,2024-02-10,Denied\n C-1023,Teddy,Dog,East,1675.50,2024-02-12,Paid\n C-1024,Olive,Cat,West,310.00,2024-02-13,Paid\n-C-1025,Murphy,Dog,North,725.00,2024-02-15,Pending\n+C-1025,Murphy,Dog,North,725.00,2024-02-15,Paid\n C-1027,Ollie,Dog,East,455.00,2024-02-19,Paid\n C-1028,Fig,Rabbit,West,132.00,2024-02-21,Paid\n C-1031,Benny,Dog,East,410.00,2024-02-21,Paid\n C-1032,Kiwi,Cat,West,95.00,2024-02-22,Pending\n C-1029,Rocco,Dog,North,990.00,2024-02-23,Pending\n C-1030,Sesame,Cat,South,178.35,2024-02-26,Paid\n",
+          "working" : "1522\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "uncommittedDiff",
+      "params" : {
+        "full" : true,
+        "parent" : "3362d6127478c4e4f97a4a86f45f1dfc3ce9c3ac",
+        "path" : "site/prices.json"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/site/prices.json b/site/prices.json\nindex ffbb2af..3c495b6 100644\n--- a/site/prices.json\n+++ b/site/prices.json\n@@ -1,29 +1,29 @@\n {\n   \"currency\": \"EUR\",\n   \"prices\": {\n     \"cats\": 14,\n-    \"dogs\": 18,\n+    \"dogs\": 19,\n     \"rabbits\": 7.5\n   },\n   \"colors\": {\n     \"brand\": \"#00aa66\",\n     \"accent\": \"rgb(42, 157, 143)\"\n   },\n   \"plans\": [\n     {\n       \"id\": \"basic\",\n       \"name\": \"Basic\",\n       \"monthly\": 9\n     },\n     {\n       \"id\": \"plus\",\n       \"name\": \"Plus\",\n       \"monthly\": 15\n     },\n     {\n       \"id\": \"premium\",\n       \"name\": \"Premium\",\n       \"monthly\": 24\n     }\n   ]\n }\n",
+          "working" : "420\n{\n  \"currency\": \"EUR\",\n  \"prices\": {\n    \"cats\": 14,\n    \"dogs\": 19,\n    \"rabbits\": 7.5\n  },\n  \"colors\": {\n    \"brand\": \"#00aa66\",\n    \"accent\": \"rgb(42, 157, 143)\"\n  },\n  \"plans\": [\n    {\n      \"id\": \"basic\",\n      \"name\": \"Basic\",\n      \"monthly\": 9\n    },\n    {\n      \"id\": \"plus\",\n      \"name\": \"Plus\",\n      \"monthly\": 15\n    },\n    {\n      \"id\": \"premium\",\n      \"name\": \"Premium\",\n      \"monthly\": 24\n    }\n  ]\n}\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "uncommittedDiff",
+      "params" : {
+        "parent" : "3362d6127478c4e4f97a4a86f45f1dfc3ce9c3ac",
+        "path" : "data/claims.csv"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/data/claims.csv b/data/claims.csv\nindex d3693df..de2a969 100644\n--- a/data/claims.csv\n+++ b/data/claims.csv\n@@ -24,7 +24,7 @@ C-1021,Archie,Dog,North,515.00,2024-02-08,Paid\n C-1022,Juniper,Rabbit,South,88.00,2024-02-10,Denied\n C-1023,Teddy,Dog,East,1675.50,2024-02-12,Paid\n C-1024,Olive,Cat,West,310.00,2024-02-13,Paid\n-C-1025,Murphy,Dog,North,725.00,2024-02-15,Pending\n+C-1025,Murphy,Dog,North,725.00,2024-02-15,Paid\n C-1027,Ollie,Dog,East,455.00,2024-02-19,Paid\n C-1028,Fig,Rabbit,West,132.00,2024-02-21,Paid\n C-1031,Benny,Dog,East,410.00,2024-02-21,Paid\n",
+          "working" : "1522\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "uncommittedDiff",
+      "params" : {
+        "parent" : "3362d6127478c4e4f97a4a86f45f1dfc3ce9c3ac",
+        "path" : "site/prices.json"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/site/prices.json b/site/prices.json\nindex ffbb2af..3c495b6 100644\n--- a/site/prices.json\n+++ b/site/prices.json\n@@ -2,7 +2,7 @@\n   \"currency\": \"EUR\",\n   \"prices\": {\n     \"cats\": 14,\n-    \"dogs\": 18,\n+    \"dogs\": 19,\n     \"rabbits\": 7.5\n   },\n   \"colors\": {\n",
+          "working" : "420\n{\n  \"currency\": \"EUR\",\n  \"prices\": {\n    \"cats\": 14,\n    \"dogs\": 19,\n    \"rabbits\": 7.5\n  },\n  \"colors\": {\n    \"brand\": \"#00aa66\",\n    \"accent\": \"rgb(42, 157, 143)\"\n  },\n  \"plans\": [\n    {\n      \"id\": \"basic\",\n      \"name\": \"Basic\",\n      \"monthly\": 9\n    },\n    {\n      \"id\": \"plus\",\n      \"name\": \"Plus\",\n      \"monthly\": 15\n    },\n    {\n      \"id\": \"premium\",\n      \"name\": \"Premium\",\n      \"monthly\": 24\n    }\n  ]\n}\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "untrackedDiff",
+      "params" : {
+        "path" : "data/new-signups.csv"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/data/new-signups.csv b/data/new-signups.csv\nnew file mode 100644\nindex 0000000..b897516\n--- /dev/null\n+++ b/data/new-signups.csv\n@@ -0,0 +1,4 @@\n+Pet,Species,Plan,Started\n+Poppy,Dog,Basic,2024-03-02\n+Mango,Cat,Premium,2024-03-04\n+Thistle,Rabbit,Plus,2024-03-05\n",
+          "working" : "112\nPet,Species,Plan,Started\nPoppy,Dog,Basic,2024-03-02\nMango,Cat,Premium,2024-03-04\nThistle,Rabbit,Plus,2024-03-05\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "versions",
+      "params" : {
+
+      },
+      "reply" : {
+        "data" : {
+          "versions" : ""
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "worktrees",
+      "params" : {
+        "full" : false
+      },
+      "reply" : {
+        "data" : {
+          "overview" : {
+            "base" : {
+              "commit" : "3362d6127478c4e4f97a4a86f45f1dfc3ce9c3ac",
+              "name" : "main",
+              "ref" : "refs/heads/main"
+            },
+            "commonDir" : "/fixtures/data/.git",
+            "worktrees" : [
+              {
+                "branch" : "refs/heads/main",
+                "comparison" : null,
+                "description" : null,
+                "error" : null,
+                "head" : "3362d6127478c4e4f97a4a86f45f1dfc3ce9c3ac",
+                "hints" : [
+
+                ],
+                "lastActivity" : null,
+                "locked" : null,
+                "main" : true,
+                "overlaps" : [
+
+                ],
+                "path" : "/fixtures/data",
+                "prunable" : false,
+                "uncommitted" : 3,
+                "upstreamGone" : false
+              }
+            ]
+          }
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "worktrees",
+      "params" : {
+        "full" : true
+      },
+      "reply" : {
+        "data" : {
+          "overview" : {
+            "base" : {
+              "commit" : "3362d6127478c4e4f97a4a86f45f1dfc3ce9c3ac",
+              "name" : "main",
+              "ref" : "refs/heads/main"
+            },
+            "commonDir" : "/fixtures/data/.git",
+            "worktrees" : [
+              {
+                "branch" : "refs/heads/main",
+                "comparison" : {
+                  "ahead" : 0,
+                  "behind" : 0,
+                  "files" : 3,
+                  "mergeBase" : "3362d6127478c4e4f97a4a86f45f1dfc3ce9c3ac",
+                  "merged" : {
+                    "by" : "ancestry"
+                  },
+                  "paths" : [
+                    "data/claims.csv",
+                    "data/new-signups.csv",
+                    "site/prices.json"
+                  ]
+                },
+                "description" : null,
+                "error" : null,
+                "head" : "3362d6127478c4e4f97a4a86f45f1dfc3ce9c3ac",
+                "hints" : [
+
+                ],
+                "lastActivity" : 1700003600,
+                "locked" : null,
+                "main" : true,
+                "overlaps" : [
+
+                ],
+                "path" : "/fixtures/data",
+                "prunable" : false,
+                "uncommitted" : 3,
+                "upstreamGone" : false
+              }
+            ]
+          }
+        },
+        "ok" : true
+      }
+    }
+  ],
+  "version" : 1
+}
