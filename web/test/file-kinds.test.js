@@ -17,6 +17,9 @@ test('each extension gives its kind, ignoring case', () => {
     spreadsheet: ['xlsx', 'xlsm', 'XLSX'],
     settings: ['json', 'jsonc', 'yaml', 'yml', 'JSON', 'YmL'],
     notebook: ['ipynb', 'IPYNB'],
+    word: ['docx', 'docm', 'DOCX', 'DocM'],
+    pdf: ['pdf', 'PDF', 'Pdf'],
+    slides: ['pptx', 'pptm', 'PPTX', 'pPtM'],
   };
   for (const [kind, extensions] of Object.entries(kinds)) {
     for (const extension of extensions) assert.equal(fileKind(change(`docs/file.${extension}`)), kind, extension);
@@ -34,6 +37,9 @@ test('a deletion takes its kind from its old path, and a rename from its new pat
   assert.equal(fileKind(change('notes.txt', { status: 'R', oldPath: 'notes.md' })), 'text');
   assert.equal(fileKind(change('data/claims.csv', { status: 'D' })), 'table');
   assert.equal(fileKind(change('site/prices.yaml', { status: 'R', oldPath: 'site/prices.json' })), 'settings');
+  assert.equal(fileKind(change('policy/wording.docx', { status: 'D' })), 'word');
+  assert.equal(fileKind(change('marketing/brochure.pdf', { status: 'D' })), 'pdf');
+  assert.equal(fileKind(change('sales/pitch.pptx', { status: 'D' })), 'slides');
 });
 
 test('each kind has its view\'s switch, and other has none', () => {
@@ -46,6 +52,10 @@ test('each kind has its view\'s switch, and other has none', () => {
   assert.equal(viewTool('settings'), 'settingsView');
   assert.equal(viewTool('notebook'), 'notebookView');
   assert.equal(viewTool('other'), null);
+});
+
+test('Word documents, PDFs and slide decks have no view\'s switch yet', () => {
+  for (const kind of ['word', 'pdf', 'slides']) assert.equal(viewTool(kind), null, kind);
 });
 
 test('each image extension has its MIME type, ignoring case, and other paths none', () => {
@@ -99,6 +109,16 @@ test('a spreadsheet offers its view only while git reads it as binary', () => {
 
 test('other files never offer a view', () => {
   for (const state of ['text', 'binary', 'large', 'empty']) assert.equal(offersView('other', { state }), false, state);
+});
+
+test('Word documents, PDFs and slide decks offer no view and show no chooser yet', () => {
+  const on = tools('product', ['renderedMarkdown', 'imageCompare', 'spreadsheetView']);
+  for (const path of ['policy/wording.docx', 'policy/macros.docm', 'marketing/brochure.pdf', 'sales/pitch.pptx', 'sales/macros.pptm']) {
+    for (const state of ['binary', 'text', 'large']) {
+      assert.equal(offersView(fileKind(change(path)), { state }), false, `${path} ${state}`);
+      assert.equal(chooserState(change(path), { state }, on, WORDS.plainWords), null, `${path} ${state}`);
+    }
+  }
 });
 
 test('a Markdown file\'s chooser offers Diff and Rendered in git terms, its switch on or off', () => {

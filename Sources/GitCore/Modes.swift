@@ -40,7 +40,8 @@ public enum ToolCatalog {
         Tool(id: "lineDiff", region: .changes), Tool(id: "whatChanged", region: .changes),
         Tool(id: "renderedMarkdown", region: .fileViews), Tool(id: "readingView", region: .fileViews), Tool(id: "imageCompare", region: .fileViews),
         Tool(id: "svgCompare", region: .fileViews), Tool(id: "tableView", region: .fileViews), Tool(id: "spreadsheetView", region: .fileViews),
-        Tool(id: "settingsView", region: .fileViews), Tool(id: "notebookView", region: .fileViews), Tool(id: "sitePreview", region: .fileViews),
+        Tool(id: "settingsView", region: .fileViews), Tool(id: "notebookView", region: .fileViews), Tool(id: "wordView", region: .fileViews),
+        Tool(id: "pdfView", region: .fileViews), Tool(id: "slidesView", region: .fileViews), Tool(id: "sitePreview", region: .fileViews),
         Tool(id: "uncommitted", region: .workingState), Tool(id: "unsaved", region: .workingState), Tool(id: "keptVersions", region: .workingState),
         Tool(id: "worktrees", region: .workingState), Tool(id: "drafts", region: .workingState), Tool(id: "ranges", region: .workingState),
         Tool(id: "status", region: .agent), Tool(id: "plainStatus", region: .agent), Tool(id: "notes", region: .agent),
@@ -56,6 +57,8 @@ public enum ToolCatalog {
         ids(in: region).first.map { (region, $0) }
     })
 
+    // the file views off in both modes
+    private static let offViews: Set = ["wordView", "pdfView", "slidesView"]
     private static let productOnlySwitches: Set = [
         "unsaved", "keptVersions", "drafts", "plainStatus", "getLatest", "taskCommits", "plainReplies", "screenshots", "getBack", "saveCopy",
     ]
@@ -64,7 +67,7 @@ public enum ToolCatalog {
     private static let productSwitches = engineeringSwitches
         .subtracting(["uncommitted", "worktrees", "ranges", "status", "selection", "fetch", "pull", "switch", "newBranch", "cleanUp"])
         .union(productOnlySwitches)
-        .union(ids(in: .fileViews))
+        .union(Set(ids(in: .fileViews)).subtracting(offViews))
 
     public static func defaults(_ mode: Mode) -> ResolvedTools {
         switch mode {

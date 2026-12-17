@@ -145,6 +145,43 @@ test('groups go documents, tables, notebooks, settings files, images, then other
   );
 });
 
+test('Word documents and PDFs are named among documents', () => {
+  assert.deepEqual(
+    [
+      summary([change('policy/wording.docx')]),
+      summary([change('policy/wording.docx'), change('marketing/brochure.pdf')]),
+      summary([change('notes.md'), change('policy/wording.docm', 'A'), change('a.PDF', 'A')]),
+    ],
+    ['wording changed', 'brochure and wording changed', 'wording and 2 other documents changed'],
+  );
+});
+
+test('presentations name one, two, or the first and a count of the others', () => {
+  assert.deepEqual(
+    [
+      summary([change('sales/pitch.pptx')]),
+      summary([change('sales/pitch.pptx', 'A'), change('sales/review.pptm', 'A')]),
+      summary([change('a.pptx', 'D'), change('b.pptx', 'D'), change('c.pptm', 'D')]),
+    ],
+    ['pitch changed', 'pitch and review added', 'a and 2 other presentations removed'],
+  );
+});
+
+test('presentations follow documents and come before the other groups', () => {
+  assert.deepEqual(
+    [
+      summary([change('sales/pitch.pptx'), change('policy/wording.docx'), change('marketing/brochure.pdf')]),
+      summary([change('a.pptx'), change('b.pptx', 'A'), change('c.pptx'), change('wording.docx', 'A')]),
+      summary([change('f.js'), change('e.png'), change('d.yaml'), change('c.ipynb'), change('b.xlsx'), change('p.pptx'), change('a.pdf')]),
+    ],
+    [
+      'brochure and wording changed and pitch changed',
+      'wording added and a and 2 other presentations changed',
+      'a changed, p changed, b changed, c changed, d changed, e replaced and f.js changed',
+    ],
+  );
+});
+
 test('unlisted changes count as other files after the named groups', () => {
   assert.equal(
     changesSummary([change('data/claims.csv'), change('site/prices.json')], WORDS.gitTerms, 2),
@@ -160,10 +197,20 @@ test('the data set\'s Start the data folder summarizes its two tables, one noteb
   assert.equal(summary(commitChanges('data', 'Start the data folder')), 'claims and budget added, claims added and settings and 2 other settings files added');
 });
 
+test('the office set\'s Start the office files summarizes its two documents and one presentation', () => {
+  assert.equal(summary(commitChanges('office', 'Start the office files')), 'brochure and wording added and pitch added');
+});
+
+test('the office set\'s claim form and old files are three documents', () => {
+  assert.equal(summary(commitChanges('office', 'Add the claim form and old files')), 'claim-form and 2 other documents added');
+});
+
 test('both vocabularies give the same summary', () => {
   const data = ['a.csv', 'b.xlsx', 'c.csv', 'd.ipynb', 'e.ipynb', 'f.ipynb', 'g.json', 'h.yml', 'i.yaml'].map((path) => change(path));
+  const office = ['a.docx', 'b.pdf', 'c.pptx', 'd.pptx', 'e.pptm'].map((path) => change(path));
   const book = commitChanges('book', 'Start the book');
-  for (const changes of [book, commitChanges('data', 'Start the data folder'), data, [change('a.md'), change('b.png'), change('c.js'), change('d.js')], []]) {
+  const recordedSets = [book, commitChanges('data', 'Start the data folder'), commitChanges('office', 'Start the office files')];
+  for (const changes of [...recordedSets, data, office, [change('a.md'), change('b.png'), change('c.js'), change('d.js')], []]) {
     assert.equal(changesSummary(changes, WORDS.plainWords), changesSummary(changes, WORDS.gitTerms));
   }
 });

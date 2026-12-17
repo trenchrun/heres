@@ -3,7 +3,7 @@
 import { MODE_NAMES, isActive } from './tools.js';
 import { fill } from './words.js';
 
-/** @typedef {'markdown'|'text'|'image'|'svg'|'table'|'spreadsheet'|'settings'|'notebook'|'other'} Kind */
+/** @typedef {'markdown'|'text'|'image'|'svg'|'table'|'spreadsheet'|'settings'|'notebook'|'word'|'pdf'|'slides'|'other'} Kind */
 
 const KINDS = new Map([
   ...['md', 'markdown', 'mdown', 'mkd', 'mkdn'].map((extension) => [extension, 'markdown']),
@@ -14,6 +14,9 @@ const KINDS = new Map([
   ...['xlsx', 'xlsm'].map((extension) => [extension, 'spreadsheet']),
   ...['json', 'jsonc', 'yaml', 'yml'].map((extension) => [extension, 'settings']),
   ['ipynb', 'notebook'],
+  ...['docx', 'docm'].map((extension) => [extension, 'word']),
+  ['pdf', 'pdf'],
+  ...['pptx', 'pptm'].map((extension) => [extension, 'slides']),
 ]);
 const TOOLS = {
   markdown: 'renderedMarkdown',

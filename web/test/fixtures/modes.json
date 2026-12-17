@@ -185,6 +185,21 @@
                     },
                     {
                       "customized" : false,
+                      "id" : "wordView",
+                      "on" : false
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "pdfView",
+                      "on" : false
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "slidesView",
+                      "on" : false
+                    },
+                    {
+                      "customized" : false,
                       "id" : "sitePreview",
                       "on" : false
                     }
@@ -407,6 +422,21 @@
                       "customized" : false,
                       "id" : "notebookView",
                       "on" : true
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "wordView",
+                      "on" : false
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "pdfView",
+                      "on" : false
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "slidesView",
+                      "on" : false
                     },
                     {
                       "customized" : false,
