@@ -27,9 +27,9 @@ private let engineeringOff = Set(fileViews).union([
     "unsaved", "keptVersions", "drafts", "plainStatus", "getLatest", "taskCommits", "plainReplies", "screenshots", "getBack", "saveCopy",
 ])
 private let engineeringOn = Set(switches).subtracting(engineeringOff)
-private let productOff = Set(["pdfView"]).union([
+private let productOff: Set = [
     "uncommitted", "worktrees", "ranges", "status", "selection", "fetch", "pull", "switch", "newBranch", "cleanUp",
-])
+]
 private let productChoices: [ToolRegion: String] = [.words: "plainWords", .history: "timeline", .details: "timelineCard", .changes: "whatChanged"]
 private let bothReviewSentences = "The user asks for replies in plain words, without code, file names or git terms. "
     + "The user asks you to commit once every comment has its reply."
@@ -125,8 +125,12 @@ private let bothReviewSentences = "The user asks for replies in plain words, wit
         #expect(Mode.allCases.map { ToolCatalog.defaults($0).on.contains("slidesView") } == [false, true])
     }
 
-    @Test func thePDFViewIsOffInBothModes() {
-        #expect(Mode.allCases.map { ToolCatalog.defaults($0).on.contains("pdfView") } == [false, false])
+    @Test func thePDFViewIsOnInProductOnly() {
+        #expect(Mode.allCases.map { ToolCatalog.defaults($0).on.contains("pdfView") } == [false, true])
+    }
+
+    @Test func productHoldsEveryFileViewAndEngineeringNone() {
+        #expect(Mode.allCases.map { ToolCatalog.defaults($0).on.intersection(fileViews) } == [[], Set(fileViews)])
     }
 
     @Test func aScreenshotCostsTheVisualTokensOfTheSizeCap() {
@@ -472,9 +476,9 @@ private let bothReviewSentences = "The user asks for replies in plain words, wit
                 ]),
                 "on": .array(
                     [
-                        "drafts", "getBack", "getLatest", "imageCompare", "keptVersions", "notebookView", "plainReplies", "plainStatus", "readingView",
-                        "renderedMarkdown", "reviews", "saveCopy", "screenshots", "settingsView", "sitePreview", "slidesView", "spreadsheetView", "svgCompare",
-                        "tableView", "taskCommits", "unsaved", "wordView",
+                        "drafts", "getBack", "getLatest", "imageCompare", "keptVersions", "notebookView", "pdfView", "plainReplies", "plainStatus",
+                        "readingView", "renderedMarkdown", "reviews", "saveCopy", "screenshots", "settingsView", "sitePreview", "slidesView", "spreadsheetView",
+                        "svgCompare", "tableView", "taskCommits", "unsaved", "wordView",
                     ].map(JSONValue.string)
                 ),
                 "error": .null, "reviewInstructions": .string(bothReviewSentences),

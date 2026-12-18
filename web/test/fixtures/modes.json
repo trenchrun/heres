@@ -59,6 +59,7 @@
             "keptVersions",
             "notebookView",
             "notes",
+            "pdfView",
             "plainReplies",
             "plainStatus",
             "readingView",
@@ -433,7 +434,7 @@
                     {
                       "customized" : false,
                       "id" : "pdfView",
-                      "on" : false
+                      "on" : true
                     },
                     {
                       "customized" : false,

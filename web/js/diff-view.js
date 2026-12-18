@@ -7,6 +7,7 @@ import { createImageView } from './image-view.js';
 import { createNotebookView } from './notebook-view.js';
 import { noteLabel, placeNotes } from './notes.js';
 import { noteCard } from './notes-view.js';
+import { createPdfView } from './pdf-view.js';
 import { placeProseComments } from './prose-comments.js';
 import { itemOfRow } from './prose-diff.js';
 import { createProseView, proseBlocks } from './prose-view.js';
@@ -30,8 +31,10 @@ const MODE_NAMES = { 100644: 'regular file', 100755: 'executable', 120000: 'symb
 const MIN_DIGITS = 2;
 const SELECTION_DELAY = 200;
 // the bodies' scrolled parts, whose positions a redraw keeps
-const SCROLLERS =
-  '.diff-scroll, .diff-side, .diff-stack, .prose-scroll, .image-scroll, .table-scroll, .settings-file-scroll, .notebook-scroll, .word-scroll, .slides-scroll';
+const SCROLLERS = [
+  '.diff-scroll, .diff-side, .diff-stack, .prose-scroll, .image-scroll, .table-scroll, .settings-file-scroll, .notebook-scroll, .word-scroll, .slides-scroll',
+  '.pdf-scroll',
+].join(', ');
 // the file views whose items take cards under them and a target's highlight
 const ITEM_VIEWS = new Set(['prose', 'table', 'settings', 'notebook']);
 
@@ -129,6 +132,14 @@ export function createDiffView(
       redraw();
     },
   });
+  const pdfRoot = element('div', 'pdf-scroll');
+  const pdfs = createPdfView(pdfRoot, {
+    onToggleFold: (rows) => {
+      for (const row of rows) openRows.add(row);
+      redraw();
+    },
+    onLayoutChange: changeImageLayout,
+  });
   const notebookRoot = element('div', 'notebook-scroll');
   const notebooks = createNotebookView(notebookRoot, {
     renderLines: cellRows,
@@ -179,6 +190,7 @@ export function createDiffView(
   const showsNotebook = () => current?.view.kind === 'notebook';
   const showsWord = () => current?.view.kind === 'word';
   const showsSlides = () => current?.view.kind === 'slides';
+  const showsPdf = () => current?.view.kind === 'pdf';
   const showsItems = () => ITEM_VIEWS.has(current?.view.kind);
   const showsRows = () =>
     current?.view.kind === 'lines' && (current.result.state === 'text' || (current.result.state === 'large' && revealed));
@@ -382,10 +394,18 @@ export function createDiffView(
     body.replaceChildren(slidesRoot);
   }
 
+  // a PDF's pages under its top lines, its root in place first so its pages find their scroller; its notes and comments are on the whole file
+  function renderPdf(top) {
+    const { pdf, loadPage } = current.view;
+    body.replaceChildren(pdfRoot);
+    pdfs.show({ pdf, words, top, openRows: [...openRows], imageLayout, loadPage });
+  }
+
   function setImageLayout(value) {
     imageLayout = value;
     images.setLayout(value);
     notebooks.setImageLayout(value);
+    pdfs.setImageLayout(value);
   }
 
   function render() {
@@ -417,6 +437,7 @@ export function createDiffView(
       top.unshift(element('div', 'diff-fallback', fill(words.notebooks.unreadable, values)));
     }
     if (view.tooMuchText) top.unshift(element('div', 'diff-fallback', fill(words.views.tooMuchText, { view: viewName })));
+    if (view.pdfReason) top.unshift(element('div', 'diff-fallback', fill(words.pages[view.pdfReason], { view: viewName })));
     if (view.unreadableOffice) {
       const { kind, reason, part, line } = view.unreadableOffice;
       const values = { reason: words.officeReasons[reason] ?? words.tableReasons[reason], part, line };
@@ -434,6 +455,8 @@ export function createDiffView(
       renderWord(top);
     } else if (showsSlides()) {
       renderSlides(top);
+    } else if (showsPdf()) {
+      renderPdf(top);
     } else if (showsImage()) {
       images.show({ compare: view.compare, words, top });
       body.replaceChildren(imageRoot);
@@ -595,6 +618,7 @@ export function createDiffView(
       notebookRoot.scrollTop = 0;
       wordRoot.scrollTop = 0;
       slidesRoot.scrollTop = 0;
+      pdfRoot.scrollTop = 0;
       render();
       revealItemTarget();
     },
@@ -724,6 +748,7 @@ export function createDiffView(
       prose.dispose();
       tables.dispose();
       slides.dispose();
+      pdfs.dispose();
     },
   };
 }

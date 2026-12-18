@@ -57,8 +57,6 @@ public enum ToolCatalog {
         ids(in: region).first.map { (region, $0) }
     })
 
-    // the file views off in both modes
-    private static let offViews: Set = ["pdfView"]
     private static let productOnlySwitches: Set = [
         "unsaved", "keptVersions", "drafts", "plainStatus", "getLatest", "taskCommits", "plainReplies", "screenshots", "getBack", "saveCopy",
     ]
@@ -67,7 +65,7 @@ public enum ToolCatalog {
     private static let productSwitches = engineeringSwitches
         .subtracting(["uncommitted", "worktrees", "ranges", "status", "selection", "fetch", "pull", "switch", "newBranch", "cleanUp"])
         .union(productOnlySwitches)
-        .union(Set(ids(in: .fileViews)).subtracting(offViews))
+        .union(ids(in: .fileViews))
 
     public static func defaults(_ mode: Mode) -> ResolvedTools {
         switch mode {

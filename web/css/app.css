@@ -3535,6 +3535,144 @@ body:has(.comment-editor .comment-input:not(:placeholder-shown)) .prose-change-b
   text-align: left;
 }
 
+/* PDF view: a PDF's pages paired, each at its holder's width; changed ones compare as images do, removed and added ones carry a bar */
+
+.pdf-scroll {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+}
+
+.pdf-content {
+  padding: 0 12px 16px;
+  font: 12px/1.4 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+}
+
+.pdf-content > .diff-notes-top {
+  margin: 0 -12px;
+  border-bottom: none;
+}
+
+.pdf-counts {
+  max-width: 60rem;
+  margin: 0 auto;
+  padding: 6px 0;
+  color: var(--fg-dim);
+}
+
+.pdf-page {
+  position: relative;
+  max-width: 60rem;
+  margin: 12px auto;
+  padding: 4px 0 4px 12px;
+}
+
+.pdf-page::before {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 3px;
+  border-radius: 2px;
+  content: '';
+}
+
+.pdf-page-changed::before {
+  background: var(--status-modified);
+}
+
+.pdf-page-removed::before {
+  background: var(--status-deleted);
+}
+
+.pdf-page-added::before {
+  background: var(--status-added);
+}
+
+.pdf-label {
+  margin-bottom: 6px;
+  color: var(--fg-dim);
+  font-size: 11px;
+}
+
+.pdf-holder {
+  max-width: 40rem;
+  margin: 0 auto;
+}
+
+.pdf-holder.pdf-holder-pair {
+  max-width: none;
+}
+
+.pdf-view .image-compare {
+  padding: 0;
+}
+
+.pdf-view .image-figure,
+.pdf-view .image-frame,
+.pdf-view .image-picture {
+  width: 100%;
+}
+
+.pdf-view .image-frame,
+.pdf-view .image-blend-box {
+  background: var(--diff-gutter-bg);
+}
+
+.pdf-sheets {
+  display: flex;
+  gap: 16px;
+}
+
+.pdf-sheet {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  border: 1px solid var(--border);
+  background: var(--diff-gutter-bg);
+}
+
+.pdf-picture {
+  display: block;
+  width: 100%;
+  height: auto;
+  user-select: none;
+}
+
+.pdf-reason {
+  padding: 12px;
+  color: var(--fg-dim);
+  text-align: center;
+}
+
+.pdf-text {
+  max-width: 46rem;
+  margin: 10px auto 0;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.pdf-fold {
+  display: block;
+  width: 100%;
+  max-width: 60rem;
+  margin: 8px auto;
+  padding: 2px 8px;
+  border: 1px dashed var(--border);
+  border-radius: 4px;
+  background: var(--diff-gutter-bg);
+  color: var(--fg-dim);
+  font-size: 12px;
+  text-align: left;
+}
+
 /* Image compare and SVG compare: images over a checkerboard, side by side or blended, never above their pixel size */
 
 .image-scroll {
@@ -4337,7 +4475,8 @@ body:has(.comment-editor .comment-input:not(:placeholder-shown)) .prose-change-b
 .diff.embedded .settings-file-scroll,
 .diff.embedded .notebook-scroll,
 .diff.embedded .word-scroll,
-.diff.embedded .slides-scroll {
+.diff.embedded .slides-scroll,
+.diff.embedded .pdf-scroll {
   position: static;
   overflow-x: auto;
   overflow-y: hidden;

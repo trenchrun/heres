@@ -105,6 +105,7 @@ import { csvDiff, workbookDiff } from './table-diff.js';
 import { readDocx, wordDiff } from './docx.js';
 import { readPptx } from './pptx.js';
 import { slidesDiff } from './slides-diff.js';
+import { pdfDiff, readPdf } from './pdf-diff.js';
 import { OfficeError, pictureUrl } from './ooxml.js';
 import { compareWith, parseKeptState, parseVersions, unsavedBase, versionEntries } from './kept-versions.js';
 import { layoutTimeline, mainBranch } from './timeline.js';
@@ -140,6 +141,7 @@ const SECTION_VIEWS = {
   notebook: 'notebook',
   word: 'document',
   slides: 'document',
+  pdf: 'document',
 };
 // each Office view's reader and its view from the two sides read, null for a side the file lacks
 const OFFICE_VIEWS = {
@@ -640,6 +642,7 @@ async function viewedDiff(shown, kind, at, rawSize, loadHunks) {
   if (IMAGES.has(kind)) return comparedDiff(shown, kind, at);
   if (kind === 'spreadsheet') return workbookView(shown, at);
   if (Object.hasOwn(OFFICE_VIEWS, kind)) return officeView(shown, kind, at);
+  if (kind === 'pdf') return pdfView(shown, at);
   if (!WHOLE_FILE.has(kind) || (shown.result.state !== 'text' && shown.result.state !== 'large')) return { ...shown, view: LINES };
   if (kind === 'table') return tableView(shown, rawSize, loadHunks);
   if (kind === 'settings') return settingsView(shown, rawSize, loadHunks);
@@ -730,6 +733,45 @@ async function officeView(shown, kind, at) {
     if (error.reason === 'tooMuchText') return { ...shown, view: { kind: 'lines', tooMuchText: true }, working };
     const { reason, part, line } = error;
     return { ...shown, view: { kind: 'lines', unreadableOffice: { kind, reason, part, line } }, working };
+  }
+}
+
+// a PDF while git reads it as binary reads its sides' pages into the merged pages, else shows the sizes with the reason; `working` is the
+// working side's size
+async function pdfView(shown, at) {
+  if (shown.result.state !== 'binary') return { ...shown, view: LINES };
+  const sides = imageSides(shown.change, at);
+  const replies = await Promise.all([sides.old, sides.new].map((side) => side && bridge.request('pdf', side)));
+  const working = replies[1]?.working ?? '';
+  const read = replies.map((reply) => reply && readPdf(reply));
+  for (const reason of ['tooLarge', 'notRegular']) {
+    if (read.some((side) => side?.state === reason)) return { ...shown, view: { kind: 'lines', reason }, working };
+  }
+  for (const pdfReason of ['unreadable', 'locked', 'tooManyPages']) {
+    if (read.some((side) => side?.state === pdfReason)) return { ...shown, view: { kind: 'lines', pdfReason }, working };
+  }
+  const [old, updated] = read.map((side) => (side?.state === 'pages' ? side.pages : null));
+  return { ...shown, view: { kind: 'pdf', pdf: pdfDiff(old, updated), loadPage: pdfDrawings(sides) }, working };
+}
+
+// a PDF's page loader: page `index` from 0 of a side drawn `width` pixels wide, as a `data:` URL, or why it isn't; kept while the view shows
+function pdfDrawings(sides) {
+  const loaded = new Map();
+  return ({ side, index, width }) => {
+    const key = `${side}\0${index}\0${width}`;
+    if (!loaded.has(key)) loaded.set(key, drawPdfPage(sides[side], index, width));
+    return loaded.get(key);
+  };
+}
+
+async function drawPdfPage({ hash, path }, index, width) {
+  try {
+    const reply = await bridge.request('pdfPage', { hash, path, page: index + 1, width });
+    if (reply.state !== 'drawn') return { reason: reply.state };
+    if (typeof reply.png !== 'string') return { reason: 'failed', error: `expected the drawing as base64 PNG, got ${JSON.stringify(reply.png)}` };
+    return { url: `data:image/png;base64,${reply.png}`, width: reply.width, height: reply.height };
+  } catch (error) {
+    return { reason: 'failed', error: error.message };
   }
 }
 

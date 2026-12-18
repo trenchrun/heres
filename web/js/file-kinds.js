@@ -28,6 +28,7 @@ const TOOLS = {
   settings: 'settingsView',
   notebook: 'notebookView',
   word: 'wordView',
+  pdf: 'pdfView',
   slides: 'slidesView',
 };
 const TYPES = {
@@ -48,7 +49,7 @@ const TYPES = {
 const NO_VIEW = new Set(['submodule', 'lfs', 'repository']);
 // the kinds whose views read text, which a file git reads as binary doesn't offer, and those whose views read binary files only
 const TEXT_KINDS = new Set(['markdown', 'text', 'table', 'settings', 'notebook']);
-const BINARY_KINDS = new Set(['spreadsheet', 'word', 'slides']);
+const BINARY_KINDS = new Set(['spreadsheet', 'word', 'pdf', 'slides']);
 // each kind's chooser labels, without and with its view, and title, by key in the words' views group
 const CHOOSERS = {
   markdown: { off: 'lines', on: 'rendered', title: 'markdownTitle' },
@@ -60,6 +61,7 @@ const CHOOSERS = {
   settings: { off: 'lines', on: 'settings', title: 'settingsTitle' },
   notebook: { off: 'lines', on: 'notebook', title: 'notebookTitle' },
   word: { off: 'info', on: 'document', title: 'wordTitle' },
+  pdf: { off: 'info', on: 'pages', title: 'pdfTitle' },
   slides: { off: 'info', on: 'slides', title: 'slidesTitle' },
 };
 
@@ -78,7 +80,7 @@ export function imageType(path) {
   return Object.hasOwn(TYPES, extension(path)) ? TYPES[extension(path)] : null;
 }
 
-/** Whether a header offers a kind's view by `classify`'s result: not for submodules, LFS pointers, repositories or binary text; Office files only binary. */
+/** Whether a header offers a kind's view by `classify`'s result: not for submodules, LFS pointers, repositories or binary text; Office and PDF only binary. */
 export function offersView(kind, result) {
   if (viewTool(kind) === null || NO_VIEW.has(result.state)) return false;
   if (BINARY_KINDS.has(kind)) return result.state === 'binary';

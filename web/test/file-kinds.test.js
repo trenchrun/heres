@@ -62,8 +62,8 @@ test('a slide deck\'s switch is slidesView', () => {
   assert.equal(viewTool('slides'), 'slidesView');
 });
 
-test('PDFs have no view\'s switch yet', () => {
-  assert.equal(viewTool('pdf'), null);
+test('a PDF\'s switch is pdfView', () => {
+  assert.equal(viewTool('pdf'), 'pdfView');
 });
 
 test('each image extension has its MIME type, ignoring case, and other paths none', () => {
@@ -117,16 +117,6 @@ test('a spreadsheet offers its view only while git reads it as binary', () => {
 
 test('other files never offer a view', () => {
   for (const state of ['text', 'binary', 'large', 'empty']) assert.equal(offersView('other', { state }), false, state);
-});
-
-test('PDFs offer no view and show no chooser yet', () => {
-  const on = tools('product', ['renderedMarkdown', 'imageCompare', 'spreadsheetView', 'wordView', 'slidesView']);
-  for (const path of ['marketing/brochure.pdf', 'marketing/BROCHURE.PDF']) {
-    for (const state of ['binary', 'text', 'large']) {
-      assert.equal(offersView(fileKind(change(path)), { state }), false, `${path} ${state}`);
-      assert.equal(chooserState(change(path), { state }, on, WORDS.plainWords), null, `${path} ${state}`);
-    }
-  }
 });
 
 test('a Markdown file\'s chooser offers Diff and Rendered in git terms, its switch on or off', () => {
@@ -420,4 +410,38 @@ test('a slide deck\'s chooser offers Info or Details, and Slides', () => {
 test('the chooser doesn\'t show for a slide deck git reads as text or a Git LFS pointer', () => {
   const on = tools('product', ['slidesView']);
   for (const state of ['text', 'lfs']) assert.equal(chooserState(change('sales/pitch.pptx'), { state }, on, WORDS.gitTerms), null, state);
+});
+
+test('a PDF offers its view only while git reads it as binary', () => {
+  assert.equal(offersView('pdf', { state: 'binary' }), true);
+  for (const state of ['text', 'large', 'empty', 'modeOnly', 'unchangedRename', 'submodule', 'lfs', 'repository']) {
+    assert.equal(offersView('pdf', { state }), false, state);
+  }
+});
+
+test('a PDF\'s chooser offers Info or Details, and Pages', () => {
+  const binary = { state: 'binary' };
+  assert.deepEqual(chooserState(change('marketing/brochure.pdf'), binary, tools('engineering'), WORDS.gitTerms), {
+    tool: 'pdfView',
+    on: false,
+    options: [
+      { on: false, label: 'Info' },
+      { on: true, label: 'Pages' },
+    ],
+    title: 'PDFs show this way in Engineering mode.',
+  });
+  assert.deepEqual(chooserState(change('marketing/BROCHURE.PDF', { status: 'D' }), binary, tools('product', ['pdfView']), WORDS.plainWords), {
+    tool: 'pdfView',
+    on: true,
+    options: [
+      { on: false, label: 'Details' },
+      { on: true, label: 'Pages' },
+    ],
+    title: 'PDFs show this way in Product mode.',
+  });
+});
+
+test('the chooser doesn\'t show for a PDF git reads as text or a Git LFS pointer', () => {
+  const on = tools('product', ['pdfView']);
+  for (const state of ['text', 'large', 'lfs']) assert.equal(chooserState(change('marketing/brochure.pdf'), { state }, on, WORDS.gitTerms), null, state);
 });
