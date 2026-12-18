@@ -3,12 +3,12 @@
 import { parseInline, referenceKey } from './markdown.js';
 
 /** @typedef {import('./markdown.js').Run} Run */
-/** @typedef {{ type: 'quote' } | { type: 'list', ordered: boolean, start: number } | { type: 'item', task: 'open'|'done'|null }
+/** @typedef {{ type: 'quote' } | { type: 'list', ordered: boolean, start: number, style?: 'a'|'A'|'i'|'I' } | { type: 'item', task: 'open'|'done'|null }
              | { type: 'table', align: ('left'|'center'|'right'|null)[] }} Container */
 /** @typedef {{ type: 'heading', level: number, runs: Run[] } | { type: 'paragraph', runs: Run[] } | { type: 'code', info: string, text: string }
              | { type: 'rule' } | { type: 'frontMatter', text: string } | { type: 'html', text: string }
              | { type: 'row', header: boolean, cells: Run[][] }} LeafContent */
-/** @typedef {LeafContent & { containers: Container[], lines: [number, number] }} Leaf */
+/** @typedef {LeafContent & { containers: Container[], lines: [number, number], paragraph?: number }} Leaf   paragraph: a Word paragraph's number from 1 */
 
 const BLANK = /^[ \t]*$/;
 const FENCE = /^( {0,3})(`{3,}|~{3,})(.*)$/;

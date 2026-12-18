@@ -3391,6 +3391,288 @@ body:has(.comment-editor .comment-input:not(:placeholder-shown)) .prose-change-b
   font-style: italic;
 }
 
+/* Word view: underlined runs, placeholders for what doesn't draw, and the tracked-changes line above the document */
+
+.prose-document u {
+  text-decoration-line: underline;
+  text-underline-offset: 0.15em;
+}
+
+.prose-placeholder {
+  padding: 0 6px;
+  border: 1px dashed var(--border);
+  border-radius: 3px;
+  color: var(--fg-dim);
+  font-size: 0.85em;
+  font-style: italic;
+}
+
+.word-scroll {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+}
+
+.word-tracked {
+  padding: 4px 8px;
+  border-left: 3px solid var(--border);
+  color: var(--fg-dim);
+  font: 12px/1.4 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+}
+
+/* Slides view: a deck's slides as cards with their labels, content and speaker notes; removed and added slides carry a bar */
+
+.slides-scroll {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+}
+
+.slides-content {
+  padding: 0 12px 16px;
+  font: 13px/1.5 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+}
+
+.slides-content > .diff-notes-top {
+  margin: 0 -12px;
+  border-bottom: none;
+}
+
+.slides-counts,
+.slides-message {
+  max-width: 46rem;
+  margin: 0 auto;
+  padding: 6px 0;
+  color: var(--fg-dim);
+  font-size: 12px;
+}
+
+.slides-card {
+  position: relative;
+  box-sizing: border-box;
+  max-width: 46rem;
+  margin: 8px auto;
+  padding: 6px 14px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.slides-card::before {
+  position: absolute;
+  top: -1px;
+  bottom: -1px;
+  left: -1px;
+  width: 3px;
+  border-radius: 6px 0 0 6px;
+  content: '';
+}
+
+.slides-card-changed::before {
+  background: var(--status-modified);
+}
+
+.slides-card-removed {
+  background: var(--diff-del-bg);
+}
+
+.slides-card-removed::before {
+  background: var(--status-deleted);
+}
+
+.slides-card-added {
+  background: var(--diff-add-bg);
+}
+
+.slides-card-added::before {
+  background: var(--status-added);
+}
+
+.slides-label,
+.slides-notes-label {
+  color: var(--fg-dim);
+  font-size: 11px;
+}
+
+.slides-hidden {
+  margin-left: 8px;
+  padding: 0 5px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+}
+
+.slides-notes-label {
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+
+.slides-card .prose-document {
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  font-size: 14px;
+}
+
+.slides-card .prose-block:first-child {
+  margin-top: 0;
+}
+
+.slides-notes .prose-document {
+  font-size: 13px;
+}
+
+.slides-fold {
+  display: block;
+  width: 100%;
+  max-width: 46rem;
+  margin: 8px auto;
+  padding: 2px 8px;
+  border: 1px dashed var(--border);
+  border-radius: 4px;
+  background: var(--diff-gutter-bg);
+  color: var(--fg-dim);
+  font-size: 12px;
+  text-align: left;
+}
+
+/* PDF view: a PDF's pages paired, each at its holder's width; changed ones compare as images do, removed and added ones carry a bar */
+
+.pdf-scroll {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+}
+
+.pdf-content {
+  padding: 0 12px 16px;
+  font: 12px/1.4 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+}
+
+.pdf-content > .diff-notes-top {
+  margin: 0 -12px;
+  border-bottom: none;
+}
+
+.pdf-counts {
+  max-width: 60rem;
+  margin: 0 auto;
+  padding: 6px 0;
+  color: var(--fg-dim);
+}
+
+.pdf-page {
+  position: relative;
+  max-width: 60rem;
+  margin: 12px auto;
+  padding: 4px 0 4px 12px;
+}
+
+.pdf-page::before {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 3px;
+  border-radius: 2px;
+  content: '';
+}
+
+.pdf-page-changed::before {
+  background: var(--status-modified);
+}
+
+.pdf-page-removed::before {
+  background: var(--status-deleted);
+}
+
+.pdf-page-added::before {
+  background: var(--status-added);
+}
+
+.pdf-label {
+  margin-bottom: 6px;
+  color: var(--fg-dim);
+  font-size: 11px;
+}
+
+.pdf-holder {
+  max-width: 40rem;
+  margin: 0 auto;
+}
+
+.pdf-holder.pdf-holder-pair {
+  max-width: none;
+}
+
+.pdf-view .image-compare {
+  padding: 0;
+}
+
+.pdf-view .image-figure,
+.pdf-view .image-frame,
+.pdf-view .image-picture {
+  width: 100%;
+}
+
+.pdf-view .image-frame,
+.pdf-view .image-blend-box {
+  background: var(--diff-gutter-bg);
+}
+
+.pdf-sheets {
+  display: flex;
+  gap: 16px;
+}
+
+.pdf-sheet {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  border: 1px solid var(--border);
+  background: var(--diff-gutter-bg);
+}
+
+.pdf-picture {
+  display: block;
+  width: 100%;
+  height: auto;
+  user-select: none;
+}
+
+.pdf-reason {
+  padding: 12px;
+  color: var(--fg-dim);
+  text-align: center;
+}
+
+.pdf-text {
+  max-width: 46rem;
+  margin: 10px auto 0;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.pdf-fold {
+  display: block;
+  width: 100%;
+  max-width: 60rem;
+  margin: 8px auto;
+  padding: 2px 8px;
+  border: 1px dashed var(--border);
+  border-radius: 4px;
+  background: var(--diff-gutter-bg);
+  color: var(--fg-dim);
+  font-size: 12px;
+  text-align: left;
+}
+
 /* Image compare and SVG compare: images over a checkerboard, side by side or blended, never above their pixel size */
 
 .image-scroll {
@@ -4191,7 +4473,10 @@ body:has(.comment-editor .comment-input:not(:placeholder-shown)) .prose-change-b
 .diff.embedded .image-scroll,
 .diff.embedded .table-scroll,
 .diff.embedded .settings-file-scroll,
-.diff.embedded .notebook-scroll {
+.diff.embedded .notebook-scroll,
+.diff.embedded .word-scroll,
+.diff.embedded .slides-scroll,
+.diff.embedded .pdf-scroll {
   position: static;
   overflow-x: auto;
   overflow-y: hidden;

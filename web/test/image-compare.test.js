@@ -250,6 +250,12 @@ test('a placeholder names a web image\'s host, a missing path, or why the image 
   assert.equal(placeholderReason({ reason: 'outside' }, WORDS.plainWords), 'Outside the project folder');
 });
 
+test('placeholderReason names a picture\'s format that doesn\'t show, in both vocabularies', () => {
+  for (const words of [WORDS.gitTerms, WORDS.plainWords]) {
+    assert.equal(placeholderReason({ reason: 'format', format: 'EMF' }, words), "EMF pictures don't show in Heres");
+  }
+});
+
 test('placeholderReason throws naming an unknown reason', () => {
   assert.throws(() => placeholderReason({ reason: 'lost' }, WORDS.gitTerms), /placeholderReason: no text for the reason "lost"/);
 });

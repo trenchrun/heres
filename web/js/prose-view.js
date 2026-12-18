@@ -9,8 +9,8 @@ const KIND_CLASSES = { changed: 'prose-changed', removed: 'prose-removed', added
 const FRONT_MATTER = 'Front matter';
 // the narrowest view, in CSS px, whose cards sit in a margin beside the document
 const MARGIN_MIN_WIDTH = 760;
-// what holds no text of the document: marks, images, code blocks' info, change actions and checkboxes
-const NOT_TEXT = '.prose-mark, .prose-image, .prose-code-info, .prose-change-actions, input';
+// what holds no text of the document: marks, images, placeholders, code blocks' info, change actions and checkboxes
+const NOT_TEXT = '.prose-mark, .prose-image, .prose-placeholder, .prose-code-info, .prose-change-actions, input';
 // the words a side leaves out of a changed block
 const OTHER_SIDE = { new: 'del.prose-delete', old: 'ins.prose-insert' };
 const NO_COMMENTS = { top: [], beside: [] };
@@ -152,7 +152,7 @@ function documentBuilder(doc, { words, plain, cards, beside, highlight, onToggle
   function continues(open, container, side) {
     if (open.container === container) return true;
     if (open.side === side || open.container.type !== container.type || container.type === 'item') return false;
-    return container.type !== 'list' || open.container.ordered === container.ordered;
+    return container.type !== 'list' || (open.container.ordered === container.ordered && open.container.style === container.style);
   }
 
   function sync(containers, side, removed) {
@@ -171,6 +171,7 @@ function documentBuilder(doc, { words, plain, cards, beside, highlight, onToggle
       case 'list':
         entry.node = element(container.ordered ? 'ol' : 'ul', 'prose-list');
         if (container.ordered) entry.node.start = container.start;
+        if (container.ordered && container.style !== undefined) entry.node.type = container.style;
         Object.assign(entry, { count: container.ordered ? container.start - 1 : 0, counted: new Set() });
         break;
       case 'item':
@@ -528,16 +529,21 @@ function runsContent(runs, images) {
   return runs.map((run) => runNode(run, images));
 }
 
-// a run's text in its formatting; a link shows its address as its title and never navigates
+// a run's text in its formatting, or a placeholder's box; a link shows its address as its title and never navigates
 function runNode(run, images) {
   if (run.break) return element('br');
   if (run.image !== undefined) {
     const image = imageNode(run, images);
     return run.link === undefined ? image : link(image, run.link);
   }
+  if (run.placeholder !== undefined) {
+    const box = placeholderNode(run.placeholder, images.words);
+    return run.link === undefined ? box : link(box, run.link);
+  }
   let node = document.createTextNode(run.text);
   if (run.code) node = wrap('code', 'prose-code-span', node);
   if (run.strike) node = wrap('s', null, node);
+  if (run.underline) node = wrap('u', null, node);
   if (run.em) node = wrap('em', null, node);
   if (run.strong) node = wrap('strong', null, node);
   return run.link === undefined ? node : link(node, run.link);
@@ -565,6 +571,11 @@ function imageNode(run, { words, loadImage, side }) {
     holder.replaceChildren(picture);
   });
   return holder;
+}
+
+function placeholderNode(kind, words) {
+  if (!Object.hasOwn(words.placeholders, kind)) throw new Error(`No placeholder text for ${JSON.stringify(kind)}`);
+  return element('span', 'prose-placeholder', words.placeholders[kind]);
 }
 
 function link(node, address) {

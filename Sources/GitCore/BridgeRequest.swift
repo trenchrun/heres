@@ -14,6 +14,7 @@ public enum BridgeRequest: Sendable, Equatable {
     case preview(PreviewRequest), previewCommand(PreviewCommand), chooseSiteFolder, previewPinMode(Bool), previewPins(PreviewPinsRequest)
     case screenshot(ScreenshotRequest), discardScreenshots([String]), copyScreenshots([String])
     case getBack(GetBackRequest, label: String), undoGetBack(id: String), saveCopy(commit: CommitHash, file: RepoPath?, name: String), revealSaved(id: String)
+    case pdf(at: CommitHash?, path: RepoPath), pdfPage(at: CommitHash?, path: RepoPath, page: Int, width: Int)
 
     /// The largest `setPrefs` params, in bytes once encoded as JSON.
     public static let prefsLimit = 64 << 10
@@ -49,6 +50,10 @@ public enum BridgeRequest: Sendable, Equatable {
     public static let getBackLabelLimit = 200
     /// The most UTF-8 bytes a `saveCopy` request's file name has.
     public static let saveCopyNameLimit = 255
+    /// The most pages the PDF view reads, and a `pdfPage` request's highest page.
+    public static let pdfPagesLimit = 500
+    /// The widths in pixels a `pdfPage` request takes.
+    public static let pdfPageWidths = 100...2_400
 
     /// Decodes a payload's kind and params, as WebKit delivers them; throws `invalidRequest` naming the field at fault.
     public static func decode(kind: String, params: [String: Any]) throws(GitError) -> BridgeRequest {
@@ -76,6 +81,16 @@ public enum BridgeRequest: Sendable, Equatable {
                 oldPath: try params.isPresent("oldPath") ? params.path("oldPath") : nil, context: try params.context("full")
             ))
         case "content": return .git(.content(at: try params.isPresent("hash") ? params.hash("hash") : nil, path: try params.path("path")))
+        case "pdf":
+            try params.rejectingUnknownKeys(["hash", "path"])
+            return .pdf(at: try params.isPresent("hash") ? params.hash("hash") : nil, path: try params.path("path"))
+        case "pdfPage":
+            try params.rejectingUnknownKeys(["hash", "path", "page", "width"])
+            let at = try params.isPresent("hash") ? params.hash("hash") : nil, path = try params.path("path"), page = try params.integer("page")
+            guard (1...pdfPagesLimit).contains(page) else { throw .invalidRequest(field: "page", reason: "expected a whole number from 1 to 500") }
+            let width = try params.integer("width")
+            guard pdfPageWidths.contains(width) else { throw .invalidRequest(field: "width", reason: "expected a whole number from 100 to 2,400") }
+            return .pdfPage(at: at, path: path, page: page, width: width)
         case "entries":
             try params.rejectingUnknownKeys(["hash", "paths"])
             return .git(.entries(at: try params.isPresent("hash") ? params.hash("hash") : nil, paths: try params.paths("paths")))

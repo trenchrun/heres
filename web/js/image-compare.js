@@ -72,7 +72,7 @@ export function resolveImage(src, docPath) {
   return imageType(path) === null ? { reason: 'type' } : { path };
 }
 
-/** A Markdown image placeholder's reason, from an image loader's result: a web image's host, a missing path, or why the image doesn't show. */
+/** An image placeholder's reason, from an image loader's result: a web image's host, a missing path, a format, or why the image doesn't show. */
 export function placeholderReason(result, words) {
   const texts = words.images;
   switch (result.reason) {
@@ -86,6 +86,8 @@ export function placeholderReason(result, words) {
       return texts.placeholderNotRegular;
     case 'failed':
       return fill(texts.failed, { error: result.error });
+    case 'format':
+      return fill(texts.format, { format: result.format });
     case 'type':
     case 'outside':
     case 'scheme':

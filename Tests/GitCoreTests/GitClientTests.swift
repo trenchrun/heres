@@ -801,6 +801,61 @@ import RepoBuilder
         #expect(outputs == Array(repeating: ["working": "", "content": ""], count: 3))
     }
 
+    @Test func fileContentAtACommitIsTheFilesExactBytesAbsentWithoutAnEntryAndNotRegularForASymlinkOrASubmodule() async throws {
+        let (builder, commit) = try contentRepo()
+        defer { try? builder.remove() }
+        let client = try await GitClient.open(builder.root, runner: makeRunner(home: builder.directory))
+
+        let contents = try await ["images/cover.png", "images/missing.png", "link.png", "vendor"].asyncMap {
+            try await client.fileContent(at: commit, path: RepoPath($0))
+        }
+
+        #expect(contents == [.present(Data(coverBytes)), .absent, .notRegular, .notRegular])
+    }
+
+    @Test func fileContentInTheWorkingTreeIsTheFilesExactBytesAndAbsentForASymlinkAPathThroughOneOrAMissingFile() async throws {
+        let (builder, _) = try contentRepo()
+        defer { try? builder.remove() }
+        try builder.write("images/cover.png", bytes: Data(coverBytes + [0x01]))
+        try builder.symlink("linked", to: "images")
+        let client = try await GitClient.open(builder.root, runner: makeRunner(home: builder.directory))
+
+        let contents = try await ["images/cover.png", "link.png", "linked/cover.png", "images/missing.png"].asyncMap {
+            try await client.fileContent(at: nil, path: RepoPath($0))
+        }
+
+        #expect(contents == [.present(Data(coverBytes + [0x01])), .absent, .absent, .absent])
+    }
+
+    @Test func fileContentOverTheLimitIsTooLargeWithItsSizeAtACommitAndInTheWorkingTree() async throws {
+        let builder = try RepoBuilder()
+        defer { try? builder.remove() }
+        try builder.write("large.bin", bytes: Data(count: GitClient.contentLimit + 1))
+        let commit = try CommitHash(builder.commit("Add a large file"))
+        try builder.write("large.bin", bytes: Data(count: GitClient.contentLimit + 2))
+        let client = try await GitClient.open(builder.root, runner: makeRunner(home: builder.directory))
+
+        let committed = try await client.fileContent(at: commit, path: RepoPath("large.bin"))
+        let working = try await client.fileContent(at: nil, path: RepoPath("large.bin"))
+
+        #expect(committed == .tooLarge(size: GitClient.contentLimit + 1))
+        #expect(working == .tooLarge(size: GitClient.contentLimit + 2))
+    }
+
+    @Test func fileContentAtTheLimitIsPresent() async throws {
+        let builder = try RepoBuilder()
+        defer { try? builder.remove() }
+        try builder.write("full.bin", bytes: Data(repeating: 7, count: GitClient.contentLimit))
+        let commit = try CommitHash(builder.commit("Add a full file"))
+        let client = try await GitClient.open(builder.root, runner: makeRunner(home: builder.directory))
+
+        let committed = try await client.fileContent(at: commit, path: RepoPath("full.bin"))
+        let working = try await client.fileContent(at: nil, path: RepoPath("full.bin"))
+
+        #expect(committed == .present(Data(repeating: 7, count: GitClient.contentLimit)))
+        #expect(working == committed)
+    }
+
     @Test func entriesAtACommitListThePathsThatExistInTreeOrderWithTheirModeTypeIdAndSize() async throws {
         let (builder, commit) = try siteRepo()
         defer { try? builder.remove() }

@@ -143,6 +143,9 @@ test('modeRows gives Engineering a heading per region, a choice row per choice r
     ['fileViews', 'switch', 'spreadsheetView', false],
     ['fileViews', 'switch', 'settingsView', false],
     ['fileViews', 'switch', 'notebookView', false],
+    ['fileViews', 'switch', 'wordView', false],
+    ['fileViews', 'switch', 'pdfView', false],
+    ['fileViews', 'switch', 'slidesView', false],
     ['fileViews', 'switch', 'sitePreview', false],
     ['workingState', 'switch', 'uncommitted', true],
     ['workingState', 'switch', 'unsaved', false],
@@ -223,6 +226,9 @@ test('modeRows heads File views after Changes and describes its switches', () =>
     ['Spreadsheet view', 'Excel workbooks as grids, sheet by sheet, with changed cells highlighted.'],
     ['Settings view', 'JSON and YAML files as a list of the settings that changed, with colors as swatches.'],
     ['Notebook view', 'Jupyter notebooks as their cells and outputs, charts included, with changes marked.'],
+    ['Word view', 'Word documents as formatted documents, with their changes marked inline and their pictures shown.'],
+    ['PDF view', 'PDFs as their pages, with unchanged pages folded and changed ones side by side or blended.'],
+    ['Slides view', "PowerPoint decks as each slide's text, tables and pictures, with changes marked."],
     ['Website preview', "A site's pages before and after what's selected, from the folder holding its index.html, in place of the changes."],
   ]);
 });

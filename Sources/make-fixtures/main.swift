@@ -1,5 +1,6 @@
 import Foundation
 import GitCore
+import PDFPages
 import RepoBuilder
 
 let usage = """
@@ -8,8 +9,8 @@ let usage = """
                its work tree after an agent's edits into scripted-edited.json, the Settings page's reply on the
                default settings into settings.json, the modes replies into modes.json, the website repo into
                website.json, the book repo into book.json, its note set into book-notes.json, the data repo into
-               data.json, its note set into data-notes.json, and the folder without git, read through its history,
-               into folder.json.
+               data.json, its note set into data-notes.json, the office repo into office.json, its note set into
+               office-notes.json, and the folder without git, read through its history, into folder.json.
            make-fixtures --from <repo> [--commits <n>] [--name <name>]
                Records a repo's refs, log and newest n commits (default 200) into web/dev-fixtures/<name>.json,
                named after the repo's folder by default.
@@ -71,15 +72,19 @@ final class Recorder {
     }
 
     private let client: GitClient
+    private let pdfs: PDFReader
     private let name: String
     private let root: String
     private let paths: [(real: String, recorded: String)]
     private var entries: [String: Entry] = [:]
     private(set) var failures: [String] = []
+    /// The fingerprints of the pages whose drawing is recorded.
+    var drawnPages: Set<String> = []
 
     /// Records from a client at `root`, `/fixtures/<name>` by default, writing each real folder path in `paths` as its mapped path in the replies.
     init(client: GitClient, name: String, root: String? = nil, paths: [String: String] = [:]) {
         self.client = client
+        self.pdfs = PDFReader(client: client)
         self.name = name
         self.root = root ?? "/fixtures/\(name)"
         self.paths = paths.sorted { $0.key.count > $1.key.count }.map { (real: $0.key, recorded: $0.value) }
@@ -92,7 +97,8 @@ final class Recorder {
         if let entry = entries[key] { return Self.data(of: entry.reply) }
 
         let reply: BridgeReply
-        switch try BridgeRequest.decode(kind: kind, params: params) {
+        let request = try BridgeRequest.decode(kind: kind, params: params)
+        switch request {
         case .repoInfo:
             guard case .success(var data) = BridgeReply.repoInfo(client.repo) else { preconditionFailure("repo info always succeeds") }
             data["root"] = .string(root)
@@ -105,8 +111,10 @@ final class Recorder {
             reply = recordingPaths(inData: await BridgeReply.worktrees(full: full, on: client))
         case .cleanupCandidates:
             reply = recordingPaths(inData: await BridgeReply.cleanupCandidates(on: client))
-        case .git(let request):
-            reply = await BridgeReply.run(request, on: client)
+        case .git(let gitRequest):
+            reply = await BridgeReply.run(gitRequest, on: client)
+        case .pdf, .pdfPage:
+            reply = await pdfs.reply(to: request)
         case .prefs, .setPrefs, .copyText, .takeNavigation, .showWorktree, .setSelection, .sendSelection, .setReview, .sendReview, .takeReplies, .contextMenu,
              .revealInFinder, .link, .agentStatus, .takeAutoFetch, .mode, .setTool, .preview, .previewCommand, .chooseSiteFolder, .screenshot,
              .discardScreenshots, .copyScreenshots, .previewPinMode, .previewPins, .revealSaved, .keptVersions, .setKeptVersions:
@@ -205,11 +213,11 @@ struct Change {
 
 /// The kinds of file the page shows by a view, from a path's extension ignoring case, as `web/js/file-kinds.js` reads them, and website pages.
 enum FileKind {
-    case document, image, page, table, spreadsheet, settings, notebook
+    case document, image, page, table, spreadsheet, settings, notebook, word, slides, pdf
 
-    /// What the page reads to show a file: its whole-file patch, or each side's `content`.
+    /// What the page reads to show a file: its whole-file patch, each side's `content`, or each side's `pdf` and its pages' drawings.
     enum Read {
-        case patch, content
+        case patch, content, pages
     }
 
     init?(path: String) {
@@ -223,6 +231,9 @@ enum FileKind {
         case "xlsx", "xlsm": self = .spreadsheet
         case "json", "jsonc", "yaml", "yml": self = .settings
         case "ipynb": self = .notebook
+        case "docx", "docm": self = .word
+        case "pptx", "pptm": self = .slides
+        case "pdf": self = .pdf
         default: return nil
         }
     }
@@ -230,7 +241,8 @@ enum FileKind {
     var reads: Read {
         switch self {
         case .document, .table, .settings, .notebook: .patch
-        case .image, .page, .spreadsheet: .content
+        case .image, .page, .spreadsheet, .word, .slides: .content
+        case .pdf: .pages
         }
     }
 }
@@ -292,6 +304,9 @@ func recordChanges(of commit: String, against parent: String, with recorder: Rec
         case .content:
             if change.hasOldSide { try await recorder.record("content", ["hash": .string(parent), "path": .string(change.oldPath ?? change.path)]) }
             if change.hasNewSide { try await recorder.record("content", ["hash": hash, "path": .string(change.path)]) }
+        case .pages:
+            if change.hasOldSide { try await recordPages(at: .string(parent), path: change.oldPath ?? change.path, with: recorder) }
+            if change.hasNewSide { try await recordPages(at: hash, path: change.path, with: recorder) }
         case nil: break
         }
         let ids = [change.oldBlob, change.newBlob].filter { !$0.allSatisfy { $0 == "0" } }
@@ -318,6 +333,9 @@ func recordUncommitted(against base: String? = nil, with recorder: Recorder) asy
         case .content:
             if change.hasOldSide { try await recorder.record("content", ["hash": parent, "path": .string(change.oldPath ?? change.path)]) }
             if change.hasNewSide { try await recorder.record("content", ["path": .string(change.path)]) }
+        case .pages:
+            if change.hasOldSide { try await recordPages(at: parent, path: change.oldPath ?? change.path, with: recorder) }
+            if change.hasNewSide { try await recordPages(at: nil, path: change.path, with: recorder) }
         case nil: break
         }
         if !change.oldBlob.allSatisfy({ $0 == "0" }), change.oldMode != "160000" {
@@ -326,9 +344,33 @@ func recordUncommitted(against base: String? = nil, with recorder: Recorder) asy
     }
     for path in untrackedFiles(status) {
         try await recorder.record("untrackedDiff", ["path": .string(path)])
-        if FileKind(path: path)?.reads == .content { try await recorder.record("content", ["path": .string(path)]) }
+        switch FileKind(path: path)?.reads {
+        case .content: try await recorder.record("content", ["path": .string(path)])
+        case .pages: try await recordPages(at: nil, path: path, with: recorder)
+        case .patch, nil: break
+        }
     }
 }
+
+/// Records a PDF's `pdf` reply at a commit, or in the working tree without one, and each page drawn at the recorded width
+/// unless a page with the same fingerprint was drawn before, whose drawing mock mode replays for it.
+@MainActor
+func recordPages(at hash: JSONValue?, path: String, with recorder: Recorder) async throws {
+    var params: [String: JSONValue] = ["path": .string(path)]
+    params["hash"] = hash
+    guard let data = try await recorder.record("pdf", params), data["state"] == .string("pages") else { return }
+    guard case .array(let pages) = data["pages"] else { throw ToolError(description: "The pdf reply for \(path) has no pages.") }
+    for (index, page) in pages.enumerated() {
+        guard case .object(let fields) = page, case .string(let fingerprint) = fields["fingerprint"] else {
+            throw ToolError(description: "Page \(index + 1) of the pdf reply for \(path) has no fingerprint.")
+        }
+        guard recorder.drawnPages.insert(fingerprint).inserted else { continue }
+        try await recorder.record("pdfPage", params.merging(["page": .number(Double(index + 1)), "width": .number(Double(recordedPageWidth))]) { $1 })
+    }
+}
+
+/// The width in pixels each recorded page is drawn at, which mock mode replays at any width.
+let recordedPageWidth = 600
 
 /// Reads the untracked files' paths from `status --porcelain=v2 -z` output, leaving out untracked repositories.
 func untrackedFiles(_ status: String) -> [String] {
@@ -584,6 +626,42 @@ func recordData() async throws {
     print("Wrote \(notesFile.path)")
 }
 
+/// Records the office repo's history and uncommitted changes, with its Word documents' and decks' contents, into the committed fixtures.
+@MainActor
+func recordOffice() async throws {
+    let repo = try OfficeRepo.make()
+    defer { try? repo.remove() }
+    let client = try await isolatedClient(repo)
+    let root = URL(fileURLWithPath: client.repo.root)
+    let recorder = Recorder(client: client, name: "office", paths: [root.path: "/fixtures/office", root.deletingLastPathComponent().path: "/fixtures"])
+
+    try await recorder.record("repoInfo")
+    try await recorder.record("refs")
+    try await recorder.record("tracks")
+    for full in [false, true] { try await recorder.record("worktrees", ["full": .bool(full)]) }
+    let all = try commits(try await recorder.record("log", ["scope": .string("all")]))
+    for commit in all { try await recordCommit(commit, with: recorder) }
+    try await recordUncommitted(with: recorder)
+    // an empty listing, which Product mode's timeline reads
+    try await recorder.record("versions")
+
+    guard recorder.failures.isEmpty else {
+        throw ToolError(description: "Requests failed on the office repo:\n" + recorder.failures.joined(separator: "\n"))
+    }
+    let file = webRoot.appendingPathComponent("test/fixtures/office.json")
+    try recorder.write(to: file)
+    print("Wrote \(file.path)")
+
+    let notesFile = webRoot.appendingPathComponent("test/fixtures/office-notes.json")
+    try writeFixture(try officeNotes(hash: { subject in
+        guard let commit = all.first(where: { $0.subject == subject }) else {
+            throw ToolError(description: "The office repo's log has no commit \"\(subject)\".")
+        }
+        return commit.hash
+    }), to: notesFile)
+    print("Wrote \(notesFile.path)")
+}
+
 /// Records the folder without git's history: its versions, each one's changes against the version before, and the unsaved changes.
 @MainActor
 func recordFolder() async throws {
@@ -707,6 +785,22 @@ func dataNotes(hash: (String) throws -> String) throws -> NoteSet {
     ])
 }
 
+/// The mock note set on the office repo's commits, found by subject: a file note on a Word document, a deck and two PDFs.
+func officeNotes(hash: (String) throws -> String) throws -> NoteSet {
+    func note(_ commit: String, file: String, _ text: String) throws -> Note {
+        try Note(anchor: try NoteAnchor(commit: try CommitHash(hash(commit)), uncommitted: false, base: nil, file: try RepoPath(file), lines: nil), text: text)
+    }
+    return try NoteSet(title: "The office files' changes", notes: [
+        note("Tighten the dental cover wording", file: "policy/wording.docx", "Dental cover now names **cleaning** as excluded, as the vets asked."),
+        note("Refresh the pitch", file: "sales/pitch.pptx", "The *Results* slide stays hidden until Q3's numbers are in."),
+        note(
+            "Update the brochure prices", file: "marketing/brochure.pdf",
+            "The new page 2 introduces dental cover, and the cover band takes the new brand color."
+        ),
+        note("Fix the claim form's address", file: "claims/claim-form.pdf", "Claims now go to the Leeds office."),
+    ])
+}
+
 /// Records the Settings page's `settings` reply on the default settings into the committed fixtures.
 func recordSettings() throws {
     let reply = BridgeReply.success(AgentSettings.defaults.replyData(skillsFailure: nil))
@@ -775,6 +869,7 @@ do {
         try await recordWebsite()
         try await recordBook()
         try await recordData()
+        try await recordOffice()
         try await recordFolder()
         try recordSettings()
         try recordModes()

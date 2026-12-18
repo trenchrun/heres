@@ -59,6 +59,7 @@
             "keptVersions",
             "notebookView",
             "notes",
+            "pdfView",
             "plainReplies",
             "plainStatus",
             "readingView",
@@ -68,11 +69,13 @@
             "screenshots",
             "settingsView",
             "sitePreview",
+            "slidesView",
             "spreadsheetView",
             "svgCompare",
             "tableView",
             "taskCommits",
-            "unsaved"
+            "unsaved",
+            "wordView"
           ],
           "own" : true,
           "reviewInstructions" : "The user asks for replies in plain words, without code, file names or git terms. The user asks you to commit once every comment has its reply."
@@ -181,6 +184,21 @@
                     {
                       "customized" : false,
                       "id" : "notebookView",
+                      "on" : false
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "wordView",
+                      "on" : false
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "pdfView",
+                      "on" : false
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "slidesView",
                       "on" : false
                     },
                     {
@@ -406,6 +424,21 @@
                     {
                       "customized" : false,
                       "id" : "notebookView",
+                      "on" : true
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "wordView",
+                      "on" : true
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "pdfView",
+                      "on" : true
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "slidesView",
                       "on" : true
                     },
                     {

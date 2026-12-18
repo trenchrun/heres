@@ -231,6 +231,43 @@ private func saveCopyParams(name: String = "site-bbbbbbb.zip", extra: [String: J
         #expect { try BridgeRequest.decode(kind: "content", params: params) } throws: { invalidField($0) == field }
     }
 
+    @Test func pdfDecodesAtACommitOrInTheWorkingTree() throws {
+        #expect(try BridgeRequest.decode(kind: "pdf", params: ["hash": hashA, "path": "docs/a.pdf"])
+            == .pdf(at: CommitHash(hashA), path: RepoPath("docs/a.pdf")))
+        #expect(try BridgeRequest.decode(kind: "pdf", params: ["path": "docs/a.pdf"]) == .pdf(at: nil, path: RepoPath("docs/a.pdf")))
+    }
+
+    @Test func pdfPageDecodesAtACommitOrInTheWorkingTreeFromTheFirstToTheLastPageAndWidth() throws {
+        #expect(try BridgeRequest.decode(kind: "pdfPage", params: ["hash": hashA, "path": "a.pdf", "page": 1, "width": 100])
+            == .pdfPage(at: CommitHash(hashA), path: RepoPath("a.pdf"), page: 1, width: 100))
+        #expect(try BridgeRequest.decode(kind: "pdfPage", params: ["path": "a.pdf", "page": 500, "width": 2_400])
+            == .pdfPage(at: nil, path: RepoPath("a.pdf"), page: 500, width: 2_400))
+    }
+
+    @Test(arguments: [
+        (["path": JSONValue.string("a.pdf"), "page": .number(1)], "page"), (["hash": .string("HEAD"), "path": .string("a.pdf")], "hash"),
+        ([:], "path"), (["path": .string("../a.pdf")], "path"),
+    ] as [([String: JSONValue], String)])
+    func pdfRefusalsNameTheField(params: [String: JSONValue], field: String) {
+        #expect { try BridgeRequest.decode(kind: "pdf", params: params) } throws: { invalidField($0) == field }
+    }
+
+    @Test(arguments: [
+        (["scale": JSONValue.number(2)], "scale"), (["page": .number(0)], "page"), (["page": .number(501)], "page"), (["page": .number(1.5)], "page"),
+        (["page": .string("1")], "page"), (["width": .number(99)], "width"), (["width": .number(2_401)], "width"), (["width": .number(600.5)], "width"),
+        (["hash": .string("main")], "hash"),
+    ] as [([String: JSONValue], String)])
+    func pdfPageRefusalsNameTheField(changes: [String: JSONValue], field: String) {
+        let params = ["path": JSONValue.string("a.pdf"), "page": .number(2), "width": .number(600)].merging(changes) { $1 }
+
+        #expect { try BridgeRequest.decode(kind: "pdfPage", params: params) } throws: { invalidField($0) == field }
+    }
+
+    @Test func pdfPageRefusalsNameTheMissingPageAndWidth() {
+        #expect { try BridgeRequest.decode(kind: "pdfPage", params: ["path": "a.pdf", "width": 600]) } throws: { invalidField($0) == "page" }
+        #expect { try BridgeRequest.decode(kind: "pdfPage", params: ["path": "a.pdf", "page": 1]) } throws: { invalidField($0) == "width" }
+    }
+
     @Test func uncommittedDecodes() throws {
         #expect(try BridgeRequest.decode(kind: "uncommitted", params: [:]) == .git(.uncommitted(base: nil)))
     }

@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { findPatch, parsePatch } from '../js/diff-parse.js';
-import { foldItems, itemOfRow, proseDiff, wholeSides } from '../js/prose-diff.js';
+import { foldItems, itemOfRow, leafDiff, leafKey, proseDiff, wholeSides } from '../js/prose-diff.js';
+import { textPatch } from '../js/text-patch.js';
 import { loadFixtures, recordedDiff } from './helpers.js';
 
 const book = loadFixtures('book');
@@ -416,4 +417,146 @@ test('wholeSides is null for a patch with two hunks, and for a binary file', () 
 
   assert.equal(wholeSides(two), null);
   assert.equal(wholeSides({ ...patch(' a'), binary: true, hunks: [] }), null);
+});
+
+const paragraph = (text, runs = [{ text }]) => ({ type: 'paragraph', runs, containers: [] });
+const numbered = (leaves) => leaves.map((leaf, index) => ({ ...leaf, lines: [index + 1, index + 1], paragraph: index * 2 + 1 }));
+const leafItems = (oldLeaves, newLeaves) => leafDiff(numbered(oldLeaves), numbered(newLeaves)).items;
+const leafShape = (list) => list.map((item) => [item.kind, text((item.block ?? item.new).runs)]);
+const first = paragraph('The policy covers vet fees.');
+const last = paragraph('Call us to claim.');
+
+test('leafDiff: equal sides are unchanged, each leaf on its own row', () => {
+  const result = leafDiff(numbered([first, last]), numbered([first, last]));
+
+  assert.deepEqual([result.whole, result.status], [true, 'changed']);
+  assert.deepEqual(shape(result.items), [['unchanged', [0]], ['unchanged', [1]]]);
+});
+
+test('leafDiff: a word change between unchanged leaves is a changed pair with word segments', () => {
+  const [, pair] = leafItems([first, paragraph('We pay within five working days.'), last], [first, paragraph('We pay within four working days.'), last]);
+
+  assert.deepEqual([pair.kind, pair.formatting, pair.rows], ['changed', false, [1, 2]]);
+  assert.deepEqual(marked(pair.segments), [['equal', 'We pay within '], ['delete', 'five'], ['insert', 'four'], ['equal', ' working days.']]);
+});
+
+test('leafDiff: a leaf whose words are equal but whose formatting changed is "Formatting changed"', () => {
+  const plain = paragraph('Routine cleaning is not covered.');
+  const bold = paragraph('', [{ text: 'Routine cleaning is not covered.', strong: true }]);
+  const [, pair] = leafItems([first, plain, last], [first, bold, last]);
+
+  assert.deepEqual([pair.kind, pair.formatting], ['changed', true]);
+  assert.deepEqual(marked(pair.segments), [['equal', 'Routine cleaning is not covered.']]);
+});
+
+test('leafDiff: a heading\'s level change is a formatting change, and a type change is removed and added', () => {
+  const heading = (level) => ({ type: 'heading', level, runs: [{ text: 'Dental cover' }], containers: [] });
+
+  assert.deepEqual(leafShape(leafItems([heading(1), last], [heading(2), last])), [['changed', 'Dental cover'], ['unchanged', 'Call us to claim.']]);
+  assert.deepEqual(leafShape(leafItems([heading(1), last], [paragraph('Dental cover'), last])), [
+    ['removed', 'Dental cover'], ['added', 'Dental cover'], ['unchanged', 'Call us to claim.'],
+  ]);
+});
+
+test('leafDiff: a list whose numbering style changed is a formatting change', () => {
+  const item = (style) => {
+    const list = { type: 'list', ordered: true, start: 1, style };
+    return { type: 'paragraph', runs: [{ text: 'Keep the vet\'s report.' }], containers: [list, { type: 'item', task: null }] };
+  };
+  const [pair] = leafItems([item('i')], [item('a')]);
+
+  assert.deepEqual([pair.kind, pair.formatting], ['changed', true]);
+});
+
+test('leafDiff: a picture whose part\'s CRC changed is a formatting change', () => {
+  const logo = (crc) => paragraph('', [{ text: 'Paws & Claws logo', image: { src: 'word/media/image1.png', title: null, crc } }]);
+  const [pair] = leafItems([logo(1234)], [logo(5678)]);
+
+  assert.deepEqual([pair.kind, pair.formatting], ['changed', true]);
+});
+
+test('leafDiff: a renamed picture shows whole, the old one deleted and the new one inserted, among its paragraph\'s words', () => {
+  const picture = (text, crc) => ({ text, image: { src: 'word/media/image1.png', title: null, crc } });
+  const old = paragraph('', [{ text: 'Our logo: ' }, picture('Paws logo', 1), { text: ' above the address.' }]);
+  const updated = paragraph('', [{ text: 'Our logo: ' }, picture('Paws logo in green', 2), { text: ' above our address.' }]);
+  const [pair] = leafItems([old], [updated]);
+
+  assert.deepEqual(pair.segments, [
+    { op: 'equal', runs: [{ text: 'Our logo: ' }] },
+    { op: 'delete', runs: [picture('Paws logo', 1)] },
+    { op: 'insert', runs: [picture('Paws logo in green', 2)] },
+    { op: 'equal', runs: [{ text: ' above ' }] },
+    { op: 'delete', runs: [{ text: 'the' }] },
+    { op: 'insert', runs: [{ text: 'our' }] },
+    { op: 'equal', runs: [{ text: ' address.' }] },
+  ]);
+});
+
+test('leafDiff: a picture whose name is the same stays whole in its equal words, in a row\'s cells too', () => {
+  const picture = { text: 'Paws logo', image: { src: 'word/media/image1.png', title: null, crc: 1 } };
+  const [pair] = leafItems([paragraph('', [picture, { text: ' Leeds' }])], [paragraph('', [picture, { text: ' York' }])]);
+  const row = (city) => ({ type: 'row', header: false, cells: [[picture], [{ text: city }]], containers: [{ type: 'table', align: [null, null] }] });
+  const [rowPair] = leafItems([row('Leeds')], [row('York')]);
+
+  assert.deepEqual(pair.segments, [
+    { op: 'equal', runs: [picture, { text: ' ' }] },
+    { op: 'delete', runs: [{ text: 'Leeds' }] },
+    { op: 'insert', runs: [{ text: 'York' }] },
+  ]);
+  assert.deepEqual(rowPair.cells[0], [{ op: 'equal', runs: [picture] }]);
+});
+
+test('Rendered Markdown still splits a picture\'s alt text by words', () => {
+  const file = textPatch('![Paws logo](logo.png)\n', '![Paws logo in green](logo.png)\n');
+  const [pair] = proseDiff(file, 'markdown').items;
+
+  assert.deepEqual(pair.segments.map(({ op, runs }) => [op, runs.map((run) => run.text).join('')]), [['equal', 'Paws logo'], ['insert', ' in green']]);
+});
+
+test('leafDiff: removed and added leaves between unchanged ones pair when their words are alike, else stay removed and added', () => {
+  const alike = leafItems([first, paragraph('Lines are open 8am to 6pm, Monday to Friday.'), last],
+    [first, paragraph('Lines are open 8am to 8pm, Monday to Saturday.'), last]);
+  const unlike = leafItems([first, paragraph('Our phone lines are open 8am to 6pm, Monday to Friday.'), last],
+    [first, paragraph('Chat with us in the app at any time, day or night.'), last]);
+
+  assert.deepEqual(alike.map((item) => item.kind), ['unchanged', 'changed', 'unchanged']);
+  assert.deepEqual(leafShape(unlike), [
+    ['unchanged', 'The policy covers vet fees.'],
+    ['removed', 'Our phone lines are open 8am to 6pm, Monday to Friday.'],
+    ['added', 'Chat with us in the app at any time, day or night.'],
+    ['unchanged', 'Call us to claim.'],
+  ]);
+});
+
+test('leafDiff: a leaf that moved shows as removed from its old place and added in its new one', () => {
+  const [a, b, c] = ['One.', 'Two.', 'Three.'].map((words) => paragraph(words));
+
+  assert.deepEqual(leafShape(leafItems([a, b, c], [b, c, a])), [['removed', 'One.'], ['unchanged', 'Two.'], ['unchanged', 'Three.'], ['added', 'One.']]);
+});
+
+test('leafDiff: a null old side is added, and a null new side removed', () => {
+  const added = leafDiff(null, numbered([first, last]));
+  const removed = leafDiff(numbered([first]), null);
+
+  assert.deepEqual([added.status, shape(added.items)], ['added', [['added', [0]], ['added', [1]]]]);
+  assert.deepEqual([removed.status, shape(removed.items)], ['removed', [['removed', [0]]]]);
+});
+
+test('leafDiff: each item\'s rows are the synthetic patch\'s rows, which foldItems keeps open', () => {
+  const leaves = Array.from({ length: 12 }, (_, index) => paragraph(`Paragraph ${index + 1}.`));
+  const changed = leaves.with(11, paragraph('Paragraph twelve.'));
+  const result = leafDiff(numbered(leaves), numbered(changed)).items;
+
+  assert.deepEqual(folds(foldItems(result)), [0, 1, [2, 3, 4, 5, 6, 7, 8], 9, 10, 11]);
+  assert.deepEqual(folds(foldItems(result, [5])), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+});
+
+test('leafKey is the same for equal leaves at other positions, with other paragraph numbers and list starts', () => {
+  const item = (start, lines, number) => ({
+    type: 'paragraph', runs: [{ text: 'Cosmetic treatment' }], containers: [{ type: 'list', ordered: true, start, style: 'A' }, { type: 'item', task: null }],
+    lines, paragraph: number,
+  });
+
+  assert.equal(leafKey(item(3, [4, 4], 7)), leafKey(item(2, [9, 9], 12)));
+  assert.notEqual(leafKey(item(3, [4, 4], 7)), leafKey({ ...item(3, [4, 4], 7), runs: [{ text: 'Cosmetic treatment', em: true }] }));
 });

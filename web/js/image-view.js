@@ -47,7 +47,7 @@ export function createImageView(root, { onLayoutChange = () => {} } = {}) {
   };
 }
 
-/** One image comparison (`compareState`'s added, removed or changed) as a node in `layout`, with the layout control that reports to `onLayoutChange`. */
+/** An image comparison (`compareState`'s added, removed or changed) in `layout`, its control reporting to `onLayoutChange`; a side's `caption` shows as is. */
 export function compareNode(compare, { layout, words, onLayoutChange }) {
   const sides = compare.state === 'changed' ? [compare.old, compare.new] : [compare.side];
   const images = sides.map((side) => {
@@ -97,7 +97,7 @@ function figure(image, side, label) {
   const frame = element('div', 'image-frame checkerboard');
   frame.append(image);
   const caption = element('figcaption', 'image-caption');
-  caption.append(element('span', 'image-label', label), element('span', 'image-details', formatSize(side.size)));
+  caption.append(element('span', 'image-label', label), element('span', 'image-details', details(side)));
   node.append(frame, caption);
   return node;
 }
@@ -116,7 +116,7 @@ function blend(images, sides, words) {
   });
   const controls = element('div', 'image-blend-controls');
   const [before, after] = [words.images.before, words.images.after].map((label) => element('span', 'image-label', label));
-  const [beforeSize, afterSize] = sides.map((side) => element('span', 'image-details', formatSize(side.size)));
+  const [beforeSize, afterSize] = sides.map((side) => element('span', 'image-details', details(side)));
   controls.append(before, beforeSize, slider, after, afterSize);
   node.append(controls, box);
   return node;
@@ -139,11 +139,15 @@ function fitBlend(node, images) {
   });
 }
 
-// a decoded image's dimensions join its size in its caption, or the blend's controls
+function details(side) {
+  return side.caption ?? formatSize(side.size);
+}
+
+// a decoded image's dimensions join its size in its caption, or the blend's controls, unless the side has its own caption
 function describe(node, at, image, side) {
-  const details = node.querySelectorAll('.image-details')[at];
-  if (details === undefined || image.naturalWidth === 0) return;
-  details.textContent = `${image.naturalWidth} × ${image.naturalHeight} · ${formatSize(side.size)}`;
+  const shown = node.querySelectorAll('.image-details')[at];
+  if (shown === undefined || image.naturalWidth === 0 || side.caption !== undefined) return;
+  shown.textContent = `${image.naturalWidth} × ${image.naturalHeight} · ${formatSize(side.size)}`;
 }
 
 function naturalSize(image) {
@@ -153,7 +157,7 @@ function naturalSize(image) {
 function undecodable(sides, words) {
   const view = element('div', 'diff-state');
   view.append(element('div', 'diff-state-title', words.images.undecodable));
-  view.append(element('div', 'diff-state-detail', sides.map((side) => formatSize(side.size)).join(' → ')));
+  view.append(element('div', 'diff-state-detail', sides.map(details).join(' → ')));
   return view;
 }
 

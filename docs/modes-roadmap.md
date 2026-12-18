@@ -71,7 +71,7 @@ Renderers, shared by both modes, run in the web view with no dependency:
 | Settings: JSON, YAML | changes by key in plain words, such as "prices › cats: 12 → 14", with colors as swatches |
 | Notebooks: `.ipynb` | cells and their outputs, charts included |
 | Images, SVG | side by side, and a slider that blends the two versions |
-| PDFs | pages side by side, as the web view renders them |
+| PDFs | pages paired, changed ones side by side or blended, drawn by the app with PDFKit |
 | Slides: `.pptx` | each slide's text and images |
 | A site's pages | [the page before and after](#website-previews) |
 | Code | the agent's explanation, the text the software shows, and its settings, with the line diff collapsed: see [Software that isn't a website](#software-that-isnt-a-website) |
