@@ -10,7 +10,8 @@ let usage = """
                default settings into settings.json, the modes replies into modes.json, the website repo into
                website.json, the book repo into book.json, its note set into book-notes.json, the data repo into
                data.json, its note set into data-notes.json, the office repo into office.json, its note set into
-               office-notes.json, and the folder without git, read through its history, into folder.json.
+               office-notes.json, the app repo into app.json, its note set into app-notes.json, and the folder without
+               git, read through its history, into folder.json.
            make-fixtures --from <repo> [--commits <n>] [--name <name>]
                Records a repo's refs, log and newest n commits (default 200) into web/dev-fixtures/<name>.json,
                named after the repo's folder by default.
@@ -211,9 +212,10 @@ struct Change {
     }
 }
 
-/// The kinds of file the page shows by a view, from a path's extension ignoring case, as `web/js/file-kinds.js` reads them, and website pages.
+/// The kinds of file the page shows by a view, from a path's extension ignoring case, as `web/js/file-kinds.js` reads them, website pages,
+/// and Android's string resources by their whole path.
 enum FileKind {
-    case document, image, page, table, spreadsheet, settings, notebook, word, slides, pdf
+    case document, image, page, table, spreadsheet, settings, notebook, word, slides, pdf, code, translations
 
     /// What the page reads to show a file: its whole-file patch, each side's `content`, or each side's `pdf` and its pages' drawings.
     enum Read {
@@ -221,7 +223,15 @@ enum FileKind {
     }
 
     init?(path: String) {
-        let name = path.split(separator: "/").last ?? ""
+        let components = path.split(separator: "/")
+        let name = components.last ?? ""
+        if name == "strings.xml", components.count >= 3, components[components.count - 3] == "res" {
+            let folder = components[components.count - 2]
+            if folder == "values" || folder.hasPrefix("values-") {
+                self = .translations
+                return
+            }
+        }
         guard let dot = name.lastIndex(of: "."), dot != name.startIndex else { return nil }
         switch name[name.index(after: dot)...].lowercased() {
         case "md", "markdown", "mdown", "mkd", "mkdn", "txt", "text": self = .document
@@ -234,13 +244,15 @@ enum FileKind {
         case "docx", "docm": self = .word
         case "pptx", "pptm": self = .slides
         case "pdf": self = .pdf
+        case "js", "mjs", "cjs", "jsx", "ts", "mts", "cts", "tsx", "py", "swift", "kt", "kts": self = .code
+        case "strings", "xcstrings": self = .translations
         default: return nil
         }
     }
 
     var reads: Read {
         switch self {
-        case .document, .table, .settings, .notebook: .patch
+        case .document, .table, .settings, .notebook, .code, .translations: .patch
         case .image, .page, .spreadsheet, .word, .slides: .content
         case .pdf: .pages
         }
@@ -662,6 +674,40 @@ func recordOffice() async throws {
     print("Wrote \(notesFile.path)")
 }
 
+/// Records the app repo's history and uncommitted changes, with its code and translation files' whole-file patches, into the committed fixtures.
+@MainActor
+func recordApp() async throws {
+    let repo = try AppRepo.make()
+    defer { try? repo.remove() }
+    let client = try await isolatedClient(repo)
+    let root = URL(fileURLWithPath: client.repo.root)
+    let recorder = Recorder(client: client, name: "app", paths: [root.path: "/fixtures/app", root.deletingLastPathComponent().path: "/fixtures"])
+
+    try await recorder.record("repoInfo")
+    try await recorder.record("refs")
+    try await recorder.record("tracks")
+    for full in [false, true] { try await recorder.record("worktrees", ["full": .bool(full)]) }
+    let all = try commits(try await recorder.record("log", ["scope": .string("all")]))
+    for commit in all { try await recordCommit(commit, with: recorder) }
+    try await recordUncommitted(with: recorder)
+    // an empty listing, which Product mode's timeline reads
+    try await recorder.record("versions")
+
+    guard recorder.failures.isEmpty else {
+        throw ToolError(description: "Requests failed on the app repo:\n" + recorder.failures.joined(separator: "\n"))
+    }
+    let file = webRoot.appendingPathComponent("test/fixtures/app.json")
+    try recorder.write(to: file)
+    print("Wrote \(file.path)")
+
+    let notesFile = webRoot.appendingPathComponent("test/fixtures/app-notes.json")
+    try writeFixture(try appNotes(hash: { subject in
+        guard let commit = all.first(where: { $0.subject == subject }) else { throw ToolError(description: "The app repo's log has no commit \"\(subject)\".") }
+        return commit.hash
+    }), to: notesFile)
+    print("Wrote \(notesFile.path)")
+}
+
 /// Records the folder without git's history: its versions, each one's changes against the version before, and the unsaved changes.
 @MainActor
 func recordFolder() async throws {
@@ -801,6 +847,24 @@ func officeNotes(hash: (String) throws -> String) throws -> NoteSet {
     ])
 }
 
+/// The mock note set on the app repo's commits, found by subject: notes on texts, on code without text, on a translation and on a whole file.
+func appNotes(hash: (String) throws -> String) throws -> NoteSet {
+    func note(_ commit: String, file: String, lines: String? = nil, _ text: String) throws -> Note {
+        let anchor = try NoteAnchor(
+            commit: try CommitHash(hash(commit)), uncommitted: false, base: nil, file: try RepoPath(file), lines: try lines.map { try LineRange($0, side: .new) }
+        )
+        return try Note(anchor: anchor, text: text)
+    }
+    let renewalView = "ios/PetCover/RenewalView.swift"
+    return try NoteSet(title: "The app's changes", notes: [
+        note("Friendlier renewal reminder", file: renewalView, lines: "20", "The reminder now leads with the good news."),
+        note("Friendlier renewal reminder", file: renewalView, lines: "13", "The date now comes from the plan, not the phone's clock."),
+        note("Add German translations", file: "android/app/src/main/res/values-de/strings.xml", lines: "5", "*Verlängern* matches the German website."),
+        note("Refactor the price calculation", file: "web/src/api.ts", lines: "17-19", "Prices round once, at the end."),
+        note("Rename the quote button", file: "ios/PetCover/Localizable.xcstrings", "The old key stays until the next release."),
+    ])
+}
+
 /// Records the Settings page's `settings` reply on the default settings into the committed fixtures.
 func recordSettings() throws {
     let reply = BridgeReply.success(AgentSettings.defaults.replyData(skillsFailure: nil))
@@ -870,6 +934,7 @@ do {
         try await recordBook()
         try await recordData()
         try await recordOffice()
+        try await recordApp()
         try await recordFolder()
         try recordSettings()
         try recordModes()

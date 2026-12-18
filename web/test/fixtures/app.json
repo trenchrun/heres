@@ -1,0 +1,1509 @@
+{
+  "name" : "app",
+  "requests" : [
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "0b8b900332d43a05696dba43262fd19822be3c2c",
+          "f177ef3f9b13bf9606ab916e55bfb5d4fffb59a8"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "0b8b900332d43a05696dba43262fd19822be3c2c blob 775\nf177ef3f9b13bf9606ab916e55bfb5d4fffb59a8 blob 810\n",
+          "small" : "0b8b900332d43a05696dba43262fd19822be3c2c blob 775\n\"\"\"Renewal reminder emails for PetCover customers.\"\"\"\n\nimport logging\n\nfrom .mail import send, _\n\nlogger = logging.getLogger(__name__)\n\nSUBJECT = \"Your pet's cover is ending soon\"\nTEMPLATES = r\"templates\\emails\"\nSIGNATURE = b\"PetCover Ltd\"\n\n\ndef send_reminder(customer, payload):\n    \"\"\"Send the renewal reminder to one customer.\"\"\"\n    if payload[\"plan\"] == \"basic\":\n        return\n    status = payload[\"status\"]\n    if status == \"active\":\n        body = f\"\"\"Hi {customer.name},\n\nYour cover for {customer.pet} ends on {customer.renews_on}. Renew today to keep it as it is.\nYour reference is {{{customer.reference}}}.\n\nThe PetCover team\"\"\"\n        send(customer.email, SUBJECT, body)\n        logger.info(\"Sent a reminder to %s\", customer.email)\n    print(_(\"Reminder sent\"))\n\nf177ef3f9b13bf9606ab916e55bfb5d4fffb59a8 blob 810\n\"\"\"Renewal reminder emails for PetCover customers.\"\"\"\n\nimport logging\n\nfrom .mail import send, _\n\nlogger = logging.getLogger(__name__)\n\nSUBJECT = \"Good news: you can renew your pet's cover\"\nTEMPLATES = r\"templates\\emails\"\nSIGNATURE = b\"PetCover Ltd\"\n\n\ndef send_reminder(customer, payload):\n    \"\"\"Email one customer their renewal reminder.\"\"\"\n    if payload[\"plan\"] == \"basic\":\n        return\n    status = payload[\"status\"]\n    if status == \"active\":\n        body = f\"\"\"Hi {customer.name},\n\nGood news: {customer.pet} can stay covered for another year. Renew by {customer.renews_on} and nothing changes.\nYour reference is {{{customer.reference}}}.\n\nThe PetCover team\"\"\"\n        send(customer.email, SUBJECT, body)\n        logger.info(\"Renewal reminder sent to %s\", customer.email)\n    print(_(\"Reminder sent\"))\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "0b8b900332d43a05696dba43262fd19822be3c2c"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "0b8b900332d43a05696dba43262fd19822be3c2c blob 775\n",
+          "small" : "0b8b900332d43a05696dba43262fd19822be3c2c blob 775\n\"\"\"Renewal reminder emails for PetCover customers.\"\"\"\n\nimport logging\n\nfrom .mail import send, _\n\nlogger = logging.getLogger(__name__)\n\nSUBJECT = \"Your pet's cover is ending soon\"\nTEMPLATES = r\"templates\\emails\"\nSIGNATURE = b\"PetCover Ltd\"\n\n\ndef send_reminder(customer, payload):\n    \"\"\"Send the renewal reminder to one customer.\"\"\"\n    if payload[\"plan\"] == \"basic\":\n        return\n    status = payload[\"status\"]\n    if status == \"active\":\n        body = f\"\"\"Hi {customer.name},\n\nYour cover for {customer.pet} ends on {customer.renews_on}. Renew today to keep it as it is.\nYour reference is {{{customer.reference}}}.\n\nThe PetCover team\"\"\"\n        send(customer.email, SUBJECT, body)\n        logger.info(\"Sent a reminder to %s\", customer.email)\n    print(_(\"Reminder sent\"))\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "1846355bfa531903b36eb9610a8b39f08834f48d",
+          "f4fcc151b5fd90cc90512f3147b8218254a06d48"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "1846355bfa531903b36eb9610a8b39f08834f48d blob 2063\nf4fcc151b5fd90cc90512f3147b8218254a06d48 blob 3675\n",
+          "small" : ""
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "1846355bfa531903b36eb9610a8b39f08834f48d"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "1846355bfa531903b36eb9610a8b39f08834f48d blob 2063\n",
+          "small" : ""
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "1c0f66ff9067d85f86573d341d15d7eeaa577666"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "1c0f66ff9067d85f86573d341d15d7eeaa577666 blob 108\n",
+          "small" : "1c0f66ff9067d85f86573d341d15d7eeaa577666 blob 108\n# PetCover\n\nThe PetCover app for iOS, Android and the web, and the server that sends its renewal reminders.\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "2ee6a24b5700b8a6e3d6bb8aaf73e58f0fa58374"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "2ee6a24b5700b8a6e3d6bb8aaf73e58f0fa58374 blob 1919\n",
+          "small" : ""
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "3168dc2e96c9ac1ea2739391c99b8415624470cb",
+          "6e1e83ed6cccc6bcb5534274eff6f3752dc584e5"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "3168dc2e96c9ac1ea2739391c99b8415624470cb blob 338\n6e1e83ed6cccc6bcb5534274eff6f3752dc584e5 blob 303\n",
+          "small" : "3168dc2e96c9ac1ea2739391c99b8415624470cb blob 338\nfrom decimal import Decimal, ROUND_HALF_UP\n\n\ndef monthly_price(yearly, months):\n    if months <= 0:\n        raise ValueError(\"A plan needs at least one month.\")\n    monthly = round_price(Decimal(yearly)) / months\n    return round_price(monthly)\n\n\ndef round_price(value):\n    return value.quantize(Decimal(\"0.01\"), rounding=ROUND_HALF_UP)\n\n6e1e83ed6cccc6bcb5534274eff6f3752dc584e5 blob 303\nfrom decimal import Decimal, ROUND_HALF_UP\n\n\ndef monthly_price(yearly, months):\n    if months <= 0:\n        raise ValueError(\"A plan needs at least one month.\")\n    return round_price(Decimal(yearly) / months)\n\n\ndef round_price(value):\n    return value.quantize(Decimal(\"0.01\"), rounding=ROUND_HALF_UP)\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "3168dc2e96c9ac1ea2739391c99b8415624470cb"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "3168dc2e96c9ac1ea2739391c99b8415624470cb blob 338\n",
+          "small" : "3168dc2e96c9ac1ea2739391c99b8415624470cb blob 338\nfrom decimal import Decimal, ROUND_HALF_UP\n\n\ndef monthly_price(yearly, months):\n    if months <= 0:\n        raise ValueError(\"A plan needs at least one month.\")\n    monthly = round_price(Decimal(yearly)) / months\n    return round_price(monthly)\n\n\ndef round_price(value):\n    return value.quantize(Decimal(\"0.01\"), rounding=ROUND_HALF_UP)\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "54d3ef478dad9aed005de06252a31fd04d6e6594",
+          "deb74442b23e292abd6997757a8d63d5820bd1e8"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "54d3ef478dad9aed005de06252a31fd04d6e6594 blob 864\ndeb74442b23e292abd6997757a8d63d5820bd1e8 blob 866\n",
+          "small" : "54d3ef478dad9aed005de06252a31fd04d6e6594 blob 864\nimport { useState } from \"react\";\nimport { fetchQuote } from \"./api\";\nimport \"./pricing.css\";\n\ntype Plan = \"basic\" | \"plus\" | \"premium\";\n\nconst first = <T,>(items: T[]): T | undefined => items[0];\n\nexport function Pricing({ count, plans }: { count: number; plans: Plan[] }) {\n  const [plan, setPlan] = useState<Plan>(first(plans) ?? \"basic\");\n\n  return (\n    <section className=\"pricing flex items-center\">\n      <h1>Cover for every pet</h1>\n      <img src=\"/images/dog.png\" alt=\"A happy dog in the park\" />\n      <p>{count} pets covered</p>\n      <p>Hello <b>there</b>, welcome</p>\n      <p>\n        Pick a plan <PlanPicker value={plan} onChange={setPlan} /> for cats &amp; dogs.\n      </p>\n      <button className=\"btn btn-primary\" onClick={() => fetchQuote(plan)} aria-label=\"Get a quote for your pet\">\n        Get a quote\n      </button>\n    </section>\n  );\n}\n\ndeb74442b23e292abd6997757a8d63d5820bd1e8 blob 866\nimport { useState } from \"react\";\nimport { fetchQuote } from \"./api\";\nimport \"./pricing.css\";\n\ntype Plan = \"basic\" | \"plus\" | \"premium\";\n\nconst first = <T,>(items: T[]): T | undefined => items[0];\n\nexport function Pricing({ count, plans }: { count: number; plans: Plan[] }) {\n  const [plan, setPlan] = useState<Plan>(first(plans) ?? \"basic\");\n\n  return (\n    <section className=\"pricing flex items-center\">\n      <h1>Cover for every pet</h1>\n      <img src=\"/images/dog.png\" alt=\"A happy dog in the park\" />\n      <p>{count} pets covered</p>\n      <p>Hello <b>there</b>, welcome</p>\n      <p>\n        Pick a plan <PlanPicker value={plan} onChange={setPlan} /> for cats &amp; dogs.\n      </p>\n      <button className=\"btn btn-accent\" onClick={() => fetchQuote(plan)} aria-label=\"See the price for your pet\">\n        See my price\n      </button>\n    </section>\n  );\n}\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "54d3ef478dad9aed005de06252a31fd04d6e6594"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "54d3ef478dad9aed005de06252a31fd04d6e6594 blob 864\n",
+          "small" : "54d3ef478dad9aed005de06252a31fd04d6e6594 blob 864\nimport { useState } from \"react\";\nimport { fetchQuote } from \"./api\";\nimport \"./pricing.css\";\n\ntype Plan = \"basic\" | \"plus\" | \"premium\";\n\nconst first = <T,>(items: T[]): T | undefined => items[0];\n\nexport function Pricing({ count, plans }: { count: number; plans: Plan[] }) {\n  const [plan, setPlan] = useState<Plan>(first(plans) ?? \"basic\");\n\n  return (\n    <section className=\"pricing flex items-center\">\n      <h1>Cover for every pet</h1>\n      <img src=\"/images/dog.png\" alt=\"A happy dog in the park\" />\n      <p>{count} pets covered</p>\n      <p>Hello <b>there</b>, welcome</p>\n      <p>\n        Pick a plan <PlanPicker value={plan} onChange={setPlan} /> for cats &amp; dogs.\n      </p>\n      <button className=\"btn btn-primary\" onClick={() => fetchQuote(plan)} aria-label=\"Get a quote for your pet\">\n        Get a quote\n      </button>\n    </section>\n  );\n}\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "5bab6d58f9e8c3cc0ca5126c1559bdfe2f8fd1ec",
+          "e167ab414344f4552ce0650766b6130a3f262b17"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "5bab6d58f9e8c3cc0ca5126c1559bdfe2f8fd1ec blob 1018\ne167ab414344f4552ce0650766b6130a3f262b17 blob 984\n",
+          "small" : "5bab6d58f9e8c3cc0ca5126c1559bdfe2f8fd1ec blob 1018\nimport { round } from \"./money\";\n\nexport type Quote = { plan: string; monthly: number; status: \"paid\" | \"due\" };\n\nconst base = `${location.origin}/api`;\nconst pricePattern = /\"price\":\\s*(\\d+)/;\n\nexport async function fetchQuote(plan: string): Promise<Quote> {\n  const response = await fetch(\"/api/quote\", { method: \"POST\", body: JSON.stringify({ plan }) });\n  if (!response.ok) {\n    console.error(\"Quote request failed\", response.status);\n    throw new Error(\"We couldn't get a price right now. Please try again.\");\n  }\n  return parse<Quote>(await response.json());\n}\n\nexport function monthlyPrice(yearly: number, months: number): number {\n  const monthly = round(yearly) / months;\n  return round(monthly);\n}\n\nexport function isPaid(quote: Quote): boolean {\n  return quote.status === \"paid\";\n}\n\nexport const headers = { \"Content-Type\": \"application/json\", Accept: \"application/json\" };\n\nexport const labels = { plan: \"Your plan\", monthly: \"Per month\" };\n\nfunction parse<T>(value: unknown): T {\n  return value as T;\n}\n\ne167ab414344f4552ce0650766b6130a3f262b17 blob 984\nimport { round } from \"./money\";\n\nexport type Quote = { plan: string; monthly: number; status: \"paid\" | \"due\" };\n\nconst base = `${location.origin}/api`;\nconst pricePattern = /\"price\":\\s*(\\d+)/;\n\nexport async function fetchQuote(plan: string): Promise<Quote> {\n  const response = await fetch(\"/api/quote\", { method: \"POST\", body: JSON.stringify({ plan }) });\n  if (!response.ok) {\n    console.error(\"Quote request failed\", response.status);\n    throw new Error(\"We couldn't get a price right now. Please try again.\");\n  }\n  return parse<Quote>(await response.json());\n}\n\nexport function monthlyPrice(yearly: number, months: number): number {\n  return round(yearly / months);\n}\n\nexport function isPaid(quote: Quote): boolean {\n  return quote.status === \"paid\";\n}\n\nexport const headers = { \"Content-Type\": \"application/json\", Accept: \"application/json\" };\n\nexport const labels = { plan: \"Your plan\", monthly: \"Per month\" };\n\nfunction parse<T>(value: unknown): T {\n  return value as T;\n}\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "5bab6d58f9e8c3cc0ca5126c1559bdfe2f8fd1ec"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "5bab6d58f9e8c3cc0ca5126c1559bdfe2f8fd1ec blob 1018\n",
+          "small" : "5bab6d58f9e8c3cc0ca5126c1559bdfe2f8fd1ec blob 1018\nimport { round } from \"./money\";\n\nexport type Quote = { plan: string; monthly: number; status: \"paid\" | \"due\" };\n\nconst base = `${location.origin}/api`;\nconst pricePattern = /\"price\":\\s*(\\d+)/;\n\nexport async function fetchQuote(plan: string): Promise<Quote> {\n  const response = await fetch(\"/api/quote\", { method: \"POST\", body: JSON.stringify({ plan }) });\n  if (!response.ok) {\n    console.error(\"Quote request failed\", response.status);\n    throw new Error(\"We couldn't get a price right now. Please try again.\");\n  }\n  return parse<Quote>(await response.json());\n}\n\nexport function monthlyPrice(yearly: number, months: number): number {\n  const monthly = round(yearly) / months;\n  return round(monthly);\n}\n\nexport function isPaid(quote: Quote): boolean {\n  return quote.status === \"paid\";\n}\n\nexport const headers = { \"Content-Type\": \"application/json\", Accept: \"application/json\" };\n\nexport const labels = { plan: \"Your plan\", monthly: \"Per month\" };\n\nfunction parse<T>(value: unknown): T {\n  return value as T;\n}\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "7c9a15d2b48873ca292d090c4352efc4a2b45314",
+          "968d8f34e314f3d58fbda3acdc0b5c10f6e617a9"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "7c9a15d2b48873ca292d090c4352efc4a2b45314 blob 1002\n968d8f34e314f3d58fbda3acdc0b5c10f6e617a9 blob 1005\n",
+          "small" : "7c9a15d2b48873ca292d090c4352efc4a2b45314 blob 1002\n<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<resources xmlns:xliff=\"urn:oasis:names:tc:xliff:document:1.2\">\n    <string name=\"renew_title\">Zeit zum Verlängern</string>\n    <string name=\"renew_reminder\">Ihr Schutz für <xliff:g id=\"pet\" example=\"Biscuit\">%1$s</xliff:g> endet bald.</string>\n    <string name=\"renew_button\">Verlängern</string>\n    <string name=\"quote_button\">Angebot anfordern</string>\n    <string name=\"terms_intro\">Lesen Sie die \\\"Versicherungsbedingungen\\\", bevor Sie verlängern.\\nSie erklären, was enthalten ist.</string>\n    <string name=\"welcome\">\"  Willkommen zurück!  \"</string>\n    <string name=\"plan_highlight\">Mit <b>Tierarztbesuchen</b> und Zahnpflege</string>\n    <plurals name=\"pets_covered\">\n        <item quantity=\"one\">%d Tier versichert</item>\n        <item quantity=\"other\">%d Tiere versichert</item>\n    </plurals>\n    <string-array name=\"plan_names\">\n        <item>Basis</item>\n        <item>Plus</item>\n        <item>Premium</item>\n    </string-array>\n</resources>\n\n968d8f34e314f3d58fbda3acdc0b5c10f6e617a9 blob 1005\n<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<resources xmlns:xliff=\"urn:oasis:names:tc:xliff:document:1.2\">\n    <string name=\"renew_title\">Zeit zum Verlängern</string>\n    <string name=\"renew_reminder\">Ihr Schutz für <xliff:g id=\"pet\" example=\"Biscuit\">%1$s</xliff:g> endet bald.</string>\n    <string name=\"renew_button\">Verlängern</string>\n    <string name=\"quote_button\">Meinen Preis ansehen</string>\n    <string name=\"terms_intro\">Lesen Sie die \\\"Versicherungsbedingungen\\\", bevor Sie verlängern.\\nSie erklären, was enthalten ist.</string>\n    <string name=\"welcome\">\"  Willkommen zurück!  \"</string>\n    <string name=\"plan_highlight\">Mit <b>Tierarztbesuchen</b> und Zahnpflege</string>\n    <plurals name=\"pets_covered\">\n        <item quantity=\"one\">%d Tier versichert</item>\n        <item quantity=\"other\">%d Tiere versichert</item>\n    </plurals>\n    <string-array name=\"plan_names\">\n        <item>Basis</item>\n        <item>Plus</item>\n        <item>Premium</item>\n    </string-array>\n</resources>\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "7c9a15d2b48873ca292d090c4352efc4a2b45314"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "7c9a15d2b48873ca292d090c4352efc4a2b45314 blob 1002\n",
+          "small" : "7c9a15d2b48873ca292d090c4352efc4a2b45314 blob 1002\n<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<resources xmlns:xliff=\"urn:oasis:names:tc:xliff:document:1.2\">\n    <string name=\"renew_title\">Zeit zum Verlängern</string>\n    <string name=\"renew_reminder\">Ihr Schutz für <xliff:g id=\"pet\" example=\"Biscuit\">%1$s</xliff:g> endet bald.</string>\n    <string name=\"renew_button\">Verlängern</string>\n    <string name=\"quote_button\">Angebot anfordern</string>\n    <string name=\"terms_intro\">Lesen Sie die \\\"Versicherungsbedingungen\\\", bevor Sie verlängern.\\nSie erklären, was enthalten ist.</string>\n    <string name=\"welcome\">\"  Willkommen zurück!  \"</string>\n    <string name=\"plan_highlight\">Mit <b>Tierarztbesuchen</b> und Zahnpflege</string>\n    <plurals name=\"pets_covered\">\n        <item quantity=\"one\">%d Tier versichert</item>\n        <item quantity=\"other\">%d Tiere versichert</item>\n    </plurals>\n    <string-array name=\"plan_names\">\n        <item>Basis</item>\n        <item>Plus</item>\n        <item>Premium</item>\n    </string-array>\n</resources>\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "97d568606a56831117e21c68823042acda2e44f3",
+          "4d6441bd8e8fc047a5c0de468df9c1d82a2a1bb2"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "97d568606a56831117e21c68823042acda2e44f3 blob 551\n4d6441bd8e8fc047a5c0de468df9c1d82a2a1bb2 blob 563\n",
+          "small" : "97d568606a56831117e21c68823042acda2e44f3 blob 551\nconst { formatDate } = require(\"./dates\");\n\nconst css = String.raw;\nconst styles = css`\n  .reminder { padding: 8px; }\n`;\n\nfunction remind(pet, renewsOn) {\n  const el = document.getElementById(\"reminder\");\n  el.className = \"reminder visible\";\n  if (localStorage.getItem(\"reminder-dismissed\")) return;\n  alert(`${pet.name}'s cover ends on ${formatDate(renewsOn)}. Renew now to stay covered.`);\n}\n\nfunction confirmCancel() {\n  return confirm(\"Cancel your pet's cover? You can rejoin at any time.\");\n}\n\nmodule.exports = { remind, confirmCancel, styles };\n\n4d6441bd8e8fc047a5c0de468df9c1d82a2a1bb2 blob 563\nconst { formatDate } = require(\"./dates\");\n\nconst css = String.raw;\nconst styles = css`\n  .reminder { padding: 8px; }\n`;\n\nfunction remind(pet, renewsOn) {\n  const el = document.getElementById(\"reminder\");\n  el.className = \"reminder visible\";\n  if (localStorage.getItem(\"reminder-dismissed\")) return;\n  alert(`Good news: ${pet.name} can stay covered for another year. Renew by ${formatDate(renewsOn)}.`);\n}\n\nfunction confirmCancel() {\n  return confirm(\"Cancel your pet's cover? You can rejoin at any time.\");\n}\n\nmodule.exports = { remind, confirmCancel, styles };\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "97d568606a56831117e21c68823042acda2e44f3"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "97d568606a56831117e21c68823042acda2e44f3 blob 551\n",
+          "small" : "97d568606a56831117e21c68823042acda2e44f3 blob 551\nconst { formatDate } = require(\"./dates\");\n\nconst css = String.raw;\nconst styles = css`\n  .reminder { padding: 8px; }\n`;\n\nfunction remind(pet, renewsOn) {\n  const el = document.getElementById(\"reminder\");\n  el.className = \"reminder visible\";\n  if (localStorage.getItem(\"reminder-dismissed\")) return;\n  alert(`${pet.name}'s cover ends on ${formatDate(renewsOn)}. Renew now to stay covered.`);\n}\n\nfunction confirmCancel() {\n  return confirm(\"Cancel your pet's cover? You can rejoin at any time.\");\n}\n\nmodule.exports = { remind, confirmCancel, styles };\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "aef8171b37c670fff599ae688217a941fbdb36ba",
+          "3f052b0d208454eb25c8afc8ea6ada236eeaf513"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "aef8171b37c670fff599ae688217a941fbdb36ba blob 303\n3f052b0d208454eb25c8afc8ea6ada236eeaf513 blob 304\n",
+          "small" : "aef8171b37c670fff599ae688217a941fbdb36ba blob 303\n/* The renewal screen */\n\"renew.title\" = \"Time to renew\";\n\"renew.reminder\" = \"Your cover for %@ ends soon.\";\n\n// Buttons\n\"renew_button\" = \"Renew now\";\nquote_button = \"Get a quote\";\n\n\"terms.body\" = \"Read the \\\"Cover terms\\\" before you renew.\\nThey explain what's included.\";\n\"Thanks for being with us.\";\n\n3f052b0d208454eb25c8afc8ea6ada236eeaf513 blob 304\n/* The renewal screen */\n\"renew.title\" = \"Time to renew\";\n\"renew.reminder\" = \"Your cover for %@ ends soon.\";\n\n// Buttons\n\"renew_button\" = \"Renew now\";\nquote_button = \"See my price\";\n\n\"terms.body\" = \"Read the \\\"Cover terms\\\" before you renew.\\nThey explain what's included.\";\n\"Thanks for being with us.\";\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "aef8171b37c670fff599ae688217a941fbdb36ba"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "aef8171b37c670fff599ae688217a941fbdb36ba blob 303\n",
+          "small" : "aef8171b37c670fff599ae688217a941fbdb36ba blob 303\n/* The renewal screen */\n\"renew.title\" = \"Time to renew\";\n\"renew.reminder\" = \"Your cover for %@ ends soon.\";\n\n// Buttons\n\"renew_button\" = \"Renew now\";\nquote_button = \"Get a quote\";\n\n\"terms.body\" = \"Read the \\\"Cover terms\\\" before you renew.\\nThey explain what's included.\";\n\"Thanks for being with us.\";\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "c307b4f3b1c0f680504c7d648ceb53fcd5fb1f2c"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "c307b4f3b1c0f680504c7d648ceb53fcd5fb1f2c blob 382\n",
+          "small" : "c307b4f3b1c0f680504c7d648ceb53fcd5fb1f2c blob 382\n/* The renewal screen */\n\"renew.title\" = \"Zeit zum Verlängern\";\n\"renew.reminder\" = \"Ihr Schutz für %@ endet bald.\";\n\n// Buttons\n\"renew_button\" = \"Verlängern\";\nquote_button = \"Angebot anfordern\";\n\n\"terms.body\" = \"Lesen Sie die \\\"Versicherungsbedingungen\\\", bevor Sie verlängern.\\nSie erklären, was enthalten ist.\";\n\"Thanks for being with us.\" = \"Danke, dass Sie bei uns sind.\";\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "c79c5d1d39f991a61c8a823b9ee7b21bd68d8d16"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "c79c5d1d39f991a61c8a823b9ee7b21bd68d8d16 blob 153\n",
+          "small" : "c79c5d1d39f991a61c8a823b9ee7b21bd68d8d16 blob 153\n<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<resources>\n    <color name=\"brand\">#FF2E7D32</color>\n    <color name=\"background\">#FFFFFFFF</color>\n</resources>\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "cfeb5ba3bd9811d93218265f14e8dd001639ad50",
+          "280981a84a240c2d7ec24a0825743b1ae3b5ff9c"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "cfeb5ba3bd9811d93218265f14e8dd001639ad50 blob 962\n280981a84a240c2d7ec24a0825743b1ae3b5ff9c blob 999\n",
+          "small" : "cfeb5ba3bd9811d93218265f14e8dd001639ad50 blob 962\npackage com.petcover\n\nimport android.util.Log\nimport androidx.compose.foundation.layout.Column\nimport androidx.compose.material3.Button\nimport androidx.compose.material3.Text\nimport androidx.compose.runtime.Composable\n\nprivate const val TAG = \"RenewalScreen\"\n\n@Composable\nfun RenewalScreen(plan: Plan, days: Int, onRenew: () -> Unit) {\n    Log.d(TAG, \"Showing renewal for ${plan.id}\")\n    Column {\n        Text(\"Your cover ends in $days days\")\n        Text(text = \"You're on the ${plan.name} plan\")\n        Button(onClick = onRenew) {\n            Text(\"Renew now\")\n        }\n        Text(terms)\n    }\n}\n\nprivate val terms = \"\"\"\n    Cover renews every year on the same date.\n    You can cancel at any time.\n\"\"\".trimIndent()\n\nfun statusLabel(status: String): String {\n    val separator = '\"'\n    println(\"Status: $status$separator\")\n    val extras = mapOf(\"plan\" to \"basic\")\n    return when (status) {\n        \"active\" -> \"Active\"\n        else -> \"Lapsed\"\n    }\n}\n\n280981a84a240c2d7ec24a0825743b1ae3b5ff9c blob 999\npackage com.petcover\n\nimport android.util.Log\nimport androidx.compose.foundation.layout.Column\nimport androidx.compose.material3.Button\nimport androidx.compose.material3.Text\nimport androidx.compose.runtime.Composable\n\nprivate const val TAG = \"RenewalScreen\"\n\n@Composable\nfun RenewalScreen(plan: Plan, days: Int, onRenew: () -> Unit) {\n    Log.d(TAG, \"Renewal screen shown for ${plan.id}\")\n    Column {\n        Text(\"Good news: you can keep your cover. $days days left to renew.\")\n        Text(text = \"You're on the ${plan.name} plan\")\n        Button(onClick = onRenew) {\n            Text(\"Renew now\")\n        }\n        Text(terms)\n    }\n}\n\nprivate val terms = \"\"\"\n    Cover renews every year on the same date.\n    You can cancel at any time.\n\"\"\".trimIndent()\n\nfun statusLabel(status: String): String {\n    val separator = '\"'\n    println(\"Status: $status$separator\")\n    val extras = mapOf(\"plan\" to \"basic\")\n    return when (status) {\n        \"active\" -> \"Active\"\n        else -> \"Lapsed\"\n    }\n}\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "cfeb5ba3bd9811d93218265f14e8dd001639ad50"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "cfeb5ba3bd9811d93218265f14e8dd001639ad50 blob 962\n",
+          "small" : "cfeb5ba3bd9811d93218265f14e8dd001639ad50 blob 962\npackage com.petcover\n\nimport android.util.Log\nimport androidx.compose.foundation.layout.Column\nimport androidx.compose.material3.Button\nimport androidx.compose.material3.Text\nimport androidx.compose.runtime.Composable\n\nprivate const val TAG = \"RenewalScreen\"\n\n@Composable\nfun RenewalScreen(plan: Plan, days: Int, onRenew: () -> Unit) {\n    Log.d(TAG, \"Showing renewal for ${plan.id}\")\n    Column {\n        Text(\"Your cover ends in $days days\")\n        Text(text = \"You're on the ${plan.name} plan\")\n        Button(onClick = onRenew) {\n            Text(\"Renew now\")\n        }\n        Text(terms)\n    }\n}\n\nprivate val terms = \"\"\"\n    Cover renews every year on the same date.\n    You can cancel at any time.\n\"\"\".trimIndent()\n\nfun statusLabel(status: String): String {\n    val separator = '\"'\n    println(\"Status: $status$separator\")\n    val extras = mapOf(\"plan\" to \"basic\")\n    return when (status) {\n        \"active\" -> \"Active\"\n        else -> \"Lapsed\"\n    }\n}\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "eb752049ad39a7512056a21a16e80df8c184cbf4",
+          "75f23b1ea56c0526aef5a012e32afebca9e226e6"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "eb752049ad39a7512056a21a16e80df8c184cbf4 blob 990\n75f23b1ea56c0526aef5a012e32afebca9e226e6 blob 991\n",
+          "small" : "eb752049ad39a7512056a21a16e80df8c184cbf4 blob 990\n<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<resources xmlns:xliff=\"urn:oasis:names:tc:xliff:document:1.2\">\n    <string name=\"app_name\">PetCover</string>\n    <string name=\"renew_title\">Time to renew</string>\n    <string name=\"renew_reminder\">Your cover for <xliff:g id=\"pet\" example=\"Biscuit\">%1$s</xliff:g> ends soon.</string>\n    <string name=\"renew_button\">Renew now</string>\n    <string name=\"quote_button\">Get a quote</string>\n    <string name=\"terms_intro\">Read the \\\"Cover terms\\\" before you renew.\\nThey explain what\\'s included.</string>\n    <string name=\"welcome\">\"  Welcome back!  \"</string>\n    <string name=\"plan_highlight\">Includes <b>vet visits</b> and dental care</string>\n    <plurals name=\"pets_covered\">\n        <item quantity=\"one\">%d pet covered</item>\n        <item quantity=\"other\">%d pets covered</item>\n    </plurals>\n    <string-array name=\"plan_names\">\n        <item>Basic</item>\n        <item>Plus</item>\n        <item>Premium</item>\n    </string-array>\n</resources>\n\n75f23b1ea56c0526aef5a012e32afebca9e226e6 blob 991\n<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<resources xmlns:xliff=\"urn:oasis:names:tc:xliff:document:1.2\">\n    <string name=\"app_name\">PetCover</string>\n    <string name=\"renew_title\">Time to renew</string>\n    <string name=\"renew_reminder\">Your cover for <xliff:g id=\"pet\" example=\"Biscuit\">%1$s</xliff:g> ends soon.</string>\n    <string name=\"renew_button\">Renew now</string>\n    <string name=\"quote_button\">See my price</string>\n    <string name=\"terms_intro\">Read the \\\"Cover terms\\\" before you renew.\\nThey explain what\\'s included.</string>\n    <string name=\"welcome\">\"  Welcome back!  \"</string>\n    <string name=\"plan_highlight\">Includes <b>vet visits</b> and dental care</string>\n    <plurals name=\"pets_covered\">\n        <item quantity=\"one\">%d pet covered</item>\n        <item quantity=\"other\">%d pets covered</item>\n    </plurals>\n    <string-array name=\"plan_names\">\n        <item>Basic</item>\n        <item>Plus</item>\n        <item>Premium</item>\n    </string-array>\n</resources>\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "eb752049ad39a7512056a21a16e80df8c184cbf4"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "eb752049ad39a7512056a21a16e80df8c184cbf4 blob 990\n",
+          "small" : "eb752049ad39a7512056a21a16e80df8c184cbf4 blob 990\n<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<resources xmlns:xliff=\"urn:oasis:names:tc:xliff:document:1.2\">\n    <string name=\"app_name\">PetCover</string>\n    <string name=\"renew_title\">Time to renew</string>\n    <string name=\"renew_reminder\">Your cover for <xliff:g id=\"pet\" example=\"Biscuit\">%1$s</xliff:g> ends soon.</string>\n    <string name=\"renew_button\">Renew now</string>\n    <string name=\"quote_button\">Get a quote</string>\n    <string name=\"terms_intro\">Read the \\\"Cover terms\\\" before you renew.\\nThey explain what\\'s included.</string>\n    <string name=\"welcome\">\"  Welcome back!  \"</string>\n    <string name=\"plan_highlight\">Includes <b>vet visits</b> and dental care</string>\n    <plurals name=\"pets_covered\">\n        <item quantity=\"one\">%d pet covered</item>\n        <item quantity=\"other\">%d pets covered</item>\n    </plurals>\n    <string-array name=\"plan_names\">\n        <item>Basic</item>\n        <item>Plus</item>\n        <item>Premium</item>\n    </string-array>\n</resources>\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "f25d949d866d69c49ddfa7732ae8d58994778b67",
+          "2ee6a24b5700b8a6e3d6bb8aaf73e58f0fa58374"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "f25d949d866d69c49ddfa7732ae8d58994778b67 blob 1927\n2ee6a24b5700b8a6e3d6bb8aaf73e58f0fa58374 blob 1919\n",
+          "small" : ""
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "f25d949d866d69c49ddfa7732ae8d58994778b67"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "f25d949d866d69c49ddfa7732ae8d58994778b67 blob 1927\n",
+          "small" : ""
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "f4fcc151b5fd90cc90512f3147b8218254a06d48",
+          "2b3f5e32909e399eec46b13986ca98fc4b4f7ce4"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "f4fcc151b5fd90cc90512f3147b8218254a06d48 blob 3675\n2b3f5e32909e399eec46b13986ca98fc4b4f7ce4 blob 3679\n",
+          "small" : ""
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "changes",
+      "params" : {
+        "hash" : "2a2e190900b6f085c3e0be9f1f9ed445ad2a842c",
+        "parent" : "b3b32825e91b3969f364d5a2a665bc51a44853eb"
+      },
+      "reply" : {
+        "data" : {
+          "diffTree" : ":100644 100644 7c9a15d2b48873ca292d090c4352efc4a2b45314 968d8f34e314f3d58fbda3acdc0b5c10f6e617a9 M\u0000android/app/src/main/res/values-de/strings.xml\u0000:100644 100644 eb752049ad39a7512056a21a16e80df8c184cbf4 75f23b1ea56c0526aef5a012e32afebca9e226e6 M\u0000android/app/src/main/res/values/strings.xml\u0000:100644 100644 f4fcc151b5fd90cc90512f3147b8218254a06d48 2b3f5e32909e399eec46b13986ca98fc4b4f7ce4 M\u0000ios/PetCover/Localizable.xcstrings\u0000:100644 100644 aef8171b37c670fff599ae688217a941fbdb36ba 3f052b0d208454eb25c8afc8ea6ada236eeaf513 M\u0000ios/PetCover/en.lproj/Localizable.strings\u0000:100644 100644 54d3ef478dad9aed005de06252a31fd04d6e6594 deb74442b23e292abd6997757a8d63d5820bd1e8 M\u0000web/src/Pricing.tsx\u00001\t1\tandroid/app/src/main/res/values-de/strings.xml\u00001\t1\tandroid/app/src/main/res/values/strings.xml\u000010\t10\tios/PetCover/Localizable.xcstrings\u00001\t1\tios/PetCover/en.lproj/Localizable.strings\u00002\t2\tweb/src/Pricing.tsx\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "changes",
+      "params" : {
+        "hash" : "6e3b7b58ae52e949092838eec0b6f68a4e1a9b4d",
+        "parent" : "empty"
+      },
+      "reply" : {
+        "data" : {
+          "diffTree" : ":000000 100644 0000000000000000000000000000000000000000 1c0f66ff9067d85f86573d341d15d7eeaa577666 A\u0000README.md\u0000:000000 100644 0000000000000000000000000000000000000000 cfeb5ba3bd9811d93218265f14e8dd001639ad50 A\u0000android/app/src/main/java/com/petcover/RenewalScreen.kt\u0000:000000 100644 0000000000000000000000000000000000000000 c79c5d1d39f991a61c8a823b9ee7b21bd68d8d16 A\u0000android/app/src/main/res/values/colors.xml\u0000:000000 100644 0000000000000000000000000000000000000000 eb752049ad39a7512056a21a16e80df8c184cbf4 A\u0000android/app/src/main/res/values/strings.xml\u0000:000000 100644 0000000000000000000000000000000000000000 1846355bfa531903b36eb9610a8b39f08834f48d A\u0000ios/PetCover/Localizable.xcstrings\u0000:000000 100644 0000000000000000000000000000000000000000 f25d949d866d69c49ddfa7732ae8d58994778b67 A\u0000ios/PetCover/RenewalView.swift\u0000:000000 100644 0000000000000000000000000000000000000000 aef8171b37c670fff599ae688217a941fbdb36ba A\u0000ios/PetCover/en.lproj/Localizable.strings\u0000:000000 100644 0000000000000000000000000000000000000000 3168dc2e96c9ac1ea2739391c99b8415624470cb A\u0000server/prices.py\u0000:000000 100644 0000000000000000000000000000000000000000 0b8b900332d43a05696dba43262fd19822be3c2c A\u0000server/reminders.py\u0000:000000 100644 0000000000000000000000000000000000000000 54d3ef478dad9aed005de06252a31fd04d6e6594 A\u0000web/src/Pricing.tsx\u0000:000000 100644 0000000000000000000000000000000000000000 5bab6d58f9e8c3cc0ca5126c1559bdfe2f8fd1ec A\u0000web/src/api.ts\u0000:000000 100644 0000000000000000000000000000000000000000 97d568606a56831117e21c68823042acda2e44f3 A\u0000web/src/reminders.js\u00003\t0\tREADME.md\u000037\t0\tandroid/app/src/main/java/com/petcover/RenewalScreen.kt\u00005\t0\tandroid/app/src/main/res/values/colors.xml\u000020\t0\tandroid/app/src/main/res/values/strings.xml\u000089\t0\tios/PetCover/Localizable.xcstrings\u000060\t0\tios/PetCover/RenewalView.swift\u000010\t0\tios/PetCover/en.lproj/Localizable.strings\u000012\t0\tserver/prices.py\u000028\t0\tserver/reminders.py\u000026\t0\tweb/src/Pricing.tsx\u000032\t0\tweb/src/api.ts\u000019\t0\tweb/src/reminders.js\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "changes",
+      "params" : {
+        "hash" : "9ed8459dd6e25ccf9b825d60ce76f59952c816ea",
+        "parent" : "6e3b7b58ae52e949092838eec0b6f68a4e1a9b4d"
+      },
+      "reply" : {
+        "data" : {
+          "diffTree" : ":100644 100644 cfeb5ba3bd9811d93218265f14e8dd001639ad50 280981a84a240c2d7ec24a0825743b1ae3b5ff9c M\u0000android/app/src/main/java/com/petcover/RenewalScreen.kt\u0000:100644 100644 f25d949d866d69c49ddfa7732ae8d58994778b67 2ee6a24b5700b8a6e3d6bb8aaf73e58f0fa58374 M\u0000ios/PetCover/RenewalView.swift\u0000:100644 100644 0b8b900332d43a05696dba43262fd19822be3c2c f177ef3f9b13bf9606ab916e55bfb5d4fffb59a8 M\u0000server/reminders.py\u0000:100644 100644 97d568606a56831117e21c68823042acda2e44f3 4d6441bd8e8fc047a5c0de468df9c1d82a2a1bb2 M\u0000web/src/reminders.js\u00002\t2\tandroid/app/src/main/java/com/petcover/RenewalScreen.kt\u00005\t5\tios/PetCover/RenewalView.swift\u00004\t4\tserver/reminders.py\u00001\t1\tweb/src/reminders.js\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "changes",
+      "params" : {
+        "hash" : "b3b32825e91b3969f364d5a2a665bc51a44853eb",
+        "parent" : "9ed8459dd6e25ccf9b825d60ce76f59952c816ea"
+      },
+      "reply" : {
+        "data" : {
+          "diffTree" : ":000000 100644 0000000000000000000000000000000000000000 7c9a15d2b48873ca292d090c4352efc4a2b45314 A\u0000android/app/src/main/res/values-de/strings.xml\u0000:100644 100644 1846355bfa531903b36eb9610a8b39f08834f48d f4fcc151b5fd90cc90512f3147b8218254a06d48 M\u0000ios/PetCover/Localizable.xcstrings\u0000:000000 100644 0000000000000000000000000000000000000000 c307b4f3b1c0f680504c7d648ceb53fcd5fb1f2c A\u0000ios/PetCover/de.lproj/Localizable.strings\u000019\t0\tandroid/app/src/main/res/values-de/strings.xml\u000061\t2\tios/PetCover/Localizable.xcstrings\u000010\t0\tios/PetCover/de.lproj/Localizable.strings\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "changes",
+      "params" : {
+        "hash" : "b903a46762774cb2c2881d66f751ad3c225a48ba",
+        "parent" : "2a2e190900b6f085c3e0be9f1f9ed445ad2a842c"
+      },
+      "reply" : {
+        "data" : {
+          "diffTree" : ":100644 100644 3168dc2e96c9ac1ea2739391c99b8415624470cb 6e1e83ed6cccc6bcb5534274eff6f3752dc584e5 M\u0000server/prices.py\u0000:100644 100644 5bab6d58f9e8c3cc0ca5126c1559bdfe2f8fd1ec e167ab414344f4552ce0650766b6130a3f262b17 M\u0000web/src/api.ts\u00001\t2\tserver/prices.py\u00001\t2\tweb/src/api.ts\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "commit",
+      "params" : {
+        "hash" : "2a2e190900b6f085c3e0be9f1f9ed445ad2a842c"
+      },
+      "reply" : {
+        "data" : {
+          "show" : "2a2e190900b6f085c3e0be9f1f9ed445ad2a842c\u0000b3b32825e91b3969f364d5a2a665bc51a44853eb\u0000Jordan Lee\u0000you@example.com\u00001700000240\u0000Test Committer\u0000committer@example.com\u00001700000240\u0000Rename the quote button\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "commit",
+      "params" : {
+        "hash" : "6e3b7b58ae52e949092838eec0b6f68a4e1a9b4d"
+      },
+      "reply" : {
+        "data" : {
+          "show" : "6e3b7b58ae52e949092838eec0b6f68a4e1a9b4d\u0000\u0000Jordan Lee\u0000you@example.com\u00001700000060\u0000Test Committer\u0000committer@example.com\u00001700000060\u0000Start the app\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "commit",
+      "params" : {
+        "hash" : "9ed8459dd6e25ccf9b825d60ce76f59952c816ea"
+      },
+      "reply" : {
+        "data" : {
+          "show" : "9ed8459dd6e25ccf9b825d60ce76f59952c816ea\u00006e3b7b58ae52e949092838eec0b6f68a4e1a9b4d\u0000Jordan Lee\u0000you@example.com\u00001700000120\u0000Test Committer\u0000committer@example.com\u00001700000120\u0000Friendlier renewal reminder\n\nCo-Authored-By: Claude Sonnet 5 <noreply@anthropic.com>\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "commit",
+      "params" : {
+        "hash" : "b3b32825e91b3969f364d5a2a665bc51a44853eb"
+      },
+      "reply" : {
+        "data" : {
+          "show" : "b3b32825e91b3969f364d5a2a665bc51a44853eb\u00009ed8459dd6e25ccf9b825d60ce76f59952c816ea\u0000Jordan Lee\u0000you@example.com\u00001700000180\u0000Test Committer\u0000committer@example.com\u00001700000180\u0000Add German translations\n\nCo-Authored-By: Claude Sonnet 5 <noreply@anthropic.com>\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "commit",
+      "params" : {
+        "hash" : "b903a46762774cb2c2881d66f751ad3c225a48ba"
+      },
+      "reply" : {
+        "data" : {
+          "show" : "b903a46762774cb2c2881d66f751ad3c225a48ba\u00002a2e190900b6f085c3e0be9f1f9ed445ad2a842c\u0000Jordan Lee\u0000you@example.com\u00001700000300\u0000Test Committer\u0000committer@example.com\u00001700000300\u0000Refactor the price calculation\n\nCo-Authored-By: Claude Sonnet 5 <noreply@anthropic.com>\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "full" : true,
+        "hash" : "2a2e190900b6f085c3e0be9f1f9ed445ad2a842c",
+        "parent" : "b3b32825e91b3969f364d5a2a665bc51a44853eb",
+        "path" : "android/app/src/main/res/values-de/strings.xml"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/android/app/src/main/res/values-de/strings.xml b/android/app/src/main/res/values-de/strings.xml\nindex 7c9a15d..968d8f3 100644\n--- a/android/app/src/main/res/values-de/strings.xml\n+++ b/android/app/src/main/res/values-de/strings.xml\n@@ -1,19 +1,19 @@\n <?xml version=\"1.0\" encoding=\"utf-8\"?>\n <resources xmlns:xliff=\"urn:oasis:names:tc:xliff:document:1.2\">\n     <string name=\"renew_title\">Zeit zum Verlängern</string>\n     <string name=\"renew_reminder\">Ihr Schutz für <xliff:g id=\"pet\" example=\"Biscuit\">%1$s</xliff:g> endet bald.</string>\n     <string name=\"renew_button\">Verlängern</string>\n-    <string name=\"quote_button\">Angebot anfordern</string>\n+    <string name=\"quote_button\">Meinen Preis ansehen</string>\n     <string name=\"terms_intro\">Lesen Sie die \\\"Versicherungsbedingungen\\\", bevor Sie verlängern.\\nSie erklären, was enthalten ist.</string>\n     <string name=\"welcome\">\"  Willkommen zurück!  \"</string>\n     <string name=\"plan_highlight\">Mit <b>Tierarztbesuchen</b> und Zahnpflege</string>\n     <plurals name=\"pets_covered\">\n         <item quantity=\"one\">%d Tier versichert</item>\n         <item quantity=\"other\">%d Tiere versichert</item>\n     </plurals>\n     <string-array name=\"plan_names\">\n         <item>Basis</item>\n         <item>Plus</item>\n         <item>Premium</item>\n     </string-array>\n </resources>\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "full" : true,
+        "hash" : "2a2e190900b6f085c3e0be9f1f9ed445ad2a842c",
+        "parent" : "b3b32825e91b3969f364d5a2a665bc51a44853eb",
+        "path" : "android/app/src/main/res/values/strings.xml"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/android/app/src/main/res/values/strings.xml b/android/app/src/main/res/values/strings.xml\nindex eb75204..75f23b1 100644\n--- a/android/app/src/main/res/values/strings.xml\n+++ b/android/app/src/main/res/values/strings.xml\n@@ -1,20 +1,20 @@\n <?xml version=\"1.0\" encoding=\"utf-8\"?>\n <resources xmlns:xliff=\"urn:oasis:names:tc:xliff:document:1.2\">\n     <string name=\"app_name\">PetCover</string>\n     <string name=\"renew_title\">Time to renew</string>\n     <string name=\"renew_reminder\">Your cover for <xliff:g id=\"pet\" example=\"Biscuit\">%1$s</xliff:g> ends soon.</string>\n     <string name=\"renew_button\">Renew now</string>\n-    <string name=\"quote_button\">Get a quote</string>\n+    <string name=\"quote_button\">See my price</string>\n     <string name=\"terms_intro\">Read the \\\"Cover terms\\\" before you renew.\\nThey explain what\\'s included.</string>\n     <string name=\"welcome\">\"  Welcome back!  \"</string>\n     <string name=\"plan_highlight\">Includes <b>vet visits</b> and dental care</string>\n     <plurals name=\"pets_covered\">\n         <item quantity=\"one\">%d pet covered</item>\n         <item quantity=\"other\">%d pets covered</item>\n     </plurals>\n     <string-array name=\"plan_names\">\n         <item>Basic</item>\n         <item>Plus</item>\n         <item>Premium</item>\n     </string-array>\n </resources>\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "full" : true,
+        "hash" : "2a2e190900b6f085c3e0be9f1f9ed445ad2a842c",
+        "parent" : "b3b32825e91b3969f364d5a2a665bc51a44853eb",
+        "path" : "ios/PetCover/Localizable.xcstrings"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/ios/PetCover/Localizable.xcstrings b/ios/PetCover/Localizable.xcstrings\nindex f4fcc15..2b3f5e3 100644\n--- a/ios/PetCover/Localizable.xcstrings\n+++ b/ios/PetCover/Localizable.xcstrings\n@@ -1,148 +1,148 @@\n {\n   \"sourceLanguage\" : \"en\",\n   \"strings\" : {\n     \"%lld pets covered\" : {\n       \"localizations\" : {\n         \"de\" : {\n           \"variations\" : {\n             \"plural\" : {\n               \"one\" : {\n                 \"stringUnit\" : {\n                   \"state\" : \"translated\",\n                   \"value\" : \"%lld Tier versichert\"\n                 }\n               },\n               \"other\" : {\n                 \"stringUnit\" : {\n                   \"state\" : \"translated\",\n                   \"value\" : \"%lld Tiere versichert\"\n                 }\n               }\n             }\n           }\n         },\n         \"en\" : {\n           \"variations\" : {\n             \"plural\" : {\n               \"one\" : {\n                 \"stringUnit\" : {\n                   \"state\" : \"translated\",\n                   \"value\" : \"%lld pet covered\"\n                 }\n               },\n               \"other\" : {\n                 \"stringUnit\" : {\n                   \"state\" : \"translated\",\n                   \"value\" : \"%lld pets covered\"\n                 }\n               }\n             }\n           }\n         }\n       }\n     },\n-    \"Get a quote\" : {\n-      \"localizations\" : {\n-        \"de\" : {\n-          \"stringUnit\" : {\n-            \"state\" : \"translated\",\n-            \"value\" : \"Angebot anfordern\"\n-          }\n-        }\n-      }\n-    },\n     \"Renew now\" : {\n       \"localizations\" : {\n         \"de\" : {\n           \"stringUnit\" : {\n             \"state\" : \"translated\",\n             \"value\" : \"Jetzt verlängern\"\n           }\n         },\n         \"en\" : {\n           \"stringUnit\" : {\n             \"state\" : \"translated\",\n             \"value\" : \"Renew now\"\n           }\n         }\n       }\n     },\n     \"renew.summary\" : {\n       \"localizations\" : {\n         \"de\" : {\n           \"stringUnit\" : {\n             \"state\" : \"translated\",\n             \"value\" : \"%#@pets@ werden am %@ verlängert\"\n           },\n           \"substitutions\" : {\n             \"pets\" : {\n               \"argNum\" : 1,\n               \"formatSpecifier\" : \"lld\",\n               \"variations\" : {\n                 \"plural\" : {\n                   \"one\" : {\n                     \"stringUnit\" : {\n                       \"state\" : \"translated\",\n                       \"value\" : \"%arg Tier\"\n                     }\n                   },\n                   \"other\" : {\n                     \"stringUnit\" : {\n                       \"state\" : \"translated\",\n                       \"value\" : \"%arg Tiere\"\n                     }\n                   }\n                 }\n               }\n             }\n           }\n         },\n         \"en\" : {\n           \"stringUnit\" : {\n             \"state\" : \"translated\",\n             \"value\" : \"%#@pets@ renew on %@\"\n           },\n           \"substitutions\" : {\n             \"pets\" : {\n               \"argNum\" : 1,\n               \"formatSpecifier\" : \"lld\",\n               \"variations\" : {\n                 \"plural\" : {\n                   \"one\" : {\n                     \"stringUnit\" : {\n                       \"state\" : \"translated\",\n                       \"value\" : \"%arg pet\"\n                     }\n                   },\n                   \"other\" : {\n                     \"stringUnit\" : {\n                       \"state\" : \"translated\",\n                       \"value\" : \"%arg pets\"\n                     }\n                   }\n                 }\n               }\n             }\n           }\n         }\n       }\n     },\n+    \"See my price\" : {\n+      \"localizations\" : {\n+        \"de\" : {\n+          \"stringUnit\" : {\n+            \"state\" : \"translated\",\n+            \"value\" : \"Meinen Preis ansehen\"\n+          }\n+        }\n+      }\n+    },\n     \"Thanks for being with us.\" : {\n       \"localizations\" : {\n         \"de\" : {\n           \"stringUnit\" : {\n             \"state\" : \"translated\",\n             \"value\" : \"Danke, dass Sie bei uns sind.\"\n           }\n         },\n         \"en\" : {\n           \"stringUnit\" : {\n             \"state\" : \"translated\",\n             \"value\" : \"Thanks for being with us.\"\n           }\n         }\n       }\n     }\n   },\n   \"version\" : \"1.0\"\n }\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "full" : true,
+        "hash" : "2a2e190900b6f085c3e0be9f1f9ed445ad2a842c",
+        "parent" : "b3b32825e91b3969f364d5a2a665bc51a44853eb",
+        "path" : "ios/PetCover/en.lproj/Localizable.strings"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/ios/PetCover/en.lproj/Localizable.strings b/ios/PetCover/en.lproj/Localizable.strings\nindex aef8171..3f052b0 100644\n--- a/ios/PetCover/en.lproj/Localizable.strings\n+++ b/ios/PetCover/en.lproj/Localizable.strings\n@@ -1,10 +1,10 @@\n /* The renewal screen */\n \"renew.title\" = \"Time to renew\";\n \"renew.reminder\" = \"Your cover for %@ ends soon.\";\n \n // Buttons\n \"renew_button\" = \"Renew now\";\n-quote_button = \"Get a quote\";\n+quote_button = \"See my price\";\n \n \"terms.body\" = \"Read the \\\"Cover terms\\\" before you renew.\\nThey explain what's included.\";\n \"Thanks for being with us.\";\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "full" : true,
+        "hash" : "2a2e190900b6f085c3e0be9f1f9ed445ad2a842c",
+        "parent" : "b3b32825e91b3969f364d5a2a665bc51a44853eb",
+        "path" : "web/src/Pricing.tsx"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/web/src/Pricing.tsx b/web/src/Pricing.tsx\nindex 54d3ef4..deb7444 100644\n--- a/web/src/Pricing.tsx\n+++ b/web/src/Pricing.tsx\n@@ -1,26 +1,26 @@\n import { useState } from \"react\";\n import { fetchQuote } from \"./api\";\n import \"./pricing.css\";\n \n type Plan = \"basic\" | \"plus\" | \"premium\";\n \n const first = <T,>(items: T[]): T | undefined => items[0];\n \n export function Pricing({ count, plans }: { count: number; plans: Plan[] }) {\n   const [plan, setPlan] = useState<Plan>(first(plans) ?? \"basic\");\n \n   return (\n     <section className=\"pricing flex items-center\">\n       <h1>Cover for every pet</h1>\n       <img src=\"/images/dog.png\" alt=\"A happy dog in the park\" />\n       <p>{count} pets covered</p>\n       <p>Hello <b>there</b>, welcome</p>\n       <p>\n         Pick a plan <PlanPicker value={plan} onChange={setPlan} /> for cats &amp; dogs.\n       </p>\n-      <button className=\"btn btn-primary\" onClick={() => fetchQuote(plan)} aria-label=\"Get a quote for your pet\">\n-        Get a quote\n+      <button className=\"btn btn-accent\" onClick={() => fetchQuote(plan)} aria-label=\"See the price for your pet\">\n+        See my price\n       </button>\n     </section>\n   );\n }\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "full" : true,
+        "hash" : "6e3b7b58ae52e949092838eec0b6f68a4e1a9b4d",
+        "parent" : "empty",
+        "path" : "README.md"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/README.md b/README.md\nnew file mode 100644\nindex 0000000..1c0f66f\n--- /dev/null\n+++ b/README.md\n@@ -0,0 +1,3 @@\n+# PetCover\n+\n+The PetCover app for iOS, Android and the web, and the server that sends its renewal reminders.\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "full" : true,
+        "hash" : "6e3b7b58ae52e949092838eec0b6f68a4e1a9b4d",
+        "parent" : "empty",
+        "path" : "android/app/src/main/java/com/petcover/RenewalScreen.kt"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/android/app/src/main/java/com/petcover/RenewalScreen.kt b/android/app/src/main/java/com/petcover/RenewalScreen.kt\nnew file mode 100644\nindex 0000000..cfeb5ba\n--- /dev/null\n+++ b/android/app/src/main/java/com/petcover/RenewalScreen.kt\n@@ -0,0 +1,37 @@\n+package com.petcover\n+\n+import android.util.Log\n+import androidx.compose.foundation.layout.Column\n+import androidx.compose.material3.Button\n+import androidx.compose.material3.Text\n+import androidx.compose.runtime.Composable\n+\n+private const val TAG = \"RenewalScreen\"\n+\n+@Composable\n+fun RenewalScreen(plan: Plan, days: Int, onRenew: () -> Unit) {\n+    Log.d(TAG, \"Showing renewal for ${plan.id}\")\n+    Column {\n+        Text(\"Your cover ends in $days days\")\n+        Text(text = \"You're on the ${plan.name} plan\")\n+        Button(onClick = onRenew) {\n+            Text(\"Renew now\")\n+        }\n+        Text(terms)\n+    }\n+}\n+\n+private val terms = \"\"\"\n+    Cover renews every year on the same date.\n+    You can cancel at any time.\n+\"\"\".trimIndent()\n+\n+fun statusLabel(status: String): String {\n+    val separator = '\"'\n+    println(\"Status: $status$separator\")\n+    val extras = mapOf(\"plan\" to \"basic\")\n+    return when (status) {\n+        \"active\" -> \"Active\"\n+        else -> \"Lapsed\"\n+    }\n+}\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "full" : true,
+        "hash" : "6e3b7b58ae52e949092838eec0b6f68a4e1a9b4d",
+        "parent" : "empty",
+        "path" : "android/app/src/main/res/values/strings.xml"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/android/app/src/main/res/values/strings.xml b/android/app/src/main/res/values/strings.xml\nnew file mode 100644\nindex 0000000..eb75204\n--- /dev/null\n+++ b/android/app/src/main/res/values/strings.xml\n@@ -0,0 +1,20 @@\n+<?xml version=\"1.0\" encoding=\"utf-8\"?>\n+<resources xmlns:xliff=\"urn:oasis:names:tc:xliff:document:1.2\">\n+    <string name=\"app_name\">PetCover</string>\n+    <string name=\"renew_title\">Time to renew</string>\n+    <string name=\"renew_reminder\">Your cover for <xliff:g id=\"pet\" example=\"Biscuit\">%1$s</xliff:g> ends soon.</string>\n+    <string name=\"renew_button\">Renew now</string>\n+    <string name=\"quote_button\">Get a quote</string>\n+    <string name=\"terms_intro\">Read the \\\"Cover terms\\\" before you renew.\\nThey explain what\\'s included.</string>\n+    <string name=\"welcome\">\"  Welcome back!  \"</string>\n+    <string name=\"plan_highlight\">Includes <b>vet visits</b> and dental care</string>\n+    <plurals name=\"pets_covered\">\n+        <item quantity=\"one\">%d pet covered</item>\n+        <item quantity=\"other\">%d pets covered</item>\n+    </plurals>\n+    <string-array name=\"plan_names\">\n+        <item>Basic</item>\n+        <item>Plus</item>\n+        <item>Premium</item>\n+    </string-array>\n+</resources>\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "full" : true,
+        "hash" : "6e3b7b58ae52e949092838eec0b6f68a4e1a9b4d",
+        "parent" : "empty",
+        "path" : "ios/PetCover/Localizable.xcstrings"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/ios/PetCover/Localizable.xcstrings b/ios/PetCover/Localizable.xcstrings\nnew file mode 100644\nindex 0000000..1846355\n--- /dev/null\n+++ b/ios/PetCover/Localizable.xcstrings\n@@ -0,0 +1,89 @@\n+{\n+  \"sourceLanguage\" : \"en\",\n+  \"strings\" : {\n+    \"%lld pets covered\" : {\n+      \"localizations\" : {\n+        \"en\" : {\n+          \"variations\" : {\n+            \"plural\" : {\n+              \"one\" : {\n+                \"stringUnit\" : {\n+                  \"state\" : \"translated\",\n+                  \"value\" : \"%lld pet covered\"\n+                }\n+              },\n+              \"other\" : {\n+                \"stringUnit\" : {\n+                  \"state\" : \"translated\",\n+                  \"value\" : \"%lld pets covered\"\n+                }\n+              }\n+            }\n+          }\n+        }\n+      }\n+    },\n+    \"Get a quote\" : {\n+\n+      },\n+    \"Renew now\" : {\n+      \"localizations\" : {\n+        \"de\" : {\n+          \"stringUnit\" : {\n+            \"state\" : \"translated\",\n+            \"value\" : \"Jetzt verlängern\"\n+          }\n+        },\n+        \"en\" : {\n+          \"stringUnit\" : {\n+            \"state\" : \"translated\",\n+            \"value\" : \"Renew now\"\n+          }\n+        }\n+      }\n+    },\n+    \"renew.summary\" : {\n+      \"localizations\" : {\n+        \"en\" : {\n+          \"stringUnit\" : {\n+            \"state\" : \"translated\",\n+            \"value\" : \"%#@pets@ renew on %@\"\n+          },\n+          \"substitutions\" : {\n+            \"pets\" : {\n+              \"argNum\" : 1,\n+              \"formatSpecifier\" : \"lld\",\n+              \"variations\" : {\n+                \"plural\" : {\n+                  \"one\" : {\n+                    \"stringUnit\" : {\n+                      \"state\" : \"translated\",\n+                      \"value\" : \"%arg pet\"\n+                    }\n+                  },\n+                  \"other\" : {\n+                    \"stringUnit\" : {\n+                      \"state\" : \"translated\",\n+                      \"value\" : \"%arg pets\"\n+                    }\n+                  }\n+                }\n+              }\n+            }\n+          }\n+        }\n+      }\n+    },\n+    \"Thanks for being with us.\" : {\n+      \"localizations\" : {\n+        \"en\" : {\n+          \"stringUnit\" : {\n+            \"state\" : \"translated\",\n+            \"value\" : \"Thanks for being with us.\"\n+          }\n+        }\n+      }\n+    }\n+  },\n+  \"version\" : \"1.0\"\n+}\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "full" : true,
+        "hash" : "6e3b7b58ae52e949092838eec0b6f68a4e1a9b4d",
+        "parent" : "empty",
+        "path" : "ios/PetCover/RenewalView.swift"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/ios/PetCover/RenewalView.swift b/ios/PetCover/RenewalView.swift\nnew file mode 100644\nindex 0000000..f25d949\n--- /dev/null\n+++ b/ios/PetCover/RenewalView.swift\n@@ -0,0 +1,60 @@\n+import SwiftUI\n+import os\n+\n+private let logger = Logger(subsystem: \"com.petcover.app\", category: \"renewal\")\n+private let renewURL = URL(string: \"https://petcover.example.com/renew\")!\n+\n+struct RenewalView: View {\n+    let plan: Plan\n+    @State private var showingTerms = false\n+    @State private var confirmed = false\n+\n+    private var renewsOn: Date {\n+        Calendar.current.date(byAdding: .day, value: plan.daysLeft, to: Date())!\n+    }\n+\n+    var body: some View {\n+        VStack(spacing: 16) {\n+            Image(\"logo\")\n+            Image(systemName: \"pawprint.fill\")\n+            Text(\"Your cover for \\(plan.petName) ends on \\(renewsOn, style: .date).\")\n+                .font(.headline)\n+            Text(NSLocalizedString(\"Renew before it ends\", comment: \"Shown above the renew button\"))\n+            Text(\"Thanks for being with us.\")\n+            Button(\"Renew now\") {\n+                logger.debug(\"Renew tapped for \\(plan.id)\")\n+                UserDefaults.standard.set(true, forKey: \"renewTapped\")\n+                confirmed = true\n+            }\n+            Button(\"Read the terms\") { showingTerms = true }\n+            Text(hint)\n+        }\n+        .alert(\"Renewal confirmed\", isPresented: $confirmed) {\n+            Button(\"OK\") {}\n+        } message: {\n+            Text(\"We'll email you a receipt.\")\n+        }\n+        .sheet(isPresented: $showingTerms) {\n+            Text(terms)\n+        }\n+    }\n+\n+    private let terms = \"\"\"\n+        Cover renews every year on the same date.\n+        You can cancel at any time \\\n+        before it renews.\n+        \"\"\"\n+\n+    private var hint: String { #\"Tap \"Renew\" to keep \\#(plan.petName) covered.\"# }\n+\n+    func badge(for status: String) -> String {\n+        let colors = [\"active\": \"green\", \"lapsed\": \"red\"]\n+        switch status {\n+        case \"active\":\n+            print(\"Status is active\")\n+            return colors[\"active\"] ?? \"gray\"\n+        default:\n+            return \"Lapsed\"\n+        }\n+    }\n+}\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "full" : true,
+        "hash" : "6e3b7b58ae52e949092838eec0b6f68a4e1a9b4d",
+        "parent" : "empty",
+        "path" : "ios/PetCover/en.lproj/Localizable.strings"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/ios/PetCover/en.lproj/Localizable.strings b/ios/PetCover/en.lproj/Localizable.strings\nnew file mode 100644\nindex 0000000..aef8171\n--- /dev/null\n+++ b/ios/PetCover/en.lproj/Localizable.strings\n@@ -0,0 +1,10 @@\n+/* The renewal screen */\n+\"renew.title\" = \"Time to renew\";\n+\"renew.reminder\" = \"Your cover for %@ ends soon.\";\n+\n+// Buttons\n+\"renew_button\" = \"Renew now\";\n+quote_button = \"Get a quote\";\n+\n+\"terms.body\" = \"Read the \\\"Cover terms\\\" before you renew.\\nThey explain what's included.\";\n+\"Thanks for being with us.\";\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "full" : true,
+        "hash" : "6e3b7b58ae52e949092838eec0b6f68a4e1a9b4d",
+        "parent" : "empty",
+        "path" : "server/prices.py"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/server/prices.py b/server/prices.py\nnew file mode 100644\nindex 0000000..3168dc2\n--- /dev/null\n+++ b/server/prices.py\n@@ -0,0 +1,12 @@\n+from decimal import Decimal, ROUND_HALF_UP\n+\n+\n+def monthly_price(yearly, months):\n+    if months <= 0:\n+        raise ValueError(\"A plan needs at least one month.\")\n+    monthly = round_price(Decimal(yearly)) / months\n+    return round_price(monthly)\n+\n+\n+def round_price(value):\n+    return value.quantize(Decimal(\"0.01\"), rounding=ROUND_HALF_UP)\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "full" : true,
+        "hash" : "6e3b7b58ae52e949092838eec0b6f68a4e1a9b4d",
+        "parent" : "empty",
+        "path" : "server/reminders.py"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/server/reminders.py b/server/reminders.py\nnew file mode 100644\nindex 0000000..0b8b900\n--- /dev/null\n+++ b/server/reminders.py\n@@ -0,0 +1,28 @@\n+\"\"\"Renewal reminder emails for PetCover customers.\"\"\"\n+\n+import logging\n+\n+from .mail import send, _\n+\n+logger = logging.getLogger(__name__)\n+\n+SUBJECT = \"Your pet's cover is ending soon\"\n+TEMPLATES = r\"templates\\emails\"\n+SIGNATURE = b\"PetCover Ltd\"\n+\n+\n+def send_reminder(customer, payload):\n+    \"\"\"Send the renewal reminder to one customer.\"\"\"\n+    if payload[\"plan\"] == \"basic\":\n+        return\n+    status = payload[\"status\"]\n+    if status == \"active\":\n+        body = f\"\"\"Hi {customer.name},\n+\n+Your cover for {customer.pet} ends on {customer.renews_on}. Renew today to keep it as it is.\n+Your reference is {{{customer.reference}}}.\n+\n+The PetCover team\"\"\"\n+        send(customer.email, SUBJECT, body)\n+        logger.info(\"Sent a reminder to %s\", customer.email)\n+    print(_(\"Reminder sent\"))\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "full" : true,
+        "hash" : "6e3b7b58ae52e949092838eec0b6f68a4e1a9b4d",
+        "parent" : "empty",
+        "path" : "web/src/Pricing.tsx"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/web/src/Pricing.tsx b/web/src/Pricing.tsx\nnew file mode 100644\nindex 0000000..54d3ef4\n--- /dev/null\n+++ b/web/src/Pricing.tsx\n@@ -0,0 +1,26 @@\n+import { useState } from \"react\";\n+import { fetchQuote } from \"./api\";\n+import \"./pricing.css\";\n+\n+type Plan = \"basic\" | \"plus\" | \"premium\";\n+\n+const first = <T,>(items: T[]): T | undefined => items[0];\n+\n+export function Pricing({ count, plans }: { count: number; plans: Plan[] }) {\n+  const [plan, setPlan] = useState<Plan>(first(plans) ?? \"basic\");\n+\n+  return (\n+    <section className=\"pricing flex items-center\">\n+      <h1>Cover for every pet</h1>\n+      <img src=\"/images/dog.png\" alt=\"A happy dog in the park\" />\n+      <p>{count} pets covered</p>\n+      <p>Hello <b>there</b>, welcome</p>\n+      <p>\n+        Pick a plan <PlanPicker value={plan} onChange={setPlan} /> for cats &amp; dogs.\n+      </p>\n+      <button className=\"btn btn-primary\" onClick={() => fetchQuote(plan)} aria-label=\"Get a quote for your pet\">\n+        Get a quote\n+      </button>\n+    </section>\n+  );\n+}\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "full" : true,
+        "hash" : "6e3b7b58ae52e949092838eec0b6f68a4e1a9b4d",
+        "parent" : "empty",
+        "path" : "web/src/api.ts"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/web/src/api.ts b/web/src/api.ts\nnew file mode 100644\nindex 0000000..5bab6d5\n--- /dev/null\n+++ b/web/src/api.ts\n@@ -0,0 +1,32 @@\n+import { round } from \"./money\";\n+\n+export type Quote = { plan: string; monthly: number; status: \"paid\" | \"due\" };\n+\n+const base = `${location.origin}/api`;\n+const pricePattern = /\"price\":\\s*(\\d+)/;\n+\n+export async function fetchQuote(plan: string): Promise<Quote> {\n+  const response = await fetch(\"/api/quote\", { method: \"POST\", body: JSON.stringify({ plan }) });\n+  if (!response.ok) {\n+    console.error(\"Quote request failed\", response.status);\n+    throw new Error(\"We couldn't get a price right now. Please try again.\");\n+  }\n+  return parse<Quote>(await response.json());\n+}\n+\n+export function monthlyPrice(yearly: number, months: number): number {\n+  const monthly = round(yearly) / months;\n+  return round(monthly);\n+}\n+\n+export function isPaid(quote: Quote): boolean {\n+  return quote.status === \"paid\";\n+}\n+\n+export const headers = { \"Content-Type\": \"application/json\", Accept: \"application/json\" };\n+\n+export const labels = { plan: \"Your plan\", monthly: \"Per month\" };\n+\n+function parse<T>(value: unknown): T {\n+  return value as T;\n+}\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "full" : true,
+        "hash" : "6e3b7b58ae52e949092838eec0b6f68a4e1a9b4d",
+        "parent" : "empty",
+        "path" : "web/src/reminders.js"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/web/src/reminders.js b/web/src/reminders.js\nnew file mode 100644\nindex 0000000..97d5686\n--- /dev/null\n+++ b/web/src/reminders.js\n@@ -0,0 +1,19 @@\n+const { formatDate } = require(\"./dates\");\n+\n+const css = String.raw;\n+const styles = css`\n+  .reminder { padding: 8px; }\n+`;\n+\n+function remind(pet, renewsOn) {\n+  const el = document.getElementById(\"reminder\");\n+  el.className = \"reminder visible\";\n+  if (localStorage.getItem(\"reminder-dismissed\")) return;\n+  alert(`${pet.name}'s cover ends on ${formatDate(renewsOn)}. Renew now to stay covered.`);\n+}\n+\n+function confirmCancel() {\n+  return confirm(\"Cancel your pet's cover? You can rejoin at any time.\");\n+}\n+\n+module.exports = { remind, confirmCancel, styles };\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "full" : true,
+        "hash" : "9ed8459dd6e25ccf9b825d60ce76f59952c816ea",
+        "parent" : "6e3b7b58ae52e949092838eec0b6f68a4e1a9b4d",
+        "path" : "android/app/src/main/java/com/petcover/RenewalScreen.kt"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/android/app/src/main/java/com/petcover/RenewalScreen.kt b/android/app/src/main/java/com/petcover/RenewalScreen.kt\nindex cfeb5ba..280981a 100644\n--- a/android/app/src/main/java/com/petcover/RenewalScreen.kt\n+++ b/android/app/src/main/java/com/petcover/RenewalScreen.kt\n@@ -1,37 +1,37 @@\n package com.petcover\n \n import android.util.Log\n import androidx.compose.foundation.layout.Column\n import androidx.compose.material3.Button\n import androidx.compose.material3.Text\n import androidx.compose.runtime.Composable\n \n private const val TAG = \"RenewalScreen\"\n \n @Composable\n fun RenewalScreen(plan: Plan, days: Int, onRenew: () -> Unit) {\n-    Log.d(TAG, \"Showing renewal for ${plan.id}\")\n+    Log.d(TAG, \"Renewal screen shown for ${plan.id}\")\n     Column {\n-        Text(\"Your cover ends in $days days\")\n+        Text(\"Good news: you can keep your cover. $days days left to renew.\")\n         Text(text = \"You're on the ${plan.name} plan\")\n         Button(onClick = onRenew) {\n             Text(\"Renew now\")\n         }\n         Text(terms)\n     }\n }\n \n private val terms = \"\"\"\n     Cover renews every year on the same date.\n     You can cancel at any time.\n \"\"\".trimIndent()\n \n fun statusLabel(status: String): String {\n     val separator = '\"'\n     println(\"Status: $status$separator\")\n     val extras = mapOf(\"plan\" to \"basic\")\n     return when (status) {\n         \"active\" -> \"Active\"\n         else -> \"Lapsed\"\n     }\n }\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "full" : true,
+        "hash" : "9ed8459dd6e25ccf9b825d60ce76f59952c816ea",
+        "parent" : "6e3b7b58ae52e949092838eec0b6f68a4e1a9b4d",
+        "path" : "ios/PetCover/RenewalView.swift"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/ios/PetCover/RenewalView.swift b/ios/PetCover/RenewalView.swift\nindex f25d949..2ee6a24 100644\n--- a/ios/PetCover/RenewalView.swift\n+++ b/ios/PetCover/RenewalView.swift\n@@ -1,60 +1,60 @@\n import SwiftUI\n import os\n \n private let logger = Logger(subsystem: \"com.petcover.app\", category: \"renewal\")\n private let renewURL = URL(string: \"https://petcover.example.com/renew\")!\n \n struct RenewalView: View {\n     let plan: Plan\n     @State private var showingTerms = false\n     @State private var confirmed = false\n \n     private var renewsOn: Date {\n-        Calendar.current.date(byAdding: .day, value: plan.daysLeft, to: Date())!\n+        plan.renewsOn\n     }\n \n     var body: some View {\n         VStack(spacing: 16) {\n             Image(\"logo\")\n             Image(systemName: \"pawprint.fill\")\n-            Text(\"Your cover for \\(plan.petName) ends on \\(renewsOn, style: .date).\")\n+            Text(\"Good news: \\(plan.petName) can stay covered. Renew by \\(renewsOn, style: .date).\")\n                 .font(.headline)\n             Text(NSLocalizedString(\"Renew before it ends\", comment: \"Shown above the renew button\"))\n-            Text(\"Thanks for being with us.\")\n+            Text(\"Thanks for being with us.\").bold()\n             Button(\"Renew now\") {\n-                logger.debug(\"Renew tapped for \\(plan.id)\")\n+                logger.debug(\"Renew button tapped for plan \\(plan.id)\")\n                 UserDefaults.standard.set(true, forKey: \"renewTapped\")\n                 confirmed = true\n             }\n             Button(\"Read the terms\") { showingTerms = true }\n             Text(hint)\n         }\n         .alert(\"Renewal confirmed\", isPresented: $confirmed) {\n             Button(\"OK\") {}\n         } message: {\n-            Text(\"We'll email you a receipt.\")\n+            Text(\"Done! We'll email your receipt in a minute.\")\n         }\n         .sheet(isPresented: $showingTerms) {\n             Text(terms)\n         }\n     }\n \n     private let terms = \"\"\"\n         Cover renews every year on the same date.\n         You can cancel at any time \\\n         before it renews.\n         \"\"\"\n \n     private var hint: String { #\"Tap \"Renew\" to keep \\#(plan.petName) covered.\"# }\n \n     func badge(for status: String) -> String {\n         let colors = [\"active\": \"green\", \"lapsed\": \"red\"]\n         switch status {\n         case \"active\":\n             print(\"Status is active\")\n             return colors[\"active\"] ?? \"gray\"\n         default:\n             return \"Lapsed\"\n         }\n     }\n }\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "full" : true,
+        "hash" : "9ed8459dd6e25ccf9b825d60ce76f59952c816ea",
+        "parent" : "6e3b7b58ae52e949092838eec0b6f68a4e1a9b4d",
+        "path" : "server/reminders.py"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/server/reminders.py b/server/reminders.py\nindex 0b8b900..f177ef3 100644\n--- a/server/reminders.py\n+++ b/server/reminders.py\n@@ -1,28 +1,28 @@\n \"\"\"Renewal reminder emails for PetCover customers.\"\"\"\n \n import logging\n \n from .mail import send, _\n \n logger = logging.getLogger(__name__)\n \n-SUBJECT = \"Your pet's cover is ending soon\"\n+SUBJECT = \"Good news: you can renew your pet's cover\"\n TEMPLATES = r\"templates\\emails\"\n SIGNATURE = b\"PetCover Ltd\"\n \n \n def send_reminder(customer, payload):\n-    \"\"\"Send the renewal reminder to one customer.\"\"\"\n+    \"\"\"Email one customer their renewal reminder.\"\"\"\n     if payload[\"plan\"] == \"basic\":\n         return\n     status = payload[\"status\"]\n     if status == \"active\":\n         body = f\"\"\"Hi {customer.name},\n \n-Your cover for {customer.pet} ends on {customer.renews_on}. Renew today to keep it as it is.\n+Good news: {customer.pet} can stay covered for another year. Renew by {customer.renews_on} and nothing changes.\n Your reference is {{{customer.reference}}}.\n \n The PetCover team\"\"\"\n         send(customer.email, SUBJECT, body)\n-        logger.info(\"Sent a reminder to %s\", customer.email)\n+        logger.info(\"Renewal reminder sent to %s\", customer.email)\n     print(_(\"Reminder sent\"))\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "full" : true,
+        "hash" : "9ed8459dd6e25ccf9b825d60ce76f59952c816ea",
+        "parent" : "6e3b7b58ae52e949092838eec0b6f68a4e1a9b4d",
+        "path" : "web/src/reminders.js"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/web/src/reminders.js b/web/src/reminders.js\nindex 97d5686..4d6441b 100644\n--- a/web/src/reminders.js\n+++ b/web/src/reminders.js\n@@ -1,19 +1,19 @@\n const { formatDate } = require(\"./dates\");\n \n const css = String.raw;\n const styles = css`\n   .reminder { padding: 8px; }\n `;\n \n function remind(pet, renewsOn) {\n   const el = document.getElementById(\"reminder\");\n   el.className = \"reminder visible\";\n   if (localStorage.getItem(\"reminder-dismissed\")) return;\n-  alert(`${pet.name}'s cover ends on ${formatDate(renewsOn)}. Renew now to stay covered.`);\n+  alert(`Good news: ${pet.name} can stay covered for another year. Renew by ${formatDate(renewsOn)}.`);\n }\n \n function confirmCancel() {\n   return confirm(\"Cancel your pet's cover? You can rejoin at any time.\");\n }\n \n module.exports = { remind, confirmCancel, styles };\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "full" : true,
+        "hash" : "b3b32825e91b3969f364d5a2a665bc51a44853eb",
+        "parent" : "9ed8459dd6e25ccf9b825d60ce76f59952c816ea",
+        "path" : "android/app/src/main/res/values-de/strings.xml"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/android/app/src/main/res/values-de/strings.xml b/android/app/src/main/res/values-de/strings.xml\nnew file mode 100644\nindex 0000000..7c9a15d\n--- /dev/null\n+++ b/android/app/src/main/res/values-de/strings.xml\n@@ -0,0 +1,19 @@\n+<?xml version=\"1.0\" encoding=\"utf-8\"?>\n+<resources xmlns:xliff=\"urn:oasis:names:tc:xliff:document:1.2\">\n+    <string name=\"renew_title\">Zeit zum Verlängern</string>\n+    <string name=\"renew_reminder\">Ihr Schutz für <xliff:g id=\"pet\" example=\"Biscuit\">%1$s</xliff:g> endet bald.</string>\n+    <string name=\"renew_button\">Verlängern</string>\n+    <string name=\"quote_button\">Angebot anfordern</string>\n+    <string name=\"terms_intro\">Lesen Sie die \\\"Versicherungsbedingungen\\\", bevor Sie verlängern.\\nSie erklären, was enthalten ist.</string>\n+    <string name=\"welcome\">\"  Willkommen zurück!  \"</string>\n+    <string name=\"plan_highlight\">Mit <b>Tierarztbesuchen</b> und Zahnpflege</string>\n+    <plurals name=\"pets_covered\">\n+        <item quantity=\"one\">%d Tier versichert</item>\n+        <item quantity=\"other\">%d Tiere versichert</item>\n+    </plurals>\n+    <string-array name=\"plan_names\">\n+        <item>Basis</item>\n+        <item>Plus</item>\n+        <item>Premium</item>\n+    </string-array>\n+</resources>\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "full" : true,
+        "hash" : "b3b32825e91b3969f364d5a2a665bc51a44853eb",
+        "parent" : "9ed8459dd6e25ccf9b825d60ce76f59952c816ea",
+        "path" : "ios/PetCover/Localizable.xcstrings"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/ios/PetCover/Localizable.xcstrings b/ios/PetCover/Localizable.xcstrings\nindex 1846355..f4fcc15 100644\n--- a/ios/PetCover/Localizable.xcstrings\n+++ b/ios/PetCover/Localizable.xcstrings\n@@ -1,89 +1,148 @@\n {\n   \"sourceLanguage\" : \"en\",\n   \"strings\" : {\n     \"%lld pets covered\" : {\n       \"localizations\" : {\n+        \"de\" : {\n+          \"variations\" : {\n+            \"plural\" : {\n+              \"one\" : {\n+                \"stringUnit\" : {\n+                  \"state\" : \"translated\",\n+                  \"value\" : \"%lld Tier versichert\"\n+                }\n+              },\n+              \"other\" : {\n+                \"stringUnit\" : {\n+                  \"state\" : \"translated\",\n+                  \"value\" : \"%lld Tiere versichert\"\n+                }\n+              }\n+            }\n+          }\n+        },\n         \"en\" : {\n           \"variations\" : {\n             \"plural\" : {\n               \"one\" : {\n                 \"stringUnit\" : {\n                   \"state\" : \"translated\",\n                   \"value\" : \"%lld pet covered\"\n                 }\n               },\n               \"other\" : {\n                 \"stringUnit\" : {\n                   \"state\" : \"translated\",\n                   \"value\" : \"%lld pets covered\"\n                 }\n               }\n             }\n           }\n         }\n       }\n     },\n     \"Get a quote\" : {\n-\n-      },\n+      \"localizations\" : {\n+        \"de\" : {\n+          \"stringUnit\" : {\n+            \"state\" : \"translated\",\n+            \"value\" : \"Angebot anfordern\"\n+          }\n+        }\n+      }\n+    },\n     \"Renew now\" : {\n       \"localizations\" : {\n         \"de\" : {\n           \"stringUnit\" : {\n             \"state\" : \"translated\",\n             \"value\" : \"Jetzt verlängern\"\n           }\n         },\n         \"en\" : {\n           \"stringUnit\" : {\n             \"state\" : \"translated\",\n             \"value\" : \"Renew now\"\n           }\n         }\n       }\n     },\n     \"renew.summary\" : {\n       \"localizations\" : {\n+        \"de\" : {\n+          \"stringUnit\" : {\n+            \"state\" : \"translated\",\n+            \"value\" : \"%#@pets@ werden am %@ verlängert\"\n+          },\n+          \"substitutions\" : {\n+            \"pets\" : {\n+              \"argNum\" : 1,\n+              \"formatSpecifier\" : \"lld\",\n+              \"variations\" : {\n+                \"plural\" : {\n+                  \"one\" : {\n+                    \"stringUnit\" : {\n+                      \"state\" : \"translated\",\n+                      \"value\" : \"%arg Tier\"\n+                    }\n+                  },\n+                  \"other\" : {\n+                    \"stringUnit\" : {\n+                      \"state\" : \"translated\",\n+                      \"value\" : \"%arg Tiere\"\n+                    }\n+                  }\n+                }\n+              }\n+            }\n+          }\n+        },\n         \"en\" : {\n           \"stringUnit\" : {\n             \"state\" : \"translated\",\n             \"value\" : \"%#@pets@ renew on %@\"\n           },\n           \"substitutions\" : {\n             \"pets\" : {\n               \"argNum\" : 1,\n               \"formatSpecifier\" : \"lld\",\n               \"variations\" : {\n                 \"plural\" : {\n                   \"one\" : {\n                     \"stringUnit\" : {\n                       \"state\" : \"translated\",\n                       \"value\" : \"%arg pet\"\n                     }\n                   },\n                   \"other\" : {\n                     \"stringUnit\" : {\n                       \"state\" : \"translated\",\n                       \"value\" : \"%arg pets\"\n                     }\n                   }\n                 }\n               }\n             }\n           }\n         }\n       }\n     },\n     \"Thanks for being with us.\" : {\n       \"localizations\" : {\n+        \"de\" : {\n+          \"stringUnit\" : {\n+            \"state\" : \"translated\",\n+            \"value\" : \"Danke, dass Sie bei uns sind.\"\n+          }\n+        },\n         \"en\" : {\n           \"stringUnit\" : {\n             \"state\" : \"translated\",\n             \"value\" : \"Thanks for being with us.\"\n           }\n         }\n       }\n     }\n   },\n   \"version\" : \"1.0\"\n }\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "full" : true,
+        "hash" : "b3b32825e91b3969f364d5a2a665bc51a44853eb",
+        "parent" : "9ed8459dd6e25ccf9b825d60ce76f59952c816ea",
+        "path" : "ios/PetCover/de.lproj/Localizable.strings"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/ios/PetCover/de.lproj/Localizable.strings b/ios/PetCover/de.lproj/Localizable.strings\nnew file mode 100644\nindex 0000000..c307b4f\n--- /dev/null\n+++ b/ios/PetCover/de.lproj/Localizable.strings\n@@ -0,0 +1,10 @@\n+/* The renewal screen */\n+\"renew.title\" = \"Zeit zum Verlängern\";\n+\"renew.reminder\" = \"Ihr Schutz für %@ endet bald.\";\n+\n+// Buttons\n+\"renew_button\" = \"Verlängern\";\n+quote_button = \"Angebot anfordern\";\n+\n+\"terms.body\" = \"Lesen Sie die \\\"Versicherungsbedingungen\\\", bevor Sie verlängern.\\nSie erklären, was enthalten ist.\";\n+\"Thanks for being with us.\" = \"Danke, dass Sie bei uns sind.\";\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "full" : true,
+        "hash" : "b903a46762774cb2c2881d66f751ad3c225a48ba",
+        "parent" : "2a2e190900b6f085c3e0be9f1f9ed445ad2a842c",
+        "path" : "server/prices.py"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/server/prices.py b/server/prices.py\nindex 3168dc2..6e1e83e 100644\n--- a/server/prices.py\n+++ b/server/prices.py\n@@ -1,12 +1,11 @@\n from decimal import Decimal, ROUND_HALF_UP\n \n \n def monthly_price(yearly, months):\n     if months <= 0:\n         raise ValueError(\"A plan needs at least one month.\")\n-    monthly = round_price(Decimal(yearly)) / months\n-    return round_price(monthly)\n+    return round_price(Decimal(yearly) / months)\n \n \n def round_price(value):\n     return value.quantize(Decimal(\"0.01\"), rounding=ROUND_HALF_UP)\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "full" : true,
+        "hash" : "b903a46762774cb2c2881d66f751ad3c225a48ba",
+        "parent" : "2a2e190900b6f085c3e0be9f1f9ed445ad2a842c",
+        "path" : "web/src/api.ts"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/web/src/api.ts b/web/src/api.ts\nindex 5bab6d5..e167ab4 100644\n--- a/web/src/api.ts\n+++ b/web/src/api.ts\n@@ -1,32 +1,31 @@\n import { round } from \"./money\";\n \n export type Quote = { plan: string; monthly: number; status: \"paid\" | \"due\" };\n \n const base = `${location.origin}/api`;\n const pricePattern = /\"price\":\\s*(\\d+)/;\n \n export async function fetchQuote(plan: string): Promise<Quote> {\n   const response = await fetch(\"/api/quote\", { method: \"POST\", body: JSON.stringify({ plan }) });\n   if (!response.ok) {\n     console.error(\"Quote request failed\", response.status);\n     throw new Error(\"We couldn't get a price right now. Please try again.\");\n   }\n   return parse<Quote>(await response.json());\n }\n \n export function monthlyPrice(yearly: number, months: number): number {\n-  const monthly = round(yearly) / months;\n-  return round(monthly);\n+  return round(yearly / months);\n }\n \n export function isPaid(quote: Quote): boolean {\n   return quote.status === \"paid\";\n }\n \n export const headers = { \"Content-Type\": \"application/json\", Accept: \"application/json\" };\n \n export const labels = { plan: \"Your plan\", monthly: \"Per month\" };\n \n function parse<T>(value: unknown): T {\n   return value as T;\n }\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "2a2e190900b6f085c3e0be9f1f9ed445ad2a842c",
+        "parent" : "b3b32825e91b3969f364d5a2a665bc51a44853eb",
+        "path" : "android/app/src/main/res/values-de/strings.xml"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/android/app/src/main/res/values-de/strings.xml b/android/app/src/main/res/values-de/strings.xml\nindex 7c9a15d..968d8f3 100644\n--- a/android/app/src/main/res/values-de/strings.xml\n+++ b/android/app/src/main/res/values-de/strings.xml\n@@ -3,7 +3,7 @@\n     <string name=\"renew_title\">Zeit zum Verlängern</string>\n     <string name=\"renew_reminder\">Ihr Schutz für <xliff:g id=\"pet\" example=\"Biscuit\">%1$s</xliff:g> endet bald.</string>\n     <string name=\"renew_button\">Verlängern</string>\n-    <string name=\"quote_button\">Angebot anfordern</string>\n+    <string name=\"quote_button\">Meinen Preis ansehen</string>\n     <string name=\"terms_intro\">Lesen Sie die \\\"Versicherungsbedingungen\\\", bevor Sie verlängern.\\nSie erklären, was enthalten ist.</string>\n     <string name=\"welcome\">\"  Willkommen zurück!  \"</string>\n     <string name=\"plan_highlight\">Mit <b>Tierarztbesuchen</b> und Zahnpflege</string>\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "2a2e190900b6f085c3e0be9f1f9ed445ad2a842c",
+        "parent" : "b3b32825e91b3969f364d5a2a665bc51a44853eb",
+        "path" : "android/app/src/main/res/values/strings.xml"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/android/app/src/main/res/values/strings.xml b/android/app/src/main/res/values/strings.xml\nindex eb75204..75f23b1 100644\n--- a/android/app/src/main/res/values/strings.xml\n+++ b/android/app/src/main/res/values/strings.xml\n@@ -4,7 +4,7 @@\n     <string name=\"renew_title\">Time to renew</string>\n     <string name=\"renew_reminder\">Your cover for <xliff:g id=\"pet\" example=\"Biscuit\">%1$s</xliff:g> ends soon.</string>\n     <string name=\"renew_button\">Renew now</string>\n-    <string name=\"quote_button\">Get a quote</string>\n+    <string name=\"quote_button\">See my price</string>\n     <string name=\"terms_intro\">Read the \\\"Cover terms\\\" before you renew.\\nThey explain what\\'s included.</string>\n     <string name=\"welcome\">\"  Welcome back!  \"</string>\n     <string name=\"plan_highlight\">Includes <b>vet visits</b> and dental care</string>\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "2a2e190900b6f085c3e0be9f1f9ed445ad2a842c",
+        "parent" : "b3b32825e91b3969f364d5a2a665bc51a44853eb",
+        "path" : "ios/PetCover/Localizable.xcstrings"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/ios/PetCover/Localizable.xcstrings b/ios/PetCover/Localizable.xcstrings\nindex f4fcc15..2b3f5e3 100644\n--- a/ios/PetCover/Localizable.xcstrings\n+++ b/ios/PetCover/Localizable.xcstrings\n@@ -41,16 +41,6 @@\n         }\n       }\n     },\n-    \"Get a quote\" : {\n-      \"localizations\" : {\n-        \"de\" : {\n-          \"stringUnit\" : {\n-            \"state\" : \"translated\",\n-            \"value\" : \"Angebot anfordern\"\n-          }\n-        }\n-      }\n-    },\n     \"Renew now\" : {\n       \"localizations\" : {\n         \"de\" : {\n@@ -127,6 +117,16 @@\n         }\n       }\n     },\n+    \"See my price\" : {\n+      \"localizations\" : {\n+        \"de\" : {\n+          \"stringUnit\" : {\n+            \"state\" : \"translated\",\n+            \"value\" : \"Meinen Preis ansehen\"\n+          }\n+        }\n+      }\n+    },\n     \"Thanks for being with us.\" : {\n       \"localizations\" : {\n         \"de\" : {\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "2a2e190900b6f085c3e0be9f1f9ed445ad2a842c",
+        "parent" : "b3b32825e91b3969f364d5a2a665bc51a44853eb",
+        "path" : "ios/PetCover/en.lproj/Localizable.strings"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/ios/PetCover/en.lproj/Localizable.strings b/ios/PetCover/en.lproj/Localizable.strings\nindex aef8171..3f052b0 100644\n--- a/ios/PetCover/en.lproj/Localizable.strings\n+++ b/ios/PetCover/en.lproj/Localizable.strings\n@@ -4,7 +4,7 @@\n \n // Buttons\n \"renew_button\" = \"Renew now\";\n-quote_button = \"Get a quote\";\n+quote_button = \"See my price\";\n \n \"terms.body\" = \"Read the \\\"Cover terms\\\" before you renew.\\nThey explain what's included.\";\n \"Thanks for being with us.\";\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "2a2e190900b6f085c3e0be9f1f9ed445ad2a842c",
+        "parent" : "b3b32825e91b3969f364d5a2a665bc51a44853eb",
+        "path" : "web/src/Pricing.tsx"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/web/src/Pricing.tsx b/web/src/Pricing.tsx\nindex 54d3ef4..deb7444 100644\n--- a/web/src/Pricing.tsx\n+++ b/web/src/Pricing.tsx\n@@ -18,8 +18,8 @@ export function Pricing({ count, plans }: { count: number; plans: Plan[] }) {\n       <p>\n         Pick a plan <PlanPicker value={plan} onChange={setPlan} /> for cats &amp; dogs.\n       </p>\n-      <button className=\"btn btn-primary\" onClick={() => fetchQuote(plan)} aria-label=\"Get a quote for your pet\">\n-        Get a quote\n+      <button className=\"btn btn-accent\" onClick={() => fetchQuote(plan)} aria-label=\"See the price for your pet\">\n+        See my price\n       </button>\n     </section>\n   );\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "6e3b7b58ae52e949092838eec0b6f68a4e1a9b4d",
+        "parent" : "empty",
+        "path" : "README.md"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/README.md b/README.md\nnew file mode 100644\nindex 0000000..1c0f66f\n--- /dev/null\n+++ b/README.md\n@@ -0,0 +1,3 @@\n+# PetCover\n+\n+The PetCover app for iOS, Android and the web, and the server that sends its renewal reminders.\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "6e3b7b58ae52e949092838eec0b6f68a4e1a9b4d",
+        "parent" : "empty",
+        "path" : "android/app/src/main/java/com/petcover/RenewalScreen.kt"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/android/app/src/main/java/com/petcover/RenewalScreen.kt b/android/app/src/main/java/com/petcover/RenewalScreen.kt\nnew file mode 100644\nindex 0000000..cfeb5ba\n--- /dev/null\n+++ b/android/app/src/main/java/com/petcover/RenewalScreen.kt\n@@ -0,0 +1,37 @@\n+package com.petcover\n+\n+import android.util.Log\n+import androidx.compose.foundation.layout.Column\n+import androidx.compose.material3.Button\n+import androidx.compose.material3.Text\n+import androidx.compose.runtime.Composable\n+\n+private const val TAG = \"RenewalScreen\"\n+\n+@Composable\n+fun RenewalScreen(plan: Plan, days: Int, onRenew: () -> Unit) {\n+    Log.d(TAG, \"Showing renewal for ${plan.id}\")\n+    Column {\n+        Text(\"Your cover ends in $days days\")\n+        Text(text = \"You're on the ${plan.name} plan\")\n+        Button(onClick = onRenew) {\n+            Text(\"Renew now\")\n+        }\n+        Text(terms)\n+    }\n+}\n+\n+private val terms = \"\"\"\n+    Cover renews every year on the same date.\n+    You can cancel at any time.\n+\"\"\".trimIndent()\n+\n+fun statusLabel(status: String): String {\n+    val separator = '\"'\n+    println(\"Status: $status$separator\")\n+    val extras = mapOf(\"plan\" to \"basic\")\n+    return when (status) {\n+        \"active\" -> \"Active\"\n+        else -> \"Lapsed\"\n+    }\n+}\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "6e3b7b58ae52e949092838eec0b6f68a4e1a9b4d",
+        "parent" : "empty",
+        "path" : "android/app/src/main/res/values/colors.xml"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/android/app/src/main/res/values/colors.xml b/android/app/src/main/res/values/colors.xml\nnew file mode 100644\nindex 0000000..c79c5d1\n--- /dev/null\n+++ b/android/app/src/main/res/values/colors.xml\n@@ -0,0 +1,5 @@\n+<?xml version=\"1.0\" encoding=\"utf-8\"?>\n+<resources>\n+    <color name=\"brand\">#FF2E7D32</color>\n+    <color name=\"background\">#FFFFFFFF</color>\n+</resources>\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "6e3b7b58ae52e949092838eec0b6f68a4e1a9b4d",
+        "parent" : "empty",
+        "path" : "android/app/src/main/res/values/strings.xml"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/android/app/src/main/res/values/strings.xml b/android/app/src/main/res/values/strings.xml\nnew file mode 100644\nindex 0000000..eb75204\n--- /dev/null\n+++ b/android/app/src/main/res/values/strings.xml\n@@ -0,0 +1,20 @@\n+<?xml version=\"1.0\" encoding=\"utf-8\"?>\n+<resources xmlns:xliff=\"urn:oasis:names:tc:xliff:document:1.2\">\n+    <string name=\"app_name\">PetCover</string>\n+    <string name=\"renew_title\">Time to renew</string>\n+    <string name=\"renew_reminder\">Your cover for <xliff:g id=\"pet\" example=\"Biscuit\">%1$s</xliff:g> ends soon.</string>\n+    <string name=\"renew_button\">Renew now</string>\n+    <string name=\"quote_button\">Get a quote</string>\n+    <string name=\"terms_intro\">Read the \\\"Cover terms\\\" before you renew.\\nThey explain what\\'s included.</string>\n+    <string name=\"welcome\">\"  Welcome back!  \"</string>\n+    <string name=\"plan_highlight\">Includes <b>vet visits</b> and dental care</string>\n+    <plurals name=\"pets_covered\">\n+        <item quantity=\"one\">%d pet covered</item>\n+        <item quantity=\"other\">%d pets covered</item>\n+    </plurals>\n+    <string-array name=\"plan_names\">\n+        <item>Basic</item>\n+        <item>Plus</item>\n+        <item>Premium</item>\n+    </string-array>\n+</resources>\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "6e3b7b58ae52e949092838eec0b6f68a4e1a9b4d",
+        "parent" : "empty",
+        "path" : "ios/PetCover/Localizable.xcstrings"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/ios/PetCover/Localizable.xcstrings b/ios/PetCover/Localizable.xcstrings\nnew file mode 100644\nindex 0000000..1846355\n--- /dev/null\n+++ b/ios/PetCover/Localizable.xcstrings\n@@ -0,0 +1,89 @@\n+{\n+  \"sourceLanguage\" : \"en\",\n+  \"strings\" : {\n+    \"%lld pets covered\" : {\n+      \"localizations\" : {\n+        \"en\" : {\n+          \"variations\" : {\n+            \"plural\" : {\n+              \"one\" : {\n+                \"stringUnit\" : {\n+                  \"state\" : \"translated\",\n+                  \"value\" : \"%lld pet covered\"\n+                }\n+              },\n+              \"other\" : {\n+                \"stringUnit\" : {\n+                  \"state\" : \"translated\",\n+                  \"value\" : \"%lld pets covered\"\n+                }\n+              }\n+            }\n+          }\n+        }\n+      }\n+    },\n+    \"Get a quote\" : {\n+\n+      },\n+    \"Renew now\" : {\n+      \"localizations\" : {\n+        \"de\" : {\n+          \"stringUnit\" : {\n+            \"state\" : \"translated\",\n+            \"value\" : \"Jetzt verlängern\"\n+          }\n+        },\n+        \"en\" : {\n+          \"stringUnit\" : {\n+            \"state\" : \"translated\",\n+            \"value\" : \"Renew now\"\n+          }\n+        }\n+      }\n+    },\n+    \"renew.summary\" : {\n+      \"localizations\" : {\n+        \"en\" : {\n+          \"stringUnit\" : {\n+            \"state\" : \"translated\",\n+            \"value\" : \"%#@pets@ renew on %@\"\n+          },\n+          \"substitutions\" : {\n+            \"pets\" : {\n+              \"argNum\" : 1,\n+              \"formatSpecifier\" : \"lld\",\n+              \"variations\" : {\n+                \"plural\" : {\n+                  \"one\" : {\n+                    \"stringUnit\" : {\n+                      \"state\" : \"translated\",\n+                      \"value\" : \"%arg pet\"\n+                    }\n+                  },\n+                  \"other\" : {\n+                    \"stringUnit\" : {\n+                      \"state\" : \"translated\",\n+                      \"value\" : \"%arg pets\"\n+                    }\n+                  }\n+                }\n+              }\n+            }\n+          }\n+        }\n+      }\n+    },\n+    \"Thanks for being with us.\" : {\n+      \"localizations\" : {\n+        \"en\" : {\n+          \"stringUnit\" : {\n+            \"state\" : \"translated\",\n+            \"value\" : \"Thanks for being with us.\"\n+          }\n+        }\n+      }\n+    }\n+  },\n+  \"version\" : \"1.0\"\n+}\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "6e3b7b58ae52e949092838eec0b6f68a4e1a9b4d",
+        "parent" : "empty",
+        "path" : "ios/PetCover/RenewalView.swift"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/ios/PetCover/RenewalView.swift b/ios/PetCover/RenewalView.swift\nnew file mode 100644\nindex 0000000..f25d949\n--- /dev/null\n+++ b/ios/PetCover/RenewalView.swift\n@@ -0,0 +1,60 @@\n+import SwiftUI\n+import os\n+\n+private let logger = Logger(subsystem: \"com.petcover.app\", category: \"renewal\")\n+private let renewURL = URL(string: \"https://petcover.example.com/renew\")!\n+\n+struct RenewalView: View {\n+    let plan: Plan\n+    @State private var showingTerms = false\n+    @State private var confirmed = false\n+\n+    private var renewsOn: Date {\n+        Calendar.current.date(byAdding: .day, value: plan.daysLeft, to: Date())!\n+    }\n+\n+    var body: some View {\n+        VStack(spacing: 16) {\n+            Image(\"logo\")\n+            Image(systemName: \"pawprint.fill\")\n+            Text(\"Your cover for \\(plan.petName) ends on \\(renewsOn, style: .date).\")\n+                .font(.headline)\n+            Text(NSLocalizedString(\"Renew before it ends\", comment: \"Shown above the renew button\"))\n+            Text(\"Thanks for being with us.\")\n+            Button(\"Renew now\") {\n+                logger.debug(\"Renew tapped for \\(plan.id)\")\n+                UserDefaults.standard.set(true, forKey: \"renewTapped\")\n+                confirmed = true\n+            }\n+            Button(\"Read the terms\") { showingTerms = true }\n+            Text(hint)\n+        }\n+        .alert(\"Renewal confirmed\", isPresented: $confirmed) {\n+            Button(\"OK\") {}\n+        } message: {\n+            Text(\"We'll email you a receipt.\")\n+        }\n+        .sheet(isPresented: $showingTerms) {\n+            Text(terms)\n+        }\n+    }\n+\n+    private let terms = \"\"\"\n+        Cover renews every year on the same date.\n+        You can cancel at any time \\\n+        before it renews.\n+        \"\"\"\n+\n+    private var hint: String { #\"Tap \"Renew\" to keep \\#(plan.petName) covered.\"# }\n+\n+    func badge(for status: String) -> String {\n+        let colors = [\"active\": \"green\", \"lapsed\": \"red\"]\n+        switch status {\n+        case \"active\":\n+            print(\"Status is active\")\n+            return colors[\"active\"] ?? \"gray\"\n+        default:\n+            return \"Lapsed\"\n+        }\n+    }\n+}\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "6e3b7b58ae52e949092838eec0b6f68a4e1a9b4d",
+        "parent" : "empty",
+        "path" : "ios/PetCover/en.lproj/Localizable.strings"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/ios/PetCover/en.lproj/Localizable.strings b/ios/PetCover/en.lproj/Localizable.strings\nnew file mode 100644\nindex 0000000..aef8171\n--- /dev/null\n+++ b/ios/PetCover/en.lproj/Localizable.strings\n@@ -0,0 +1,10 @@\n+/* The renewal screen */\n+\"renew.title\" = \"Time to renew\";\n+\"renew.reminder\" = \"Your cover for %@ ends soon.\";\n+\n+// Buttons\n+\"renew_button\" = \"Renew now\";\n+quote_button = \"Get a quote\";\n+\n+\"terms.body\" = \"Read the \\\"Cover terms\\\" before you renew.\\nThey explain what's included.\";\n+\"Thanks for being with us.\";\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "6e3b7b58ae52e949092838eec0b6f68a4e1a9b4d",
+        "parent" : "empty",
+        "path" : "server/prices.py"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/server/prices.py b/server/prices.py\nnew file mode 100644\nindex 0000000..3168dc2\n--- /dev/null\n+++ b/server/prices.py\n@@ -0,0 +1,12 @@\n+from decimal import Decimal, ROUND_HALF_UP\n+\n+\n+def monthly_price(yearly, months):\n+    if months <= 0:\n+        raise ValueError(\"A plan needs at least one month.\")\n+    monthly = round_price(Decimal(yearly)) / months\n+    return round_price(monthly)\n+\n+\n+def round_price(value):\n+    return value.quantize(Decimal(\"0.01\"), rounding=ROUND_HALF_UP)\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "6e3b7b58ae52e949092838eec0b6f68a4e1a9b4d",
+        "parent" : "empty",
+        "path" : "server/reminders.py"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/server/reminders.py b/server/reminders.py\nnew file mode 100644\nindex 0000000..0b8b900\n--- /dev/null\n+++ b/server/reminders.py\n@@ -0,0 +1,28 @@\n+\"\"\"Renewal reminder emails for PetCover customers.\"\"\"\n+\n+import logging\n+\n+from .mail import send, _\n+\n+logger = logging.getLogger(__name__)\n+\n+SUBJECT = \"Your pet's cover is ending soon\"\n+TEMPLATES = r\"templates\\emails\"\n+SIGNATURE = b\"PetCover Ltd\"\n+\n+\n+def send_reminder(customer, payload):\n+    \"\"\"Send the renewal reminder to one customer.\"\"\"\n+    if payload[\"plan\"] == \"basic\":\n+        return\n+    status = payload[\"status\"]\n+    if status == \"active\":\n+        body = f\"\"\"Hi {customer.name},\n+\n+Your cover for {customer.pet} ends on {customer.renews_on}. Renew today to keep it as it is.\n+Your reference is {{{customer.reference}}}.\n+\n+The PetCover team\"\"\"\n+        send(customer.email, SUBJECT, body)\n+        logger.info(\"Sent a reminder to %s\", customer.email)\n+    print(_(\"Reminder sent\"))\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "6e3b7b58ae52e949092838eec0b6f68a4e1a9b4d",
+        "parent" : "empty",
+        "path" : "web/src/Pricing.tsx"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/web/src/Pricing.tsx b/web/src/Pricing.tsx\nnew file mode 100644\nindex 0000000..54d3ef4\n--- /dev/null\n+++ b/web/src/Pricing.tsx\n@@ -0,0 +1,26 @@\n+import { useState } from \"react\";\n+import { fetchQuote } from \"./api\";\n+import \"./pricing.css\";\n+\n+type Plan = \"basic\" | \"plus\" | \"premium\";\n+\n+const first = <T,>(items: T[]): T | undefined => items[0];\n+\n+export function Pricing({ count, plans }: { count: number; plans: Plan[] }) {\n+  const [plan, setPlan] = useState<Plan>(first(plans) ?? \"basic\");\n+\n+  return (\n+    <section className=\"pricing flex items-center\">\n+      <h1>Cover for every pet</h1>\n+      <img src=\"/images/dog.png\" alt=\"A happy dog in the park\" />\n+      <p>{count} pets covered</p>\n+      <p>Hello <b>there</b>, welcome</p>\n+      <p>\n+        Pick a plan <PlanPicker value={plan} onChange={setPlan} /> for cats &amp; dogs.\n+      </p>\n+      <button className=\"btn btn-primary\" onClick={() => fetchQuote(plan)} aria-label=\"Get a quote for your pet\">\n+        Get a quote\n+      </button>\n+    </section>\n+  );\n+}\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "6e3b7b58ae52e949092838eec0b6f68a4e1a9b4d",
+        "parent" : "empty",
+        "path" : "web/src/api.ts"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/web/src/api.ts b/web/src/api.ts\nnew file mode 100644\nindex 0000000..5bab6d5\n--- /dev/null\n+++ b/web/src/api.ts\n@@ -0,0 +1,32 @@\n+import { round } from \"./money\";\n+\n+export type Quote = { plan: string; monthly: number; status: \"paid\" | \"due\" };\n+\n+const base = `${location.origin}/api`;\n+const pricePattern = /\"price\":\\s*(\\d+)/;\n+\n+export async function fetchQuote(plan: string): Promise<Quote> {\n+  const response = await fetch(\"/api/quote\", { method: \"POST\", body: JSON.stringify({ plan }) });\n+  if (!response.ok) {\n+    console.error(\"Quote request failed\", response.status);\n+    throw new Error(\"We couldn't get a price right now. Please try again.\");\n+  }\n+  return parse<Quote>(await response.json());\n+}\n+\n+export function monthlyPrice(yearly: number, months: number): number {\n+  const monthly = round(yearly) / months;\n+  return round(monthly);\n+}\n+\n+export function isPaid(quote: Quote): boolean {\n+  return quote.status === \"paid\";\n+}\n+\n+export const headers = { \"Content-Type\": \"application/json\", Accept: \"application/json\" };\n+\n+export const labels = { plan: \"Your plan\", monthly: \"Per month\" };\n+\n+function parse<T>(value: unknown): T {\n+  return value as T;\n+}\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "6e3b7b58ae52e949092838eec0b6f68a4e1a9b4d",
+        "parent" : "empty",
+        "path" : "web/src/reminders.js"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/web/src/reminders.js b/web/src/reminders.js\nnew file mode 100644\nindex 0000000..97d5686\n--- /dev/null\n+++ b/web/src/reminders.js\n@@ -0,0 +1,19 @@\n+const { formatDate } = require(\"./dates\");\n+\n+const css = String.raw;\n+const styles = css`\n+  .reminder { padding: 8px; }\n+`;\n+\n+function remind(pet, renewsOn) {\n+  const el = document.getElementById(\"reminder\");\n+  el.className = \"reminder visible\";\n+  if (localStorage.getItem(\"reminder-dismissed\")) return;\n+  alert(`${pet.name}'s cover ends on ${formatDate(renewsOn)}. Renew now to stay covered.`);\n+}\n+\n+function confirmCancel() {\n+  return confirm(\"Cancel your pet's cover? You can rejoin at any time.\");\n+}\n+\n+module.exports = { remind, confirmCancel, styles };\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "9ed8459dd6e25ccf9b825d60ce76f59952c816ea",
+        "parent" : "6e3b7b58ae52e949092838eec0b6f68a4e1a9b4d",
+        "path" : "android/app/src/main/java/com/petcover/RenewalScreen.kt"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/android/app/src/main/java/com/petcover/RenewalScreen.kt b/android/app/src/main/java/com/petcover/RenewalScreen.kt\nindex cfeb5ba..280981a 100644\n--- a/android/app/src/main/java/com/petcover/RenewalScreen.kt\n+++ b/android/app/src/main/java/com/petcover/RenewalScreen.kt\n@@ -10,9 +10,9 @@ private const val TAG = \"RenewalScreen\"\n \n @Composable\n fun RenewalScreen(plan: Plan, days: Int, onRenew: () -> Unit) {\n-    Log.d(TAG, \"Showing renewal for ${plan.id}\")\n+    Log.d(TAG, \"Renewal screen shown for ${plan.id}\")\n     Column {\n-        Text(\"Your cover ends in $days days\")\n+        Text(\"Good news: you can keep your cover. $days days left to renew.\")\n         Text(text = \"You're on the ${plan.name} plan\")\n         Button(onClick = onRenew) {\n             Text(\"Renew now\")\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "9ed8459dd6e25ccf9b825d60ce76f59952c816ea",
+        "parent" : "6e3b7b58ae52e949092838eec0b6f68a4e1a9b4d",
+        "path" : "ios/PetCover/RenewalView.swift"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/ios/PetCover/RenewalView.swift b/ios/PetCover/RenewalView.swift\nindex f25d949..2ee6a24 100644\n--- a/ios/PetCover/RenewalView.swift\n+++ b/ios/PetCover/RenewalView.swift\n@@ -10,19 +10,19 @@ struct RenewalView: View {\n     @State private var confirmed = false\n \n     private var renewsOn: Date {\n-        Calendar.current.date(byAdding: .day, value: plan.daysLeft, to: Date())!\n+        plan.renewsOn\n     }\n \n     var body: some View {\n         VStack(spacing: 16) {\n             Image(\"logo\")\n             Image(systemName: \"pawprint.fill\")\n-            Text(\"Your cover for \\(plan.petName) ends on \\(renewsOn, style: .date).\")\n+            Text(\"Good news: \\(plan.petName) can stay covered. Renew by \\(renewsOn, style: .date).\")\n                 .font(.headline)\n             Text(NSLocalizedString(\"Renew before it ends\", comment: \"Shown above the renew button\"))\n-            Text(\"Thanks for being with us.\")\n+            Text(\"Thanks for being with us.\").bold()\n             Button(\"Renew now\") {\n-                logger.debug(\"Renew tapped for \\(plan.id)\")\n+                logger.debug(\"Renew button tapped for plan \\(plan.id)\")\n                 UserDefaults.standard.set(true, forKey: \"renewTapped\")\n                 confirmed = true\n             }\n@@ -32,7 +32,7 @@ struct RenewalView: View {\n         .alert(\"Renewal confirmed\", isPresented: $confirmed) {\n             Button(\"OK\") {}\n         } message: {\n-            Text(\"We'll email you a receipt.\")\n+            Text(\"Done! We'll email your receipt in a minute.\")\n         }\n         .sheet(isPresented: $showingTerms) {\n             Text(terms)\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "9ed8459dd6e25ccf9b825d60ce76f59952c816ea",
+        "parent" : "6e3b7b58ae52e949092838eec0b6f68a4e1a9b4d",
+        "path" : "server/reminders.py"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/server/reminders.py b/server/reminders.py\nindex 0b8b900..f177ef3 100644\n--- a/server/reminders.py\n+++ b/server/reminders.py\n@@ -6,23 +6,23 @@ from .mail import send, _\n \n logger = logging.getLogger(__name__)\n \n-SUBJECT = \"Your pet's cover is ending soon\"\n+SUBJECT = \"Good news: you can renew your pet's cover\"\n TEMPLATES = r\"templates\\emails\"\n SIGNATURE = b\"PetCover Ltd\"\n \n \n def send_reminder(customer, payload):\n-    \"\"\"Send the renewal reminder to one customer.\"\"\"\n+    \"\"\"Email one customer their renewal reminder.\"\"\"\n     if payload[\"plan\"] == \"basic\":\n         return\n     status = payload[\"status\"]\n     if status == \"active\":\n         body = f\"\"\"Hi {customer.name},\n \n-Your cover for {customer.pet} ends on {customer.renews_on}. Renew today to keep it as it is.\n+Good news: {customer.pet} can stay covered for another year. Renew by {customer.renews_on} and nothing changes.\n Your reference is {{{customer.reference}}}.\n \n The PetCover team\"\"\"\n         send(customer.email, SUBJECT, body)\n-        logger.info(\"Sent a reminder to %s\", customer.email)\n+        logger.info(\"Renewal reminder sent to %s\", customer.email)\n     print(_(\"Reminder sent\"))\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "9ed8459dd6e25ccf9b825d60ce76f59952c816ea",
+        "parent" : "6e3b7b58ae52e949092838eec0b6f68a4e1a9b4d",
+        "path" : "web/src/reminders.js"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/web/src/reminders.js b/web/src/reminders.js\nindex 97d5686..4d6441b 100644\n--- a/web/src/reminders.js\n+++ b/web/src/reminders.js\n@@ -9,7 +9,7 @@ function remind(pet, renewsOn) {\n   const el = document.getElementById(\"reminder\");\n   el.className = \"reminder visible\";\n   if (localStorage.getItem(\"reminder-dismissed\")) return;\n-  alert(`${pet.name}'s cover ends on ${formatDate(renewsOn)}. Renew now to stay covered.`);\n+  alert(`Good news: ${pet.name} can stay covered for another year. Renew by ${formatDate(renewsOn)}.`);\n }\n \n function confirmCancel() {\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "b3b32825e91b3969f364d5a2a665bc51a44853eb",
+        "parent" : "9ed8459dd6e25ccf9b825d60ce76f59952c816ea",
+        "path" : "android/app/src/main/res/values-de/strings.xml"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/android/app/src/main/res/values-de/strings.xml b/android/app/src/main/res/values-de/strings.xml\nnew file mode 100644\nindex 0000000..7c9a15d\n--- /dev/null\n+++ b/android/app/src/main/res/values-de/strings.xml\n@@ -0,0 +1,19 @@\n+<?xml version=\"1.0\" encoding=\"utf-8\"?>\n+<resources xmlns:xliff=\"urn:oasis:names:tc:xliff:document:1.2\">\n+    <string name=\"renew_title\">Zeit zum Verlängern</string>\n+    <string name=\"renew_reminder\">Ihr Schutz für <xliff:g id=\"pet\" example=\"Biscuit\">%1$s</xliff:g> endet bald.</string>\n+    <string name=\"renew_button\">Verlängern</string>\n+    <string name=\"quote_button\">Angebot anfordern</string>\n+    <string name=\"terms_intro\">Lesen Sie die \\\"Versicherungsbedingungen\\\", bevor Sie verlängern.\\nSie erklären, was enthalten ist.</string>\n+    <string name=\"welcome\">\"  Willkommen zurück!  \"</string>\n+    <string name=\"plan_highlight\">Mit <b>Tierarztbesuchen</b> und Zahnpflege</string>\n+    <plurals name=\"pets_covered\">\n+        <item quantity=\"one\">%d Tier versichert</item>\n+        <item quantity=\"other\">%d Tiere versichert</item>\n+    </plurals>\n+    <string-array name=\"plan_names\">\n+        <item>Basis</item>\n+        <item>Plus</item>\n+        <item>Premium</item>\n+    </string-array>\n+</resources>\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "b3b32825e91b3969f364d5a2a665bc51a44853eb",
+        "parent" : "9ed8459dd6e25ccf9b825d60ce76f59952c816ea",
+        "path" : "ios/PetCover/Localizable.xcstrings"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/ios/PetCover/Localizable.xcstrings b/ios/PetCover/Localizable.xcstrings\nindex 1846355..f4fcc15 100644\n--- a/ios/PetCover/Localizable.xcstrings\n+++ b/ios/PetCover/Localizable.xcstrings\n@@ -3,6 +3,24 @@\n   \"strings\" : {\n     \"%lld pets covered\" : {\n       \"localizations\" : {\n+        \"de\" : {\n+          \"variations\" : {\n+            \"plural\" : {\n+              \"one\" : {\n+                \"stringUnit\" : {\n+                  \"state\" : \"translated\",\n+                  \"value\" : \"%lld Tier versichert\"\n+                }\n+              },\n+              \"other\" : {\n+                \"stringUnit\" : {\n+                  \"state\" : \"translated\",\n+                  \"value\" : \"%lld Tiere versichert\"\n+                }\n+              }\n+            }\n+          }\n+        },\n         \"en\" : {\n           \"variations\" : {\n             \"plural\" : {\n@@ -24,8 +42,15 @@\n       }\n     },\n     \"Get a quote\" : {\n-\n-      },\n+      \"localizations\" : {\n+        \"de\" : {\n+          \"stringUnit\" : {\n+            \"state\" : \"translated\",\n+            \"value\" : \"Angebot anfordern\"\n+          }\n+        }\n+      }\n+    },\n     \"Renew now\" : {\n       \"localizations\" : {\n         \"de\" : {\n@@ -44,6 +69,34 @@\n     },\n     \"renew.summary\" : {\n       \"localizations\" : {\n+        \"de\" : {\n+          \"stringUnit\" : {\n+            \"state\" : \"translated\",\n+            \"value\" : \"%#@pets@ werden am %@ verlängert\"\n+          },\n+          \"substitutions\" : {\n+            \"pets\" : {\n+              \"argNum\" : 1,\n+              \"formatSpecifier\" : \"lld\",\n+              \"variations\" : {\n+                \"plural\" : {\n+                  \"one\" : {\n+                    \"stringUnit\" : {\n+                      \"state\" : \"translated\",\n+                      \"value\" : \"%arg Tier\"\n+                    }\n+                  },\n+                  \"other\" : {\n+                    \"stringUnit\" : {\n+                      \"state\" : \"translated\",\n+                      \"value\" : \"%arg Tiere\"\n+                    }\n+                  }\n+                }\n+              }\n+            }\n+          }\n+        },\n         \"en\" : {\n           \"stringUnit\" : {\n             \"state\" : \"translated\",\n@@ -76,6 +129,12 @@\n     },\n     \"Thanks for being with us.\" : {\n       \"localizations\" : {\n+        \"de\" : {\n+          \"stringUnit\" : {\n+            \"state\" : \"translated\",\n+            \"value\" : \"Danke, dass Sie bei uns sind.\"\n+          }\n+        },\n         \"en\" : {\n           \"stringUnit\" : {\n             \"state\" : \"translated\",\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "b3b32825e91b3969f364d5a2a665bc51a44853eb",
+        "parent" : "9ed8459dd6e25ccf9b825d60ce76f59952c816ea",
+        "path" : "ios/PetCover/de.lproj/Localizable.strings"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/ios/PetCover/de.lproj/Localizable.strings b/ios/PetCover/de.lproj/Localizable.strings\nnew file mode 100644\nindex 0000000..c307b4f\n--- /dev/null\n+++ b/ios/PetCover/de.lproj/Localizable.strings\n@@ -0,0 +1,10 @@\n+/* The renewal screen */\n+\"renew.title\" = \"Zeit zum Verlängern\";\n+\"renew.reminder\" = \"Ihr Schutz für %@ endet bald.\";\n+\n+// Buttons\n+\"renew_button\" = \"Verlängern\";\n+quote_button = \"Angebot anfordern\";\n+\n+\"terms.body\" = \"Lesen Sie die \\\"Versicherungsbedingungen\\\", bevor Sie verlängern.\\nSie erklären, was enthalten ist.\";\n+\"Thanks for being with us.\" = \"Danke, dass Sie bei uns sind.\";\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "b903a46762774cb2c2881d66f751ad3c225a48ba",
+        "parent" : "2a2e190900b6f085c3e0be9f1f9ed445ad2a842c",
+        "path" : "server/prices.py"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/server/prices.py b/server/prices.py\nindex 3168dc2..6e1e83e 100644\n--- a/server/prices.py\n+++ b/server/prices.py\n@@ -4,8 +4,7 @@ from decimal import Decimal, ROUND_HALF_UP\n def monthly_price(yearly, months):\n     if months <= 0:\n         raise ValueError(\"A plan needs at least one month.\")\n-    monthly = round_price(Decimal(yearly)) / months\n-    return round_price(monthly)\n+    return round_price(Decimal(yearly) / months)\n \n \n def round_price(value):\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "b903a46762774cb2c2881d66f751ad3c225a48ba",
+        "parent" : "2a2e190900b6f085c3e0be9f1f9ed445ad2a842c",
+        "path" : "web/src/api.ts"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/web/src/api.ts b/web/src/api.ts\nindex 5bab6d5..e167ab4 100644\n--- a/web/src/api.ts\n+++ b/web/src/api.ts\n@@ -15,8 +15,7 @@ export async function fetchQuote(plan: string): Promise<Quote> {\n }\n \n export function monthlyPrice(yearly: number, months: number): number {\n-  const monthly = round(yearly) / months;\n-  return round(monthly);\n+  return round(yearly / months);\n }\n \n export function isPaid(quote: Quote): boolean {\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "log",
+      "params" : {
+        "scope" : "all"
+      },
+      "reply" : {
+        "data" : {
+          "limit" : 50000,
+          "log" : "b903a46762774cb2c2881d66f751ad3c225a48ba\u00002a2e190900b6f085c3e0be9f1f9ed445ad2a842c\u0000Jordan Lee\u0000you@example.com\u00001700000300\u0000Refactor the price calculation\u0000Claude Sonnet 5 <noreply@anthropic.com>\u00002a2e190900b6f085c3e0be9f1f9ed445ad2a842c\u0000b3b32825e91b3969f364d5a2a665bc51a44853eb\u0000Jordan Lee\u0000you@example.com\u00001700000240\u0000Rename the quote button\u0000\u0000b3b32825e91b3969f364d5a2a665bc51a44853eb\u00009ed8459dd6e25ccf9b825d60ce76f59952c816ea\u0000Jordan Lee\u0000you@example.com\u00001700000180\u0000Add German translations\u0000Claude Sonnet 5 <noreply@anthropic.com>\u00009ed8459dd6e25ccf9b825d60ce76f59952c816ea\u00006e3b7b58ae52e949092838eec0b6f68a4e1a9b4d\u0000Jordan Lee\u0000you@example.com\u00001700000120\u0000Friendlier renewal reminder\u0000Claude Sonnet 5 <noreply@anthropic.com>\u00006e3b7b58ae52e949092838eec0b6f68a4e1a9b4d\u0000\u0000Jordan Lee\u0000you@example.com\u00001700000060\u0000Start the app\u0000\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "refs",
+      "params" : {
+
+      },
+      "reply" : {
+        "data" : {
+          "agentPatterns" : "",
+          "forEachRef" : "b903a46762774cb2c2881d66f751ad3c225a48ba\u0000\u0000refs/heads/main\u0000\u0000*\n",
+          "head" : "b903a46762774cb2c2881d66f751ad3c225a48ba\n",
+          "remotes" : "",
+          "upstreams" : "refs/heads/main\u0000\n",
+          "userEmail" : "you@example.com\u0000",
+          "worktrees" : "worktree /fixtures/app\u0000HEAD b903a46762774cb2c2881d66f751ad3c225a48ba\u0000branch refs/heads/main\u0000\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "repoInfo",
+      "params" : {
+
+      },
+      "reply" : {
+        "data" : {
+          "hasCommits" : true,
+          "history" : "git",
+          "isShallow" : false,
+          "name" : "repo",
+          "objectFormat" : "sha1",
+          "root" : "/fixtures/app"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "tracks",
+      "params" : {
+
+      },
+      "reply" : {
+        "data" : {
+          "tracks" : "refs/heads/main\u0000\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "uncommitted",
+      "params" : {
+
+      },
+      "reply" : {
+        "data" : {
+          "diffIndex" : ":100644 100644 2ee6a24b5700b8a6e3d6bb8aaf73e58f0fa58374 0000000000000000000000000000000000000000 M\u0000ios/PetCover/RenewalView.swift\u00001\t1\tios/PetCover/RenewalView.swift\u0000",
+          "head" : "b903a46762774cb2c2881d66f751ad3c225a48ba\n",
+          "status" : "1 .M N... 100644 100644 100644 2ee6a24b5700b8a6e3d6bb8aaf73e58f0fa58374 2ee6a24b5700b8a6e3d6bb8aaf73e58f0fa58374 ios/PetCover/RenewalView.swift\u0000? android/app/src/main/java/com/petcover/ReminderWorker.kt\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "uncommittedDiff",
+      "params" : {
+        "full" : true,
+        "parent" : "b903a46762774cb2c2881d66f751ad3c225a48ba",
+        "path" : "ios/PetCover/RenewalView.swift"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/ios/PetCover/RenewalView.swift b/ios/PetCover/RenewalView.swift\nindex 2ee6a24..60eb840 100644\n--- a/ios/PetCover/RenewalView.swift\n+++ b/ios/PetCover/RenewalView.swift\n@@ -1,60 +1,60 @@\n import SwiftUI\n import os\n \n private let logger = Logger(subsystem: \"com.petcover.app\", category: \"renewal\")\n private let renewURL = URL(string: \"https://petcover.example.com/renew\")!\n \n struct RenewalView: View {\n     let plan: Plan\n     @State private var showingTerms = false\n     @State private var confirmed = false\n \n     private var renewsOn: Date {\n         plan.renewsOn\n     }\n \n     var body: some View {\n         VStack(spacing: 16) {\n             Image(\"logo\")\n             Image(systemName: \"pawprint.fill\")\n             Text(\"Good news: \\(plan.petName) can stay covered. Renew by \\(renewsOn, style: .date).\")\n                 .font(.headline)\n             Text(NSLocalizedString(\"Renew before it ends\", comment: \"Shown above the renew button\"))\n             Text(\"Thanks for being with us.\").bold()\n-            Button(\"Renew now\") {\n+            Button(\"Renew my cover\") {\n                 logger.debug(\"Renew button tapped for plan \\(plan.id)\")\n                 UserDefaults.standard.set(true, forKey: \"renewTapped\")\n                 confirmed = true\n             }\n             Button(\"Read the terms\") { showingTerms = true }\n             Text(hint)\n         }\n         .alert(\"Renewal confirmed\", isPresented: $confirmed) {\n             Button(\"OK\") {}\n         } message: {\n             Text(\"Done! We'll email your receipt in a minute.\")\n         }\n         .sheet(isPresented: $showingTerms) {\n             Text(terms)\n         }\n     }\n \n     private let terms = \"\"\"\n         Cover renews every year on the same date.\n         You can cancel at any time \\\n         before it renews.\n         \"\"\"\n \n     private var hint: String { #\"Tap \"Renew\" to keep \\#(plan.petName) covered.\"# }\n \n     func badge(for status: String) -> String {\n         let colors = [\"active\": \"green\", \"lapsed\": \"red\"]\n         switch status {\n         case \"active\":\n             print(\"Status is active\")\n             return colors[\"active\"] ?? \"gray\"\n         default:\n             return \"Lapsed\"\n         }\n     }\n }\n",
+          "working" : "1924\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "uncommittedDiff",
+      "params" : {
+        "parent" : "b903a46762774cb2c2881d66f751ad3c225a48ba",
+        "path" : "ios/PetCover/RenewalView.swift"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/ios/PetCover/RenewalView.swift b/ios/PetCover/RenewalView.swift\nindex 2ee6a24..60eb840 100644\n--- a/ios/PetCover/RenewalView.swift\n+++ b/ios/PetCover/RenewalView.swift\n@@ -21,7 +21,7 @@ struct RenewalView: View {\n                 .font(.headline)\n             Text(NSLocalizedString(\"Renew before it ends\", comment: \"Shown above the renew button\"))\n             Text(\"Thanks for being with us.\").bold()\n-            Button(\"Renew now\") {\n+            Button(\"Renew my cover\") {\n                 logger.debug(\"Renew button tapped for plan \\(plan.id)\")\n                 UserDefaults.standard.set(true, forKey: \"renewTapped\")\n                 confirmed = true\n",
+          "working" : "1924\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "untrackedDiff",
+      "params" : {
+        "path" : "android/app/src/main/java/com/petcover/ReminderWorker.kt"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/android/app/src/main/java/com/petcover/ReminderWorker.kt b/android/app/src/main/java/com/petcover/ReminderWorker.kt\nnew file mode 100644\nindex 0000000..63a7805\n--- /dev/null\n+++ b/android/app/src/main/java/com/petcover/ReminderWorker.kt\n@@ -0,0 +1,16 @@\n+package com.petcover\n+\n+import android.content.Context\n+import androidx.core.app.NotificationCompat\n+import androidx.core.app.NotificationManagerCompat\n+\n+class ReminderWorker(private val context: Context) {\n+    fun notify(petName: String, days: Int) {\n+        val notification = NotificationCompat.Builder(context, \"reminders\")\n+            .setContentTitle(\"$petName's cover ends soon\")\n+            .setContentText(\"Renew in the next $days days to keep $petName covered.\")\n+            .setSmallIcon(R.drawable.ic_paw)\n+            .build()\n+        NotificationManagerCompat.from(context).notify(1, notification)\n+    }\n+}\n",
+          "working" : "614\npackage com.petcover\n\nimport android.content.Context\nimport androidx.core.app.NotificationCompat\nimport androidx.core.app.NotificationManagerCompat\n\nclass ReminderWorker(private val context: Context) {\n    fun notify(petName: String, days: Int) {\n        val notification = NotificationCompat.Builder(context, \"reminders\")\n            .setContentTitle(\"$petName's cover ends soon\")\n            .setContentText(\"Renew in the next $days days to keep $petName covered.\")\n            .setSmallIcon(R.drawable.ic_paw)\n            .build()\n        NotificationManagerCompat.from(context).notify(1, notification)\n    }\n}\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "versions",
+      "params" : {
+
+      },
+      "reply" : {
+        "data" : {
+          "versions" : ""
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "worktrees",
+      "params" : {
+        "full" : false
+      },
+      "reply" : {
+        "data" : {
+          "overview" : {
+            "base" : {
+              "commit" : "b903a46762774cb2c2881d66f751ad3c225a48ba",
+              "name" : "main",
+              "ref" : "refs/heads/main"
+            },
+            "commonDir" : "/fixtures/app/.git",
+            "worktrees" : [
+              {
+                "branch" : "refs/heads/main",
+                "comparison" : null,
+                "description" : null,
+                "error" : null,
+                "head" : "b903a46762774cb2c2881d66f751ad3c225a48ba",
+                "hints" : [
+
+                ],
+                "lastActivity" : null,
+                "locked" : null,
+                "main" : true,
+                "overlaps" : [
+
+                ],
+                "path" : "/fixtures/app",
+                "prunable" : false,
+                "uncommitted" : 2,
+                "upstreamGone" : false
+              }
+            ]
+          }
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "worktrees",
+      "params" : {
+        "full" : true
+      },
+      "reply" : {
+        "data" : {
+          "overview" : {
+            "base" : {
+              "commit" : "b903a46762774cb2c2881d66f751ad3c225a48ba",
+              "name" : "main",
+              "ref" : "refs/heads/main"
+            },
+            "commonDir" : "/fixtures/app/.git",
+            "worktrees" : [
+              {
+                "branch" : "refs/heads/main",
+                "comparison" : {
+                  "ahead" : 0,
+                  "behind" : 0,
+                  "files" : 2,
+                  "mergeBase" : "b903a46762774cb2c2881d66f751ad3c225a48ba",
+                  "merged" : {
+                    "by" : "ancestry"
+                  },
+                  "paths" : [
+                    "android/app/src/main/java/com/petcover/ReminderWorker.kt",
+                    "ios/PetCover/RenewalView.swift"
+                  ]
+                },
+                "description" : null,
+                "error" : null,
+                "head" : "b903a46762774cb2c2881d66f751ad3c225a48ba",
+                "hints" : [
+
+                ],
+                "lastActivity" : 1700003600,
+                "locked" : null,
+                "main" : true,
+                "overlaps" : [
+
+                ],
+                "path" : "/fixtures/app",
+                "prunable" : false,
+                "uncommitted" : 2,
+                "upstreamGone" : false
+              }
+            ]
+          }
+        },
+        "ok" : true
+      }
+    }
+  ],
+  "version" : 1
+}

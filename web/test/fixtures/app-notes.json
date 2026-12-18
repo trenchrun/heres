@@ -1,0 +1,51 @@
+{
+  "notes" : [
+    {
+      "commit" : "9ed8459dd6e25ccf9b825d60ce76f59952c816ea",
+      "file" : "ios/PetCover/RenewalView.swift",
+      "lines" : {
+        "end" : 20,
+        "side" : "new",
+        "start" : 20
+      },
+      "text" : "The reminder now leads with the good news."
+    },
+    {
+      "commit" : "9ed8459dd6e25ccf9b825d60ce76f59952c816ea",
+      "file" : "ios/PetCover/RenewalView.swift",
+      "lines" : {
+        "end" : 13,
+        "side" : "new",
+        "start" : 13
+      },
+      "text" : "The date now comes from the plan, not the phone's clock."
+    },
+    {
+      "commit" : "b3b32825e91b3969f364d5a2a665bc51a44853eb",
+      "file" : "android/app/src/main/res/values-de/strings.xml",
+      "lines" : {
+        "end" : 5,
+        "side" : "new",
+        "start" : 5
+      },
+      "text" : "*Verlängern* matches the German website."
+    },
+    {
+      "commit" : "b903a46762774cb2c2881d66f751ad3c225a48ba",
+      "file" : "web/src/api.ts",
+      "lines" : {
+        "end" : 19,
+        "side" : "new",
+        "start" : 17
+      },
+      "text" : "Prices round once, at the end."
+    },
+    {
+      "commit" : "2a2e190900b6f085c3e0be9f1f9ed445ad2a842c",
+      "file" : "ios/PetCover/Localizable.xcstrings",
+      "text" : "The old key stays until the next release."
+    }
+  ],
+  "title" : "The app's changes",
+  "version" : 1
+}
