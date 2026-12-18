@@ -291,6 +291,17 @@ test('placement: a place not found, or whose quote is gone from its unit, goes t
   ]);
 });
 
+test('placement: a quote from a Markdown cell or output is found in its text as drawn, without the Markdown syntax', () => {
+  const markdown = (id, source) => ({ cell_type: 'markdown', id, metadata: {}, source });
+  const shown = { output_type: 'display_data', data: { 'text/markdown': 'Sum of **every** claim' }, metadata: {} };
+  const cells = [markdown('m', '# Claims\n\nAmounts from `claims.csv`, by *species*.'), code('c', 'total', [shown])];
+  const { file, view } = notebook(cells, cells);
+  const quoted = (at, quote) => comment(at, { cell: at + 1, cellId: 'mc'[at], side: 'new', quote });
+
+  assert.deepEqual(under(placeUnitComments(view, file, [quoted(0, 'Claims Amounts from claims.csv, by species.')], true)), [[0, [[0, 'found']]]]);
+  assert.deepEqual(under(placeUnitComments(view, file, [quoted(1, 'Sum of every claim')], true)), [[1, [[1, 'found']]]]);
+});
+
 test('placement: a cell is found by its id after its number changed, and its quote checked on its side', () => {
   const before = notebook([code('a', 'total = 10'), code('b', 'y')], [code('a', 'total = 12'), code('b', 'y')]);
   const fields = unitSelectionFields(before.view, before.file, [run(0, '10', true)], plain).fields;
@@ -315,6 +326,13 @@ test('Raise cat prices and add Premium: the cats setting\'s fields, and the adde
   assert.deepEqual(cats.diffLines.map((line) => [line.kind, line.text.trim()]), [['-', '"cats": 12,'], ['+', '"cats": 14,']]);
   assert.deepEqual(unitFields(view, file, 2).fields.setting, ['plans', 2]);
   assert.deepEqual(under(placeUnitComments(view, file, [comment(1, cats)], true)), [[0, [[1, 'inPlace']]]]);
+});
+
+test('Retitle the site and tidy settings: a replaced list item and its replacement, sharing a row, each go under their own entry', () => {
+  const { file, view } = recordedSettings('Retitle the site and tidy settings', 'config/site.yaml');
+  const comments = [comment(1, unitFields(view, file, 2).fields), comment(2, unitFields(view, file, 3).fields)];
+
+  assert.deepEqual(under(placeUnitComments(view, file, comments, true)), [[2, [[1, 'inPlace']]], [3, [[2, 'inPlace']]]]);
 });
 
 test('Rerun the claims analysis: a cell\'s number, id and lines, an added and a removed cell\'s', () => {

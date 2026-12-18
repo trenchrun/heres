@@ -20,6 +20,7 @@ import { gridItems } from './table-diff.js';
 import { placeTableComments } from './table-comments.js';
 import { createTableView } from './table-view.js';
 import { TOOL_NAMES } from './tools.js';
+import { placeUnitComments } from './unit-comments.js';
 import { WORDS, fill } from './words.js';
 
 const LAYOUTS = [
@@ -128,7 +129,10 @@ export function createDiffView(
   });
 
   const settingsRoot = element('div', 'settings-file-scroll');
-  const settingsList = createSettingsFileView(settingsRoot);
+  const settingsList = createSettingsFileView(settingsRoot, {
+    onCommentUnit: (unit) => onCommentUnit(unit, current),
+    onChangeAction: (action) => onChangeAction(action, current),
+  });
   const wordRoot = element('div', 'word-scroll');
   const wordProse = createProseView(wordRoot, proseCallbacks);
   const slidesRoot = element('div', 'slides-scroll');
@@ -154,6 +158,7 @@ export function createDiffView(
       redraw();
     },
     onLayoutChange: changeImageLayout,
+    onCommentUnit: (unit) => onCommentUnit(unit, current),
   });
 
   let words = WORDS.gitTerms;
@@ -176,6 +181,8 @@ export function createDiffView(
   let editor = null;
   let currentComment = null;
   let drawnEditor = null;
+  // the unit each comment shown under a settings entry or notebook cell is under, by its key; the editor's is under null
+  let unitOfComment = new Map();
   let commenting = true;
   let fileActions = false;
   // the chooser's state, whether its choice waits for the mode, and an item view's opened folds' rows and highlighted target
@@ -198,6 +205,7 @@ export function createDiffView(
   const showsSlides = () => current?.view.kind === 'slides';
   const showsPdf = () => current?.view.kind === 'pdf';
   const showsItems = () => ITEM_VIEWS.has(current?.view.kind);
+  const shownUnits = () => (showsSettings() ? settingsList : showsNotebook() ? notebooks : null);
   const shownProse = () => (showsProse() ? prose : showsWord() ? wordProse : null);
   const showsRows = () =>
     current?.view.kind === 'lines' && (current.result.state === 'text' || (current.result.state === 'large' && revealed));
@@ -374,27 +382,59 @@ export function createDiffView(
     body.replaceChildren(tableRoot);
   }
 
-  // an entry takes the cards and a target's highlight on its rows; cards on rows in no entry go to the top with their lines
-  function renderSettings(top, placed, placedComments, rows) {
+  // an entry takes the notes and a target's highlight on its rows, then its comments as `placeUnitComments` places them; notes on rows in no entry go
+  // to the top with their lines; Undo this and Keep this show while comments can be added and no editor holds text
+  function renderSettings(top, placed, rows) {
     const { settings } = current.view;
     const entryAt = (row) => {
       const entry = entryOfRow(settings.entries, row);
       return entry === null ? null : settings.entries.indexOf(entry);
     };
-    const shownTop = [...top];
-    const cards = rows ? cardsUnder(entryAt, placed, placedComments, shownTop) : new Map();
-    settingsList.show({ settings, words, top: shownTop, cards, highlight: targeted(entryAt) });
+    const { top: shownTop, cards } = unitCards(entryAt, top, placed, rows);
+    const outlined = currentUnit();
+    const changes = commenting && !holdsText(editor);
+    settingsList.show({ settings, words, top: shownTop, cards, highlight: targeted(entryAt), current: outlined, changes, commenting });
     body.replaceChildren(settingsRoot);
   }
 
-  // a cell takes the cards under its rows and a target's highlight; the view's comparisons follow the window's image layout
-  function renderNotebook(top, placed, placedComments, rows) {
+  // a cell takes the notes under its rows and a target's highlight, then its comments; the view's comparisons follow the window's image layout
+  function renderNotebook(top, placed, rows) {
     const { notebook, loadImage } = current.view;
     const itemAt = itemAtRow(notebook.items);
-    const shownTop = [...top];
-    const cards = rows ? cardsUnder(itemAt, placed, placedComments, shownTop) : new Map();
-    notebooks.show({ notebook, words, top: shownTop, cards, highlight: targeted(itemAt), openRows: openedRows(), imageLayout, loadImage });
+    const { top: shownTop, cards } = unitCards(itemAt, top, placed, rows);
+    notebooks.show({
+      notebook,
+      words,
+      top: shownTop,
+      cards,
+      highlight: targeted(itemAt),
+      current: currentUnit(),
+      commenting,
+      openRows: openedRows(),
+      imageLayout,
+      loadImage,
+    });
     body.replaceChildren(notebookRoot);
+  }
+
+  // a settings or notebook view's top cards and cards by unit: notes under their rows' unit, then comments as `placeUnitComments` places them
+  function unitCards(unitAt, top, placed, rows) {
+    const shownTop = [...top];
+    const cards = rows ? cardsUnder(unitAt, placed, null, shownTop) : new Map();
+    const placedComments = placeUnitComments(current.view, current.file, comments, rows);
+    shownTop.push(...placedComments.top.map((entry) => commentItem(entry, 'top')));
+    unitOfComment = new Map();
+    for (const [at, entries] of placedComments.under) {
+      cards.set(at, [...(cards.get(at) ?? []), ...entries.map((entry) => commentItem(entry, 'under'))]);
+      for (const { comment } of entries) unitOfComment.set(comment.key, at);
+    }
+    return { top: shownTop, cards };
+  }
+
+  // the unit to outline: the editor's when it's under one, else the current comment's
+  function currentUnit() {
+    if (editor?.key === null && unitOfComment.has(null)) return unitOfComment.get(null);
+    return unitOfComment.get(currentComment) ?? null;
   }
 
   // a deck's slides under its top lines; its notes and comments are on the whole file, so all show at the top
@@ -422,7 +462,7 @@ export function createDiffView(
     const { change, file, result, view } = current;
     const rows = (showsRows() || showsItems()) && file.hunks.length > 0;
     const placed = placeNotes(file, notes, rows);
-    const placedComments = shownProse() !== null || showsTable() ? null : placeComments(file, comments, rows);
+    const placedComments = shownProse() !== null || showsTable() || showsSettings() || showsNotebook() ? null : placeComments(file, comments, rows);
     const top = placed.top.map((entry) => card(entry, 'top'));
     if (placedComments !== null) top.push(...placedComments.top.map((entry) => commentItem(entry, 'top')));
     const viewName = TOOL_NAMES[viewTool(fileKind(change))];
@@ -458,9 +498,9 @@ export function createDiffView(
     } else if (showsTable()) {
       renderTable(top, placed, rows);
     } else if (showsSettings()) {
-      renderSettings(top, placed, placedComments, rows);
+      renderSettings(top, placed, rows);
     } else if (showsNotebook()) {
-      renderNotebook(top, placed, placedComments, rows);
+      renderNotebook(top, placed, rows);
     } else if (showsSlides()) {
       renderSlides(top);
     } else if (showsPdf()) {
@@ -672,8 +712,8 @@ export function createDiffView(
       const changed = on !== commenting;
       commenting = on;
       commentButton.hidden = !on || current === null;
-      // a table view's cell selection and controls follow it
-      if (changed && showsTable()) redraw();
+      // a table, settings or notebook view's selection and controls follow it
+      if (changed && (showsTable() || shownUnits() !== null)) redraw();
     },
     /** Shows the ⋯ button in the header of a change that offers file actions while `on`, else never. */
     setFileActions(on) {
@@ -686,21 +726,23 @@ export function createDiffView(
       for (const node of body.querySelectorAll('.comment-card')) node.classList.toggle('current', node.dataset.comment === String(key));
       shownProse()?.setCurrent(key);
       if (showsTable()) tables.setCurrent(key);
+      shownUnits()?.setCurrent(currentUnit());
     },
-    /** Scrolls the first mark of comment `key`'s quote or its first highlighted cell, then its card or editor, into view; false when it shows neither. */
+    /** Scrolls comment `key`'s first quote mark, first highlighted cell or unit, then its card or editor, into view; false when it shows neither. */
     revealComment(key) {
       shownProse()?.revealQuote(key);
       if (showsTable()) tables.revealComment(key);
+      if (unitOfComment.has(key)) shownUnits()?.revealUnit(unitOfComment.get(key));
       const node = [...body.querySelectorAll('[data-comment]')].find((candidate) => candidate.dataset.comment === String(key));
       node?.scrollIntoView({ block: 'nearest' });
       return node !== undefined;
     },
     /** The shown file view's mark: selected text by item, or selected cells, with its rectangle in the page's viewport; null when it holds none. */
     selectedMark() {
-      const prose = shownProse();
-      const mark = prose !== null ? prose.selectedRuns() : showsTable() ? tables.selectedCells() : null;
+      const texts = shownProse() ?? shownUnits();
+      const mark = texts !== null ? texts.selectedRuns() : showsTable() ? tables.selectedCells() : null;
       if (mark === null) return null;
-      return prose !== null ? { kind: 'runs', ...mark } : { kind: 'cells', ...mark };
+      return texts !== null ? { kind: 'runs', ...mark } : { kind: 'cells', ...mark };
     },
     /** Clears the shown file view's cell selection, once a comment is made from it. */
     clearMark() {

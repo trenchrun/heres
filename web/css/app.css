@@ -4238,6 +4238,7 @@ body:has(.comment-editor .comment-input:not(:placeholder-shown)) .table-change-b
 }
 
 .settings-file-entry {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
@@ -4426,9 +4427,60 @@ body:has(.comment-editor .comment-input:not(:placeholder-shown)) .table-change-b
 }
 
 .notebook-label {
+  position: relative;
   margin-bottom: 4px;
   color: var(--fg-dim);
   font-size: 11px;
+}
+
+/* comments on settings and notebook cells: a unit's Comment, Undo this and Keep this while the pointer is on it or its label, and the current
+   comment's unit outlined */
+
+.unit-controls {
+  position: absolute;
+  z-index: 2;
+  display: none;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--comment-border);
+  border-radius: 5px;
+  background: var(--comment-bg);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 15%);
+  font: 11px/18px -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  white-space: nowrap;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.settings-file-entry > .unit-controls {
+  top: 0;
+  right: 6px;
+}
+
+.notebook-label > .unit-controls {
+  top: 50%;
+  right: 0;
+  transform: translateY(-50%);
+}
+
+.settings-file-entry:hover > .unit-controls,
+.notebook-label:hover > .unit-controls {
+  display: flex;
+}
+
+/* an editor holding text hides Undo this and Keep this, since a new comment waits for it */
+body:has(.comment-editor .comment-input:not(:placeholder-shown)) .unit-change {
+  display: none;
+}
+
+.settings-file-current {
+  outline: 2px solid var(--comment-accent);
+  outline-offset: -2px;
+}
+
+.notebook-current {
+  outline: 2px solid var(--comment-accent);
+  outline-offset: 1px;
 }
 
 .notebook-markdown .prose-document {

@@ -2,9 +2,10 @@
 
 import { targetPositions } from './diff-selection.js';
 import { sideText } from './prose-comments.js';
-import { itemOfRow } from './prose-diff.js';
+import { itemOfRow, proseDiff } from './prose-diff.js';
 import { lineFields, locateComment, quoteText } from './review.js';
 import { entryOfRow } from './settings-diff.js';
+import { textPatch } from './text-patch.js';
 
 /** @typedef {{ item: number, deleted: boolean, text: string }} UnitRun   item: the unit's index in `unitsOf(view)`; a view puts a space between its blocks */
 
@@ -81,7 +82,7 @@ export function placeUnitComments(view, file, comments, rows) {
         result.top.push({ comment, located });
         continue;
       }
-      const at = unitOfRow(view, units, targetPositions(file, located.lines).positions.at(-1).index);
+      const at = unitOfRow(view, units, targetPositions(file, located.lines).positions.at(-1).index, placed ? comment : null);
       if (at === null) result.top.push({ comment, located });
       else if (placed && !quoteIn(view, units[at], comment)) result.top.push({ comment, located: CHANGED_SINCE });
       else putUnder(at, { comment, located });
@@ -154,8 +155,10 @@ function hasPlace(comment) {
   return comment.setting != null || comment.cell != null || comment.slide != null || comment.pdfPage != null;
 }
 
-// rules 2 and 3 of placement: the entry or item holding a hunk row; null for a row in no setting
-function unitOfRow(view, units, row) {
+// rules 2 and 3 of placement: the entry or item holding a hunk row, the comment's own place first among units sharing it; null for a row in no setting
+function unitOfRow(view, units, row, comment) {
+  const own = comment === null ? -1 : unitAt(view, units, comment);
+  if (own !== -1 && units[own].rows.includes(row)) return own;
   if (view.kind !== 'settings') return itemOfRow(units, row);
   const entry = entryOfRow(units, row);
   return entry === null ? null : units.indexOf(entry);
@@ -189,7 +192,7 @@ function unitText(view, unit, side) {
   let parts;
   if (view.kind === 'notebook') {
     const cell = sideOf(unit, 'cell', side);
-    parts = cell === null ? [] : [cell.source, ...cell.outputs.flatMap(outputTexts)];
+    parts = cell === null ? [] : [cell.type === 'markdown' ? drawnText(cell.source) : cell.source, ...cell.outputs.flatMap(outputTexts)];
   } else if (view.kind === 'slides') {
     parts = [sideText(unit.content.items, side).text, sideText(unit.notes.items, side).text];
   } else if (view.kind === 'pdf') {
@@ -203,5 +206,12 @@ function unitText(view, unit, side) {
 
 function outputTexts(output) {
   if (output.kind === 'error') return [output.name, output.value, output.traceback];
-  return output.kind === 'stream' || output.kind === 'markdown' || output.kind === 'text' ? [output.text] : [];
+  if (output.kind === 'markdown') return [drawnText(output.text)];
+  return output.kind === 'stream' || output.kind === 'text' ? [output.text] : [];
+}
+
+// Markdown's text as the notebook view draws it, which a selection in it quotes
+function drawnText(markdown) {
+  const prose = proseDiff(textPatch(markdown, markdown), 'markdown');
+  return prose.whole ? sideText(prose.items, 'new').text : markdown;
 }

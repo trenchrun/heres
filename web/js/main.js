@@ -102,6 +102,7 @@ import { createSyncView } from './sync-view.js';
 import { notebookDiff } from './notebook-diff.js';
 import { settingsDiff } from './settings-diff.js';
 import { cellFields, sheetFields, tableChangeDraft } from './table-comments.js';
+import { settingDraft, unitFields, unitSelectionFields } from './unit-comments.js';
 import { csvDiff, workbookDiff } from './table-diff.js';
 import { readDocx, wordDiff } from './docx.js';
 import { readPptx } from './pptx.js';
@@ -1648,13 +1649,14 @@ async function addComment() {
   openEditor({ ...result.fields, ...selected.fields, ...shot.fields }, shot.failure);
 }
 
-// a mark's comment fields by its view's kind: a prose or Word view's selected runs, or a table view's cells
+// a mark's comment fields by its view's kind: a prose or Word view's selected runs, a settings or notebook view's, or a table view's cells
 function markFields(mark, file) {
   if (mark.kind === 'cells') return cellFields(mark.view, file, mark.cells, state.words);
+  if (mark.view.kind === 'settings' || mark.view.kind === 'notebook') return unitSelectionFields(mark.view, file, mark.runs, state.words);
   return selectionFields(mark.view.prose.items, file, mark.runs, state.words, { word: mark.view.kind === 'word' });
 }
 
-// opens the editor on a unit a file view offers Comment on, a table's sheet, with the unit's screenshot
+// opens the editor on a unit a file view offers Comment on, a table's sheet, a setting or a notebook cell, with the unit's screenshot
 async function commentOnUnit(unit, shown) {
   const refusal = addRefusal(state.review, state.editor);
   if (refusal !== null) {
@@ -1666,7 +1668,7 @@ async function commentOnUnit(unit, shown) {
     showNotice(result.refused);
     return;
   }
-  const { fields } = sheetFields(shown.view, unit.sheet);
+  const { fields } = unit.sheet !== undefined ? sheetFields(shown.view, unit.sheet) : unitFields(shown.view, shown.file, unit.at);
   const shot = await takeScreenshot('page', unit.rect);
   if (refusedLate(shot)) return;
   openEditor({ ...result.fields, ...fields, ...shot.fields }, shot.failure);
@@ -1693,9 +1695,10 @@ async function addChangeDraft(acted, shown) {
   showReview();
 }
 
-// a change's draft by its view's kind: a table's cells or rows, or a prose or Word view's change
+// a change's draft by its view's kind: a table's cells or rows, a setting, or a prose or Word view's change
 function viewChangeDraft({ sheet, at, change, action }, shown) {
   if (shown.view.kind === 'table') return tableChangeDraft(shown.view, shown.file, { sheet, at, change }, action, state.words);
+  if (shown.view.kind === 'settings') return settingDraft(shown.view, shown.file, at, action, state.words);
   return changeDraft(shown.view.prose.items, shown.file, at, change, action, state.words, { word: shown.view.kind === 'word' });
 }
 
