@@ -135,7 +135,7 @@ This is step 5.3, `renderer-comments`, of [the roadmap's Modes](../../docs/modes
 - **Views.**
   - The Word view draws through the prose view, with its margin, highlights, Undo/Keep and selection.
   - `table-view.js` keeps the cell selection, highlights ranges, places cards under rows and headings, and offers the sheet's Comment and Undo/Keep.
-  - `settings-file-view.js`, `notebook-view.js`, `slides-view.js` and `pdf-view.js` place cards under units, outline the current one, offer a unit's Comment, and report selected text by unit. The settings view also offers Undo/Keep.
+  - `settings-file-view.js`, `notebook-view.js`, `slides-view.js` and `pdf-view.js` place cards under units, outline the current one, offer a unit's Comment, and report selected text by unit through `selected-text.js`. The settings view also offers Undo/Keep.
   - `diff-view.js` and `changes-scroll-view.js` report the shown view's mark, and pass the units' Comment and changes' actions to the page, as they pass prose's.
 - **The page** (`main.js`) turns a mark into a comment through the module of the shown view's kind, takes its screenshot, and opens the editor or adds the draft.
 
