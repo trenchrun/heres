@@ -14,6 +14,7 @@ import {
   deleteDraft,
   editRefusal,
   holdsText,
+  lineFields,
   locateComment,
   numberDrafts,
   partLabel,
@@ -30,6 +31,7 @@ import {
   updateDraft,
 } from '../js/review.js';
 import { loadFixtures, recorded, recordedDiff, recordedUncommitted } from './helpers.js';
+import { textPatch } from '../js/text-patch.js';
 import { WORDS } from '../js/words.js';
 
 const git = WORDS.gitTerms;
@@ -680,4 +682,26 @@ test('screenshotPaths lists the comments\' screenshots in order, leaving out com
 
 test('screenshotPaths of no comments is empty', () => {
   assert.deepEqual(screenshotPaths([]), []);
+});
+
+test('lineFields gives the lines of hunk rows on a side, quoting every row, the other side\'s too', () => {
+  const file = textPatch('a\nb\nc\n', 'a\nB\nc\nd\n');
+  const quoted = [
+    { kind: '-', old: 2, new: null, text: 'b' },
+    { kind: '+', old: null, new: 2, text: 'B' },
+    { kind: ' ', old: 3, new: 3, text: 'c' },
+  ];
+
+  assert.deepEqual(lineFields(file, [3, 1, 2], 'new'), { lines: { side: 'new', start: 2, end: 3 }, diffLines: quoted });
+  assert.deepEqual(lineFields(file, [1, 2, 3], 'old'), { lines: { side: 'old', start: 2, end: 3 }, diffLines: quoted });
+});
+
+test('lineFields is null for no rows, rows without a line on the side, and more than 400 lines', () => {
+  const lines = (count) => Array.from({ length: count }, (_, index) => `${index}\n`).join('');
+  const file = textPatch('', lines(401));
+
+  assert.equal(lineFields(file, [], 'new'), null);
+  assert.equal(lineFields(file, [0], 'old'), null);
+  assert.equal(lineFields(file, Array.from({ length: 400 }, (_, index) => index), 'new').diffLines.length, 400);
+  assert.equal(lineFields(file, Array.from({ length: 401 }, (_, index) => index), 'new'), null);
 });

@@ -1,8 +1,8 @@
 /** Decisions for comments on rendered prose: what a selection or a change becomes, where a quote is now, and where cards go beside the document. */
 
-import { lineRange, selectedLines, targetPositions } from './diff-selection.js';
+import { targetPositions } from './diff-selection.js';
 import { itemOfRow } from './prose-diff.js';
-import { locateComment, placeComments, quoteText, TOO_MANY_LINES } from './review.js';
+import { lineFields, locateComment, placeComments, quoteText, TOO_MANY_LINES } from './review.js';
 
 /** @typedef {{ item: number, deleted: boolean, text: string }} SelectedRun */
 
@@ -160,9 +160,7 @@ function spans(segments, cell) {
 
 // the lines and diffLines of items' rows, or the notice refusing more than 400
 function linesOf(items, file, indices, side) {
-  const positions = indices.flatMap((at) => items[at].rows.map((index) => ({ hunk: 0, index })));
-  const { lines, truncated } = selectedLines(file, positions);
-  return truncated ? { refused: TOO_MANY_LINES } : { lines: lineRange(lines, side), diffLines: lines };
+  return lineFields(file, indices.flatMap((at) => items[at].rows), side) ?? { refused: TOO_MANY_LINES };
 }
 
 // the text of some items, by their index, joined by one space; an item without text spans nothing

@@ -44,6 +44,13 @@ export function commentFromSelection(shown, change, file, { positions, column },
   return { fields: { ...fields, lines: lineRange(lines, column), diffLines: lines } };
 }
 
+/** The lines and diffLines of a whole-file patch's hunk rows on a side; null for none or more than 400 lines. */
+export function lineFields(file, rows, side) {
+  const { lines, truncated } = selectedLines(file, rows.map((index) => ({ hunk: 0, index })));
+  const range = truncated ? null : lineRange(lines, side);
+  return range === null ? null : { lines: range, diffLines: lines };
+}
+
 /** A comment's place fields from what's shown, or the notice refusing a comment there: nothing shown, or a merge against another parent. */
 export function placeFields(shown, words) {
   if (shown == null) return { refused: words.review.select };
