@@ -16,6 +16,7 @@ import {
   holdsText,
   locateComment,
   numberDrafts,
+  partLabel,
   placeComments,
   placeFields,
   quoteText,
@@ -372,6 +373,51 @@ test('commentLabel names a page comment in the details pane by its file, what do
     commentLabel(onPage, { placement: 'details', kind: 'commit' }, plain),
     "site/plans.html, which this version doesn't change · Page /plans.html · line 2",
   );
+});
+
+const PARTS = [
+  ['cells on a sheet', { file: 'budget.xlsx', sheet: 'Budget', range: 'B4:C6', side: 'new' }, 'Budget · B4:C6', 'Budget · B4:C6'],
+  ['a sheet', { file: 'budget.xlsx', sheet: 'Budget', side: 'new' }, 'Budget', 'Budget'],
+  ['cells of a CSV file', { file: 'prices.csv', range: 'B4', side: 'new' }, 'B4', 'B4'],
+  ['a setting', { file: 'plans.json', setting: ['plans', 1, 'price'], side: 'new' }, 'plans › [1] › price', 'plans › item 2 › price'],
+  ['a notebook cell', { file: 'study.ipynb', cell: 3, cellId: 'a1b2', side: 'new' }, 'Cell 3', 'Cell 3'],
+  ['a Word paragraph', { file: 'wording.docx', paragraph: 12, side: 'old' }, 'Paragraph 12', 'Paragraph 12'],
+  ['a PDF page', { file: 'brochure.pdf', pdfPage: 3, side: 'new' }, 'Page 3', 'Page 3'],
+  ['a slide', { file: 'pitch.pptx', slide: 4, side: 'new' }, 'Slide 4', 'Slide 4'],
+];
+
+for (const [name, fields, gitLabel, plainLabel] of PARTS) {
+  test(`partLabel names ${name} in both vocabularies, and commentLabel names it so under and at the top`, () => {
+    const onPart = comment(fields);
+    const labels = ['under', 'top'].map((placement) => commentLabel(onPart, { placement, kind: 'commit', located: { state: 'found' } }, git));
+
+    assert.deepEqual([partLabel(onPart, git), partLabel(onPart, plain), ...labels], [gitLabel, plainLabel, gitLabel, gitLabel]);
+  });
+}
+
+test('partLabel is null for a comment without a part', () => {
+  const quoted = comment({ quote: 'Cats', side: 'new', lines: { side: 'new', start: 1, end: 1 } });
+
+  assert.deepEqual([partLabel(comment({}), git), partLabel(quoted, git)], [null, null]);
+});
+
+test('commentLabel names a comment with a part in the details pane by its file, what doesn\'t change it, and its part', () => {
+  const onCells = comment({ file: 'budget.xlsx', sheet: 'Budget', range: 'B4:C6', side: 'new' });
+
+  assert.deepEqual(
+    [commentLabel(onCells, { placement: 'details', kind: 'commit' }, git), commentLabel(onCells, { placement: 'details', kind: 'uncommitted' }, plain)],
+    ["budget.xlsx, which this commit doesn't change · Budget · B4:C6", 'budget.xlsx, which has no unsaved changes · Budget · B4:C6'],
+  );
+});
+
+test('commentLabel names a Word comment beside its quote by its file, and one beside its paragraph without a quote by its paragraph', () => {
+  const place = { placement: 'beside', kind: 'commit', located: { state: 'found' } };
+  const quoted = comment({ file: 'policy/wording.docx', quote: 'or a broken tooth', side: 'new', paragraph: 7 });
+
+  assert.deepEqual([commentLabel(quoted, place, git), commentLabel(comment({ file: 'policy/wording.docx', paragraph: 7, side: 'new' }), place, plain)], [
+    'policy/wording.docx',
+    'Paragraph 7',
+  ]);
 });
 
 test('addDraft starts a review with an id from newId, then adds drafts to it without numbers and with distinct keys', () => {

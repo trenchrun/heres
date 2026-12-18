@@ -1631,7 +1631,7 @@ async function addComment() {
     openEditor(result.fields);
     return;
   }
-  const selected = selectionFields(prose.items, file, prose.runs, state.words);
+  const selected = selectionFields(prose.items, file, prose.runs, state.words, { word: prose.word });
   if (selected.refused !== undefined) {
     showNotice(selected.refused);
     return;
@@ -1649,7 +1649,8 @@ async function addChangeDraft({ at, change, action, rect }, shown) {
     return;
   }
   const result = commentFromSelection(shownPlace(), shown.change, null, NO_ROWS, state.words);
-  const draft = result.refused === undefined ? changeDraft(shown.view.prose.items, shown.file, at, change, action, state.words) : result;
+  const word = shown.view.kind === 'word';
+  const draft = result.refused === undefined ? changeDraft(shown.view.prose.items, shown.file, at, change, action, state.words, { word }) : result;
   if (draft.refused !== undefined) {
     showNotice(draft.refused);
     return;
@@ -3111,15 +3112,16 @@ function actedSelection() {
   return { change, file: shown?.file, rows: key === null ? { positions: [], column: null } : scroll.selectedRows(key) };
 }
 
-// the selected text of the prose view the window acts on: its runs, their rectangle and the view's items; null when it shows none
+// the selected text of the prose or Word view the window acts on: its runs, their rectangle, the view's items and whether it's Word's; null when it
+// shows none
 function actedProse() {
   const { key } = state.reported;
   const scrolled = active('whatChanged');
   if (scrolled && key === null) return null;
   const shown = scrolled ? scroll.shown(key) : state.diffShown;
   const selected = scrolled ? scroll.selectedRuns(key) : diff.selectedRuns();
-  if (selected === null || shown?.view.kind !== 'prose') return null;
-  return { ...selected, items: shown.view.prose.items };
+  if (selected === null || (shown?.view.kind !== 'prose' && shown?.view.kind !== 'word')) return null;
+  return { ...selected, items: shown.view.prose.items, word: shown.view.kind === 'word' };
 }
 
 // reports the diff pane's and the sections' selection changes now instead of after the selection delay

@@ -2,13 +2,16 @@
 
 import { lineRange, selectedLines } from './diff-selection.js';
 import { noteLabel, notesByPane, placeNotes } from './notes.js';
+import { pathLabels } from './settings-diff.js';
 import { fill } from './words.js';
 
 /** @typedef {{ kind: ' ' | '-' | '+', old: number | null, new: number | null, text: string }} Line */
 /** @typedef {{ side: 'old' | 'new', start: number, end: number }} Lines */
 /** @typedef {{ key: number, number: number | null, commit?: string, uncommitted?: true, base?: string, file: string,
                lines?: Lines, diffLines?: Line[], quote?: string, side?: 'old' | 'new', page?: string, element?: { path: string, html: string },
-               screenshot?: string, head?: string, text: string, reply: { text: string, addressed: boolean } | null }} Comment
+               sheet?: string, range?: string, values?: string[][], setting?: (string | number)[], cell?: number, cellId?: string,
+               paragraph?: number, pdfPage?: number, slide?: number, screenshot?: string, head?: string, text: string,
+               reply: { text: string, addressed: boolean } | null }} Comment
              head: the HEAD an uncommitted comment was written on, kept by the page only */
 /** @typedef {{ id: string, comments: Comment[], nextKey: number }} Review */
 /** @typedef {{ state: 'inPlace' | 'moved', lines: Lines } | { state: 'outdated' } | { state: 'file' } | { state: 'page' } | { state: 'unknown' }} Located */
@@ -161,6 +164,12 @@ export function commentLabel(comment, { placement, kind, located }, words) {
   if (placement === 'margin' && (comment.quote != null || comment.element != null)) {
     return comment.lines == null ? comment.file : `${comment.file} · ${noteLabel(comment, { placement: 'under' }, words)}`;
   }
+  const part = partLabel(comment, words);
+  if (part !== null) {
+    // a Word comment beside its quote is named by its file, as a quote in the margin is
+    if (placement === 'beside' && comment.quote != null) return comment.file;
+    return placement === 'details' ? `${noteLabel({ ...comment, lines: null }, { placement, kind }, words)} · ${part}` : part;
+  }
   if (comment.page != null) {
     const lines = comment.lines == null ? '' : ` · ${noteLabel(comment, { placement: 'under' }, words).replace(/^./, (first) => first.toLowerCase())}`;
     const page = `${fill(words.review.onPage, { page: comment.page })}${lines}`;
@@ -168,6 +177,20 @@ export function commentLabel(comment, { placement, kind, located }, words) {
   }
   const lines = placement === 'under' ? located.lines : comment.lines;
   return noteLabel({ ...comment, lines }, { placement, kind, inDiff: true }, words);
+}
+
+/** A comment's place in a file view as a card names it, such as "Budget · B4:C6" or "Slide 4"; null for a comment without a part. */
+export function partLabel(comment, words) {
+  if (comment.sheet != null || comment.range != null) return [comment.sheet, comment.range].filter((name) => name != null).join(' · ');
+  if (comment.setting != null) {
+    const path = comment.setting.map((segment) => (typeof segment === 'number' ? { index: segment } : { key: segment }));
+    return pathLabels(path, words).join(words.settings.separator);
+  }
+  if (comment.cell != null) return fill(words.review.onCell, { cell: comment.cell });
+  if (comment.paragraph != null) return fill(words.review.onParagraph, { paragraph: comment.paragraph });
+  if (comment.pdfPage != null) return fill(words.review.onPdfPage, { page: comment.pdfPage });
+  if (comment.slide != null) return fill(words.review.onSlide, { slide: comment.slide });
+  return null;
 }
 
 /** A quote as comments carry it: whitespace runs as one space, trimmed, cut at the last space before 1,000 code units with "…"; '' when blank. */

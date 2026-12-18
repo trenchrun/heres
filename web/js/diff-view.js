@@ -10,7 +10,7 @@ import { noteCard } from './notes-view.js';
 import { createPdfView } from './pdf-view.js';
 import { placeProseComments } from './prose-comments.js';
 import { itemOfRow } from './prose-diff.js';
-import { createProseView, proseBlocks } from './prose-view.js';
+import { createProseView } from './prose-view.js';
 import { commentLabel, holdsText, placeComments } from './review.js';
 import { commentNode } from './review-view.js';
 import { entryOfRow } from './settings-diff.js';
@@ -98,15 +98,16 @@ export function createDiffView(
   header.append(title, chooser, previewButton, commentButton, toggle, actionsButton);
   const body = element('div', 'diff-body');
   root.append(header, body);
-  const proseRoot = element('div', 'prose-scroll');
-  const prose = createProseView(proseRoot, {
+  const proseCallbacks = {
     onToggleFold: (rows) => {
       for (const row of rows) openRows.add(row);
       redraw();
     },
     onPickComment: (key) => onPickComment(key),
     onChangeAction: (action) => onChangeAction(action, current),
-  });
+  };
+  const proseRoot = element('div', 'prose-scroll');
+  const prose = createProseView(proseRoot, proseCallbacks);
   const imageRoot = element('div', 'image-scroll');
   // a layout chosen in the image view or a notebook's comparison applies to both, then reaches the window
   const changeImageLayout = (value) => {
@@ -125,6 +126,7 @@ export function createDiffView(
   const settingsRoot = element('div', 'settings-file-scroll');
   const settingsList = createSettingsFileView(settingsRoot);
   const wordRoot = element('div', 'word-scroll');
+  const wordProse = createProseView(wordRoot, proseCallbacks);
   const slidesRoot = element('div', 'slides-scroll');
   const slides = createSlidesView(slidesRoot, {
     onToggleFold: (rows) => {
@@ -192,6 +194,7 @@ export function createDiffView(
   const showsSlides = () => current?.view.kind === 'slides';
   const showsPdf = () => current?.view.kind === 'pdf';
   const showsItems = () => ITEM_VIEWS.has(current?.view.kind);
+  const shownProse = () => (showsProse() ? prose : showsWord() ? wordProse : null);
   const showsRows = () =>
     current?.view.kind === 'lines' && (current.result.state === 'text' || (current.result.state === 'large' && revealed));
   const card = ({ note, inDiff = true }, placement) =>
@@ -306,9 +309,10 @@ export function createDiffView(
   }
 
   // comments with a found quote sit beside its first item, line comments beside the item they'd be under; Undo this and Keep this show on a changed
-  // document's changes while comments can be added and no editor holds text
+  // document's changes while comments can be added and no editor holds text; a Word document's notes are on the whole file, at the top
   function renderProse(top, placed, rows) {
-    const { prose: model, docKind } = current.view;
+    const { prose: model } = current.view;
+    const [view, root] = showsWord() ? [wordProse, wordRoot] : [prose, proseRoot];
     const highlight = targeted(itemAtRow(model.items));
     const placedComments = placeProseComments(model.items, current.file, comments, rows, older.map(({ comment }) => comment));
     const from = ({ comment, elsewhere }) => (elsewhere ? older.find((entry) => entry.comment === comment).from : null);
@@ -319,11 +323,11 @@ export function createDiffView(
       ranges: entry.ranges,
       side: entry.elsewhere ? 'new' : entry.comment.side,
     }));
-    prose.show({
+    view.show({
       prose: model,
-      docKind,
+      docKind: showsWord() ? 'word' : current.view.docKind,
       words,
-      top,
+      top: showsWord() && current.view.tracked ? [element('div', 'word-tracked', words.word.tracked), ...top] : top,
       cards: cardsUnder(itemAtRow(model.items), placed),
       highlight,
       openRows: openedRows(),
@@ -332,8 +336,8 @@ export function createDiffView(
       current: currentComment,
       changes: commenting && !holdsText(editor) && model.status === 'changed',
     });
-    body.replaceChildren(proseRoot);
-    prose.layout();
+    body.replaceChildren(root);
+    view.layout();
   }
 
   function openedRows() {
@@ -373,20 +377,6 @@ export function createDiffView(
     body.replaceChildren(notebookRoot);
   }
 
-  // a Word document's top lines, then its blocks; its notes and comments are on the whole file, so all show at the top
-  function renderWord(top) {
-    const { prose: model, tracked, loadImage } = current.view;
-    const onToggleFold = (rows) => {
-      for (const row of rows) openRows.add(row);
-      redraw();
-    };
-    const doc = proseBlocks({ prose: model, docKind: 'word', words, loadImage, openRows: [...openRows], onToggleFold });
-    const lines = [...(tracked ? [element('div', 'word-tracked', words.word.tracked)] : []), ...top];
-    if (lines.length > 0) doc.prepend(notesBlock(lines, 'diff-notes-top'));
-    wordRoot.replaceChildren(doc);
-    body.replaceChildren(wordRoot);
-  }
-
   // a deck's slides under its top lines; its notes and comments are on the whole file, so all show at the top
   function renderSlides(top) {
     const { slides: model, loadImage } = current.view;
@@ -412,7 +402,7 @@ export function createDiffView(
     const { change, file, result, view } = current;
     const rows = (showsRows() || showsItems()) && file.hunks.length > 0;
     const placed = placeNotes(file, notes, rows);
-    const placedComments = showsProse() ? null : placeComments(file, comments, rows);
+    const placedComments = shownProse() !== null ? null : placeComments(file, comments, rows);
     const top = placed.top.map((entry) => card(entry, 'top'));
     if (placedComments !== null) top.push(...placedComments.top.map((entry) => commentItem(entry, 'top')));
     const viewName = TOOL_NAMES[viewTool(fileKind(change))];
@@ -443,7 +433,7 @@ export function createDiffView(
       const values = { reason: words.officeReasons[reason] ?? words.tableReasons[reason], part, line };
       top.unshift(element('div', 'diff-fallback', fill(words[kind][part === null || line === null ? 'unreadable' : 'unreadableAt'], values)));
     }
-    if (showsProse()) {
+    if (shownProse() !== null) {
       renderProse(top, placed, rows);
     } else if (showsTable()) {
       renderTable(top, placed, placedComments, rows);
@@ -451,8 +441,6 @@ export function createDiffView(
       renderSettings(top, placed, placedComments, rows);
     } else if (showsNotebook()) {
       renderNotebook(top, placed, placedComments, rows);
-    } else if (showsWord()) {
-      renderWord(top);
     } else if (showsSlides()) {
       renderSlides(top);
     } else if (showsPdf()) {
@@ -672,18 +660,18 @@ export function createDiffView(
     setCurrentComment(key) {
       currentComment = key;
       for (const node of body.querySelectorAll('.comment-card')) node.classList.toggle('current', node.dataset.comment === String(key));
-      if (showsProse()) prose.setCurrent(key);
+      shownProse()?.setCurrent(key);
     },
     /** Scrolls the first mark of comment `key`'s quote, then its card or editor, into view; returns false when the diff shows neither card nor editor. */
     revealComment(key) {
-      if (showsProse()) prose.revealQuote(key);
+      shownProse()?.revealQuote(key);
       const node = [...body.querySelectorAll('[data-comment]')].find((candidate) => candidate.dataset.comment === String(key));
       node?.scrollIntoView({ block: 'nearest' });
       return node !== undefined;
     },
     /** The shown prose view's selected runs and their rectangle, as its `selectedRuns`; null in other views. */
     selectedRuns() {
-      return showsProse() ? prose.selectedRuns() : null;
+      return shownProse()?.selectedRuns() ?? null;
     },
     /** Returns the selected diff lines' positions, and the split layout's column holding them all, `old` or `new`, else null; none in a file view. */
     selectedRows() {
@@ -746,6 +734,7 @@ export function createDiffView(
       fitting.disconnect();
       growing.disconnect();
       prose.dispose();
+      wordProse.dispose();
       tables.dispose();
       slides.dispose();
       pdfs.dispose();

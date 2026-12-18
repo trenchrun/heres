@@ -6,6 +6,7 @@ import { holdsText, numberDrafts, sendRefusal } from './review.js';
 export const CHECK_COMMENTS = 'Check my Heres comments';
 const OPENING = 'The user wrote these review comments in Heres, their Git client. Make the change each one asks for, then say by number what you did.';
 const MAX_DIFF_LINES = 20;
+const MAX_VALUE_ROWS = 20;
 const SHORT_HASH = 7;
 
 /** The comments Copy as message takes: the drafts once numbered, else the sent ones without a reply; { review, comments, numbered }, or { refusal }. */
@@ -29,6 +30,9 @@ export function reviewMessage(comments, { instructions, subjects }) {
     const lines = [heading(comment, subjects)];
     if (comment.page != null) lines.push(`Page: \`${comment.page}\``);
     if (comment.element != null) lines.push(`Element: \`${comment.element.path}\``);
+    const part = partLine(comment);
+    if (part !== null) lines.push(comment.side === 'old' ? `${part} of the old version` : part);
+    if (comment.values != null) lines.push(...valuesBlock(comment.values));
     if (comment.quote != null) lines.push(`${comment.side === 'old' ? 'Removed text' : 'Text'}: “${comment.quote}”`);
     if (comment.screenshot != null) {
       screenshots.push(comment.screenshot);
@@ -64,11 +68,33 @@ function place(comment, subjects) {
   return `commit \`${short(comment.commit)}\`${subject == null || subject === '' ? '' : ` (“${subject}”)`}`;
 }
 
-// the fence is one backtick longer than the longest run in the lines, and at least three
+function partLine(comment) {
+  if (comment.sheet != null && comment.range != null) return `Cells ${comment.range} on sheet “${comment.sheet}”`;
+  if (comment.sheet != null) return `Sheet “${comment.sheet}”`;
+  if (comment.range != null) return `Cells ${comment.range}`;
+  if (comment.setting != null) return `Setting \`${JSON.stringify(comment.setting)}\``;
+  if (comment.cell != null) return `Notebook cell ${comment.cell}${comment.cellId == null ? '' : ` (id \`${comment.cellId}\`)`}`;
+  if (comment.paragraph != null) return `Paragraph ${comment.paragraph}`;
+  if (comment.pdfPage != null) return `PDF page ${comment.pdfPage}`;
+  if (comment.slide != null) return `Slide ${comment.slide}`;
+  return null;
+}
+
 function diffBlock(diffLines) {
   const kept = diffLines.slice(0, MAX_DIFF_LINES).map((line) => `${line.kind}${line.text}`);
   if (diffLines.length > MAX_DIFF_LINES) kept.push('…');
-  const longest = Math.max(0, ...kept.flatMap((line) => line.match(/`+/g) ?? []).map((run) => run.length));
+  return fenced(kept, 'diff');
+}
+
+function valuesBlock(values) {
+  const kept = values.slice(0, MAX_VALUE_ROWS).map((row) => row.join('\t'));
+  if (values.length > MAX_VALUE_ROWS) kept.push('…');
+  return fenced(kept, '');
+}
+
+// the fence is one backtick longer than the longest run in the lines, and at least three
+function fenced(lines, info) {
+  const longest = Math.max(0, ...lines.flatMap((line) => line.match(/`+/g) ?? []).map((run) => run.length));
   const fence = '`'.repeat(Math.max(3, longest + 1));
-  return [`${fence}diff`, ...kept, fence];
+  return [`${fence}${info}`, ...lines, fence];
 }

@@ -23,13 +23,14 @@ export function sideText(items, side) {
   return textOf(items.map((item, at) => [at, item]), side);
 }
 
-/** A selection's comment fields: quote, side, lines and diffLines; or the notice refusing it. */
-export function selectionFields(items, file, runs, words) {
+/** A selection's comment fields: quote, side, and lines and diffLines, or paragraph in a Word document; or the notice refusing it. */
+export function selectionFields(items, file, runs, words, { word = false } = {}) {
   const side = runs.every((run) => run.deleted) ? 'old' : 'new';
   const kept = runs.filter((run) => run.deleted === (side === 'old'));
   // runs of one item join as they are, and items are a space apart, as in the side's text
   const quote = quoteText(kept.map((run, at) => (at > 0 && kept[at - 1].item !== run.item ? ` ${run.text}` : run.text)).join(''));
   if (quote === '') return { refused: words.review.selectText };
+  if (word) return { fields: { quote, side, paragraph: leafOf(items[kept[0].item], side).paragraph } };
   const lines = linesOf(items, file, [...new Set(kept.map((run) => run.item))], side);
   return lines.refused === undefined ? { fields: { quote, side, ...lines } } : lines;
 }
@@ -44,22 +45,25 @@ export function changesOf(item, status) {
 }
 
 /** A change's draft: its fields and text, for 'undo' or 'keep'; or the notice refusing a block of more than 400 lines. */
-export function changeDraft(items, file, at, change, action, words) {
+export function changeDraft(items, file, at, change, action, words, { word = false } = {}) {
   const item = items[at];
   const segments = change.whole ? [] : (change.cell === null ? item.segments : item.cells[change.cell]).slice(change.start, change.end);
   const texts = {};
   for (const side of ['old', 'new']) texts[side] = quoteText((change.whole ? itemText(item, side) : segmentsText(segments, side)) ?? '');
   const inserts = change.whole ? item.kind === 'added' : segments.some(({ op }) => op === 'insert');
   const side = texts.new !== '' || (texts.old === '' && inserts) ? 'new' : 'old';
-  const lines = linesOf(items, file, [at], side);
-  if (lines.refused !== undefined) return lines;
+  const text = action === 'undo' ? words.review.undoChange : words.review.keepChange;
   // a change of images alone has no text to quote
   const quoted = texts[side] === '' ? {} : { quote: texts[side], side };
-  return { fields: { ...quoted, ...lines }, text: action === 'undo' ? words.review.undoChange : words.review.keepChange };
+  if (word) return { fields: { ...quoted, side, paragraph: leafOf(item, side).paragraph }, text };
+  const lines = linesOf(items, file, [at], side);
+  if (lines.refused !== undefined) return lines;
+  return { fields: { ...quoted, ...lines }, text };
 }
 
-/** Where a comment's quote is in a prose document now; `elsewhere` for a comment from another version, searched on new. */
+/** Where a comment's quote, or a Word comment's paragraph, is in a prose document now; `elsewhere` for a comment from another version, searched on new. */
 export function locateQuote(items, file, comment, { elsewhere = false } = {}) {
+  if (comment.quote == null) return locateParagraph(items, comment);
   const side = elsewhere ? 'new' : comment.side;
   const quote = comment.quote.endsWith(ELLIPSIS) ? comment.quote.slice(0, -ELLIPSIS.length) : comment.quote;
   if (quote === '') return CHANGED_SINCE;
@@ -73,11 +77,12 @@ export function locateQuote(items, file, comment, { elsewhere = false } = {}) {
     }
   }
   const { text, spans } = sideText(items, side);
+  const near = (leaf) => (comment.paragraph != null ? leaf.paragraph - comment.paragraph : leaf.lines[0] - comment.lines.start);
   let best = null;
   for (let at = text.indexOf(quote); at !== -1; at = text.indexOf(quote, at + 1)) {
-    if (elsewhere || comment.lines == null) return found(spans, at, quote.length);
+    if (elsewhere || (comment.lines == null && comment.paragraph == null)) return found(spans, at, quote.length);
     const first = spans.find((span) => span.end > at).item;
-    const distance = Math.abs(leafOf(items[first], side).lines[0] - comment.lines.start);
+    const distance = Math.abs(near(leafOf(items[first], side)));
     if (best === null || distance < best.distance) best = { at, distance };
   }
   return best === null ? CHANGED_SINCE : found(spans, best.at, quote.length);
@@ -85,7 +90,7 @@ export function locateQuote(items, file, comment, { elsewhere = false } = {}) {
 
 /** A prose file's comments, then those from older versions found on new: those at the top, and those beside items, with their highlight ranges. */
 export function placeProseComments(items, file, comments, rows, older = []) {
-  const quoting = (comment) => comment.quote != null && comment.page == null;
+  const quoting = (comment) => (comment.quote != null || comment.paragraph != null) && comment.page == null;
   const placed = placeComments(file, comments.filter((comment) => !quoting(comment)), rows);
   const top = new Map(placed.top.map(({ comment, located }) => [comment, located]));
   const under = new Map();
@@ -96,13 +101,13 @@ export function placeProseComments(items, file, comments, rows, older = []) {
   const result = { top: [], beside: [] };
   for (const comment of comments) {
     const located = quoting(comment) ? locateQuote(items, file, comment) : top.get(comment);
-    if (located?.state === 'found') result.beside.push({ comment, located, item: located.ranges[0].item, ranges: located.ranges });
+    if (located?.state === 'found') result.beside.push({ comment, located, item: foundItem(located), ranges: located.ranges });
     else if (located !== undefined) result.top.push({ comment, located });
     else result.beside.push(under.get(comment));
   }
   for (const comment of older) {
     const located = locateQuote(items, file, comment, { elsewhere: true });
-    if (located.state === 'found') result.beside.push({ comment, located, item: located.ranges[0].item, ranges: located.ranges, elsewhere: true });
+    if (located.state === 'found') result.beside.push({ comment, located, item: foundItem(located), ranges: located.ranges, elsewhere: true });
     else result.top.push({ comment, located, elsewhere: true });
   }
   return result;
@@ -126,6 +131,15 @@ function found(spans, at, length) {
     .filter((span) => span.start < at + length && span.end > at)
     .map((span) => ({ item: span.item, start: Math.max(at, span.start) - span.start, end: Math.min(at + length, span.end) - span.start }));
   return { state: 'found', ranges };
+}
+
+function locateParagraph(items, { side, paragraph }) {
+  const item = items.findIndex((candidate) => itemText(candidate, side) !== null && leafOf(candidate, side).paragraph === paragraph);
+  return item === -1 ? CHANGED_SINCE : { state: 'found', item, ranges: [] };
+}
+
+function foundItem(located) {
+  return located.item ?? located.ranges[0].item;
 }
 
 function leafOf(item, side) {

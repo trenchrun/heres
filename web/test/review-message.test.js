@@ -198,3 +198,48 @@ test('reviewMessage builds the step\'s example: a page comment and a line commen
     'Screenshot 1 follows as an attachment.',
   ].join('\n'));
 });
+
+for (const [name, fields, line] of [
+  ['cells on a sheet', { file: 'budget.xlsx', sheet: 'Budget', range: 'B4:C6', side: 'new' }, 'Cells B4:C6 on sheet “Budget”'],
+  ['a sheet', { file: 'budget.xlsx', sheet: 'Budget', side: 'new' }, 'Sheet “Budget”'],
+  ['cells of a CSV file', { file: 'prices.csv', range: 'B4', side: 'new' }, 'Cells B4'],
+  ['a setting', { file: 'plans.json', setting: ['plans', 1, 'price'], side: 'new' }, 'Setting `["plans",1,"price"]`'],
+  ['a notebook cell with an id', { file: 'study.ipynb', cell: 3, cellId: 'a1b2', side: 'new' }, 'Notebook cell 3 (id `a1b2`)'],
+  ['a notebook cell without an id', { file: 'study.ipynb', cell: 3, side: 'new' }, 'Notebook cell 3'],
+  ['a Word paragraph', { file: 'wording.docx', paragraph: 12, side: 'new' }, 'Paragraph 12'],
+  ['a PDF page', { file: 'brochure.pdf', pdfPage: 3, side: 'new' }, 'PDF page 3'],
+  ['a slide', { file: 'pitch.pptx', slide: 4, side: 'new' }, 'Slide 4'],
+]) {
+  test(`reviewMessage names ${name} after the heading, with " of the old version" on old`, () => {
+    const [onNew, onOld] = blocks([comment(fields), comment({ ...fields, side: 'old' })]);
+
+    assert.deepEqual([onNew.split('\n')[1], onOld.split('\n')[1]], [line, `${line} of the old version`]);
+  });
+}
+
+test('reviewMessage puts a Word comment\'s paragraph before its quote and screenshot', () => {
+  const [block] = blocks([comment({ file: 'wording.docx', paragraph: 7, quote: 'or a broken tooth', side: 'new', screenshot: '/s/1.png' })]);
+
+  assert.deepEqual(block.split('\n').slice(1), ['Paragraph 7', 'Text: “or a broken tooth”', 'Screenshot 1', '> Fix it.']);
+});
+
+test('reviewMessage gives a range\'s values in a block after its place, a tab between cells', () => {
+  const [block] = blocks([comment({ file: 'budget.xlsx', sheet: 'Budget', range: 'B4:C5', values: [['Food', '£120'], ['Vet', '']], side: 'new' })]);
+
+  assert.deepEqual(block.split('\n').slice(1), ['Cells B4:C5 on sheet “Budget”', '```', 'Food\t£120', 'Vet\t', '```', '> Fix it.']);
+});
+
+test('reviewMessage keeps 20 of 25 rows of values, followed by "…"', () => {
+  const values = Array.from({ length: 25 }, (_, index) => [`${index + 1}`]);
+
+  const lines = blocks([comment({ file: 'prices.csv', range: 'A1:A25', values, side: 'new' })])[0].split('\n');
+
+  assert.deepEqual(lines.slice(2, 4), ['```', '1']);
+  assert.deepEqual(lines.slice(22, 26), ['20', '…', '```', '> Fix it.']);
+});
+
+test('reviewMessage fences values holding a run of three backticks with four', () => {
+  const [block] = blocks([comment({ file: 'notes.csv', range: 'A1:B1', values: [['```js', '`a`']], side: 'new' })]);
+
+  assert.deepEqual(block.split('\n').slice(2, 5), ['````', '```js\t`a`', '````']);
+});
