@@ -141,6 +141,7 @@ export function createDiffView(
       for (const row of rows) openRows.add(row);
       redraw();
     },
+    onCommentUnit: (unit) => onCommentUnit(unit, current),
   });
   const pdfRoot = element('div', 'pdf-scroll');
   const pdfs = createPdfView(pdfRoot, {
@@ -149,6 +150,7 @@ export function createDiffView(
       redraw();
     },
     onLayoutChange: changeImageLayout,
+    onCommentUnit: (unit) => onCommentUnit(unit, current),
   });
   const notebookRoot = element('div', 'notebook-scroll');
   const notebooks = createNotebookView(notebookRoot, {
@@ -181,7 +183,7 @@ export function createDiffView(
   let editor = null;
   let currentComment = null;
   let drawnEditor = null;
-  // the unit each comment shown under a settings entry or notebook cell is under, by its key; the editor's is under null
+  // the unit each comment shown under a settings entry, notebook cell, slide or PDF page is under, by its key; the editor's is under null
   let unitOfComment = new Map();
   let commenting = true;
   let fileActions = false;
@@ -205,7 +207,7 @@ export function createDiffView(
   const showsSlides = () => current?.view.kind === 'slides';
   const showsPdf = () => current?.view.kind === 'pdf';
   const showsItems = () => ITEM_VIEWS.has(current?.view.kind);
-  const shownUnits = () => (showsSettings() ? settingsList : showsNotebook() ? notebooks : null);
+  const shownUnits = () => (showsSettings() ? settingsList : showsNotebook() ? notebooks : showsSlides() ? slides : showsPdf() ? pdfs : null);
   const shownProse = () => (showsProse() ? prose : showsWord() ? wordProse : null);
   const showsRows = () =>
     current?.view.kind === 'lines' && (current.result.state === 'text' || (current.result.state === 'large' && revealed));
@@ -417,7 +419,7 @@ export function createDiffView(
     body.replaceChildren(notebookRoot);
   }
 
-  // a settings or notebook view's top cards and cards by unit: notes under their rows' unit, then comments as `placeUnitComments` places them
+  // a units view's top cards and cards by unit: notes under their rows' unit, then comments as `placeUnitComments` places them
   function unitCards(unitAt, top, placed, rows) {
     const shownTop = [...top];
     const cards = rows ? cardsUnder(unitAt, placed, null, shownTop) : new Map();
@@ -437,18 +439,20 @@ export function createDiffView(
     return unitOfComment.get(currentComment) ?? null;
   }
 
-  // a deck's slides under its top lines; its notes and comments are on the whole file, so all show at the top
+  // a deck's slides under its top lines and notes, which are on the whole file; comments go at their slides' ends or at the top
   function renderSlides(top) {
     const { slides: model, loadImage } = current.view;
-    slides.show({ slides: model, words, top, openRows: [...openRows], loadImage });
+    const { top: shownTop, cards } = unitCards(null, top, null, false);
+    slides.show({ slides: model, words, top: shownTop, cards, current: currentUnit(), commenting, openRows: [...openRows], loadImage });
     body.replaceChildren(slidesRoot);
   }
 
-  // a PDF's pages under its top lines, its root in place first so its pages find their scroller; its notes and comments are on the whole file
+  // a PDF's pages under its top lines and notes, its root in place first so its pages find their scroller; comments go under their pages or at the top
   function renderPdf(top) {
     const { pdf, loadPage } = current.view;
+    const { top: shownTop, cards } = unitCards(null, top, null, false);
     body.replaceChildren(pdfRoot);
-    pdfs.show({ pdf, words, top, openRows: [...openRows], imageLayout, loadPage });
+    pdfs.show({ pdf, words, top: shownTop, cards, current: currentUnit(), commenting, openRows: [...openRows], imageLayout, loadPage });
   }
 
   function setImageLayout(value) {
@@ -462,7 +466,7 @@ export function createDiffView(
     const { change, file, result, view } = current;
     const rows = (showsRows() || showsItems()) && file.hunks.length > 0;
     const placed = placeNotes(file, notes, rows);
-    const placedComments = shownProse() !== null || showsTable() || showsSettings() || showsNotebook() ? null : placeComments(file, comments, rows);
+    const placedComments = shownProse() !== null || showsTable() || shownUnits() !== null ? null : placeComments(file, comments, rows);
     const top = placed.top.map((entry) => card(entry, 'top'));
     if (placedComments !== null) top.push(...placedComments.top.map((entry) => commentItem(entry, 'top')));
     const viewName = TOOL_NAMES[viewTool(fileKind(change))];

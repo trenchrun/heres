@@ -133,6 +133,8 @@ const LINES = { kind: 'lines' };
 const DOCUMENTS = new Set(['markdown', 'text']);
 const WHOLE_FILE = new Set([...DOCUMENTS, 'table', 'settings', 'notebook']);
 const IMAGES = new Set(['image', 'svg']);
+// the file views whose selected text comments on one of their units, as `unit-comments.js` decides
+const UNIT_VIEWS = new Set(['settings', 'notebook', 'slides', 'pdf']);
 // the view a section's height is estimated by, for a kind shown by its view; prose for the others
 const SECTION_VIEWS = {
   image: 'image',
@@ -1649,14 +1651,14 @@ async function addComment() {
   openEditor({ ...result.fields, ...selected.fields, ...shot.fields }, shot.failure);
 }
 
-// a mark's comment fields by its view's kind: a prose or Word view's selected runs, a settings or notebook view's, or a table view's cells
+// a mark's comment fields by its view's kind: a prose or Word view's selected runs, a units view's, or a table view's cells
 function markFields(mark, file) {
   if (mark.kind === 'cells') return cellFields(mark.view, file, mark.cells, state.words);
-  if (mark.view.kind === 'settings' || mark.view.kind === 'notebook') return unitSelectionFields(mark.view, file, mark.runs, state.words);
+  if (UNIT_VIEWS.has(mark.view.kind)) return unitSelectionFields(mark.view, file, mark.runs, state.words);
   return selectionFields(mark.view.prose.items, file, mark.runs, state.words, { word: mark.view.kind === 'word' });
 }
 
-// opens the editor on a unit a file view offers Comment on, a table's sheet, a setting or a notebook cell, with the unit's screenshot
+// opens the editor on a unit a file view offers Comment on, a table's sheet, a setting, a notebook cell, a slide or a PDF page, with its screenshot
 async function commentOnUnit(unit, shown) {
   const refusal = addRefusal(state.review, state.editor);
   if (refusal !== null) {

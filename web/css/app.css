@@ -4433,8 +4433,8 @@ body:has(.comment-editor .comment-input:not(:placeholder-shown)) .table-change-b
   font-size: 11px;
 }
 
-/* comments on settings and notebook cells: a unit's Comment, Undo this and Keep this while the pointer is on it or its label, and the current
-   comment's unit outlined */
+/* comments on settings, notebook cells, slides and PDF pages: a unit's Comment, Undo this and Keep this while the pointer is on it or its label,
+   the current comment's unit outlined, and cards at a slide's end or under a page */
 
 .unit-controls {
   position: absolute;
@@ -4457,14 +4457,18 @@ body:has(.comment-editor .comment-input:not(:placeholder-shown)) .table-change-b
   right: 6px;
 }
 
-.notebook-label > .unit-controls {
+.notebook-label > .unit-controls,
+.slides-label > .unit-controls,
+.pdf-label > .unit-controls {
   top: 50%;
   right: 0;
   transform: translateY(-50%);
 }
 
 .settings-file-entry:hover > .unit-controls,
-.notebook-label:hover > .unit-controls {
+.notebook-label:hover > .unit-controls,
+.slides-label:hover > .unit-controls,
+.pdf-label:hover > .unit-controls {
   display: flex;
 }
 
@@ -4478,9 +4482,27 @@ body:has(.comment-editor .comment-input:not(:placeholder-shown)) .unit-change {
   outline-offset: -2px;
 }
 
-.notebook-current {
+.notebook-current,
+.slides-current,
+.pdf-current {
   outline: 2px solid var(--comment-accent);
   outline-offset: 1px;
+}
+
+.slides-label,
+.pdf-label {
+  position: relative;
+}
+
+.slides-card > .slides-cards {
+  margin: 8px -6px 0;
+  padding: 0;
+}
+
+.pdf-content > .pdf-cards {
+  max-width: 60rem;
+  margin: 0 auto;
+  padding: 0 0 4px 12px;
 }
 
 .notebook-markdown .prose-document {

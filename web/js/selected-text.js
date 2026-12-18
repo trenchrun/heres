@@ -4,6 +4,7 @@ const NOT_TEXT = [
   'button, img, svg, canvas, input, textarea, select',
   '.diff-notes, .comment-editor, .unit-controls',
   '.notebook-label, .notebook-compare, .notebook-unshown, .settings-file-mark, .settings-file-rest',
+  '.slides-label, .slides-notes-label, .pdf-label, .pdf-holder',
   '.diff-gutter, .diff-sign, .diff-eof',
   '.prose-mark, .prose-image, .prose-placeholder, .prose-code-info, .prose-change-actions',
 ].join(', ');
