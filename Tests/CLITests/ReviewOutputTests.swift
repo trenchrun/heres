@@ -79,6 +79,35 @@ import Testing
             + #""repo":"/tmp/one","review":"8F0C2D4E-1B2A-4C3D-9E8F-0A1B2C3D4E5F"}],"version":1}"#)
     }
 
+    @Test func commentsInFileViewsPrintTheirPlacesAsCoded() throws {
+        let entry = ReviewEntry(repo: "/tmp/one", review: reviewID, sentID: nil, comments: try partReview().comments)
+
+        #expect(try CLI.reviewsJSON([entry]) == #"{"reviews":[{"comments":["#
+            + #"{"file":"budget.xlsx","number":1,"range":"B4:C5","sheet":"Budget","side":"new","text":"Fix the totals.","uncommitted":true,"#
+            + #""values":[["Cats","12"],["Dogs","14"]]},"#
+            + #"{"diffLines":[{"kind":"+","new":7,"old":null,"text":"price: 9"}],"file":"prices.json","lines":{"end":7,"side":"new","start":7},"#
+            + #""number":2,"setting":["plans",1,"price"],"side":"new","text":"Undo this change.","uncommitted":true},"#
+            + #"{"cell":3,"cellId":"c1f5","file":"a.ipynb","number":3,"quote":"import pandas","side":"new","text":"Why?","uncommitted":true},"#
+            + #"{"file":"a.docx","number":4,"paragraph":12,"quote":"every paw","side":"old","text":"Keep this change.","uncommitted":true},"#
+            + #"{"file":"a.pdf","number":5,"pdfPage":3,"side":"new","text":"Too dense.","uncommitted":true},"#
+            + #"{"file":"deck.pptx","number":6,"side":"new","slide":4,"text":"Add a chart.","uncommitted":true}],"#
+            + #""repo":"/tmp/one","review":"8F0C2D4E-1B2A-4C3D-9E8F-0A1B2C3D4E5F"}],"version":1}"#)
+    }
+
+    @Test func withoutQuotedLinesCommentsInFileViewsLeaveOutTheirValuesAndDiffLinesAndKeepTheirPlaces() throws {
+        let entry = ReviewEntry(repo: "/tmp/one", review: reviewID, sentID: nil, comments: try partReview().comments)
+
+        #expect(try CLI.reviewsJSON([entry], quotingLines: false) == #"{"reviews":[{"comments":["#
+            + #"{"file":"budget.xlsx","number":1,"range":"B4:C5","sheet":"Budget","side":"new","text":"Fix the totals.","uncommitted":true},"#
+            + #"{"file":"prices.json","lines":{"end":7,"side":"new","start":7},"#
+            + #""number":2,"setting":["plans",1,"price"],"side":"new","text":"Undo this change.","uncommitted":true},"#
+            + #"{"cell":3,"cellId":"c1f5","file":"a.ipynb","number":3,"quote":"import pandas","side":"new","text":"Why?","uncommitted":true},"#
+            + #"{"file":"a.docx","number":4,"paragraph":12,"quote":"every paw","side":"old","text":"Keep this change.","uncommitted":true},"#
+            + #"{"file":"a.pdf","number":5,"pdfPage":3,"side":"new","text":"Too dense.","uncommitted":true},"#
+            + #"{"file":"deck.pptx","number":6,"side":"new","slide":4,"text":"Add a chart.","uncommitted":true}],"#
+            + #""repo":"/tmp/one","review":"8F0C2D4E-1B2A-4C3D-9E8F-0A1B2C3D4E5F"}],"version":1}"#)
+    }
+
     @Test func theUnrepliedCommentsLeaveOutRepliedOnesAddressedOrNotAndKeepThoseOfAnEarlierSend() throws {
         let review = try sentReview([
             reviewComment(1), reviewComment(2, reply: ReviewReply(text: "Done.", addressed: true)),
@@ -226,6 +255,19 @@ private func renderedReview() throws -> Review {
         + #""screenshot":"/tmp/heres/screenshots/a.png","text":"Undo this change."},"#
         + #"{"number":2,"uncommitted":true,"file":"index.html","lines":{"side":"new","start":12,"end":14},"quote":"Care for every paw","side":"new","#
         + #""page":"/about/","element":{"path":"main > h1","html":"<h1 class=\"title\">"},"text":"Make this friendlier."}]}"#
+    return try JSONDecoder().decode(Review.self, from: Data(json.utf8))
+}
+
+private func partReview() throws -> Review {
+    let json = #"{"id":"8F0C2D4E-1B2A-4C3D-9E8F-0A1B2C3D4E5F","comments":["#
+        + #"{"number":1,"uncommitted":true,"file":"budget.xlsx","sheet":"Budget","range":"B4:C5","values":[["Cats","12"],["Dogs","14"]],"side":"new","#
+        + #""text":"Fix the totals."},"#
+        + #"{"number":2,"uncommitted":true,"file":"prices.json","lines":{"side":"new","start":7,"end":7},"#
+        + #""diffLines":[{"kind":"+","old":null,"new":7,"text":"price: 9"}],"setting":["plans",1,"price"],"side":"new","text":"Undo this change."},"#
+        + #"{"number":3,"uncommitted":true,"file":"a.ipynb","cell":3,"cellId":"c1f5","quote":"import pandas","side":"new","text":"Why?"},"#
+        + #"{"number":4,"uncommitted":true,"file":"a.docx","paragraph":12,"quote":"every paw","side":"old","text":"Keep this change."},"#
+        + #"{"number":5,"uncommitted":true,"file":"a.pdf","pdfPage":3,"side":"new","text":"Too dense."},"#
+        + #"{"number":6,"uncommitted":true,"file":"deck.pptx","slide":4,"side":"new","text":"Add a chart."}]}"#
     return try JSONDecoder().decode(Review.self, from: Data(json.utf8))
 }
 

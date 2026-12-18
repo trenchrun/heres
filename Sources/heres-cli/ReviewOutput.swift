@@ -58,7 +58,7 @@ extension CLI {
         }
     }
 
-    /// The reviews in `heres review`'s JSON format, with `instructions` when there are reviews, compact unless `quotingLines`: no `diffLines`, `element.html`.
+    /// `heres review`'s JSON, with `instructions` when there are reviews, compact unless `quotingLines`: no `diffLines`, `values` or `element.html`.
     static func reviewsJSON(_ entries: [ReviewEntry], instructions: String? = nil, quotingLines: Bool = true) throws(CLIError) -> String {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
@@ -113,6 +113,7 @@ private struct UnquotedEntry: Encodable {
         comments = try entry.comments.map { comment in
             var fields = try JSONDecoder().decode([String: JSONValue].self, from: JSONEncoder().encode(comment))
             fields["diffLines"] = nil
+            fields["values"] = nil
             if case .object(var element) = fields["element"] {
                 element["html"] = nil
                 fields["element"] = .object(element)

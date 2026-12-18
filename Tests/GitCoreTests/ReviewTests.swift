@@ -250,13 +250,13 @@ private func reply(_ comment: Int, _ text: String = "Done.") throws -> ReviewRep
         ("Care for every paw", nil, nil), (nil, "/", nil), (nil, "/", pinned),
     ] as [(String?, String?, ReviewElement?)])
     func aQuoteElementOrPageWithoutASideIsRejected(quote: String?, page: String?, element: ReviewElement?) {
-        #expect(throws: GitError.invalidRequest(field: "side", reason: "is required with a quote, an element or a page")) {
+        #expect(throws: GitError.invalidRequest(field: "side", reason: "is required with a quote, an element, a page or a place in a file")) {
             try rendered(quote: quote, side: nil, page: page, element: element)
         }
     }
 
     @Test func aSideWithoutAQuoteElementOrPageIsRejected() {
-        #expect(throws: GitError.invalidRequest(field: "side", reason: "requires a quote, an element or a page")) {
+        #expect(throws: GitError.invalidRequest(field: "side", reason: "requires a quote, an element, a page or a place in a file")) {
             try rendered(quote: nil, side: .old)
         }
     }
@@ -703,5 +703,315 @@ private func notHandedOver(_ id: UUID) -> GitError {
 
             #expect(!FileManager.default.fileExists(atPath: folder.path))
         }
+    }
+}
+
+private let onWorkbook = AnchorPlace(commit: hashA, file: "budget.xlsx")
+private let onCSV = AnchorPlace(commit: hashA, file: "budget.csv", lines: "4-5")
+private let onSettings = AnchorPlace(commit: hashA, file: "prices.json", lines: "7")
+
+private func placed(
+    _ part: ReviewPart?, place: AnchorPlace = onWorkbook, diffLines: [SelectionReport.Line] = [], quote: String? = nil,
+    side: LineRange.Side? = .new, page: String? = nil
+) throws -> ReviewComment {
+    try ReviewComment(
+        number: 1, anchor: place.anchor(), diffLines: diffLines, text: "Check this.", reply: nil, quote: quote, side: side, page: page, part: part
+    )
+}
+
+private func cells(_ sheet: String? = "Budget", _ range: String? = "B4:C5", values: [[String]]? = nil) throws -> ReviewPart {
+    .cells(sheet: sheet, range: try range.map { try CellRange($0) }, values: values)
+}
+
+private func grid(rows: Int, columns: Int, text: String = "x") -> [[String]] {
+    Array(repeating: Array(repeating: text, count: columns), count: rows)
+}
+
+private let pricePath: [SettingKey] = [.key("plans"), .position(1), .key("price")]
+
+@Suite struct CellRangeTests {
+    @Test(arguments: [("A1", 1...1, 1...1), ("XFD1048576", 16_384...16_384, 1_048_576...1_048_576), ("B4:C6", 2...3, 4...6), ("AA10:AB12", 27...28, 10...12)])
+    func aRangeInA1NotationGivesItsColumnsAndRows(text: String, columns: ClosedRange<Int>, rows: ClosedRange<Int>) throws {
+        let range = try CellRange(text)
+
+        #expect(range.columns == columns)
+        #expect(range.rows == rows)
+    }
+
+    @Test(arguments: ["b4", "A0", "XFE1", "A1048577", "B4:", "", "4B", "B04", "B4:C6:D8", "B 4", "AAAA1", "B+4", "B-4", "B٤"])
+    func aMalformedRangeIsRejected(text: String) {
+        #expect(throws: GitError.invalidRequest(field: "range", reason: "expected A1 notation such as B4 or B4:C6")) { try CellRange(text) }
+    }
+
+    @Test(arguments: ["C4:B6", "B6:C4"])
+    func aRangeEndingBeforeItStartsIsRejected(text: String) {
+        #expect(throws: GitError.invalidRequest(field: "range", reason: "ends before it starts")) { try CellRange(text) }
+    }
+
+    @Test(arguments: [("B4", "B4"), ("B4:B4", "B4"), ("B4:C6", "B4:C6"), ("XFD1:XFD1048576", "XFD1:XFD1048576")])
+    func aRangeWritesOneCellAsOneCell(text: String, description: String) throws {
+        #expect(try CellRange(text).description == description)
+    }
+}
+
+@Suite struct ReviewPartLimitsTests {
+    @Test(arguments: ["B", String(repeating: "s", count: 98) + "😀"])
+    func aSheetOf1To100UTF16CodeUnitsIsAccepted(sheet: String) throws {
+        let part = try cells(sheet, nil)
+
+        #expect(try placed(part).part == part)
+    }
+
+    @Test(arguments: [("", "is blank"), (" ", "is blank"), (String(repeating: "s", count: 99) + "😀", "is longer than 100 UTF-16 code units")])
+    func aSheetThatIsBlankOrLongIsRejected(sheet: String, reason: String) {
+        #expect(throws: GitError.invalidRequest(field: "sheet", reason: reason)) { try placed(cells(sheet, nil)) }
+    }
+
+    @Test func aRangeWithoutASheetIsAccepted() throws {
+        let part = try cells(nil, "A1")
+
+        #expect(try placed(part, place: AnchorPlace(commit: hashA, file: "budget.csv")).part == part)
+    }
+
+    @Test func cellsWithoutASheetOrARangeAreRejected() {
+        #expect(throws: GitError.invalidRequest(field: "sheet", reason: "is required without a range")) { try placed(cells(nil, nil)) }
+    }
+
+    @Test func valuesOf50CellsAnd1000UTF16CodeUnitsWithEmptyCellsAreAccepted() throws {
+        let values = (0..<10).map { row in (0..<5).map { _ in row < 2 ? "" : String(repeating: "v", count: 25) } }
+        let part = try cells("Budget", "A1:E10", values: values)
+
+        #expect(try placed(part).part == part)
+    }
+
+    @Test func valuesWithoutARangeAreRejected() {
+        #expect(throws: GitError.invalidRequest(field: "values", reason: "requires a range")) { try placed(cells("Budget", nil, values: [["x"]])) }
+    }
+
+    @Test(arguments: [
+        ([["Cats", "12"], ["Dogs", "14"]], "B4:C6", "expected 3 rows of 2 cells, the range's size"),
+        (grid(rows: 3, columns: 3), "B4:C6", "expected 3 rows of 2 cells, the range's size"),
+        ([["Cats", "12"], ["Dogs"], ["Fish", "3"]], "B4:C6", "expected 3 rows of 2 cells, the range's size"),
+        ([["Cats", "12"]], "B4", "expected 1 row of 1 cell, the range's size"),
+    ])
+    func valuesOffTheRangesSizeAreRejected(values: [[String]], range: String, reason: String) {
+        #expect(throws: GitError.invalidRequest(field: "values", reason: reason)) { try placed(cells("Budget", range, values: values)) }
+    }
+
+    @Test func valuesOver50CellsAreRejected() {
+        #expect(throws: GitError.invalidRequest(field: "values", reason: "has more than 50 cells")) {
+            try placed(cells("Budget", "A1:E11", values: grid(rows: 11, columns: 5)))
+        }
+    }
+
+    @Test func valuesOver1000UTF16CodeUnitsTogetherAreRejected() {
+        var values = grid(rows: 10, columns: 5, text: String(repeating: "v", count: 20))
+        values[9][4] += "😀"
+
+        #expect(throws: GitError.invalidRequest(field: "values", reason: "is longer than 1000 UTF-16 code units together")) {
+            try placed(cells("Budget", "A1:E10", values: values))
+        }
+    }
+
+    @Test(arguments: [
+        [SettingKey.key("")], [.position(0)], pricePath,
+        (0..<20).map { _ in SettingKey.key(String(repeating: "k", count: 25)) } + (0..<12).map { SettingKey.position($0) },
+    ])
+    func aSettingOf1To32SegmentsWithKeysOf500UTF16CodeUnitsTogetherIsAccepted(path: [SettingKey]) throws {
+        #expect(try placed(.setting(path), place: AnchorPlace(commit: hashA, file: "prices.json")).part == .setting(path))
+    }
+
+    @Test(arguments: [[], (0..<33).map { SettingKey.position($0) }])
+    func aSettingWithoutSegmentsOrOver32IsRejected(path: [SettingKey]) {
+        #expect(throws: GitError.invalidRequest(field: "setting", reason: "expected 1 to 32 keys and positions")) { try placed(.setting(path)) }
+    }
+
+    @Test func aSettingWithANegativePositionIsRejectedNamingIt() {
+        #expect(throws: GitError.invalidRequest(field: "setting[2]", reason: "expected 0 or more")) {
+            try placed(.setting([.key("plans"), .position(0), .position(-1)]))
+        }
+    }
+
+    @Test func aSettingWhoseKeysPass500UTF16CodeUnitsTogetherIsRejected() {
+        let path = (0..<20).map { _ in SettingKey.key(String(repeating: "k", count: 25)) } + [.key("😀")]
+
+        #expect(throws: GitError.invalidRequest(field: "setting", reason: "has keys longer than 500 UTF-16 code units together")) { try placed(.setting(path)) }
+    }
+
+    @Test(arguments: [nil, "a", String(repeating: "a", count: 61) + "-_9", "c1f5d2e0-Ab_3"])
+    func aNotebookCellFrom1WithAnIdOf1To64LettersDigitsDashesOrUnderscoresIsAccepted(id: String?) throws {
+        #expect(try placed(.notebookCell(number: 1, id: id)).part == .notebookCell(number: 1, id: id))
+    }
+
+    @Test func aNotebookCellNumbered0IsRejected() {
+        #expect(throws: GitError.invalidRequest(field: "cell", reason: "expected 1 or more")) { try placed(.notebookCell(number: 0, id: nil)) }
+    }
+
+    @Test(arguments: ["", "cell 1", "cell.1", "é", String(repeating: "a", count: 65)])
+    func aNotebookCellIdOutsideItsAlphabetOrLengthIsRejected(id: String) {
+        #expect(throws: GitError.invalidRequest(field: "cellId", reason: "expected 1 to 64 letters, digits, - or _")) {
+            try placed(.notebookCell(number: 3, id: id))
+        }
+    }
+
+    @Test(arguments: [ReviewPart.paragraph(1), .pdfPage(1), .slide(1)])
+    func aParagraphPageOrSlideNumbered1IsAccepted(part: ReviewPart) throws {
+        #expect(try placed(part).part == part)
+    }
+
+    @Test(arguments: [(ReviewPart.paragraph(0), "paragraph"), (.pdfPage(0), "pdfPage"), (.slide(-1), "slide")])
+    func aParagraphPageOrSlideNumberedBelow1IsRejected(part: ReviewPart, field: String) {
+        #expect(throws: GitError.invalidRequest(field: field, reason: "expected 1 or more")) { try placed(part) }
+    }
+
+    @Test(arguments: [
+        (try! cells(), "sheet"), (try! cells(nil, "B4"), "range"), (.setting(pricePath), "setting"), (.notebookCell(number: 2, id: "a"), "cell"),
+        (.paragraph(2), "paragraph"), (.pdfPage(2), "pdfPage"), (.slide(2), "slide"),
+    ] as [(ReviewPart, String)])
+    func aPlaceInAFileWithAPageIsRejectedNamingItsFirstKey(part: ReviewPart, field: String) {
+        #expect(throws: GitError.invalidRequest(field: field, reason: "can't come with a page")) {
+            try placed(part, place: AnchorPlace(commit: hashA, file: "index.html"), page: "/")
+        }
+    }
+
+    @Test(arguments: [try! cells(), .setting(pricePath)])
+    func aQuoteWithCellsOrASettingIsRejected(part: ReviewPart) {
+        #expect(throws: GitError.invalidRequest(field: "quote", reason: "can't come with cells or a setting")) { try placed(part, quote: "Cats") }
+    }
+
+    @Test(arguments: [ReviewPart.notebookCell(number: 2, id: nil), .paragraph(4), .pdfPage(3), .slide(4)])
+    func aQuoteWithANotebookCellParagraphPageOrSlideIsAccepted(part: ReviewPart) throws {
+        #expect(try placed(part, quote: "Cats").quote == "Cats")
+    }
+
+    @Test(arguments: [try! cells(), try! cells("Budget", nil), .paragraph(4), .pdfPage(3), .slide(4)])
+    func linesWithASheetParagraphPageOrSlideAreRejected(part: ReviewPart) throws {
+        let quoted = try diffLines(2)
+
+        #expect(throws: GitError.invalidRequest(field: "lines", reason: "can't come with a sheet, paragraph, pdfPage or slide")) {
+            try placed(part, place: onCSV, diffLines: quoted)
+        }
+    }
+
+    @Test(arguments: [
+        (try! cells(nil, "A4:B5"), onCSV), (.setting(pricePath), onSettings), (.notebookCell(number: 2, id: "a"), onSettings),
+    ] as [(ReviewPart, AnchorPlace)])
+    func linesWithARangeSettingOrNotebookCellAreAccepted(part: ReviewPart, place: AnchorPlace) throws {
+        let quoted = try diffLines(place.lines == "7" ? 1 : 2)
+
+        #expect(try placed(part, place: place, diffLines: quoted).anchor.lines != nil)
+    }
+
+    @Test func aRangeOnLinesWithoutDiffLinesIsRejected() {
+        #expect(throws: GitError.invalidRequest(field: "diffLines", reason: "is required with lines")) { try placed(cells(nil, "A4:B5"), place: onCSV) }
+    }
+
+    @Test(arguments: [try! cells(), .setting(pricePath), .notebookCell(number: 2, id: nil), .paragraph(4), .pdfPage(3), .slide(4)])
+    func eachPlaceInAFileWithoutASideIsRejected(part: ReviewPart) {
+        #expect(throws: GitError.invalidRequest(field: "side", reason: "is required with a quote, an element, a page or a place in a file")) {
+            try placed(part, side: nil)
+        }
+    }
+
+    @Test func aPlaceInAFileOnASideDifferingFromItsLinesSideIsRejected() throws {
+        let quoted = try diffLines(1)
+
+        #expect(throws: GitError.invalidRequest(field: "side", reason: "differs from the side of lines")) {
+            try placed(.setting(pricePath), place: onSettings, diffLines: quoted, side: .old)
+        }
+    }
+}
+
+private func partReview() throws -> Review {
+    let listed = try [
+        placed(cells("Budget", "B4:C5", values: [["Cats", "12"], ["Dogs", ""]]), side: .old),
+        placed(cells("Q3 plan", nil)),
+        placed(cells(nil, "A4:B5"), place: onCSV, diffLines: diffLines(2)),
+        placed(.setting([.key(""), .position(0), .key("price")]), place: onSettings, diffLines: diffLines(1)),
+        placed(.notebookCell(number: 3, id: "c1f5-d2"), quote: "import pandas"),
+        placed(.notebookCell(number: 4, id: nil), place: AnchorPlace(commit: nil, uncommitted: true, file: "a.ipynb")),
+        placed(.paragraph(12), place: AnchorPlace(commit: hashA, base: hashB, file: "a.docx"), quote: "every paw"),
+        placed(.pdfPage(3), side: .old),
+        placed(.slide(4), quote: "Q3"),
+    ].enumerated().map { index, comment in
+        try ReviewComment(
+            number: index + 1, anchor: comment.anchor, diffLines: comment.diffLines, text: comment.text, reply: nil, quote: comment.quote,
+            side: comment.side, screenshot: screenshotPath, part: comment.part
+        )
+    }
+    return try Review(id: reviewID, comments: listed, sent: nil)
+}
+
+private func placedWith(_ fields: String) -> String {
+    reviewWith(comment: #"{"number":1,"commit":"\#(hashA)","file":"budget.xlsx",\#(fields),"side":"new","text":"x"}"#)
+}
+
+@Suite struct ReviewPartCodingTests {
+    @Test func aReviewWithEachPlaceInAFileRoundTrips() throws {
+        let review = try partReview()
+
+        #expect(try JSONDecoder().decode(Review.self, from: JSONEncoder().encode(review)) == review)
+    }
+
+    @Test func cellsCodeTheirSheetRangeAndValuesFlatBesideTheOtherFields() throws {
+        let comment = try placed(cells("Budget", "B4:C5", values: [["Cats", "12"], ["Dogs", "14"]]))
+
+        #expect(try json(comment) == .object([
+            "number": .number(1), "commit": .string(hashA), "file": .string("budget.xlsx"), "sheet": .string("Budget"), "range": .string("B4:C5"),
+            "values": .array([.array([.string("Cats"), .string("12")]), .array([.string("Dogs"), .string("14")])]), "side": .string("new"),
+            "text": .string("Check this."),
+        ]))
+    }
+
+    @Test func aSettingCodesItsKeysAsStringsAndPositionsAsIntegers() throws {
+        let comment = try placed(.setting(pricePath), place: onSettings, diffLines: diffLines(1))
+
+        #expect(try json(comment) == .object([
+            "number": .number(1), "commit": .string(hashA), "file": .string("prices.json"),
+            "lines": .object(["side": .string("new"), "start": .number(7), "end": .number(7)]),
+            "diffLines": .array([.object(["kind": .string("+"), "old": .null, "new": .number(1), "text": .string("line 1")])]),
+            "setting": .array([.string("plans"), .number(1), .string("price")]), "side": .string("new"), "text": .string("Check this."),
+        ]))
+    }
+
+    @Test(arguments: [
+        (ReviewPart.notebookCell(number: 3, id: "c1f5"), ["cell": JSONValue.number(3), "cellId": .string("c1f5")]),
+        (.notebookCell(number: 3, id: nil), ["cell": .number(3)]), (.paragraph(12), ["paragraph": .number(12)]), (.pdfPage(2), ["pdfPage": .number(2)]),
+        (.slide(4), ["slide": .number(4)]), (try! cells(nil, "A4"), ["range": .string("A4")]), (try! cells("Budget", nil), ["sheet": .string("Budget")]),
+    ] as [(ReviewPart, [String: JSONValue])])
+    func eachPlaceCodesOnlyItsKeys(part: ReviewPart, keys: [String: JSONValue]) throws {
+        guard case .object(let coded) = try json(placed(part)) else { Issue.record("expected an object"); return }
+
+        #expect(coded.filter { !["number", "commit", "file", "side", "text"].contains($0.key) } == keys)
+    }
+
+    @Test(arguments: [
+        (placedWith(#""sheet":"Budget","slide":2"#), "Invalid comments[0].slide: can't come with sheet."),
+        (placedWith(#""setting":["a"],"range":"B4""#), "Invalid comments[0].setting: can't come with range."),
+        (placedWith(#""cell":2,"paragraph":3"#), "Invalid comments[0].paragraph: can't come with cell."),
+        (placedWith(#""pdfPage":2,"slide":3"#), "Invalid comments[0].slide: can't come with pdfPage."),
+        (placedWith(#""page":"/","pdfPage":2"#), "Invalid comments[0].pdfPage: can't come with a page."),
+        (placedWith(#""range":"B4:C4","values":[[1,2]]"#), "Invalid comments[0].values: expected rows of strings."),
+        (placedWith(#""range":"B4","values":["x"]"#), "Invalid comments[0].values: expected rows of strings."),
+        (placedWith(#""range":"B4","values":"x""#), "Invalid comments[0].values: expected rows of strings."),
+        (placedWith(#""setting":["plans",true]"#), "Invalid comments[0].setting[1]: expected a key or a position."),
+        (placedWith(#""setting":["plans",1.5]"#), "Invalid comments[0].setting[1]: expected a key or a position."),
+        (placedWith(#""setting":"plans""#), "Invalid comments[0].setting: expected an array of keys and positions."),
+        (placedWith(#""setting":["plans",-1]"#), "Invalid comments[0].setting[1]: expected 0 or more."),
+        (placedWith(#""cellId":"c1""#), "Invalid comments[0].cellId: requires a cell."),
+        (placedWith(#""cell":"3""#), "Invalid comments[0].cell: expected a whole number."),
+        (placedWith(#""cell":3,"cellId":"c 1""#), "Invalid comments[0].cellId: expected 1 to 64 letters, digits, - or _."),
+        (placedWith(#""range":"b4""#), "Invalid comments[0].range: expected A1 notation such as B4 or B4:C6."),
+        (placedWith(#""range":4"#), "Invalid comments[0].range: expected a string."),
+        (placedWith(#""sheet":"Budget","values":[["x"]]"#), "Invalid comments[0].values: requires a range."),
+        (placedWith(#""slide":0"#), "Invalid comments[0].slide: expected 1 or more."),
+        (placedWith(#""sheet":"Budget","quote":"x""#), "Invalid comments[0].quote: can't come with cells or a setting."),
+    ])
+    func decodingAPlaceInAFileRejectsABrokenRuleNamingTheField(text: String, message: String) {
+        #expect(decodingMessage(Review.self, text) == message)
+    }
+
+    @Test func aCommentWithoutAPlaceInAFileDecodesWithoutOne() throws {
+        #expect(try JSONDecoder().decode(Review.self, from: Data(validReview.utf8)).comments[0].part == nil)
     }
 }
