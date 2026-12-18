@@ -237,8 +237,8 @@ A step is **To do** until its plan is written, **Planned** from then until every
 | 3 | [`heres-versions`](../feature-plans/heres-versions/summary.md) | Heres' own versions, history for folders without git, and Start tracking this folder | Done ([#39](https://github.com/trenchrun/heres/pull/39)) |
 | 4 | [`agents-outside-cli`](../feature-plans/agents-outside-cli/summary.md) | Reading comments through MCP with "Tell Claude", Copy as message, `Heres.mcpb` | Done ([#40](https://github.com/trenchrun/heres/pull/40)) |
 | 5.1 | [`data-renderers`](../feature-plans/data-renderers/summary.md) | A zip reader with the table, settings and notebook renderers | Done ([#41](https://github.com/trenchrun/heres/pull/41)) |
-| 5.2 | [`document-renderers`](../feature-plans/document-renderers/summary.md) | The Word document, PDF and slide renderers | Planned |
-| 5.3 | `renderer-comments` | Comments on what the data and document renderers show: table cells with their sheet and range, settings with their key, notebook cells, Word paragraphs, PDF pages and slides | To do |
+| 5.2 | [`document-renderers`](../feature-plans/document-renderers/summary.md) | The Word document, PDF and slide renderers | Done ([#42](https://github.com/trenchrun/heres/pull/42)) |
+| 5.3 | [`renderer-comments`](../feature-plans/renderer-comments/summary.md) | Comments on what the data and document renderers show: table cells with their sheet and range, settings with their key, notebook cells, Word paragraphs, PDF pages and slides | Planned |
 | 6 | `software-views` | The text the software shows, the agent's screenshots in notes, and screenshots the user drops onto comments | To do |
 | 7 | `server-previews` | Previews from running servers, and screenshots per version | To do |
 | 8 | `draft-status` | Draft status in plain words, only in a draft or part of your site, the setup message for cloud sessions, and replies from cloud sessions by commit trailer | To do |
