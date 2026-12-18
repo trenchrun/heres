@@ -4074,6 +4074,134 @@ body:has(.comment-editor .comment-input:not(:placeholder-shown)) .prose-change-b
   font-size: 11px;
 }
 
+/* comments on cells: a sheet's Comment on its heading, cards under the heading, the commented cells' fill, and the current comment's outlined */
+
+.table-sheet-comment {
+  margin-left: auto;
+  padding: 0 6px;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: var(--comment-accent);
+  font-size: 11px;
+  line-height: 18px;
+  visibility: hidden;
+}
+
+.table-sheet-heading:hover .table-sheet-comment {
+  visibility: visible;
+}
+
+.table-sheet-comment:hover {
+  background: var(--comment-current-bg);
+}
+
+.table-grid td.table-commented {
+  background-image: linear-gradient(color-mix(in srgb, var(--comment-mark) 75%, transparent), color-mix(in srgb, var(--comment-mark) 75%, transparent));
+}
+
+.table-grid td.table-commented-current {
+  background-image: linear-gradient(var(--comment-mark-current), var(--comment-mark-current));
+}
+
+/* the cell selection, as a spreadsheet's: a fill, an outline around the rectangle, and its rows' numbers and columns' letters marked */
+
+.table-selectable .table-grid td {
+  cursor: cell;
+}
+
+.table-grid td.table-selected {
+  background-image: linear-gradient(color-mix(in srgb, var(--accent) 16%, transparent), color-mix(in srgb, var(--accent) 16%, transparent));
+}
+
+.table-grid th.table-selected-head {
+  background-image: linear-gradient(color-mix(in srgb, var(--accent) 22%, transparent), color-mix(in srgb, var(--accent) 22%, transparent));
+  color: var(--fg);
+}
+
+/* each outlined edge sets its own shadow, so a cell can show the selection's edges and the current comment's together */
+.table-grid td.table-selected,
+.table-grid td.table-commented-current {
+  box-shadow:
+    var(--table-sel-top, 0 0 transparent), var(--table-sel-bottom, 0 0 transparent), var(--table-sel-left, 0 0 transparent),
+    var(--table-sel-right, 0 0 transparent), var(--table-cur-top, 0 0 transparent), var(--table-cur-bottom, 0 0 transparent),
+    var(--table-cur-left, 0 0 transparent), var(--table-cur-right, 0 0 transparent);
+}
+
+.table-grid .table-sel-top {
+  --table-sel-top: inset 0 2px var(--accent);
+}
+
+.table-grid .table-sel-bottom {
+  --table-sel-bottom: inset 0 -2px var(--accent);
+}
+
+.table-grid .table-sel-left {
+  --table-sel-left: inset 2px 0 var(--accent);
+}
+
+.table-grid .table-sel-right {
+  --table-sel-right: inset -2px 0 var(--accent);
+}
+
+.table-grid .table-cur-top {
+  --table-cur-top: inset 0 1px var(--comment-accent);
+}
+
+.table-grid .table-cur-bottom {
+  --table-cur-bottom: inset 0 -1px var(--comment-accent);
+}
+
+.table-grid .table-cur-left {
+  --table-cur-left: inset 1px 0 var(--comment-accent);
+}
+
+.table-grid .table-cur-right {
+  --table-cur-right: inset -1px 0 var(--comment-accent);
+}
+
+/* Undo this and Keep this above a changed cell's corner, or beside an added or removed row's number, while the pointer is on it */
+
+.table-grid td.table-change {
+  position: relative;
+}
+
+.table-change-buttons {
+  position: absolute;
+  right: 0;
+  bottom: 100%;
+  z-index: 4;
+  display: none;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--comment-border);
+  border-radius: 5px;
+  background: var(--comment-bg);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 15%);
+  font: 11px/18px -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  text-decoration: none;
+  white-space: nowrap;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.table-num > .table-change-buttons {
+  top: 50%;
+  right: auto;
+  bottom: auto;
+  left: 100%;
+  transform: translateY(-50%);
+}
+
+.table-change:hover > .table-change-buttons {
+  display: flex;
+}
+
+/* an editor holding text hides them, since a new comment waits for it */
+body:has(.comment-editor .comment-input:not(:placeholder-shown)) .table-change-buttons {
+  display: none;
+}
+
 /* Settings view: a JSON or YAML file's changed settings under their parents' headings */
 
 .settings-file-scroll {

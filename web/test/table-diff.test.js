@@ -253,6 +253,12 @@ test('foldRows keeps a row showing a kept hunk row open, splitting its fold', ()
   assert.deepEqual(flat(foldRows(table.items, [10])), [1, 2, 3, 'fold 7', 11, 'fold 7', 19, 20]);
 });
 
+test('foldRows keeps a held row open, splitting its fold, for rows without hunk rows', () => {
+  const table = changedAt(30, 0);
+
+  assert.deepEqual(flat(foldRows(table.items, [], new Set([table.items[15]]))), [1, 2, 3, 'fold 12', 16, 'fold 12', 29, 30]);
+});
+
 test('a table without changes folds nothing', () => {
   assert.equal(foldRows(changedAt(20).items).length, 20);
 });

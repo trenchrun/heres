@@ -17,6 +17,7 @@ import { entryOfRow } from './settings-diff.js';
 import { createSettingsFileView } from './settings-file-view.js';
 import { createSlidesView } from './slides-view.js';
 import { gridItems } from './table-diff.js';
+import { placeTableComments } from './table-comments.js';
 import { createTableView } from './table-view.js';
 import { TOOL_NAMES } from './tools.js';
 import { WORDS, fill } from './words.js';
@@ -55,6 +56,7 @@ export function createDiffView(
     onSelectNote = () => {},
     onAddComment = () => {},
     onPickComment = () => {},
+    onCommentUnit = () => {},
     onChangeAction = () => {},
     onContextMenu = () => {},
     commentActions = {},
@@ -121,6 +123,8 @@ export function createDiffView(
       for (const row of rows) openRows.add(row);
       redraw();
     },
+    onCommentSheet: (unit) => onCommentUnit(unit, current),
+    onChangeAction: (action) => onChangeAction(action, current),
   });
 
   const settingsRoot = element('div', 'settings-file-scroll');
@@ -344,13 +348,29 @@ export function createDiffView(
     return [...openRows, ...(itemTarget ?? []).map(({ index }) => index)];
   }
 
-  // a CSV's items take the cards under their rows and a target's highlight; a workbook's cards are all at the top
-  function renderTable(top, placed, placedComments, rows) {
+  // a CSV's items take the notes under their rows and a target's highlight, and a workbook's notes are at the top; comments go under rows or sheets'
+  // headings, or at the top, as `placeTableComments` places them; Undo this and Keep this show as in prose
+  function renderTable(top, placed, rows) {
     const table = current.view;
     const csv = table.sheets.length === 1 && table.sheets[0].name === null;
     const items = csv ? gridItems(table.sheets[0].table) : [];
-    const cards = rows ? cardsUnder(itemAtRow(items), placed, placedComments) : new Map();
-    tables.show({ table, words, top, cards, highlight: targeted(itemAtRow(items)), openRows: openedRows() });
+    const cards = rows ? cardsUnder(itemAtRow(items), placed) : new Map();
+    const placedComments = placeTableComments(table, current.file, comments, rows);
+    const nodes = (entries) => entries.map((entry) => commentItem(entry, 'under'));
+    const under = new Map([...placedComments.under].map(([sheet, byItem]) => [sheet, new Map([...byItem].map(([at, entries]) => [at, nodes(entries)]))]));
+    const headings = new Map([...placedComments.headings].map(([sheet, entries]) => [sheet, nodes(entries)]));
+    tables.show({
+      table,
+      words,
+      top: [...top, ...placedComments.top.map((entry) => commentItem(entry, 'top'))],
+      cards,
+      highlight: targeted(itemAtRow(items)),
+      openRows: openedRows(),
+      comments: { under, headings, highlights: placedComments.highlights },
+      current: currentComment,
+      changes: commenting && !holdsText(editor) && table.status === 'changed',
+      selectable: commenting,
+    });
     body.replaceChildren(tableRoot);
   }
 
@@ -402,7 +422,7 @@ export function createDiffView(
     const { change, file, result, view } = current;
     const rows = (showsRows() || showsItems()) && file.hunks.length > 0;
     const placed = placeNotes(file, notes, rows);
-    const placedComments = shownProse() !== null ? null : placeComments(file, comments, rows);
+    const placedComments = shownProse() !== null || showsTable() ? null : placeComments(file, comments, rows);
     const top = placed.top.map((entry) => card(entry, 'top'));
     if (placedComments !== null) top.push(...placedComments.top.map((entry) => commentItem(entry, 'top')));
     const viewName = TOOL_NAMES[viewTool(fileKind(change))];
@@ -436,7 +456,7 @@ export function createDiffView(
     if (shownProse() !== null) {
       renderProse(top, placed, rows);
     } else if (showsTable()) {
-      renderTable(top, placed, placedComments, rows);
+      renderTable(top, placed, rows);
     } else if (showsSettings()) {
       renderSettings(top, placed, placedComments, rows);
     } else if (showsNotebook()) {
@@ -590,6 +610,7 @@ export function createDiffView(
       current = { change, file, result, view };
       revealed = false;
       openRows.clear();
+      tables.clearSelection();
       // a large diff keeps the target until the user reveals it; an item view highlights its items until another target
       const lines = result.state === 'text' || result.state === 'large' ? lineTarget : null;
       target = view.kind === 'lines' ? lines : null;
@@ -648,8 +669,11 @@ export function createDiffView(
     },
     /** Shows the Comment button on a shown diff while `on`, else never. */
     setCommenting(on) {
+      const changed = on !== commenting;
       commenting = on;
       commentButton.hidden = !on || current === null;
+      // a table view's cell selection and controls follow it
+      if (changed && showsTable()) redraw();
     },
     /** Shows the ⋯ button in the header of a change that offers file actions while `on`, else never. */
     setFileActions(on) {
@@ -661,17 +685,26 @@ export function createDiffView(
       currentComment = key;
       for (const node of body.querySelectorAll('.comment-card')) node.classList.toggle('current', node.dataset.comment === String(key));
       shownProse()?.setCurrent(key);
+      if (showsTable()) tables.setCurrent(key);
     },
-    /** Scrolls the first mark of comment `key`'s quote, then its card or editor, into view; returns false when the diff shows neither card nor editor. */
+    /** Scrolls the first mark of comment `key`'s quote or its first highlighted cell, then its card or editor, into view; false when it shows neither. */
     revealComment(key) {
       shownProse()?.revealQuote(key);
+      if (showsTable()) tables.revealComment(key);
       const node = [...body.querySelectorAll('[data-comment]')].find((candidate) => candidate.dataset.comment === String(key));
       node?.scrollIntoView({ block: 'nearest' });
       return node !== undefined;
     },
-    /** The shown prose view's selected runs and their rectangle, as its `selectedRuns`; null in other views. */
-    selectedRuns() {
-      return shownProse()?.selectedRuns() ?? null;
+    /** The shown file view's mark: selected text by item, or selected cells, with its rectangle in the page's viewport; null when it holds none. */
+    selectedMark() {
+      const prose = shownProse();
+      const mark = prose !== null ? prose.selectedRuns() : showsTable() ? tables.selectedCells() : null;
+      if (mark === null) return null;
+      return prose !== null ? { kind: 'runs', ...mark } : { kind: 'cells', ...mark };
+    },
+    /** Clears the shown file view's cell selection, once a comment is made from it. */
+    clearMark() {
+      if (showsTable()) tables.clearSelection();
     },
     /** Returns the selected diff lines' positions, and the split layout's column holding them all, `old` or `new`, else null; none in a file view. */
     selectedRows() {

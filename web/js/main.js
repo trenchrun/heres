@@ -101,6 +101,7 @@ import { actionStates, autoFetchNotice, fetchNotice, getLatestNotice, pullBlocke
 import { createSyncView } from './sync-view.js';
 import { notebookDiff } from './notebook-diff.js';
 import { settingsDiff } from './settings-diff.js';
+import { cellFields, sheetFields, tableChangeDraft } from './table-comments.js';
 import { csvDiff, workbookDiff } from './table-diff.js';
 import { readDocx, wordDiff } from './docx.js';
 import { readPptx } from './pptx.js';
@@ -230,6 +231,7 @@ const diff = createDiffView(document.querySelector('#diff'), {
   onSelectNote: pickNote,
   onAddComment: addComment,
   onPickComment: pickComment,
+  onCommentUnit: commentOnUnit,
   onChangeAction: addChangeDraft,
   onContextMenu: showDiffMenu,
   commentActions,
@@ -261,6 +263,10 @@ const scroll = createChangesScroll(document.querySelector('#changes'), {
     addComment();
   },
   onPickComment: pickComment,
+  onCommentUnit: (key, unit, shown) => {
+    reportSection({ type: 'comment', key });
+    commentOnUnit(unit, shown);
+  },
   onChangeAction: (key, action, shown) => {
     reportSection({ type: 'comment', key });
     addChangeDraft(action, shown);
@@ -1607,8 +1613,8 @@ function withHead(fields) {
   return fields.uncommitted === true && state.head !== null ? { ...fields, head: state.head } : fields;
 }
 
-// opens the editor on the selected text of the acted prose view, with its screenshot, else on the selected lines of the diff pane's file or the reported
-// section's, or on the file without them; while the Website view shows, on a side's selection or page
+// opens the editor on the mark of the acted file view, selected text or cells, with its screenshot, else on the selected lines of the diff pane's file
+// or the reported section's, or on the file without them; while the Website view shows, on a side's selection or page
 async function addComment() {
   if (state.site.open) {
     commentOnSite();
@@ -1621,46 +1627,76 @@ async function addComment() {
     return;
   }
   const { change, file, rows } = actedSelection();
-  const prose = actedProse();
-  const result = commentFromSelection(shownPlace(), change, file, prose === null ? rows : NO_ROWS, state.words);
+  const mark = actedMark();
+  const result = commentFromSelection(shownPlace(), change, file, mark === null ? rows : NO_ROWS, state.words);
   if (result.refused !== undefined) {
     showNotice(result.refused);
     return;
   }
-  if (prose === null) {
+  if (mark === null) {
     openEditor(result.fields);
     return;
   }
-  const selected = selectionFields(prose.items, file, prose.runs, state.words, { word: prose.word });
+  const selected = markFields(mark, file);
   if (selected.refused !== undefined) {
     showNotice(selected.refused);
     return;
   }
-  const shot = await takeScreenshot('page', prose.rect);
+  const shot = await takeScreenshot('page', mark.rect);
   if (refusedLate(shot)) return;
+  clearActedMark();
   openEditor({ ...result.fields, ...selected.fields, ...shot.fields }, shot.failure);
 }
 
-// adds a change's Undo this or Keep this draft at once, with its screenshot, as the current comment
-async function addChangeDraft({ at, change, action, rect }, shown) {
+// a mark's comment fields by its view's kind: a prose or Word view's selected runs, or a table view's cells
+function markFields(mark, file) {
+  if (mark.kind === 'cells') return cellFields(mark.view, file, mark.cells, state.words);
+  return selectionFields(mark.view.prose.items, file, mark.runs, state.words, { word: mark.view.kind === 'word' });
+}
+
+// opens the editor on a unit a file view offers Comment on, a table's sheet, with the unit's screenshot
+async function commentOnUnit(unit, shown) {
   const refusal = addRefusal(state.review, state.editor);
   if (refusal !== null) {
     showNotice(refusal);
     return;
   }
   const result = commentFromSelection(shownPlace(), shown.change, null, NO_ROWS, state.words);
-  const word = shown.view.kind === 'word';
-  const draft = result.refused === undefined ? changeDraft(shown.view.prose.items, shown.file, at, change, action, state.words, { word }) : result;
+  if (result.refused !== undefined) {
+    showNotice(result.refused);
+    return;
+  }
+  const { fields } = sheetFields(shown.view, unit.sheet);
+  const shot = await takeScreenshot('page', unit.rect);
+  if (refusedLate(shot)) return;
+  openEditor({ ...result.fields, ...fields, ...shot.fields }, shot.failure);
+}
+
+// adds a change's Undo this or Keep this draft at once, with its screenshot, as the current comment
+async function addChangeDraft(acted, shown) {
+  const refusal = addRefusal(state.review, state.editor);
+  if (refusal !== null) {
+    showNotice(refusal);
+    return;
+  }
+  const result = commentFromSelection(shownPlace(), shown.change, null, NO_ROWS, state.words);
+  const draft = result.refused === undefined ? viewChangeDraft(acted, shown) : result;
   if (draft.refused !== undefined) {
     showNotice(draft.refused);
     return;
   }
-  const shot = await takeScreenshot('page', rect);
+  const shot = await takeScreenshot('page', acted.rect);
   if (refusedLate(shot)) return;
   state.review = addDraft(state.review, withHead({ ...result.fields, ...draft.fields, ...shot.fields }), draft.text, newId);
   state.currentComment = state.review.comments.at(-1).key;
   showNotice(shot.failure, { failure: shot.failure !== '' });
   showReview();
+}
+
+// a change's draft by its view's kind: a table's cells or rows, or a prose or Word view's change
+function viewChangeDraft({ sheet, at, change, action }, shown) {
+  if (shown.view.kind === 'table') return tableChangeDraft(shown.view, shown.file, { sheet, at, change }, action, state.words);
+  return changeDraft(shown.view.prose.items, shown.file, at, change, action, state.words, { word: shown.view.kind === 'word' });
 }
 
 // a screenshot of the page or a preview side around `rect` while Screenshots is on: the comment's field, or the notice that it failed
@@ -3112,16 +3148,20 @@ function actedSelection() {
   return { change, file: shown?.file, rows: key === null ? { positions: [], column: null } : scroll.selectedRows(key) };
 }
 
-// the selected text of the prose or Word view the window acts on: its runs, their rectangle, the view's items and whether it's Word's; null when it
-// shows none
-function actedProse() {
+// the mark of the file view the window acts on, selected text or cells, with its rectangle and the view; null when it shows none
+function actedMark() {
   const { key } = state.reported;
   const scrolled = active('whatChanged');
   if (scrolled && key === null) return null;
   const shown = scrolled ? scroll.shown(key) : state.diffShown;
-  const selected = scrolled ? scroll.selectedRuns(key) : diff.selectedRuns();
-  if (selected === null || (shown?.view.kind !== 'prose' && shown?.view.kind !== 'word')) return null;
-  return { ...selected, items: shown.view.prose.items, word: shown.view.kind === 'word' };
+  const mark = scrolled ? scroll.selectedMark(key) : diff.selectedMark();
+  return mark === null || shown == null ? null : { ...mark, view: shown.view };
+}
+
+// clears the cell selection of the file view the window acts on
+function clearActedMark() {
+  if (active('whatChanged')) scroll.clearMark(state.reported.key);
+  else diff.clearMark();
 }
 
 // reports the diff pane's and the sections' selection changes now instead of after the selection delay

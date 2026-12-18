@@ -27,6 +27,7 @@ export function createChangesScroll(
     onSelectLines = () => {},
     onAddComment = () => {},
     onPickComment = () => {},
+    onCommentUnit = () => {},
     onChangeAction = () => {},
     onContextMenu = () => {},
     commentActions = {},
@@ -188,6 +189,7 @@ export function createChangesScroll(
       onSelectNote,
       onAddComment: () => onAddComment(entry.key),
       onPickComment,
+      onCommentUnit: (unit, shown) => onCommentUnit(entry.key, unit, shown),
       onChangeAction: (action, shown) => onChangeAction(entry.key, action, shown),
       onContextMenu: (menu) => onContextMenu(entry.key, menu),
       commentActions,
@@ -444,9 +446,13 @@ export function createChangesScroll(
     selectedRows(key) {
       return entries.get(key)?.view?.selectedRows() ?? { positions: [], column: null };
     },
-    /** Section `key`'s selected prose runs and their rectangle, as the diff view's `selectedRuns`; null while it isn't loaded. */
-    selectedRuns(key) {
-      return entries.get(key)?.view?.selectedRuns() ?? null;
+    /** Section `key`'s file view's mark, as the diff view's `selectedMark`; null while it isn't loaded. */
+    selectedMark(key) {
+      return entries.get(key)?.view?.selectedMark() ?? null;
+    },
+    /** Clears section `key`'s cell selection, as the diff view's `clearMark`. */
+    clearMark(key) {
+      entries.get(key)?.view?.clearMark();
     },
     /** Reports each section's selection change to `onSelectLines` now instead of after the selection delay. */
     flushSelection() {
