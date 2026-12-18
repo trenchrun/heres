@@ -130,7 +130,8 @@ Each comment carries what the user saw and the most precise source location Here
 | Table | cells | the sheet, the range such as B4:C6, and their values |
 | Word document | text | the quote and its paragraph number |
 | Settings file | a setting | its key and lines |
-| Notebook | a cell | the cell's number |
+| Notebook | text, or a cell | the quote, and the cell's number and id |
+| Slides | text, or a slide | the quote and the slide's number |
 | PDF | text, or a page | the quote and the page number |
 | Text the software shows | a string | the string, its file and lines |
 | Screenshot the user drops | a rectangle | the image and the rectangle |
@@ -138,9 +139,10 @@ Each comment carries what the user saw and the most precise source location Here
 | Whole page or version | nothing | the version and the file |
 
 - The first version takes text and element pins; image rectangles come later. Elements a page's scripts create have no source position, so they send the quote and snippet only.
-- Text selected on the "before" side is sent as removed text. "Undo this" and "Keep this" on a change are one-click comments: the agent changes the files, not Heres.
+- Text selected on the "before" side is sent as removed text. "Undo this" and "Keep this" on a change are one-click comments: the agent changes the files, not Heres. They're offered in rendered Markdown, Word documents, settings files and tables.
 - A screenshot, a crop of what the user saw with the pin, is saved to a file the comment names, and Copy as message puts it on the clipboard. It's a tool, on by default in Product mode, whose context cost Settings shows.
 - Comments show as threads in the margin beside the rendered page and as pins on it, with replies in the thread. On a newer version Heres finds the quote or element again; when it's gone, the comment says the passage changed since.
+- In file views, cards sit under what they're on: cells, a sheet, a setting, a notebook cell, a slide or a page; Word documents' sit in the margin. Only Word documents' quotes follow to newer versions.
 
 ## Agents outside the Claude Code CLI
 

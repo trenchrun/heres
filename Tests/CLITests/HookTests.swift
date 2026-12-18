@@ -397,6 +397,17 @@ import Testing
         #expect(try context == reviewIntroduction + "\n" + CLI.reviewsJSON([entry(review)], quotingLines: false))
     }
 
+    @Test func commentsOnCellsAtTheirLimitsThatFitOnlyCompactAreAddedWithoutTheirValuesWithin9000Characters() async throws {
+        let review = try sentReview((1...3).map { try cellsComment($0) }, carrying: [1, 2, 3], at: sentA.at)
+
+        let context = try await reviewContext(review)
+
+        #expect(try (reviewIntroduction + "\n" + CLI.reviewsJSON([entry(review)])).utf16.count > 9_000)
+        #expect(context.utf16.count <= 9_000)
+        #expect(try context == reviewIntroduction + "\n" + CLI.reviewsJSON([entry(review)], quotingLines: false))
+        #expect(!context.contains(#""values""#) && context.contains(#""range":"A1:E10""#))
+    }
+
     @Test func tenRenderedCommentsAtEveryLimitAreAddedAsAPointerToHeresReview() async throws {
         let comments = try (1...10).map { number in
             try renderedComment(number, page: "/" + String(repeating: "p", count: 4_095), text: String(repeating: "x", count: 2_000))
@@ -845,6 +856,15 @@ private func renderedComment(_ number: Int, page: String = "/", text: String = "
         text: text, reply: nil, quote: String(repeating: "q", count: ReviewComment.maxQuote), side: .new, page: page,
         element: ReviewElement(path: String(repeating: "p", count: ReviewComment.maxElementField), html: String(repeating: "h", count: ReviewComment.maxElementField)),
         screenshot: "/" + String(repeating: "s", count: ReviewComment.maxScreenshotPath - 5) + ".png"
+    )
+}
+
+private func cellsComment(_ number: Int) throws -> ReviewComment {
+    let values = Array(repeating: Array(repeating: String(repeating: "v", count: ReviewComment.maxValues / ReviewComment.maxValueCells), count: 5), count: 10)
+    return try ReviewComment(
+        number: number, anchor: NoteAnchor(commit: nil, uncommitted: true, base: nil, file: RepoPath("budget.xlsx"), lines: nil), diffLines: [],
+        text: String(repeating: "x", count: 2_000), reply: nil, side: .new,
+        part: .cells(sheet: String(repeating: "s", count: ReviewComment.maxSheet), range: CellRange("A1:E10"), values: values)
     )
 }
 

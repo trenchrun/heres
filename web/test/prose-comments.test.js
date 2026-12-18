@@ -1,10 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { findPatch, parsePatch } from '../js/diff-parse.js';
-import { proseDiff } from '../js/prose-diff.js';
+import { readDocx, wordDiff } from '../js/docx.js';
+import { leafDiff, proseDiff } from '../js/prose-diff.js';
 import { changeDraft, changesOf, itemText, locateQuote, placeProseComments, selectionFields, sideText, stackCards } from '../js/prose-comments.js';
 import { WORDS } from '../js/words.js';
-import { loadFixtures, recordedDiff } from './helpers.js';
+import { loadFixtures, recorded, recordedContent, recordedDiff } from './helpers.js';
 
 function patch(...lines) {
   const oldCount = lines.filter((line) => line[0] !== '+').length;
@@ -368,4 +369,120 @@ test('the book\'s Tighten the opening chapter: a quote from its changed paragrap
   assert.equal(shown(locateQuote(items, file, quoted(onNew.quote, onNew)), 'new'), onNew.quote);
   assert.deepEqual([onOld.quote, onOld.side], ['described it', 'old']);
   assert.deepEqual(locateQuote(items, file, quoted(onOld.quote, onOld)).ranges.map(({ item }) => item), [2]);
+});
+
+const word = { word: true };
+const docxFile = { path: 'policy/wording.docx', binary: true, submodule: false, hunks: [] };
+const paragraph = (number, ...runs) => ({
+  type: 'paragraph', runs: runs.map((text) => (typeof text === 'string' ? { text } : text)), containers: [], paragraph: number,
+});
+const leaves = (...texts) => texts.map((text, at) => paragraph(at + 1, text));
+const lined = (list) => list.map((leaf, at) => ({ ...leaf, lines: [at + 1, at + 1] }));
+const wordItems = (old, updated) => leafDiff(old && lined(old), updated && lined(updated)).items;
+const picture = (name, crc) => ({ text: name, image: { src: `word/media/${name}.png`, title: null, crc } });
+const wordComment = (fields) => ({
+  key: 1, number: null, uncommitted: true, file: 'policy/wording.docx', side: 'new', ...fields, text: 'Fix this.', reply: null,
+});
+const wordItemOf = (items, side, start) => items.findIndex((item) => itemText(item, side)?.startsWith(start));
+
+// the changed paragraph is the 4th on old and the 3rd on new, after a removed one
+const harbour = wordItems(leaves('Title', 'A dog ran the quay.', 'Gulls called.', 'The town was small and quiet.', 'The end.'),
+  leaves('Title', 'Gulls called.', 'The town was tiny and quiet.', 'The end.'));
+const townAt = wordItemOf(harbour, 'new', 'The town');
+
+test('in a Word document, text selected in one paragraph quotes it with its paragraph on new and no lines', () => {
+  const { fields } = selectionFields(harbour, docxFile, [run(townAt, 'tiny and quiet')], git, word);
+
+  assert.deepEqual(fields, { quote: 'tiny and quiet', side: 'new', paragraph: 3 });
+});
+
+test('in a Word document, text selected across two paragraphs gives the first one\'s paragraph', () => {
+  const endAt = wordItemOf(harbour, 'new', 'The end');
+  const { fields } = selectionFields(harbour, docxFile, [run(townAt, 'quiet.'), run(endAt, 'The end')], git, word);
+
+  assert.deepEqual(fields, { quote: 'quiet. The end', side: 'new', paragraph: 3 });
+});
+
+test('in a Word document, deleted words alone quote them on old with the old paragraph', () => {
+  const dogAt = wordItemOf(harbour, 'old', 'A dog');
+  const changed = selectionFields(harbour, docxFile, [run(townAt, 'small', true)], git, word).fields;
+  const removed = selectionFields(harbour, docxFile, [run(dogAt, 'A dog ran', true)], git, word).fields;
+
+  assert.deepEqual([changed, removed], [{ quote: 'small', side: 'old', paragraph: 4 }, { quote: 'A dog ran', side: 'old', paragraph: 2 }]);
+});
+
+test('in a Word document, a selection over more than 400 paragraphs isn\'t refused', () => {
+  const texts = Array.from({ length: 450 }, (_, at) => `Line ${at}.`);
+  const items = wordItems(leaves(...texts), leaves(...texts));
+  const { fields } = selectionFields(items, docxFile, texts.map((text, at) => run(at, text)), git, word);
+
+  assert.deepEqual([fields.side, fields.paragraph, fields.lines, fields.quote.endsWith('…')], ['new', 1, undefined, true]);
+});
+
+test('in a Word document, a change\'s draft quotes its text with its side and paragraph, and one of pictures alone has neither quote nor lines', () => {
+  const [change] = changesOf(harbour[townAt], 'changed');
+  const items = wordItems([paragraph(1, 'See ', picture('logo', 1), ' here.')], [paragraph(1, 'See ', picture('mark', 2), ' here.')]);
+  const [swap] = changesOf(items[0], 'changed');
+
+  assert.deepEqual(changeDraft(harbour, docxFile, townAt, change, 'undo', git, word), {
+    fields: { quote: 'tiny', side: 'new', paragraph: 3 },
+    text: 'Undo this change.',
+  });
+  assert.deepEqual(changeDraft(items, docxFile, 0, swap, 'keep', git, word), { fields: { side: 'new', paragraph: 1 }, text: 'Keep this change.' });
+});
+
+test('in a Word document, a removed paragraph\'s change is on old with its old paragraph', () => {
+  const dogAt = wordItemOf(harbour, 'old', 'A dog');
+  const { fields } = changeDraft(harbour, docxFile, dogAt, { whole: true }, 'keep', git, word);
+
+  assert.deepEqual(fields, { quote: 'A dog ran the quay.', side: 'old', paragraph: 2 });
+});
+
+test('in a Word document, a quote is found at the match whose paragraph is nearest its own, the earlier of two as near', () => {
+  const items = wordItems(null, leaves('The bell rang.', 'Night fell.', 'The bell rang.', 'Rain came.', 'Wind rose.', 'The bell rang.'));
+  const at = (paragraphNumber) => locateQuote(items, docxFile, wordComment({ quote: 'The bell rang.', paragraph: paragraphNumber })).ranges[0].item;
+
+  assert.deepEqual([at(1), at(3), at(5), at(2)], [0, 2, 5, 0]);
+});
+
+test('in a Word document, a paragraph comment without a quote goes beside the item of its paragraph, else to the top changed since', () => {
+  const onPicture = wordComment({ key: 1, paragraph: 3 });
+  const onOld = wordComment({ key: 2, paragraph: 4, side: 'old' });
+  const gone = wordComment({ key: 3, paragraph: 9 });
+  const placed = placeProseComments(harbour, docxFile, [onPicture, onOld, gone], false);
+
+  assert.deepEqual(placed.top, [{ comment: gone, located: { state: 'changedSince' } }]);
+  assert.deepEqual(placed.beside.map(({ comment, item, ranges }) => [comment.key, item, ranges]), [
+    [1, townAt, []],
+    [2, townAt, []],
+  ]);
+});
+
+test('in a Word document, file comments go to the top and quoted comments beside their quote', () => {
+  const onFile = wordComment({ key: 1 });
+  const onQuote = wordComment({ key: 2, quote: 'tiny', paragraph: 3 });
+  const placed = placeProseComments(harbour, docxFile, [onFile, onQuote], false);
+
+  assert.deepEqual(placed.top.map(({ comment }) => comment.key), [1]);
+  assert.deepEqual(placed.beside.map(({ comment, item, ranges }) => [comment.key, item, ranges]), [[2, townAt, [{ item: townAt, start: 13, end: 17 }]]]);
+});
+
+const office = loadFixtures('office');
+const wording = (bytes) => readDocx(bytes);
+
+test('the office set\'s Tighten the dental cover wording: a quote from the tightened paragraph is found in its diff and on the working tree', async () => {
+  const path = 'policy/wording.docx';
+  const tightened = wordDiff(await wording(recordedContent(office, 'Start the office files', path)),
+    await wording(recordedContent(office, 'Tighten the dental cover wording', path))).prose.items;
+  const at = wordItemOf(tightened, 'new', 'We cover dental treatment');
+  const inserted = tightened[at].segments.find(({ op }) => op === 'insert').runs.map((part) => part.text).join('');
+  const { fields } = selectionFields(tightened, docxFile, [run(at, inserted)], git, word);
+  const comment = wordComment({ ...fields, uncommitted: undefined, commit: 'b'.repeat(40) });
+  const working = wordDiff(await wording(recordedContent(office, 'Fix the claim form\'s address', path)),
+    await wording(new Uint8Array(Buffer.from(recorded(office, 'content', { path }).content, 'base64')))).prose.items;
+  const located = locateQuote(working, docxFile, comment, { elsewhere: true });
+
+  assert.deepEqual([fields.quote, fields.side, fields.paragraph, fields.lines], ['or a broken tooth', 'new', tightened[at].new.paragraph, undefined]);
+  assert.deepEqual(locateQuote(tightened, docxFile, comment).ranges.map(({ item }) => item), [at]);
+  assert.equal(itemText(working[located.ranges[0].item], 'new').slice(located.ranges[0].start, located.ranges[0].end), 'or a broken tooth');
 });

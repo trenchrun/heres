@@ -1,21 +1,23 @@
 /** Settings view: draws a JSON or YAML file's changed settings under their parents' headings, with swatches, groups' leaves and cards under entries. */
 
+import { selectedUnitRuns } from './selected-text.js';
 import { countsText, groupEntries, pathLabels } from './settings-diff.js';
+import { settingChanges } from './unit-comments.js';
 import { fill } from './words.js';
 
 const MAX_SHOWN = 500;
 const MAX_TEXT = 200;
 const MARKS = { added: 'settings-file-added', removed: 'settings-file-removed' };
 
-/** Creates the settings view in `root`. */
-export function createSettingsFileView(root) {
+/** Creates the settings view in `root`; an entry's Comment, Undo this and Keep this reach the callbacks with its index and rectangle. */
+export function createSettingsFileView(root, { onCommentUnit = () => {}, onChangeAction = () => {} } = {}) {
   root.classList.add('settings-file-view');
   // the arguments of the last draw, and whether its entries past the first 500 show
   let shown = null;
   let expanded = false;
 
   function draw() {
-    const { settings, words, top, cards, highlight } = shown;
+    const { settings, words, top, cards, highlight, current } = shown;
     const content = element('div', 'settings-file-content');
     if (top.length > 0) content.append(cardsBlock(top, 'diff-notes-top'));
     const { entries } = settings;
@@ -26,8 +28,8 @@ export function createSettingsFileView(root) {
     } else {
       const counts = countsText(settings.counts, words);
       if (settings.status === 'changed' && counts !== '') content.append(element('div', 'settings-file-counts', counts));
-      // entries past the first 500 show once asked for, or when a card or a highlight is on one of them
-      const placed = [...cards.keys(), ...highlight];
+      // entries past the first 500 show once asked for, or when a card, a highlight or the outline is on one of them
+      const placed = [...cards.keys(), ...highlight, ...(current === null ? [] : [current])];
       const all = expanded || placed.some((index) => index >= MAX_SHOWN);
       const drawn = all ? entries : entries.slice(0, MAX_SHOWN);
       const indices = new Map(entries.map((entry, index) => [entry, index]));
@@ -38,7 +40,12 @@ export function createSettingsFileView(root) {
         if (headed) block.append(element('div', 'settings-file-heading', pathLabels(group.parent, words).join(words.settings.separator)));
         for (const entry of group.entries) {
           const index = indices.get(entry);
-          block.append(entryNode(entry, { words, plain, highlighted: highlight.has(index) }));
+          const node = entryNode(entry, { words, plain, highlighted: highlight.has(index) });
+          node.dataset.unit = String(index);
+          if (entry.op === 'removed') node.dataset.unitRemoved = '';
+          node.classList.toggle('settings-file-current', index === current);
+          addControls(node, index);
+          block.append(node);
           const under = cards.get(index) ?? [];
           if (under.length > 0) block.append(cardsBlock(under));
         }
@@ -56,12 +63,58 @@ export function createSettingsFileView(root) {
     root.replaceChildren(content);
   }
 
+  // Comment, then Undo this and Keep this on a changed file's entry, shown while the pointer is on it; they take no focus and give its rectangle
+  function addControls(node, at) {
+    const { settings, words, commenting, changes } = shown;
+    const actions = [];
+    if (commenting) actions.push([words.review.commentUnit, words.review.commentSetting, (rect) => onCommentUnit({ at, rect })]);
+    if (changes && settingChanges({ kind: 'settings', settings }, at)) {
+      actions.push([words.review.undoThis, null, (rect) => onChangeAction({ at, action: 'undo', rect })]);
+      actions.push([words.review.keepThis, null, (rect) => onChangeAction({ at, action: 'keep', rect })]);
+    }
+    if (actions.length === 0) return;
+    const controls = element('span', 'unit-controls');
+    for (const [label, title, act] of actions) {
+      const button = element('button', title === null ? 'prose-change-action unit-change' : 'prose-change-action', label);
+      if (title !== null) button.title = title;
+      button.addEventListener('mousedown', (event) => event.preventDefault());
+      button.addEventListener('click', () => act(visibleRect(node.getBoundingClientRect())));
+      controls.append(button);
+    }
+    node.append(controls);
+  }
+
+  function visibleRect(box) {
+    const area = root.getBoundingClientRect();
+    const [left, top] = [Math.max(box.left, area.left, 0), Math.max(box.top, area.top, 0)];
+    const [right, bottom] = [Math.min(box.right, area.right, window.innerWidth), Math.min(box.bottom, area.bottom, window.innerHeight)];
+    return { x: left, y: top, width: Math.max(right - left, 0), height: Math.max(bottom - top, 0) };
+  }
+
   return {
-    /** Draws a settings diff with the top's nodes, the cards under entries by index and the highlighted entries' indices. */
-    show({ settings, words, top = [], cards = new Map(), highlight = new Set() }) {
+    /** Draws a settings diff with the top's nodes, cards under entries by index, highlighted entries, the outlined entry and its controls. */
+    show({ settings, words, top = [], cards = new Map(), highlight = new Set(), current = null, changes = false, commenting = false }) {
       if (settings !== shown?.settings) expanded = false;
-      shown = { settings, words, top, cards, highlight };
+      shown = { settings, words, top, cards, highlight, current, changes, commenting };
       draw();
+    },
+    /** Outlines entry `at`, or none for null, without drawing again. */
+    setCurrent(at) {
+      if (shown === null) return;
+      shown.current = at;
+      for (const node of root.querySelectorAll('.settings-file-entry[data-unit]')) {
+        node.classList.toggle('settings-file-current', Number(node.dataset.unit) === at);
+      }
+    },
+    /** Scrolls entry `at` into view; returns false when it doesn't show. */
+    revealUnit(at) {
+      const node = root.querySelector(`.settings-file-entry[data-unit="${at}"]`);
+      node?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      return node !== null;
+    },
+    /** The selected text by entry, deleted text marked, with its rectangle in the page's viewport; null for none. */
+    selectedRuns() {
+      return selectedUnitRuns(root);
     },
     /** Scrolls the first highlighted entry into view; returns false when none shows. */
     revealHighlight() {
@@ -100,6 +153,7 @@ function valueNodes(value, mark, words) {
   const nodes = [];
   if (mark !== null) nodes.push(element('span', `settings-file-mark ${MARKS[mark]}`, words.settings[mark === 'added' ? 'groupAdded' : 'groupRemoved']));
   const leaves = element('div', 'settings-file-leaves');
+  if (mark === 'removed') leaves.dataset.deleted = '';
   for (const leaf of value.leaves) {
     const row = element('div', 'settings-file-leaf');
     row.append(element('span', 'settings-file-key', pathLabels(leaf.path, words).join(words.settings.separator)), scalarNode(leaf.value, words, 'span', ''));

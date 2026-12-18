@@ -287,7 +287,7 @@ test('modeRows describes Screenshots, with its cost line in tokens rounded to th
 
   assert.deepEqual([row.label, row.description, row.cost], [
     'Screenshots',
-    'A picture of what you saw with each comment on rendered text or a page, which the agent reads.',
+    'A picture of what you saw with each comment on rendered text, a page or a file view, which the agent reads.',
     'Costs up to about 1,400 tokens for each screenshot an agent reads.',
   ]);
 });

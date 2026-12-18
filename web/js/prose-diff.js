@@ -64,8 +64,8 @@ export function wholeSides(file) {
   return { old: whole(sides.old), new: whole(sides.new) };
 }
 
-/** Folds the unchanged stretches more than two blocks from a change, keeping open each block that shows one of the rows in `keep`. */
-export function foldItems(items, keep = []) {
+/** Folds the unchanged stretches more than two blocks from a change, keeping open each block that shows one of the rows in `keep` or is in `held`. */
+export function foldItems(items, keep = [], held = new Set()) {
   if (items.every((item) => item.kind === 'unchanged')) return items;
   const kept = new Set(keep);
   const result = [];
@@ -85,7 +85,7 @@ export function foldItems(items, keep = []) {
       part = [];
     };
     for (let index = first; index < last; index++) {
-      if (items[index].rows.some((row) => kept.has(row))) {
+      if (held.has(items[index]) || items[index].rows.some((row) => kept.has(row))) {
         close();
         result.push(items[index]);
       } else {

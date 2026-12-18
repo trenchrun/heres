@@ -27,7 +27,72 @@ public struct ReviewElement: Sendable, Equatable {
     }
 }
 
-/// A sent comment: its number, its place, the diff lines it quotes, what the user saw in a rendered view, its text, and the agent's reply.
+/// Where a comment is in a file view: cells, a setting, a notebook cell, a Word paragraph, a PDF page or a slide.
+public enum ReviewPart: Sendable, Equatable {
+    /// A workbook's sheet, a range on it or in a CSV or TSV file, or both, with the range's values as the grid shows them.
+    case cells(sheet: String?, range: CellRange?, values: [[String]]?)
+    /// A setting's path from the document's root.
+    case setting([SettingKey])
+    case notebookCell(number: Int, id: String?)
+    case paragraph(Int)
+    case pdfPage(Int)
+    case slide(Int)
+}
+
+/// A key in a setting's path: an object's key, or a list position from 0.
+public enum SettingKey: Sendable, Equatable {
+    case key(String)
+    case position(Int)
+}
+
+/// Cells in A1 notation: one cell, or the rectangle from the first to the last.
+public struct CellRange: Sendable, Equatable, CustomStringConvertible {
+    /// Column numbers from 1 (A) and row numbers from 1.
+    public let columns: ClosedRange<Int>
+    public let rows: ClosedRange<Int>
+
+    private static let maxColumn = 16_384
+    private static let maxRow = 1_048_576
+
+    /// Parses `B4` or `B4:C6`: columns A to XFD, rows 1 to 1,048,576, the first's column and row at most the last's.
+    public init(_ text: String) throws(GitError) {
+        let parts = text.split(separator: ":", omittingEmptySubsequences: false)
+        let cells = parts.compactMap(Self.cell)
+        guard (1...2).contains(parts.count), cells.count == parts.count, let first = cells.first, let last = cells.last else {
+            throw .invalidRequest(field: "range", reason: "expected A1 notation such as B4 or B4:C6")
+        }
+        guard first.column <= last.column, first.row <= last.row else { throw .invalidRequest(field: "range", reason: "ends before it starts") }
+        columns = first.column...last.column
+        rows = first.row...last.row
+    }
+
+    public var description: String {
+        let first = Self.letters(columns.lowerBound) + String(rows.lowerBound)
+        guard columns.count > 1 || rows.count > 1 else { return first }
+        return first + ":" + Self.letters(columns.upperBound) + String(rows.upperBound)
+    }
+
+    private static func cell(_ text: Substring) -> (column: Int, row: Int)? {
+        let letters = text.prefix { ("A"..."Z").contains($0) }, digits = text.dropFirst(letters.count)
+        guard (1...3).contains(letters.count), (1...7).contains(digits.count), digits.first != "0", digits.allSatisfy({ ("0"..."9").contains($0) }),
+              let row = Int(digits), row <= maxRow
+        else { return nil }
+        let column = letters.unicodeScalars.reduce(0) { $0 * 26 + Int($1.value) - 64 }
+        return column <= maxColumn ? (column, row) : nil
+    }
+
+    private static func letters(_ column: Int) -> String {
+        var column = column, letters = ""
+        while column > 0 {
+            column -= 1
+            letters = String(UnicodeScalar(UInt8(65 + column % 26))) + letters
+            column /= 26
+        }
+        return letters
+    }
+}
+
+/// A sent comment: its number, its place, the diff lines it quotes, what the user saw in a view, its text, and the agent's reply.
 public struct ReviewComment: Sendable, Encodable, Equatable {
     /// The most UTF-16 code units a quote has.
     public static let maxQuote = 1_000
@@ -35,6 +100,17 @@ public struct ReviewComment: Sendable, Encodable, Equatable {
     public static let maxElementField = 500
     /// The most characters of a screenshot's path.
     public static let maxScreenshotPath = 1_024
+    /// The most UTF-16 code units of a sheet's name.
+    public static let maxSheet = 100
+    public static let maxValueCells = 50
+    /// The most UTF-16 code units of a range's values together.
+    public static let maxValues = 1_000
+    /// The most keys and positions in a setting's path.
+    public static let maxSettingKeys = 32
+    /// The most UTF-16 code units of a setting's keys together.
+    public static let maxSettingKeyText = 500
+    /// The most characters of a notebook cell's id.
+    public static let maxCellId = 64
 
     public let number: Int
     /// Where the comment is: always on a file, and on lines when it quotes diff lines or, on a page comment, at its element's tag.
@@ -51,11 +127,13 @@ public struct ReviewComment: Sendable, Encodable, Equatable {
     public let element: ReviewElement?
     /// The absolute path of a PNG of what the user saw.
     public let screenshot: String?
+    /// Where the comment is in a file view, on `side`.
+    public let part: ReviewPart?
 
-    /// Validates a number from 1, a file, 1 to `SelectionReport.maxLines` quoted lines with lines, the text with `Note.checkText`, and the rendered fields.
+    /// Validates a number from 1, a file, 1 to `SelectionReport.maxLines` quoted lines with lines, the text with `Note.checkText`, and what the user saw.
     public init(
         number: Int, anchor: NoteAnchor, diffLines: [SelectionReport.Line], text: String, reply: ReviewReply?, quote: String? = nil,
-        side: LineRange.Side? = nil, page: String? = nil, element: ReviewElement? = nil, screenshot: String? = nil
+        side: LineRange.Side? = nil, page: String? = nil, element: ReviewElement? = nil, screenshot: String? = nil, part: ReviewPart? = nil
     ) throws(GitError) {
         if number < 1 { throw .invalidRequest(field: "number", reason: "expected 1 or more") }
         if anchor.file == nil { throw .invalidRequest(field: "file", reason: "is required for a comment") }
@@ -67,7 +145,8 @@ public struct ReviewComment: Sendable, Encodable, Equatable {
         }
         try Note.checkText(text)
         if let quote { try Self.check(quote, field: "quote", limit: Self.maxQuote) }
-        try Self.checkSide(side, lines: anchor.lines, needed: quote != nil || element != nil || page != nil)
+        if let part { try Self.check(part, quote: quote, lines: anchor.lines, page: page) }
+        try Self.checkSide(side, lines: anchor.lines, needed: quote != nil || element != nil || page != nil || part != nil)
         if let page { try Self.checkPage(page) }
         if element != nil, page == nil { throw .invalidRequest(field: "element", reason: "requires a page") }
         if let screenshot { try Self.checkScreenshot(screenshot) }
@@ -81,6 +160,7 @@ public struct ReviewComment: Sendable, Encodable, Equatable {
         self.page = page
         self.element = element
         self.screenshot = screenshot
+        self.part = part
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -93,12 +173,72 @@ public struct ReviewComment: Sendable, Encodable, Equatable {
         if value.utf16.count > limit { throw .invalidRequest(field: field, reason: "is longer than \(limit) UTF-16 code units") }
     }
 
+    private static func check(_ part: ReviewPart, quote: String?, lines: LineRange?, page: String?) throws(GitError) {
+        switch part {
+        case .cells(let sheet, let range, let values): try checkCells(sheet: sheet, range: range, values: values)
+        case .setting(let path): try checkSetting(path)
+        case .notebookCell(let number, let id):
+            if number < 1 { throw .invalidRequest(field: "cell", reason: "expected 1 or more") }
+            if let id, !(1...maxCellId).contains(id.count) || !id.unicodeScalars.allSatisfy(isCellIdScalar) {
+                throw .invalidRequest(field: "cellId", reason: "expected 1 to \(maxCellId) letters, digits, - or _")
+            }
+        case .paragraph(let number), .pdfPage(let number), .slide(let number):
+            if number < 1 { throw .invalidRequest(field: part.firstKey, reason: "expected 1 or more") }
+        }
+        if page != nil { throw .invalidRequest(field: part.firstKey, reason: "can't come with a page") }
+        switch part {
+        case .cells, .setting:
+            if quote != nil { throw .invalidRequest(field: "quote", reason: "can't come with cells or a setting") }
+        default: break
+        }
+        if lines != nil, part.isInBinaryFile {
+            throw .invalidRequest(field: "lines", reason: "can't come with a sheet, paragraph, pdfPage or slide")
+        }
+    }
+
+    private static func checkCells(sheet: String?, range: CellRange?, values: [[String]]?) throws(GitError) {
+        if sheet == nil, range == nil { throw .invalidRequest(field: "sheet", reason: "is required without a range") }
+        if let sheet { try check(sheet, field: "sheet", limit: maxSheet) }
+        guard let values else { return }
+        guard let range else { throw .invalidRequest(field: "values", reason: "requires a range") }
+        if values.count != range.rows.count || values.contains(where: { $0.count != range.columns.count }) {
+            let rows = range.rows.count, cells = range.columns.count
+            let size = "\(rows) \(rows == 1 ? "row" : "rows") of \(cells) \(cells == 1 ? "cell" : "cells")"
+            throw .invalidRequest(field: "values", reason: "expected \(size), the range's size")
+        }
+        if values.joined().count > maxValueCells { throw .invalidRequest(field: "values", reason: "has more than \(maxValueCells) cells") }
+        if values.joined().reduce(0, { $0 + $1.utf16.count }) > maxValues {
+            throw .invalidRequest(field: "values", reason: "is longer than \(maxValues) UTF-16 code units together")
+        }
+    }
+
+    private static func checkSetting(_ path: [SettingKey]) throws(GitError) {
+        guard (1...maxSettingKeys).contains(path.count) else {
+            throw .invalidRequest(field: "setting", reason: "expected 1 to \(maxSettingKeys) keys and positions")
+        }
+        var keyText = 0
+        for (index, segment) in path.enumerated() {
+            switch segment {
+            case .key(let key): keyText += key.utf16.count
+            case .position(let position):
+                if position < 0 { throw .invalidRequest(field: "setting[\(index)]", reason: "expected 0 or more") }
+            }
+        }
+        if keyText > maxSettingKeyText {
+            throw .invalidRequest(field: "setting", reason: "has keys longer than \(maxSettingKeyText) UTF-16 code units together")
+        }
+    }
+
+    private static func isCellIdScalar(_ scalar: Unicode.Scalar) -> Bool {
+        scalar.isASCII && (("A"..."Z").contains(scalar) || ("a"..."z").contains(scalar) || ("0"..."9").contains(scalar) || scalar == "-" || scalar == "_")
+    }
+
     private static func checkSide(_ side: LineRange.Side?, lines: LineRange?, needed: Bool) throws(GitError) {
         guard let side else {
-            if needed { throw .invalidRequest(field: "side", reason: "is required with a quote, an element or a page") }
+            if needed { throw .invalidRequest(field: "side", reason: "is required with a quote, an element, a page or a place in a file") }
             return
         }
-        if !needed { throw .invalidRequest(field: "side", reason: "requires a quote, an element or a page") }
+        if !needed { throw .invalidRequest(field: "side", reason: "requires a quote, an element, a page or a place in a file") }
         if let lines, lines.side != side { throw .invalidRequest(field: "side", reason: "differs from the side of lines") }
     }
 
@@ -228,11 +368,12 @@ public struct ReviewReplies: Sendable, Codable, Equatable {
 extension ReviewComment {
     private static let keys: Set = [
         "number", "commit", "uncommitted", "base", "file", "lines", "diffLines", "quote", "side", "page", "element", "screenshot", "text", "reply",
+        "sheet", "range", "values", "setting", "cell", "cellId", "paragraph", "pdfPage", "slide",
     ]
     private static let elementKeys: Set = ["path", "html"]
     private static let replyKeys: Set = ["text", "addressed"]
 
-    /// The coded form: the number, the place as a navigation gives it, the quoted lines when there are any, the rendered fields, the text and the reply.
+    /// The coded form: the number, the place as a navigation gives it, the quoted lines when there are any, what the user saw, the text and the reply.
     var coded: JSONValue {
         var object = BridgeReply.place(commit: anchor.commit, uncommitted: anchor.uncommitted, base: anchor.base, file: anchor.file, lines: anchor.lines)
         object["number"] = .number(Double(number))
@@ -242,6 +383,7 @@ extension ReviewComment {
         if let page { object["page"] = .string(page) }
         if let element { object["element"] = .object(["path": .string(element.path), "html": .string(element.html)]) }
         if let screenshot { object["screenshot"] = .string(screenshot) }
+        if let part { object.merge(part.coded) { _, new in new } }
         object["text"] = .string(text)
         if let reply { object["reply"] = .object(["text": .string(reply.text), "addressed": .bool(reply.addressed)]) }
         return .object(object)
@@ -268,6 +410,7 @@ extension ReviewComment {
             return try element.prefixingFields { () throws(GitError) in try ReviewElement(path: path, html: html) }
         }
         let screenshot = params.isPresent("screenshot") ? try params.string("screenshot") : nil
+        let part = try ReviewPart(coded: params)
         let text = try params.string("text")
         let reply = try params.optionalObject("reply").map { (object) throws(GitError) in
             let reply = Params(values: object, prefix: params.field("reply."))
@@ -278,9 +421,118 @@ extension ReviewComment {
         self = try params.prefixingFields { () throws(GitError) in
             try ReviewComment(
                 number: number, anchor: NoteAnchor(commit: commit, uncommitted: uncommitted, base: base, file: file, lines: lines), diffLines: diffLines,
-                text: text, reply: reply, quote: quote, side: side, page: page, element: element, screenshot: screenshot
+                text: text, reply: reply, quote: quote, side: side, page: page, element: element, screenshot: screenshot, part: part
             )
         }
+    }
+}
+
+extension ReviewPart {
+    private static let placeKeys = [["sheet", "range", "values"], ["setting"], ["cell", "cellId"], ["paragraph"], ["pdfPage"], ["slide"]]
+
+    /// The key naming the part in errors: its first coded key.
+    var firstKey: String {
+        switch self {
+        case .cells(let sheet, _, _): sheet == nil ? "range" : "sheet"
+        case .setting: "setting"
+        case .notebookCell: "cell"
+        case .paragraph: "paragraph"
+        case .pdfPage: "pdfPage"
+        case .slide: "slide"
+        }
+    }
+
+    /// Whether git reads the part's file as binary: a workbook, a Word document, a PDF or a deck.
+    var isInBinaryFile: Bool {
+        switch self {
+        case .cells(let sheet, _, _): sheet != nil
+        case .setting, .notebookCell: false
+        case .paragraph, .pdfPage, .slide: true
+        }
+    }
+
+    /// The coded keys, each absent when it doesn't apply.
+    var coded: [String: JSONValue] {
+        switch self {
+        case .cells(let sheet, let range, let values):
+            var object: [String: JSONValue] = [:]
+            if let sheet { object["sheet"] = .string(sheet) }
+            if let range { object["range"] = .string(range.description) }
+            if let values { object["values"] = .array(values.map { row in .array(row.map(JSONValue.string)) }) }
+            return object
+        case .setting(let path):
+            return ["setting": .array(path.map { segment in
+                switch segment {
+                case .key(let key): .string(key)
+                case .position(let position): .number(Double(position))
+                }
+            })]
+        case .notebookCell(let number, let id):
+            var object: [String: JSONValue] = ["cell": .number(Double(number))]
+            if let id { object["cellId"] = .string(id) }
+            return object
+        case .paragraph(let number): return ["paragraph": .number(Double(number))]
+        case .pdfPage(let number): return ["pdfPage": .number(Double(number))]
+        case .slide(let number): return ["slide": .number(Double(number))]
+        }
+    }
+
+    /// Reads the part from a comment's coded keys, nil without any, rejecting keys of two places and malformed values.
+    init?(coded params: Params) throws(GitError) {
+        let present = Self.placeKeys.enumerated().compactMap { index, keys in
+            let found = keys.filter(params.isPresent)
+            return found.isEmpty ? nil : (place: index, keys: found)
+        }
+        guard let place = present.first else { return nil }
+        if present.count > 1 { throw .invalidRequest(field: params.field(present[1].keys[0]), reason: "can't come with \(place.keys[0])") }
+        switch place.place {
+        case 0:
+            let sheet = params.isPresent("sheet") ? try params.string("sheet") : nil
+            let range = try params.isPresent("range") ? Self.range(params) : nil
+            let values = params.isPresent("values") ? try Self.values(params) : nil
+            self = .cells(sheet: sheet, range: range, values: values)
+        case 1: self = .setting(try Self.setting(params))
+        case 2:
+            guard params.isPresent("cell") else { throw .invalidRequest(field: params.field("cellId"), reason: "requires a cell") }
+            self = .notebookCell(number: try params.integer("cell"), id: params.isPresent("cellId") ? try params.string("cellId") : nil)
+        case 3: self = .paragraph(try params.integer("paragraph"))
+        case 4: self = .pdfPage(try params.integer("pdfPage"))
+        default: self = .slide(try params.integer("slide"))
+        }
+    }
+
+    private static func range(_ params: Params) throws(GitError) -> CellRange {
+        let text = try params.string("range")
+        return try params.prefixingFields { () throws(GitError) in try CellRange(text) }
+    }
+
+    private static func values(_ params: Params) throws(GitError) -> [[String]] {
+        let expected = GitError.invalidRequest(field: params.field("values"), reason: "expected rows of strings")
+        guard case .array(let rows) = params.values["values"] else { throw expected }
+        return try rows.map { (row) throws(GitError) in
+            guard case .array(let cells) = row else { throw expected }
+            return try cells.map { (cell) throws(GitError) in
+                guard case .string(let text) = cell else { throw expected }
+                return text
+            }
+        }
+    }
+
+    private static func setting(_ params: Params) throws(GitError) -> [SettingKey] {
+        guard case .array(let items) = params.values["setting"] else {
+            throw .invalidRequest(field: params.field("setting"), reason: "expected an array of keys and positions")
+        }
+        var path: [SettingKey] = []
+        for (index, item) in items.enumerated() {
+            if case .string(let key) = item {
+                path.append(.key(key))
+            } else if case .number(let number) = item, let position = Int(exactly: number) {
+                path.append(.position(position))
+            } else {
+                throw .invalidRequest(field: params.field("setting[\(index)]"), reason: "expected a key or a position")
+            }
+        }
+        return path
     }
 }
 

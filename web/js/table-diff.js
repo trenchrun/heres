@@ -115,9 +115,9 @@ export function gridItems(table) {
   return table.header === null ? table.items : [table.header, ...table.items];
 }
 
-/** Folds a table's items as `foldItems` folds prose, keeping open each row that shows one of the rows in `keep`. */
-export function foldRows(items, keep = []) {
-  return foldItems(items, keep);
+/** Folds a table's items as `foldItems` folds prose, keeping open each row that shows one of the rows in `keep` or is in `held`. */
+export function foldRows(items, keep = [], held = new Set()) {
+  return foldItems(items, keep, held);
 }
 
 /** The counts line in the window's words, such as "12 cells changed, 3 rows added"; '' when nothing changed. */

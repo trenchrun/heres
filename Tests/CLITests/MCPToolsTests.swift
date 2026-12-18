@@ -778,6 +778,17 @@ import Testing
         #expect(MCPTool.readReviews.description.contains("Call it when the user asks you to check their Heres comments"))
     }
 
+    @Test(arguments: ["sheet", "range", "values", "setting", "cell", "cellId", "paragraph", "pdfPage", "slide"])
+    func readReviewsDescriptionNamesEachFieldOfACommentInAFileView(field: String) throws {
+        #expect(MCPTool.readReviews.description.contains(try Regex("\\b\(field)\\b")))
+    }
+
+    @Test func theReviewsPartTellsToFindCommentsInFileViewsByTheirPlaces() {
+        let instructions = CLI.mcpInstructions(groups: [.reviews], links: true)
+
+        #expect(["`sheet`", "`range`", "`setting`", "`cell`", "`paragraph`", "`pdfPage`", "`slide`"].allSatisfy(instructions.contains))
+    }
+
     @Test func withLinksOnLinksAreCitedWheneverPointingAtHistoryAndOffOnlyWhenTheUserAsksForHeres() {
         let on = CLI.mcpInstructions(groups: [.places], links: true), off = CLI.mcpInstructions(groups: [.places], links: false)
 

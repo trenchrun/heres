@@ -106,9 +106,28 @@ test('an added or removed group shows its first 20 settings, with paths from the
   assert.deepEqual([entry.op, entry.new.type, entry.new.count, entry.new.leaves.length], ['added', 'object', 27, 20]);
   assert.deepEqual(entry.new.leaves[0], { path: [{ key: 'k0' }], value: { type: 'number', text: '0', color: null } });
   assert.deepEqual(diff({ list: [{ id: 'z', on: true }] }, {}).entries[0].old.leaves.map((leaf) => leaf.path), [
-    [{ index: 0, identity: 'z' }, { key: 'id' }],
-    [{ index: 0, identity: 'z' }, { key: 'on' }],
+    [{ index: 0, identity: 'z', old: 0, new: null }, { key: 'id' }],
+    [{ index: 0, identity: 'z', old: 0, new: null }, { key: 'on' }],
   ]);
+});
+
+test('a list segment carries its item\'s position on each side, null on a side without it', () => {
+  const lists = diff(
+    { plans: [{ id: 'a', n: 1 }, { id: 'b', n: 2 }, { id: 'c', n: 3 }] },
+    { plans: [{ id: 'b', n: 5 }, { id: 'a', n: 1 }, { id: 'd', n: 4 }] },
+  );
+  const segments = (entry) => entry.path.filter((segment) => 'index' in segment);
+
+  assert.deepEqual(lists.entries.map((entry) => [entry.op, segments(entry)]), [
+    ['changed', [{ index: 0, identity: 'b', old: 1, new: 0 }]],
+    ['removed', [{ index: 2, identity: 'c', old: 2, new: null }]],
+    ['added', [{ index: 2, identity: 'd', old: null, new: 2 }]],
+  ]);
+  const added = settingsDiff(patch('a.json', ['+["x", "y"]'], { added: true }), 'a.json');
+  assert.deepEqual(added.entries.map((entry) => entry.path), [
+    [{ index: 0, identity: null, old: null, new: 0 }], [{ index: 1, identity: null, old: null, new: 1 }],
+  ]);
+  assert.deepEqual(diff({}, { list: [{ id: 'z' }] }).entries[0].new.leaves[0].path, [{ index: 0, identity: 'z', old: null, new: 0 }, { key: 'id' }]);
 });
 
 test('entries follow the new order, each removed one after its old predecessor', () => {

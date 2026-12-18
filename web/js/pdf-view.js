@@ -2,6 +2,7 @@
 
 import { compareNode } from './image-view.js';
 import { countsText, drawingWidth, foldPages } from './pdf-diff.js';
+import { selectedUnitRuns } from './selected-text.js';
 import { fill } from './words.js';
 
 const PAGE_MARKS = { changed: 'pdf-page-changed', removed: 'pdf-page-removed', added: 'pdf-page-added' };
@@ -14,8 +15,8 @@ const EQUAL_END = 100;
 // pages ask for their drawings within a screen of the scroller's visible area
 const NEAR = '100% 0px';
 
-/** Creates the PDF view in `root`; `onToggleFold(rows)` reports a fold opened or closed, and `onLayoutChange(layout)` a comparison's layout chosen. */
-export function createPdfView(root, { onToggleFold = () => {}, onLayoutChange = () => {} } = {}) {
+/** Creates the PDF view in `root`; it reports a fold opened or closed by its rows, a comparison's layout chosen, and a page's Comment as `{ at, rect }`. */
+export function createPdfView(root, { onToggleFold = () => {}, onLayoutChange = () => {}, onCommentUnit = () => {} } = {}) {
   root.classList.add('pdf-view');
   let shown = null;
   let layout = 'sideBySide';
@@ -36,36 +37,71 @@ export function createPdfView(root, { onToggleFold = () => {}, onLayoutChange = 
     holders.clear();
   }
 
-  // a whole PDF added or removed shows every page unmarked; a PDF whose pages all look the same folds them into one
+  // a whole PDF added or removed shows every page unmarked; a PDF whose pages all look the same folds them into one, but for pages holding cards or the
+  // outline; each page is followed by its cards
   function draw({ top, openRows }) {
-    const { pdf, words } = shown;
+    const { pdf, words, cards, current } = shown;
     const content = element('div', 'pdf-content');
-    if (top.length > 0) content.append(cardsBlock(top));
+    if (top.length > 0) content.append(cardsBlock(top, 'diff-notes-top'));
+    const shownPage = (item, at, marked) => {
+      const page = pageOf(item, at, marked);
+      page.node.classList.toggle('pdf-current', at === current);
+      page.label.querySelector('.unit-controls')?.remove();
+      if (shown.commenting) page.label.append(commentButton(page.node, at, words));
+      const under = cards.get(at) ?? [];
+      return under.length > 0 ? [page.node, cardsBlock(under, 'pdf-cards')] : [page.node];
+    };
     if (pdf.status !== 'changed') {
-      content.append(...pdf.items.map((item) => pageOf(item, false).node));
+      content.append(...pdf.items.flatMap((item, at) => shownPage(item, at, false)));
     } else {
       const line = pdf.dataOnly ? words.pages.dataOnly : countsText(pdf.counts, words);
       if (line !== '') content.append(element('div', 'pdf-counts', line));
-      for (const item of foldPages(pdf.items, openRows)) content.append(item.kind === 'fold' ? foldButton(item, words) : pageOf(item, true).node);
+      const indices = new Map(pdf.items.map((item, at) => [item, at]));
+      const kept = [...cards.keys(), ...(current === null ? [] : [current])].flatMap((at) => pdf.items[at]?.rows.slice(0, 1) ?? []);
+      for (const item of foldPages(pdf.items, [...openRows, ...kept])) {
+        content.append(...(item.kind === 'fold' ? [foldButton(item, words)] : shownPage(item, indices.get(item), true)));
+      }
     }
     root.replaceChildren(content);
     watch();
   }
 
-  function pageOf(item, marked) {
+  function pageOf(item, at, marked) {
     if (pages.has(item)) return pages.get(item);
     const { words } = shown;
     const sides = sidesOf(item);
     const page = { item, sides, compares: marked && item.kind !== 'unchanged', near: false, width: 0, drawn: null, layout: null };
     page.holder = element('div', 'pdf-holder');
     page.node = element('div', ['pdf-page', marked ? PAGE_MARKS[item.kind] : null].filter(Boolean).join(' '));
-    page.node.append(element('div', 'pdf-label', labelText(item, words)), page.holder);
+    page.node.dataset.unit = String(at);
+    if (item.kind === 'removed') page.node.dataset.unitRemoved = '';
+    page.label = element('div', 'pdf-label', labelText(item, words));
+    page.node.append(page.label, page.holder);
     if (page.compares && item.segments) page.node.append(textNode(item.segments));
     pages.set(item, page);
     holders.set(page.holder, page);
     resizes.observe(page.holder);
     drawPage(page);
     return page;
+  }
+
+  // Comment at a label's end, shown while the pointer is on the label; it takes no focus, and gives the page's visible rectangle, drawings and text
+  // included
+  function commentButton(node, at, words) {
+    const controls = element('span', 'unit-controls');
+    const button = element('button', 'prose-change-action', words.review.commentUnit);
+    button.title = words.review.commentPage;
+    button.addEventListener('mousedown', (event) => event.preventDefault());
+    button.addEventListener('click', () => onCommentUnit({ at, rect: visibleRect(node.getBoundingClientRect()) }));
+    controls.append(button);
+    return controls;
+  }
+
+  function visibleRect(box) {
+    const area = root.getBoundingClientRect();
+    const [left, top] = [Math.max(box.left, area.left, 0), Math.max(box.top, area.top, 0)];
+    const [right, bottom] = [Math.min(box.right, area.right, window.innerWidth), Math.min(box.bottom, area.bottom, window.innerHeight)];
+    return { x: left, y: top, width: Math.max(right - left, 0), height: Math.max(bottom - top, 0) };
   }
 
   // a comparison's blank pictures until both drawings arrive; a drawing that failed shows its reason in its page's place
@@ -148,12 +184,28 @@ export function createPdfView(root, { onToggleFold = () => {}, onLayoutChange = 
   }
 
   return {
-    /** Draws a `pdfDiff` result with the top's nodes, the opened folds' rows, the window's image layout and the loader of the pages' drawings. */
-    show({ pdf, words, top = [], openRows = [], imageLayout = 'sideBySide', loadPage }) {
+    /** Draws a `pdfDiff` result with the top's nodes, cards under pages by index, the outlined page, opened folds' rows, image layout and drawings' loader. */
+    show({ pdf, words, top = [], cards = new Map(), current = null, commenting = false, openRows = [], imageLayout = 'sideBySide', loadPage }) {
       if (shown?.pdf !== pdf || shown.words !== words || shown.loadPage !== loadPage) reset();
-      shown = { pdf, words, loadPage };
+      shown = { pdf, words, loadPage, cards, current, commenting };
       setLayout(imageLayout);
       draw({ top, openRows });
+    },
+    /** Outlines page `at`, or none for null, without drawing again. */
+    setCurrent(at) {
+      if (shown === null) return;
+      shown.current = at;
+      for (const node of root.querySelectorAll('.pdf-page[data-unit]')) node.classList.toggle('pdf-current', Number(node.dataset.unit) === at);
+    },
+    /** Scrolls page `at` into view; returns false when it doesn't show. */
+    revealUnit(at) {
+      const node = root.querySelector(`.pdf-page[data-unit="${at}"]`);
+      node?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      return node !== null;
+    },
+    /** The selected text by page, deleted text marked, with its rectangle in the page's viewport; null for none. */
+    selectedRuns() {
+      return selectedUnitRuns(root);
     },
     /** Shows changed pages in a layout, `sideBySide` or `blend`, without reporting it to `onLayoutChange`. */
     setImageLayout: setLayout,
@@ -238,8 +290,8 @@ function scrollerOf(node) {
   return null;
 }
 
-function cardsBlock(cards) {
-  const block = element('div', 'diff-notes diff-notes-top');
+function cardsBlock(cards, modifier) {
+  const block = element('div', `diff-notes ${modifier}`);
   block.append(...cards);
   return block;
 }

@@ -13,9 +13,10 @@ import { fill } from './words.js';
 /** @typedef {{ kind: 'prose', prose: ReturnType<typeof proseDiff> } | { kind: 'lines', file: object }} SourceDiff */
 /** @typedef {{ kind: 'unchanged'|'removed'|'added', output: Output }
              | { kind: 'changed', old: Output, new: Output, segments: Segment[]|null }} OutputItem   segments of text, or of an error's traceback */
-/** @typedef {{ kind: 'unchanged', cell: Cell, outputs: OutputItem[], rows: number[] }
-             | { kind: 'changed', old: Cell, new: Cell, source: SourceDiff|null, outputs: OutputItem[], rows: number[] }
-             | { kind: 'removed'|'added', cell: Cell, rows: number[] }
+/** @typedef {{ old: number|null, new: number|null }} CellNumbers   a cell's number from 1 among each side's cells, null on a side without it */
+/** @typedef {{ kind: 'unchanged', cell: Cell, outputs: OutputItem[], rows: number[], numbers: CellNumbers }
+             | { kind: 'changed', old: Cell, new: Cell, source: SourceDiff|null, outputs: OutputItem[], rows: number[], numbers: CellNumbers }
+             | { kind: 'removed'|'added', cell: Cell, rows: number[], numbers: CellNumbers }
              | { kind: 'fold', items: NotebookItem[] }} NotebookItem */
 /** @typedef {{ cellsChanged: number, cellsAdded: number, cellsRemoved: number, outputsChanged: number }} NotebookCounts */
 
@@ -40,16 +41,17 @@ export function notebookDiff(file) {
   const rowsOf = (side, cell) => sides[side].rows.slice(cell.lines[0] - 1, cell.lines[1]);
   const counts = { cellsChanged: 0, cellsAdded: 0, cellsRemoved: 0, outputsChanged: 0 };
   const items = sequence(oldCells, newCells).map(([oldIndex, newIndex]) => {
+    const numbers = { old: oldIndex === null ? null : oldIndex + 1, new: newIndex === null ? null : newIndex + 1 };
     if (newIndex === null) {
       counts.cellsRemoved++;
-      return { kind: 'removed', cell: oldCells[oldIndex], rows: rowsOf('old', oldCells[oldIndex]) };
+      return { kind: 'removed', cell: oldCells[oldIndex], rows: rowsOf('old', oldCells[oldIndex]), numbers };
     }
     if (oldIndex === null) {
       counts.cellsAdded++;
-      return { kind: 'added', cell: newCells[newIndex], rows: rowsOf('new', newCells[newIndex]) };
+      return { kind: 'added', cell: newCells[newIndex], rows: rowsOf('new', newCells[newIndex]), numbers };
     }
     const [a, b] = [oldCells[oldIndex], newCells[newIndex]];
-    return pairItem(a, b, joinedRows(rowsOf('old', a), rowsOf('new', b)), counts);
+    return { ...pairItem(a, b, joinedRows(rowsOf('old', a), rowsOf('new', b)), counts), numbers };
   });
   const status = file.oldPath === null ? 'added' : file.newPath === null ? 'removed' : 'changed';
   const metadataOnly = status === 'changed' && items.every((item) => item.kind === 'unchanged') && sides.old.text !== sides.new.text;

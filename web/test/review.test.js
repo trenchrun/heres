@@ -14,8 +14,10 @@ import {
   deleteDraft,
   editRefusal,
   holdsText,
+  lineFields,
   locateComment,
   numberDrafts,
+  partLabel,
   placeComments,
   placeFields,
   quoteText,
@@ -29,6 +31,7 @@ import {
   updateDraft,
 } from '../js/review.js';
 import { loadFixtures, recorded, recordedDiff, recordedUncommitted } from './helpers.js';
+import { textPatch } from '../js/text-patch.js';
 import { WORDS } from '../js/words.js';
 
 const git = WORDS.gitTerms;
@@ -374,6 +377,51 @@ test('commentLabel names a page comment in the details pane by its file, what do
   );
 });
 
+const PARTS = [
+  ['cells on a sheet', { file: 'budget.xlsx', sheet: 'Budget', range: 'B4:C6', side: 'new' }, 'Budget · B4:C6', 'Budget · B4:C6'],
+  ['a sheet', { file: 'budget.xlsx', sheet: 'Budget', side: 'new' }, 'Budget', 'Budget'],
+  ['cells of a CSV file', { file: 'prices.csv', range: 'B4', side: 'new' }, 'B4', 'B4'],
+  ['a setting', { file: 'plans.json', setting: ['plans', 1, 'price'], side: 'new' }, 'plans › [1] › price', 'plans › item 2 › price'],
+  ['a notebook cell', { file: 'study.ipynb', cell: 3, cellId: 'a1b2', side: 'new' }, 'Cell 3', 'Cell 3'],
+  ['a Word paragraph', { file: 'wording.docx', paragraph: 12, side: 'old' }, 'Paragraph 12', 'Paragraph 12'],
+  ['a PDF page', { file: 'brochure.pdf', pdfPage: 3, side: 'new' }, 'Page 3', 'Page 3'],
+  ['a slide', { file: 'pitch.pptx', slide: 4, side: 'new' }, 'Slide 4', 'Slide 4'],
+];
+
+for (const [name, fields, gitLabel, plainLabel] of PARTS) {
+  test(`partLabel names ${name} in both vocabularies, and commentLabel names it so under and at the top`, () => {
+    const onPart = comment(fields);
+    const labels = ['under', 'top'].map((placement) => commentLabel(onPart, { placement, kind: 'commit', located: { state: 'found' } }, git));
+
+    assert.deepEqual([partLabel(onPart, git), partLabel(onPart, plain), ...labels], [gitLabel, plainLabel, gitLabel, gitLabel]);
+  });
+}
+
+test('partLabel is null for a comment without a part', () => {
+  const quoted = comment({ quote: 'Cats', side: 'new', lines: { side: 'new', start: 1, end: 1 } });
+
+  assert.deepEqual([partLabel(comment({}), git), partLabel(quoted, git)], [null, null]);
+});
+
+test('commentLabel names a comment with a part in the details pane by its file, what doesn\'t change it, and its part', () => {
+  const onCells = comment({ file: 'budget.xlsx', sheet: 'Budget', range: 'B4:C6', side: 'new' });
+
+  assert.deepEqual(
+    [commentLabel(onCells, { placement: 'details', kind: 'commit' }, git), commentLabel(onCells, { placement: 'details', kind: 'uncommitted' }, plain)],
+    ["budget.xlsx, which this commit doesn't change · Budget · B4:C6", 'budget.xlsx, which has no unsaved changes · Budget · B4:C6'],
+  );
+});
+
+test('commentLabel names a Word comment beside its quote by its file, and one beside its paragraph without a quote by its paragraph', () => {
+  const place = { placement: 'beside', kind: 'commit', located: { state: 'found' } };
+  const quoted = comment({ file: 'policy/wording.docx', quote: 'or a broken tooth', side: 'new', paragraph: 7 });
+
+  assert.deepEqual([commentLabel(quoted, place, git), commentLabel(comment({ file: 'policy/wording.docx', paragraph: 7, side: 'new' }), place, plain)], [
+    'policy/wording.docx',
+    'Paragraph 7',
+  ]);
+});
+
 test('addDraft starts a review with an id from newId, then adds drafts to it without numbers and with distinct keys', () => {
   const fields = { uncommitted: true, file: 'src/app/main.txt' };
   const ids = ['FIRST', 'SECOND'];
@@ -634,4 +682,26 @@ test('screenshotPaths lists the comments\' screenshots in order, leaving out com
 
 test('screenshotPaths of no comments is empty', () => {
   assert.deepEqual(screenshotPaths([]), []);
+});
+
+test('lineFields gives the lines of hunk rows on a side, quoting every row, the other side\'s too', () => {
+  const file = textPatch('a\nb\nc\n', 'a\nB\nc\nd\n');
+  const quoted = [
+    { kind: '-', old: 2, new: null, text: 'b' },
+    { kind: '+', old: null, new: 2, text: 'B' },
+    { kind: ' ', old: 3, new: 3, text: 'c' },
+  ];
+
+  assert.deepEqual(lineFields(file, [3, 1, 2], 'new'), { lines: { side: 'new', start: 2, end: 3 }, diffLines: quoted });
+  assert.deepEqual(lineFields(file, [1, 2, 3], 'old'), { lines: { side: 'old', start: 2, end: 3 }, diffLines: quoted });
+});
+
+test('lineFields is null for no rows, rows without a line on the side, and more than 400 lines', () => {
+  const lines = (count) => Array.from({ length: count }, (_, index) => `${index}\n`).join('');
+  const file = textPatch('', lines(401));
+
+  assert.equal(lineFields(file, [], 'new'), null);
+  assert.equal(lineFields(file, [0], 'old'), null);
+  assert.equal(lineFields(file, Array.from({ length: 400 }, (_, index) => index), 'new').diffLines.length, 400);
+  assert.equal(lineFields(file, Array.from({ length: 401 }, (_, index) => index), 'new'), null);
 });

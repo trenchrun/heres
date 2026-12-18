@@ -314,8 +314,11 @@ extension MCPTool {
             start and end, absent on a whole-file comment; diffLines, the lines commented on as the user saw them, absent to fit the size limit \
             or when the user turned quoted lines off; quote, the text the user selected or pinned in a rendered view, to find by its words; \
             side, old or new, the version they saw; page, the website address that file serves; element, the pinned or selected element, \
-            with path, a CSS selector, and html, its start, absent as diffLines are; screenshot, the path of a PNG of what they saw, to look \
-            at before fixing: read the file, or call read_screenshot; text, in Markdown; and reply, with text and addressed, once given.
+            with path, a CSS selector, and html, its start, absent as diffLines are; sheet and range, cells in A1 notation on side, and values, \
+            their texts as shown, absent as diffLines are; setting, a path of keys and list positions from 0; cell and cellId, a notebook \
+            cell's number from 1 and its id; paragraph, a Word paragraph's number; pdfPage and slide, a PDF page's and a slide's number; \
+            screenshot, the path of a PNG of what they saw, to look at before fixing: read the file, or call read_screenshot; text, in \
+            Markdown; and reply, with text and addressed, once given.
             """,
         inputSchema: schema(["repo": repoProperty, "all": boolean("true lists every sent comment, with its reply.")]),
         annotations: ["readOnlyHint": .bool(false), "destructiveHint": .bool(false), "openWorldHint": .bool(false)],
@@ -705,8 +708,9 @@ extension CLI {
                     + (waits ? "When they will review in Heres, tell them to press ⇧⌘↩ to send a review, then call `wait_for_review`. " : "")
                     + """
                     Fix what each comment asks and reply with `reply_to_review` as each is done. Find working-tree lines by `diffLines`' text, since \
-                    their numbers are as of the comment. Find rendered comments by `quote`'s text, and look at each `screenshot`: read the file, or \
-                    call `read_screenshot`. Don't commit work under review unless asked.
+                    their numbers are as of the comment. Find rendered comments by `quote`'s text, file-view ones also by `sheet`, \
+                    `range`, `setting`, `cell`, `paragraph`, `pdfPage` or `slide`, and look at each `screenshot`: read the file, or call \
+                    `read_screenshot`. Don't commit work under review unless asked.
                     """
             case .worktrees:
                 """

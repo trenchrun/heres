@@ -51,7 +51,7 @@ export function createProseView(root, { onToggleFold = () => {}, onPickComment =
   }
 
   return {
-    /** Draws a `proseDiff` result of a `markdown` or `text` document with its cards, highlights, marked quotes, opened folds, images and change actions. */
+    /** Draws a prose model of a `markdown`, `text` or `word` document with its cards, highlights, marked quotes, opened folds, images and change actions. */
     show({
       prose,
       docKind,
