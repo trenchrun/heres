@@ -240,8 +240,10 @@ A step is **To do** until its plan is written, **Planned** from then until every
 | 4 | [`agents-outside-cli`](../feature-plans/agents-outside-cli/summary.md) | Reading comments through MCP with "Tell Claude", Copy as message, `Heres.mcpb` | Done ([#40](https://github.com/trenchrun/heres/pull/40)) |
 | 5.1 | [`data-renderers`](../feature-plans/data-renderers/summary.md) | A zip reader with the table, settings and notebook renderers | Done ([#41](https://github.com/trenchrun/heres/pull/41)) |
 | 5.2 | [`document-renderers`](../feature-plans/document-renderers/summary.md) | The Word document, PDF and slide renderers | Done ([#42](https://github.com/trenchrun/heres/pull/42)) |
-| 5.3 | [`renderer-comments`](../feature-plans/renderer-comments/summary.md) | Comments on what the data and document renderers show: table cells with their sheet and range, settings with their key, notebook cells, Word paragraphs, PDF pages and slides | Planned |
-| 6 | `software-views` | The text the software shows, the agent's screenshots in notes, and screenshots the user drops onto comments | To do |
+| 5.3 | [`renderer-comments`](../feature-plans/renderer-comments/summary.md) | Comments on what the data and document renderers show: table cells with their sheet and range, settings with their key, notebook cells, Word paragraphs, PDF pages and slides | Done ([#43](https://github.com/trenchrun/heres/pull/43)) |
+| 6.1 | [`shown-text`](../feature-plans/shown-text/summary.md) | The text the software shows: string literals in code, and translation files | Planned |
+| 6.2 | `version-notes` | The agent's screenshots and examples in notes kept with versions, and the agent-side tool asking for them | To do |
+| 6.3 | `dropped-screenshots` | Screenshots the user drops onto comments, with a rectangle marked | To do |
 | 7 | `server-previews` | Previews from running servers, and screenshots per version | To do |
 | 8 | `draft-status` | Draft status in plain words, only in a draft or part of your site, the setup message for cloud sessions, and replies from cloud sessions by commit trailer | To do |
 | 9 | `mailbox-relay` | The mailbox relay, which carries comments to cloud sessions and later serves Heres Mobile | To do |
