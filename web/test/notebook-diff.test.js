@@ -148,6 +148,16 @@ test('each item carries the hunk rows of its cells\' lines', () => {
   assert.ok(shown(result.items[2]).every((line) => line[0] !== '-'));
 });
 
+test('each item carries its cell\'s number on each side, null on a side without it', () => {
+  const result = diff([code('a', 'x'), code('b', 'y'), code('c', 'z')], [code('c', 'z'), code('a', 'x2'), code('d', 'w')]);
+  const added = notebookDiff(file(null, notebook([code('a', 'x')])));
+
+  assert.deepEqual(result.items.map((item) => [item.kind, item.numbers]), [
+    ['unchanged', { old: 3, new: 1 }], ['changed', { old: 1, new: 2 }], ['removed', { old: 2, new: null }], ['added', { old: null, new: 3 }],
+  ]);
+  assert.deepEqual(added.items[0].numbers, { old: null, new: 1 });
+});
+
 test('an added and a deleted notebook list their cells as added and removed', () => {
   const text = notebook([markdown('a', 'Title'), code('b', 'x', [stream('1')])]);
   const added = notebookDiff(file(null, text));
@@ -231,6 +241,9 @@ test('Rerun the claims analysis: cells in the new order, with the added and remo
   assert.deepEqual(result.items.map((item) => [item.kind, (item.cell ?? item.new).id]), [
     ['changed', 'title'], ['changed', 'load'], ['unchanged', 'totals'], ['added', 'regions'], ['changed', 'chart'],
     ['unchanged', 'logo'], ['removed', 'next-steps'], ['changed', 'vets'],
+  ]);
+  assert.deepEqual(result.items.map((item) => [item.numbers.old, item.numbers.new]), [
+    [1, 1], [2, 2], [3, 3], [null, 4], [4, 5], [5, 6], [6, null], [7, 7],
   ]);
   assert.deepEqual(result.counts, { cellsChanged: 4, cellsAdded: 1, cellsRemoved: 1, outputsChanged: 3 });
   assert.deepEqual([result.status, result.metadataOnly, result.language], ['changed', false, 'python']);

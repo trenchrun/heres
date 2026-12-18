@@ -8,7 +8,8 @@ import { parseYamlDocument } from './yaml-document.js';
 
 /** @typedef {import('./json-document.js').SettingsNode} SettingsNode */
 /** @typedef {{ op: 'equal'|'delete'|'insert', old?: [number, number], new?: [number, number] }} Segment */
-/** @typedef {{ key: string } | { index: number, identity: string|null }} PathSegment   index from 0 */
+/** @typedef {{ key: string } | { index: number, identity: string|null, old: number|null, new: number|null }} PathSegment
+               index: `new ?? old`; old, new: the item's position from 0 on each side, null on a side without it */
 /** @typedef {{ type: 'string'|'number'|'boolean'|'null', text: string, color: string|null }} Scalar */
 /** @typedef {{ type: 'object'|'array', leaves: { path: PathSegment[], value: Scalar }[], count: number }} Group   at most 20 leaves; count of all */
 /** @typedef {{ op: 'changed'|'added'|'removed', path: PathSegment[], old: Scalar|Group|null, new: Scalar|Group|null,
@@ -47,7 +48,7 @@ export function settingsDiff(file, path) {
   if (present.length === 1) {
     const [side] = present;
     status = side === 'new' ? 'added' : 'removed';
-    for (const leaf of leaves({ node: trees[side], keyLines: null }, [])) {
+    for (const leaf of leaves({ node: trees[side], keyLines: null }, [], side)) {
       const value = scalarOf(leaf.node);
       const rows = sorted(rowsAt(rowsOf[side], leaf));
       entries.push({ op: status, path: leaf.path, old: side === 'old' ? value : null, new: side === 'new' ? value : null, inline: null, rows });
@@ -122,7 +123,9 @@ function compare(before, after, path, out) {
     const oldOf = identity === null ? byOrder(a.items, b.items) : byIdentity(a.items, b.items, identity);
     for (const [oldIndex, newIndex] of merged(a.items.length, oldOf)) {
       const value = (items, index) => (index === null ? undefined : { node: items[index], keyLines: null });
-      const segment = { index: newIndex ?? oldIndex, identity: identityOf(b.items[newIndex ?? -1] ?? a.items[oldIndex], identity) };
+      const segment = {
+        index: newIndex ?? oldIndex, identity: identityOf(b.items[newIndex ?? -1] ?? a.items[oldIndex], identity), old: oldIndex, new: newIndex,
+      };
       visit(value(a.items, oldIndex), value(b.items, newIndex), [...path, segment], out);
     }
   } else if (canonical(a) !== canonical(b)) {
@@ -137,7 +140,7 @@ function visit(oldValue, newValue, path, out) {
 }
 
 function entry(op, path, before, after, rowsOf) {
-  const [oldValue, newValue] = [before && shownValue(before.node), after && shownValue(after.node)];
+  const [oldValue, newValue] = [before && shownValue(before.node, 'old'), after && shownValue(after.node, 'new')];
   const rows = [...(before ? rowsAt(rowsOf.old, before) : []), ...(after ? rowsAt(rowsOf.new, after) : [])];
   const inline = isLongString(before?.node, after?.node) ? editSegments(before.node.value, after.node.value) : null;
   return { op, path, old: oldValue, new: newValue, inline, rows: sorted(rows) };
@@ -158,11 +161,11 @@ function rowsAt(rows, { node, keyLines }) {
   return [...result, ...rows.slice(node.lines[0] - 1, node.lines[1])];
 }
 
-function shownValue(node) {
+function shownValue(node, side) {
   if (node.type !== 'object' && node.type !== 'array') return scalarOf(node);
   const shown = [];
   let count = 0;
-  for (const leaf of leaves({ node, keyLines: null }, [])) {
+  for (const leaf of leaves({ node, keyLines: null }, [], side)) {
     if (shown.length < MAX_LEAVES) shown.push({ path: leaf.path, value: scalarOf(leaf.node) });
     count++;
   }
@@ -176,15 +179,16 @@ function scalarOf(node) {
   return { type: 'null', text: 'null', color: null };
 }
 
-// a value's scalars in document order, each with its path from the value and its key's lines
-function* leaves(value, path) {
+// a side's value's scalars in document order, each with its path from the value and its key's lines
+function* leaves(value, path, side) {
   const { node } = value;
   if (node.type === 'object') {
-    for (const entry of node.entries) yield* leaves({ node: entry.value, keyLines: entry.keyLines }, [...path, { key: entry.key }]);
+    for (const entry of node.entries) yield* leaves({ node: entry.value, keyLines: entry.keyLines }, [...path, { key: entry.key }], side);
   } else if (node.type === 'array') {
     const identity = identityKey([node.items]);
     for (const [index, item] of node.items.entries()) {
-      yield* leaves({ node: item, keyLines: null }, [...path, { index, identity: identityOf(item, identity) }]);
+      const segment = { index, identity: identityOf(item, identity), old: side === 'old' ? index : null, new: side === 'new' ? index : null };
+      yield* leaves({ node: item, keyLines: null }, [...path, segment], side);
     }
   } else {
     yield { path, ...value };
