@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { findPatch, parsePatch } from '../js/diff-parse.js';
 import { wholeSides } from '../js/prose-diff.js';
 import { isShownText, languageOf, shownTextLeaves, textRuns } from '../js/shown-text.js';
-import { loadFixtures, recordedDiff } from './helpers.js';
+import { loadFixtures, recordedDiff, recordedUncommitted } from './helpers.js';
 
 const literal = (fields) => ({ kind: 'string', parts: ['Save your changes'], start: 0, end: 1, callee: null, name: null, role: null, ...fields });
 const shown = (fields) => isShownText(literal(fields), 'javascript');
@@ -16,9 +16,12 @@ function sides(fixtures, subject, path) {
 }
 
 test('languageOf reads a code path\'s extension, ignoring case', () => {
-  const languages = ['a.js', 'a.MJS', 'a.cjs', 'src/a.jsx', 'a.ts', 'a.mts', 'a.cts', 'types.d.ts', 'a.TSX', 'a.py', 'README.md', '.js', 'js'].map(languageOf);
+  const languages = ['a.js', 'a.MJS', 'a.cjs', 'src/a.jsx', 'a.ts', 'a.mts', 'a.cts', 'types.d.ts', 'a.TSX', 'README.md', '.js', 'js'].map(languageOf);
   assert.deepEqual(languages, [
-    'javascript', 'javascript', 'javascript', 'javascript', 'typescript', 'typescript', 'typescript', 'typescript', 'tsx', null, null, null, null,
+    'javascript', 'javascript', 'javascript', 'javascript', 'typescript', 'typescript', 'typescript', 'typescript', 'tsx', null, null, null,
+  ]);
+  assert.deepEqual(['a.py', 'a.PY', 'App.swift', 'Main.kt', 'build.gradle.kts', 'a.pyc', 'a.kotlin'].map(languageOf), [
+    'python', 'python', 'swift', 'kotlin', 'kotlin', null, null,
   ]);
 });
 
@@ -38,6 +41,14 @@ test('a log or check is told by its callee\'s first segment', () => {
   ];
   for (const callee of logs) assert.equal(shown({ callee }), false, callee);
   for (const callee of ['alert', 'toast.show', 'dialog.console', 'print', 'println']) assert.equal(shown({ callee }), true, callee);
+});
+
+test('print and println are logs in Swift and Kotlin, and text in Python and JavaScript', () => {
+  for (const callee of ['print', 'println', 'print.call']) {
+    const verdicts = ['swift', 'kotlin', 'python', 'javascript'].map((language) => isShownText(literal({ callee }), language));
+    assert.deepEqual(verdicts, [false, false, true, true], callee);
+  }
+  assert.equal(isShownText(literal({ callee: 'printer.show' }), 'swift'), true);
 });
 
 test('a call that takes a name is told by its callee\'s last segment', () => {
@@ -155,4 +166,58 @@ test('the app set\'s JavaScript and TypeScript files show the texts their cases 
 test('the book set\'s build script has no shown text on either side', () => {
   const [old, current] = sides(loadFixtures('book'), 'Speed up the build script', 'build.js');
   assert.deepEqual([shownTextLeaves(old, 'build.js'), shownTextLeaves(current, 'build.js')], [[], []]);
+});
+
+test('the app set\'s Swift, Kotlin and Python files show the texts their cases give', () => {
+  const app = loadFixtures('app');
+  const texts = (path) => {
+    const [old, current] = sides(app, 'Start the app', path);
+    assert.deepEqual(shownTextLeaves(old, path), []);
+    return shownTextLeaves(current, path);
+  };
+  const view = texts('ios/PetCover/RenewalView.swift');
+  assert.deepEqual(view.map(plain), [
+    'Your cover for `plan.petName` ends on `renewsOn`.', 'Renew before it ends', 'Thanks for being with us.', 'Renew now', 'Read the terms',
+    'Renewal confirmed', 'OK', 'We\'ll email you a receipt.', 'Cover renews every year on the same date.\nYou can cancel at any time before it renews.',
+    'Tap "Renew" to keep `plan.petName` covered.', 'Lapsed',
+  ]);
+  const screen = texts('android/app/src/main/java/com/petcover/RenewalScreen.kt');
+  assert.deepEqual(screen.map(plain), [
+    'Your cover ends in `days` days', 'You\'re on the `plan.name` plan', 'Renew now', 'Cover renews every year on the same date.\nYou can cancel at any time.',
+    'Active', 'Lapsed',
+  ]);
+  const reminders = texts('server/reminders.py').map(plain);
+  assert.deepEqual(reminders, [
+    'Your pet\'s cover is ending soon',
+    'Hi `customer.name`,\n\nYour cover for `customer.pet` ends on `customer.renews_on`. Renew today to keep it as it is.\n'
+      + 'Your reference is {`customer.reference`}.\n\nThe PetCover team',
+    'Reminder sent',
+  ]);
+  const prices = texts('server/prices.py').map(plain);
+  assert.deepEqual(prices, ['A plan needs at least one month.']);
+  const worker = recordedUncommitted(app, 'android/app/src/main/java/com/petcover/ReminderWorker.kt');
+  const workerText = wholeSides(findPatch(parsePatch(worker.diff), worker.change.path)).new.text.replace(/\n$/, '');
+  assert.deepEqual(shownTextLeaves(workerText, worker.change.path).map(plain), [
+    '`petName`\'s cover ends soon', 'Renew in the next `days` days to keep `petName` covered.',
+  ]);
+
+  const all = [...view, ...screen].map(plain).concat(reminders, prices).join('\n');
+  const code = [
+    'com.petcover', 'petcover.example.com', 'logo', 'pawprint', 'Renew tapped', 'renewTapped', 'Status is active', 'Shown above', 'green', 'gray',
+    'RenewalScreen', 'Showing renewal', 'Status:', 'basic', 'active', 'Renewal reminder emails', 'Send the renewal', 'Sent a reminder',
+    'templates', 'PetCover Ltd', 'status', '0.01',
+  ];
+  for (const text of code) assert.ok(!all.includes(text), `the shown texts hold ${text}`);
+});
+
+test('a multi-line text\'s leaf runs from its opening to its closing delimiter', () => {
+  const app = loadFixtures('app');
+  const leafOf = (path, text) => {
+    const [, current] = sides(app, 'Start the app', path);
+    const lines = current.split('\n');
+    const leaf = shownTextLeaves(current, path).find((candidate) => plain(candidate).startsWith(text));
+    return [lines[leaf.lines[0] - 1].trim(), lines[leaf.lines[1] - 1].trim(), leaf.lines[1] - leaf.lines[0]];
+  };
+  assert.deepEqual(leafOf('ios/PetCover/RenewalView.swift', 'Cover renews'), ['private let terms = """', '"""', 4]);
+  assert.deepEqual(leafOf('android/app/src/main/java/com/petcover/RenewalScreen.kt', 'Cover renews'), ['private val terms = """', '""".trimIndent()', 3]);
 });

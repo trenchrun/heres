@@ -1,20 +1,32 @@
 import { javascriptLiterals } from './lex-javascript.js';
+import { kotlinLiterals } from './lex-kotlin.js';
+import { pythonLiterals } from './lex-python.js';
+import { swiftLiterals } from './lex-swift.js';
 
 /** @typedef {import('./lex-javascript.js').Literal} Literal */
 /** @typedef {import('./markdown.js').Run} Run */
 /** @typedef {import('./markdown-document.js').Leaf} Leaf */
 
-const LANGUAGES = { js: 'javascript', mjs: 'javascript', cjs: 'javascript', jsx: 'javascript', ts: 'typescript', mts: 'typescript', cts: 'typescript', tsx: 'tsx' };
+const LANGUAGES = {
+  js: 'javascript', mjs: 'javascript', cjs: 'javascript', jsx: 'javascript', ts: 'typescript', mts: 'typescript', cts: 'typescript', tsx: 'tsx',
+  py: 'python', swift: 'swift', kt: 'kotlin', kts: 'kotlin',
+};
 const LEXERS = {
   javascript: (text) => javascriptLiterals(text, { jsx: true }),
   typescript: (text) => javascriptLiterals(text, { typescript: true }),
   tsx: (text) => javascriptLiterals(text, { jsx: true, typescript: true }),
+  python: pythonLiterals,
+  swift: swiftLiterals,
+  kotlin: kotlinLiterals,
 };
 const SHOWN_KINDS = new Set(['string', 'template', 'jsxText', 'jsxAttribute']);
 const LOGS = new Set([
   'console', 'logger', 'logging', 'log', 'Log', 'LOG', 'Logger', 'os_log', 'NSLog', 'Timber',
   'debugPrint', 'dump', 'assert', 'assertionFailure', 'precondition', 'preconditionFailure', 'fatalError',
 ]);
+// logs only in these languages; Python's print shows text in scripts
+const PRINTS = new Set(['print', 'println']);
+const PRINTING_LANGUAGES = new Set(['swift', 'kotlin']);
 const NAME_CALLS = new Set([
   'require', 'Image', 'UIImage', 'NSImage', 'Color', 'UIColor', 'URL', 'fetch',
   'querySelector', 'querySelectorAll', 'getElementById', 'getElementsByClassName', 'addEventListener', 'removeEventListener',
@@ -36,7 +48,7 @@ const SPECIFIER = /%(?:\d+\$)?[-+#0]?\d*(?:\.\d+)?(?:hh|h|ll|l|q|L|z|t|j)?[@dDiu
 const LINE_BREAKS = /\r\n|[\n\r\u2028\u2029]/g;
 const MAX_EXPRESSION = 40;
 
-/** A code path's language by its extension, ignoring case: javascript (JSX read), typescript (no JSX) or tsx; null for other files. */
+/** A code path's language by its extension, ignoring case: javascript (JSX read), typescript (no JSX), tsx, python, swift or kotlin; else null. */
 export function languageOf(path) {
   const name = path.slice(path.lastIndexOf('/') + 1);
   const dot = name.lastIndexOf('.');
@@ -49,6 +61,7 @@ export function isShownText(literal, language) {
   if (literal.callee) {
     const segments = literal.callee.split('.');
     if (LOGS.has(segments[0]) || NAME_CALLS.has(segments.at(-1))) return false;
+    if (PRINTS.has(segments[0]) && PRINTING_LANGUAGES.has(language)) return false;
   }
   if (literal.name && holdsCode(literal.name)) return false;
   return looksShown(literal.parts.filter((part) => typeof part === 'string').join(''));
