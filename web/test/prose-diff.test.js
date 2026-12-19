@@ -463,9 +463,9 @@ test('the German translations\' files are added, and the catalog gains a row for
     ['added', '`%lld pets covered` | de · plural · one | `%lld` Tier versichert'],
     ['added', '`%lld pets covered` | de · plural · other | `%lld` Tiere versichert'],
     ['added', '`Get a quote` | de | Angebot anfordern'],
-    ['added', '`renew.summary` | de | `%#@`pets@ werden am `%@` verlängert'],
-    ['added', '`renew.summary` | de · pets · plural · one | %arg Tier'],
-    ['added', '`renew.summary` | de · pets · plural · other | %arg Tiere'],
+    ['added', '`renew.summary` | de | `%#@pets@` werden am `%@` verlängert'],
+    ['added', '`renew.summary` | de · pets · plural · one | `%arg` Tier'],
+    ['added', '`renew.summary` | de · pets · plural · other | `%arg` Tiere'],
     ['added', '`Thanks for being with us.` | de | Danke, dass Sie bei uns sind.'],
   ]);
   assert.equal(catalog.items.filter((item) => item.kind === 'unchanged').length, 9);

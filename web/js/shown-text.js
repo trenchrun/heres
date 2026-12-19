@@ -44,7 +44,8 @@ const CAPITALIZED_WORD = /^\p{Lu}[\p{Ll}'’]*(?:-\p{Ll}[\p{Ll}'’]*)?[.!?…:]
 const ACRONYM = /^\p{Lu}{2,4}$/u;
 const SQL = /^(?:SELECT|INSERT|UPDATE|DELETE|CREATE|ALTER|DROP|WITH) /;
 const CODE_WORD = /[\d\-_./:#=[\]{}()<>$@]/;
-const SPECIFIER = /%(?:\d+\$)?[-+#0]?\d*(?:\.\d+)?(?:hh|h|ll|l|q|L|z|t|j)?[@dDiuUxXoOfFeEgGcCsSp]|%%/g;
+// a String Catalog's substitution and its variations' %arg come first, so %#@ doesn't end the substitution as a specifier
+const SPECIFIER = /%(?:\d+\$)?#@[^\s%@]+@|%arg(?!\w)|%(?:\d+\$)?[-+#0]?\d*(?:\.\d+)?(?:hh|h|ll|l|q|L|z|t|j)?[@dDiuUxXoOfFeEgGcCsSp]|%%/g;
 const LINE_BREAKS = /\r\n|[\n\r\u2028\u2029]/g;
 const MAX_EXPRESSION = 40;
 

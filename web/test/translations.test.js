@@ -154,9 +154,9 @@ test('a catalog\'s variations and substitutions label their units with every nam
   assert.deepEqual(translationLeaves(source, CATALOG).map((leaf) => leaf.cells.slice(1).map(plain)), [
     ['en · plural · one', '`%lld` pet'],
     ['en · plural · other', '`%lld` pets'],
-    ['en', '`%#@`pets@ renew on `%@`'],
-    ['en · arg1 · plural · one', '%arg pet'],
-    ['en · arg1 · plural · other', '%arg pets'],
+    ['en', '`%#@pets@` renew on `%@`'],
+    ['en · arg1 · plural · one', '`%arg` pet'],
+    ['en · arg1 · plural · other', '`%arg` pets'],
     ['en · device · mac', 'Click'],
     ['en · device · iphone · plural · one', 'Tap one'],
     ['en · device · iphone · plural · other', 'Tap all'],
@@ -261,9 +261,9 @@ test('the app set\'s String Catalog reads as its rows', () => {
     ['`Get a quote`', 'en', 'Get a quote', [26, 26]],
     ['`Renew now`', 'de', 'Jetzt verlängern', [34, 34]],
     ['`Renew now`', 'en', 'Renew now', [40, 40]],
-    ['`renew.summary`', 'en', '`%#@`pets@ renew on `%@`', [50, 50]],
-    ['`renew.summary`', 'en · pets · plural · one', '%arg pet', [61, 61]],
-    ['`renew.summary`', 'en · pets · plural · other', '%arg pets', [67, 67]],
+    ['`renew.summary`', 'en', '`%#@pets@` renew on `%@`', [50, 50]],
+    ['`renew.summary`', 'en · pets · plural · one', '`%arg` pet', [61, 61]],
+    ['`renew.summary`', 'en · pets · plural · other', '`%arg` pets', [67, 67]],
     ['`Thanks for being with us.`', 'en', 'Thanks for being with us.', [82, 82]],
   ]);
 });

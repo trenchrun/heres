@@ -112,6 +112,14 @@ test('textRuns gives printf-style specifiers as code runs', () => {
   assert.deepEqual(textRuns(['50% off']), [{ text: '50% off' }]);
 });
 
+test('textRuns gives String Catalog substitutions and their %arg as whole code runs', () => {
+  assert.deepEqual(textRuns(['%#@pets@ renew on %1$#@date@.']), [
+    { text: '%#@pets@', code: true }, { text: ' renew on ' }, { text: '%1$#@date@', code: true }, { text: '.' },
+  ]);
+  assert.deepEqual(textRuns(['%arg pets, %arg.']), [{ text: '%arg', code: true }, { text: ' pets, ' }, { text: '%arg', code: true }, { text: '.' }]);
+  assert.deepEqual(textRuns(['%args and %#@ alone']), [{ text: '%args and ' }, { text: '%#@', code: true }, { text: ' alone' }]);
+});
+
 test('textRuns gives whitespace runs as one space and keeps decoded line breaks', () => {
   assert.deepEqual(textRuns(['a   b\t c']), [{ text: 'a b c' }]);
   assert.deepEqual(textRuns(['One  \n  two\n\nthree']), [

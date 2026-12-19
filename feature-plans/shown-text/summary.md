@@ -204,7 +204,7 @@ export function javascriptLiterals(text, { jsx, typescript }) // → Literal[], 
    - each interpolation as a code run of its expression, with whitespace runs as one space, cut at 40 UTF-16 code units with "…";
    - each printf-style specifier as a code run.
 
-   A specifier matches `%`, an optional `<n>$`, at most one flag from `-+#0`, a width, a precision, a length (`hh`, `h`, `ll`, `l`, `q`, `L`, `z`, `t`, `j`), and a conversion from `@dDiuUxXoOfFeEgGcCsSp`, or `%%`.
+   A specifier matches `%`, an optional `<n>$`, at most one flag from `-+#0`, a width, a precision, a length (`hh`, `h`, `ll`, `l`, `q`, `L`, `z`, `t`, `j`), and a conversion from `@dDiuUxXoOfFeEgGcCsSp`, or `%%`. A String Catalog's substitution, `%`, an optional `<n>$`, `#@`, a name and `@`, such as `%#@pets@`, and `%arg` not followed by a letter, digit or `_`, are each one specifier.
 
 **Translation rows.** This is a decision. `translations.js` implements it:
 
