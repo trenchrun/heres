@@ -32,6 +32,8 @@ const DESCRIPTIONS = {
   wordView: 'Word documents as formatted documents, with their changes marked inline and their pictures shown.',
   pdfView: 'PDFs as their pages, with unchanged pages folded and changed ones side by side or blended.',
   slidesView: "PowerPoint decks as each slide's text, tables and pictures, with changes marked.",
+  shownText: 'Code files as the text people see in them, such as messages, labels and buttons, with changes marked.',
+  translationsView: 'Translation files as their texts beside their keys, with changes marked.',
   sitePreview: "A site's pages before and after what's selected, from the folder holding its index.html, in place of the changes.",
   workingState: 'The work beside the commits.',
   uncommitted: 'The Uncommitted toggle and Show Uncommitted Changes, for the changes not yet committed.',

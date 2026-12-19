@@ -146,6 +146,8 @@ test('modeRows gives Engineering a heading per region, a choice row per choice r
     ['fileViews', 'switch', 'wordView', false],
     ['fileViews', 'switch', 'pdfView', false],
     ['fileViews', 'switch', 'slidesView', false],
+    ['fileViews', 'switch', 'shownText', false],
+    ['fileViews', 'switch', 'translationsView', false],
     ['fileViews', 'switch', 'sitePreview', false],
     ['workingState', 'switch', 'uncommitted', true],
     ['workingState', 'switch', 'unsaved', false],
@@ -229,6 +231,8 @@ test('modeRows heads File views after Changes and describes its switches', () =>
     ['Word view', 'Word documents as formatted documents, with their changes marked inline and their pictures shown.'],
     ['PDF view', 'PDFs as their pages, with unchanged pages folded and changed ones side by side or blended.'],
     ['Slides view', "PowerPoint decks as each slide's text, tables and pictures, with changes marked."],
+    ['Shown text', 'Code files as the text people see in them, such as messages, labels and buttons, with changes marked.'],
+    ['Translations view', 'Translation files as their texts beside their keys, with changes marked.'],
     ['Website preview', "A site's pages before and after what's selected, from the folder holding its index.html, in place of the changes."],
   ]);
 });

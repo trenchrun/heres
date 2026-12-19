@@ -902,6 +902,21 @@
       "kind" : "fileDiff",
       "params" : {
         "full" : true,
+        "hash" : "300be7d45f5af3e1db896c233eb8148f99b6366a",
+        "parent" : "0ab85b8b5e9059d2a3f042e25ecc929ad5a0d3ae",
+        "path" : "build.js"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/build.js b/build.js\nindex c4a3b81..4deb840 100644\n--- a/build.js\n+++ b/build.js\n@@ -1,5 +1,4 @@\n const fs = require('fs');\n \n-for (const file of fs.readdirSync('chapters')) {\n-  console.log(`Building ${file}`);\n-}\n+const files = fs.readdirSync('chapters').filter((file) => file.endsWith('.md'));\n+console.log(`Building ${files.length} chapters`);\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "full" : true,
         "hash" : "38c258398f9bc5fabea50c73d66e0afae909cabb",
         "oldPath" : "chapters/02-the-harbour.md",
         "parent" : "98d350b9c007f16e049be8305000f8da77978f89",
@@ -970,6 +985,21 @@
       "reply" : {
         "data" : {
           "diff" : "diff --git a/notes.txt b/notes.txt\nindex 627e675..00d883a 100644\n--- a/notes.txt\n+++ b/notes.txt\n@@ -1,8 +1,11 @@\n Ada's mother left the island in 1998.\n She wrote every month until the letters stopped.\n \n The harbour has two piers: the old stone one\n-and the ferry pier built in 1974.\n+and the ferry pier rebuilt in 1981.\n \n Remember: the key opens the boathouse,\n not the house.\n+\n+Ask the café owner about the lighthouse keeper\n+and the winter of the storm.\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "full" : true,
+        "hash" : "f23dfbc3281e36e29a1e8f9d4038c5b00637c6dc",
+        "parent" : "empty",
+        "path" : "build.js"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/build.js b/build.js\nnew file mode 100644\nindex 0000000..c4a3b81\n--- /dev/null\n+++ b/build.js\n@@ -0,0 +1,5 @@\n+const fs = require('fs');\n+\n+for (const file of fs.readdirSync('chapters')) {\n+  console.log(`Building ${file}`);\n+}\n"
         },
         "ok" : true
       }

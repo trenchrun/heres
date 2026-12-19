@@ -86,11 +86,11 @@ Heres doesn't run mobile apps, servers, bots or automations. Product mode shows 
 | What they judge | Mobile app | Server, bot, automation | Where it comes from |
 |---|---|---|---|
 | How it looks | screens | the emails it sends, a bot's messages | screenshots the agent attaches to a version when something visible changed, such as with `xcrun simctl io booted screenshot`; HTML emails render in the preview's web view |
-| What it says | labels and messages, `Localizable.strings`, `strings.xml` | email text, bot replies, error messages | the string literals Heres finds in the code's diff, shown as prose with word-level changes, such as "The reminder now says: …"; translation files as tables of text |
+| What it says | labels and messages, `Localizable.strings`, `strings.xml` | email text, bot replies, error messages | the string literals Heres finds in the code's diff, shown as prose with word-level changes, such as "The reminder now says: …"; translation files as their texts beside their keys |
 | What it does | "Tapping Renew now asks for confirmation" | "Sends a reminder 3 days before renewal" | the agent's plain-language explanation in the commit message's body, and the examples (a request and its response, a conversation) and check results it records as notes |
 | Settings | colors, feature switches | prices, schedules, limits | the settings renderer |
 
-- Finding string literals is a heuristic, in a pure module per language: JavaScript, TypeScript, Python, Swift and Kotlin first, and the translation files.
+- Finding string literals is a heuristic, in a pure module per language: JavaScript, TypeScript, Python, Swift and Kotlin first, and the translation files: `.strings`, `.xcstrings` and Android's `strings.xml`.
 - The explanation is in the commit message, so it travels with the version to cloud sessions and GitHub. Screenshots and examples are notes, which take images, and stay on the Mac until the mailbox relay carries them.
 - The user can drop a screenshot onto a comment, from a phone or the Simulator, and mark a rectangle on it; the agent reads the image. It works for anything visual that Heres can't render.
 - Apps that also run in a browser, such as Expo apps, use the website previews through `.claude/launch.json`.

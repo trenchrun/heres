@@ -8,8 +8,8 @@ import { createNotebookView } from './notebook-view.js';
 import { noteLabel, placeNotes } from './notes.js';
 import { noteCard } from './notes-view.js';
 import { createPdfView } from './pdf-view.js';
-import { placeProseComments } from './prose-comments.js';
-import { itemOfRow } from './prose-diff.js';
+import { itemShowingRow, placeProseComments } from './prose-comments.js';
+import { emptyState, itemOfRow } from './prose-diff.js';
 import { createProseView } from './prose-view.js';
 import { commentLabel, holdsText, placeComments } from './review.js';
 import { commentNode } from './review-view.js';
@@ -190,6 +190,7 @@ export function createDiffView(
   // the chooser's state, whether its choice waits for the mode, and an item view's opened folds' rows and highlighted target
   let choice = null;
   let choosing = false;
+  let codeButton = null;
   const openRows = new Set();
   let itemTarget = null;
   let revealTarget = false;
@@ -268,6 +269,24 @@ export function createDiffView(
         return button;
       }),
     );
+    if (codeButton !== null) codeButton.disabled = choosing || choice === null;
+  }
+
+  function codeLine(change) {
+    const line = element('div', 'shown-text-line');
+    if (change.added != null && change.deleted != null) {
+      line.append(element('span', 'shown-text-count', fill(words.shownText.codeLine, { count: change.added + change.deleted })));
+    }
+    codeButton = element('button', 'shown-text-code', words.shownText.showCode);
+    codeButton.disabled = choosing || choice === null;
+    codeButton.addEventListener('click', () => {
+      if (choice === null || choosing) return;
+      choosing = true;
+      showChooser();
+      onChooseView(choice.tool, false);
+    });
+    line.append(codeButton);
+    return line;
   }
 
   function showMessage(change, text, error = false) {
@@ -322,14 +341,28 @@ export function createDiffView(
     return new Set((itemTarget ?? []).map(({ index }) => itemAt(index)).filter((at) => at !== null));
   }
 
-  // comments with a found quote sit beside its first item, line comments beside the item they'd be under; Undo this and Keep this show on a changed
-  // document's changes while comments can be added and no editor holds text; a Word document's notes are on the whole file, at the top
+  // quoted comments sit beside their quote's first item, line comments under their row's item (in code and translations the item showing it, else the
+  // top); Undo this and Keep this show on changes while comments can be added and no editor holds text; a Word document's notes are at the top
   function renderProse(top, placed, rows) {
-    const { prose: model } = current.view;
+    const { prose: model, docKind } = current.view;
     const [view, root] = showsWord() ? [wordProse, wordRoot] : [prose, proseRoot];
-    const highlight = targeted(itemAtRow(model.items));
-    const placedComments = placeProseComments(model.items, current.file, comments, rows, older.map(({ comment }) => comment));
+    const exact = docKind === 'code' || docKind === 'translations';
+    const itemAt = exact ? (row) => itemShowingRow(model.items, row) : itemAtRow(model.items);
+    const highlight = targeted(itemAt);
+    const olderOnes = older.map(({ comment }) => comment);
+    const placedComments = placeProseComments(model.items, current.file, comments, rows, olderOnes, { exact });
     const from = ({ comment, elsewhere }) => (elsewhere ? older.find((entry) => entry.comment === comment).from : null);
+    if (docKind === 'code') top.unshift(codeLine(current.change));
+    const empty = exact ? emptyState(model.items) : null;
+    if (empty !== null) {
+      // the texts don't show, so the cards under them and the comments beside them go to the top
+      const shownTop = [...top];
+      cardsUnder(() => null, placed, null, shownTop);
+      shownTop.push(...[...placedComments.top, ...placedComments.beside].map((entry) => commentItem(entry, 'top', from(entry))));
+      const message = words[docKind === 'code' ? 'shownText' : 'translations'][empty];
+      body.replaceChildren(withTop(shownTop, element('div', 'pane-message', message)));
+      return;
+    }
     const beside = placedComments.beside.map((entry) => ({
       key: entry.comment.key,
       item: entry.item,
@@ -337,12 +370,14 @@ export function createDiffView(
       ranges: entry.ranges,
       side: entry.elsewhere ? 'new' : entry.comment.side,
     }));
+    const topNodes = showsWord() && current.view.tracked ? [element('div', 'word-tracked', words.word.tracked), ...top] : top;
+    const cards = cardsUnder(itemAt, placed, null, topNodes);
     view.show({
       prose: model,
-      docKind: showsWord() ? 'word' : current.view.docKind,
+      docKind: showsWord() ? 'word' : docKind,
       words,
-      top: showsWord() && current.view.tracked ? [element('div', 'word-tracked', words.word.tracked), ...top] : top,
-      cards: cardsUnder(itemAtRow(model.items), placed),
+      top: topNodes,
+      cards,
       highlight,
       openRows: openedRows(),
       loadImage: current.view.loadImage,
@@ -489,6 +524,11 @@ export function createDiffView(
       const { side, reason, line, field } = view.unreadableNotebook;
       const values = { reason: fill(words.notebookReasons[reason], { line, field }), side: words.notebooks[side === 'old' ? 'oldSide' : 'newSide'] };
       top.unshift(element('div', 'diff-fallback', fill(words.notebooks.unreadable, values)));
+    }
+    if (view.unreadableTranslations) {
+      const { side, reason, line } = view.unreadableTranslations;
+      const values = { reason: words.translationReasons[reason], side: words.translations[side === 'old' ? 'oldSide' : 'newSide'], line };
+      top.unshift(element('div', 'diff-fallback', fill(words.translations.unreadable, values)));
     }
     if (view.tooMuchText) top.unshift(element('div', 'diff-fallback', fill(words.views.tooMuchText, { view: viewName })));
     if (view.pdfReason) top.unshift(element('div', 'diff-fallback', fill(words.pages[view.pdfReason], { view: viewName })));

@@ -68,12 +68,14 @@
             "saveCopy",
             "screenshots",
             "settingsView",
+            "shownText",
             "sitePreview",
             "slidesView",
             "spreadsheetView",
             "svgCompare",
             "tableView",
             "taskCommits",
+            "translationsView",
             "unsaved",
             "wordView"
           ],
@@ -199,6 +201,16 @@
                     {
                       "customized" : false,
                       "id" : "slidesView",
+                      "on" : false
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "shownText",
+                      "on" : false
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "translationsView",
                       "on" : false
                     },
                     {
@@ -439,6 +451,16 @@
                     {
                       "customized" : false,
                       "id" : "slidesView",
+                      "on" : true
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "shownText",
+                      "on" : true
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "translationsView",
                       "on" : true
                     },
                     {

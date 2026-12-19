@@ -1,7 +1,8 @@
 /** A non-validating XML reader: a tokenizer that checks names and nesting as it goes, and a tree builder on it. Refuses a DOCTYPE. */
 
-/** @typedef {{ type: 'open', name: string, prefix: string|null, attributes: Map<string, string>, selfClosing: boolean }
-             | { type: 'close', name: string, prefix: string|null } | { type: 'text', text: string }} XmlToken */
+/** @typedef {({ type: 'open', name: string, prefix: string|null, attributes: Map<string, string>, selfClosing: boolean }
+             | { type: 'close', name: string, prefix: string|null } | { type: 'text', text: string }) & { start: number }} XmlToken
+               start: the offset of the tag's < or of the text's first character, before references are decoded */
 /** @typedef {{ name: string, prefix: string|null, attributes: Map<string, string>, children: (XmlElement|string)[] }} XmlElement */
 
 const NAME_START = 'A-Za-z_\\u00C0-\\uFFFF';
@@ -35,7 +36,7 @@ export function* xmlTokens(text) {
     const tag = text.indexOf('<', at);
     const end = tag === -1 ? text.length : tag;
     if (end > at) {
-      if (open.length > 0) yield { type: 'text', text: decoded(text, at, end, fail) };
+      if (open.length > 0) yield { type: 'text', text: decoded(text, at, end, fail), start: at };
       else {
         const stray = text.slice(at, end).search(NOT_SPACE);
         if (stray !== -1) throw fail(at + stray, `expected nothing but space ${rooted ? 'after' : 'before'} the root element`);
@@ -50,7 +51,7 @@ export function* xmlTokens(text) {
     } else if (text.startsWith('<![CDATA[', tag)) {
       if (open.length === 0) throw fail(tag, `expected CDATA inside the root element${rooted ? ', not after the root' : ''}`);
       at = closing(text, tag, ']]>', fail, 'CDATA');
-      yield { type: 'text', text: text.slice(tag + 9, at - 3) };
+      yield { type: 'text', text: text.slice(tag + 9, at - 3), start: tag + 9 };
     } else if (text.startsWith('<!DOCTYPE', tag)) {
       throw fail(tag, "expected no DOCTYPE, which Heres doesn't read", 'doctype');
     } else if (text.startsWith('</', tag)) {
@@ -62,7 +63,7 @@ export function* xmlTokens(text) {
         throw fail(tag, expected === undefined ? `expected no </${match[1]}> outside an element` : `expected </${expected}>, got </${match[1]}>`);
       }
       at = END_TAG.lastIndex;
-      yield { type: 'close', ...qualified(match[1]) };
+      yield { type: 'close', ...qualified(match[1]), start: tag };
     } else {
       if (rooted && open.length === 0) throw fail(tag, 'expected nothing after the root element, got a second element');
       START_TAG.lastIndex = tag;
@@ -87,7 +88,7 @@ export function* xmlTokens(text) {
       const selfClosing = close[1] === '/';
       rooted = true;
       if (!selfClosing) open.push(match[1]);
-      yield { type: 'open', ...qualified(match[1]), attributes, selfClosing };
+      yield { type: 'open', ...qualified(match[1]), attributes, selfClosing, start: tag };
     }
   }
   if (open.length > 0) throw fail(text.length, `expected </${open.at(-1)}> before the end of the document`);

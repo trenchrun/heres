@@ -3247,6 +3247,56 @@ tr.prose-highlight {
   list-style: none;
 }
 
+/* Shown text and the Translations view: a code file's texts as blocks set apart under its code line, and translations beside their keys */
+
+.shown-text-line {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 6px 12px;
+  color: var(--fg-dim);
+  font: 12px/1.5 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+}
+
+.shown-text-code {
+  padding: 1px 10px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--fg);
+  font-size: 12px;
+}
+
+.prose-shown-text .prose-block {
+  margin: 0;
+  padding: 0.5em 0;
+}
+
+.prose-shown-text .prose-block + .prose-block {
+  border-top: 1px solid var(--border);
+}
+
+.prose-shown-text .prose-paragraph,
+.prose-translations td {
+  white-space: pre-line;
+}
+
+.prose-translations .prose-table {
+  width: 100%;
+}
+
+.prose-translations td:first-child .prose-code-span {
+  padding: 0;
+  background: none;
+}
+
+.prose-translations td:nth-child(2):not(:last-child) {
+  width: 1%;
+  color: var(--fg-dim);
+  font-size: 0.9em;
+  white-space: nowrap;
+}
+
 .prose-document .diff-notes {
   padding: 4px 0;
   font-size: 12px;

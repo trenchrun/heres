@@ -1,11 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { findPatch, parsePatch } from '../js/diff-parse.js';
-import { foldItems, itemOfRow, leafDiff, leafKey, proseDiff, wholeSides } from '../js/prose-diff.js';
+import { emptyState, foldItems, itemOfRow, leafDiff, leafKey, proseDiff, wholeSides } from '../js/prose-diff.js';
 import { textPatch } from '../js/text-patch.js';
 import { loadFixtures, recordedDiff } from './helpers.js';
 
 const book = loadFixtures('book');
+const app = loadFixtures('app');
 
 function patch(...lines) {
   const oldCount = lines.filter((line) => line[0] !== '+').length;
@@ -394,6 +395,139 @@ test('the first version of notes.txt is an added file', () => {
   const prose = recordedProse('Start the book', 'notes.txt', 'text');
 
   assert.deepEqual([prose.status, prose.items.length], ['added', 3]);
+});
+
+function appProse(subject, path, kind = 'code') {
+  const { diff } = recordedDiff(app, subject, path, { full: true });
+  return proseDiff(findPatch(parsePatch(diff), path), kind, path);
+}
+
+const shown = (runs) => runs.map((run) => (run.code ? `\`${run.text}\`` : run.text)).join('');
+const leafText = (leaf) => (leaf.type === 'row' ? leaf.cells.map(shown).join(' | ') : shown(leaf.runs));
+const summary = (prose) => prose.items.map((item) => [item.kind, leafText(item.block ?? item.new)]);
+const changes = (prose) => summary(prose).filter(([kind]) => kind !== 'unchanged');
+const marks = (segments) => segments.map((segment) => [segment.op, shown(segment.runs)]);
+
+function pathPatch(path, { added = false } = {}, ...lines) {
+  const oldCount = lines.filter((line) => line[0] !== '+').length;
+  const newCount = lines.filter((line) => line[0] !== '-').length;
+  const header = `@@ -${oldCount === 0 ? 0 : 1},${oldCount} +${newCount === 0 ? 0 : 1},${newCount} @@`;
+  const heading = added ? ['new file mode 100644', '--- /dev/null'] : [`--- a/${path}`];
+  return parsePatch([`diff --git a/${path} b/${path}`, ...heading, `+++ b/${path}`, header, ...lines, ''].join('\n'))[0];
+}
+
+test('the reminder\'s Swift texts that changed are changed with word segments, and a text whose code changed around it is unchanged', () => {
+  const prose = appProse('Friendlier renewal reminder', 'ios/PetCover/RenewalView.swift');
+  const [reminder] = prose.items;
+
+  assert.deepEqual(changes(prose), [
+    ['changed', 'Good news: `plan.petName` can stay covered. Renew by `renewsOn`.'],
+    ['changed', 'Done! We\'ll email your receipt in a minute.'],
+  ]);
+  assert.deepEqual(marks(reminder.segments).slice(0, 4), [['delete', 'Your'], ['insert', 'Good'], ['equal', ' '], ['delete', 'cover']]);
+  assert.equal(reminder.formatting, false);
+  const bold = prose.items.find((item) => item.kind === 'unchanged' && leafText(item.block) === 'Thanks for being with us.');
+  assert.deepEqual(bold.block.lines, [23, 23]);
+  assert.ok(prose.items.every((item) => !leafText(item.block ?? item.new).includes('tapped')), 'the logger\'s message is no item');
+});
+
+test('the reminder\'s Python subject and body are changed, and its docstring is no item', () => {
+  const prose = appProse('Friendlier renewal reminder', 'server/reminders.py');
+
+  assert.deepEqual(prose.items.map((item) => [item.kind, (item.block ?? item.new).lines]), [
+    ['changed', [9, 9]], ['changed', [20, 25]], ['unchanged', [28, 28]],
+  ]);
+  assert.deepEqual(marks(prose.items[0].segments), [
+    ['delete', 'Your'], ['insert', 'Good'], ['equal', ' '], ['insert', 'news: you can renew your '], ['equal', 'pet\'s cover'],
+    ['delete', ' is ending soon'],
+  ]);
+});
+
+test('a text replacing another on a line the line diff pairs is changed in code, however unlike, and stays removed and added in Markdown', () => {
+  const lines = [' const a = "Hello there.";', '-const b = "Your pet\'s cover is ending soon";', '+const b = "Good news: you can renew";'];
+  const code = proseDiff(pathPatch('a.js', {}, ...lines), 'code', 'a.js');
+  const markdown = proseDiff(patch(' First.', ' ', '-Your pet\'s cover is ending soon', '+Good news: you can renew'), 'markdown');
+
+  assert.deepEqual(summary(code), [['unchanged', 'Hello there.'], ['changed', 'Good news: you can renew']]);
+  assert.deepEqual(markdown.items.map((item) => item.kind), ['unchanged', 'removed', 'added']);
+});
+
+test('the German translations\' files are added, and the catalog gains a row for each German text', () => {
+  const strings = appProse('Add German translations', 'ios/PetCover/de.lproj/Localizable.strings', 'translations');
+  const android = appProse('Add German translations', 'android/app/src/main/res/values-de/strings.xml', 'translations');
+  const catalog = appProse('Add German translations', 'ios/PetCover/Localizable.xcstrings', 'translations');
+
+  assert.deepEqual([strings.status, strings.items.length, new Set(strings.items.map((item) => item.kind))], ['added', 6, new Set(['added'])]);
+  assert.deepEqual([android.status, android.items.length, new Set(android.items.map((item) => item.kind))], ['added', 12, new Set(['added'])]);
+  assert.deepEqual(changes(catalog), [
+    ['added', '`%lld pets covered` | de · plural · one | `%lld` Tier versichert'],
+    ['added', '`%lld pets covered` | de · plural · other | `%lld` Tiere versichert'],
+    ['added', '`Get a quote` | de | Angebot anfordern'],
+    ['added', '`renew.summary` | de | `%#@pets@` werden am `%@` verlängert'],
+    ['added', '`renew.summary` | de · pets · plural · one | `%arg` Tier'],
+    ['added', '`renew.summary` | de · pets · plural · other | `%arg` Tiere'],
+    ['added', '`Thanks for being with us.` | de | Danke, dass Sie bei uns sind.'],
+  ]);
+  assert.equal(catalog.items.filter((item) => item.kind === 'unchanged').length, 9);
+});
+
+test('the renamed quote button: the catalog\'s key removed and added, the Android text changed in its text cell, and the TSX texts changed', () => {
+  const catalog = appProse('Rename the quote button', 'ios/PetCover/Localizable.xcstrings', 'translations');
+  const android = appProse('Rename the quote button', 'android/app/src/main/res/values/strings.xml', 'translations');
+  const pricing = appProse('Rename the quote button', 'web/src/Pricing.tsx');
+
+  assert.deepEqual(changes(catalog), [
+    ['removed', '`Get a quote` | en | Get a quote'], ['removed', '`Get a quote` | de | Angebot anfordern'],
+    ['added', '`See my price` | en | See my price'], ['added', '`See my price` | de | Meinen Preis ansehen'],
+  ]);
+  const [button] = android.items.filter((item) => item.kind !== 'unchanged');
+  assert.deepEqual([button.kind, leafText(button.old), button.segments, button.formatting], ['changed', '`quote_button` | Get a quote', null, false]);
+  assert.deepEqual(button.cells.map(marks), [
+    [['equal', '`quote_button`']],
+    [['delete', 'Get'], ['insert', 'See'], ['equal', ' '], ['delete', 'a'], ['insert', 'my'], ['equal', ' '], ['delete', 'quote'], ['insert', 'price']],
+  ]);
+  assert.deepEqual(changes(pricing), [['changed', 'See the price for your pet'], ['changed', 'See my price']]);
+});
+
+test('the price refactor\'s code files have every text unchanged', () => {
+  for (const path of ['web/src/api.ts', 'server/prices.py']) {
+    const prose = appProse('Refactor the price calculation', path);
+    assert.ok(prose.items.length > 0 && prose.items.every((item) => item.kind === 'unchanged'), path);
+  }
+});
+
+test('the book\'s build script, without shown text, has no items', () => {
+  const { diff } = recordedDiff(book, 'Speed up the build script', 'build.js', { full: true });
+  assert.deepEqual(proseDiff(findPatch(parsePatch(diff), 'build.js'), 'code', 'build.js'), { whole: true, status: 'changed', items: [] });
+});
+
+test('emptyState is none without items, unchanged when every item is, else null', () => {
+  const { diff } = recordedDiff(book, 'Speed up the build script', 'build.js', { full: true });
+  const build = proseDiff(findPatch(parsePatch(diff), 'build.js'), 'code', 'build.js');
+
+  assert.deepEqual(
+    [build, appProse('Refactor the price calculation', 'web/src/api.ts'), appProse('Rename the quote button', 'web/src/Pricing.tsx')].map(
+      (prose) => emptyState(prose.items),
+    ),
+    ['none', 'unchanged', null],
+  );
+});
+
+test('a translation side that can\'t be read gives the first failing side, its reason and its line', () => {
+  const both = pathPatch('Localizable.strings', {}, ' "a" = "A";', '-"b" = ;', '+"b" "B";');
+  const updated = pathPatch('Localizable.strings', {}, ' "a" = "A";', '-"b" = "B";', '+"b" = "B"');
+  const added = pathPatch('strings.xml', { added: true }, '+<manifest/>');
+
+  assert.deepEqual(proseDiff(both, 'translations', 'Localizable.strings'), { whole: true, error: { side: 'old', reason: 'expectedValue', line: 2 } });
+  assert.deepEqual(proseDiff(updated, 'translations', 'Localizable.strings'), { whole: true, error: { side: 'new', reason: 'expectedSemicolon', line: 2 } });
+  assert.deepEqual(proseDiff(added, 'translations', 'res/values/strings.xml'), { whole: true, error: { side: 'new', reason: 'notResources', line: 1 } });
+});
+
+test('an added translation file has no old side to read', () => {
+  const file = pathPatch('Localizable.xcstrings', { added: true }, '+{ "sourceLanguage": "en", "strings": { "Hi": {} } }');
+  const prose = proseDiff(file, 'translations', 'Localizable.xcstrings');
+
+  assert.deepEqual([prose.status, summary(prose)], ['added', [['added', '`Hi` | en | Hi']]]);
 });
 
 test('wholeSides rebuilds a changed file\'s sides, each line with the hunk row showing it', () => {

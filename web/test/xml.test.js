@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseXml, textOf, xmlTokens, XmlError } from '../js/xml.js';
 
-const tokens = (text) => [...xmlTokens(text)];
+const withoutStart = ({ start, ...token }) => token;
+const tokens = (text) => [...xmlTokens(text)].map(withoutStart);
 const open = (name, attributes = {}, { prefix = null, selfClosing = false } = {}) => ({
   type: 'open', name, prefix, attributes: new Map(Object.entries(attributes)), selfClosing,
 });
@@ -22,6 +23,15 @@ function refuses(reason, line, pattern) {
 test('xmlTokens yields start, end and empty-element tags and the text between them', () => {
   assert.deepEqual(tokens('<row r="1"><c>12</c><c/></row>'), [
     open('row', { r: '1' }), open('c'), text('12'), close('c'), open('c', {}, { selfClosing: true }), close('row'),
+  ]);
+});
+
+test('each token starts at its tag\'s < or its text\'s first character, counted before references are decoded', () => {
+  const source = '<?xml version="1.0"?>\n<a k="&amp;">&lt;b&gt; one\n  two<b/><![CDATA[x]]></a>';
+  const starts = [...xmlTokens(source)].map((token) => [token.type, token.start, source.slice(token.start, token.start + 4)]);
+
+  assert.deepEqual(starts, [
+    ['open', 22, '<a k'], ['text', 35, '&lt;'], ['open', 54, '<b/>'], ['text', 67, 'x]]>'], ['close', 71, '</a>'],
   ]);
 });
 
@@ -94,7 +104,7 @@ test('a < inside an attribute value is refused', () => {
 test('xmlTokens refuses as it goes, after yielding the tokens before the fault', () => {
   const seen = [];
   assert.throws(() => {
-    for (const token of xmlTokens('<a><b>1</b><c></a>')) seen.push(token);
+    for (const token of xmlTokens('<a><b>1</b><c></a>')) seen.push(withoutStart(token));
   }, refuses('malformed', 1, /expected <\/c>/));
 
   assert.deepEqual(seen, [open('a'), open('b'), text('1'), close('b'), open('c')]);

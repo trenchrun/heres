@@ -1,7 +1,9 @@
 /** Merges a prose file's old and new blocks, from its whole-file patch or from two sides' leaves, into one sequence with inline changes and folds. */
 
 import { parseDocument } from './markdown-document.js';
+import { shownTextLeaves } from './shown-text.js';
 import { textPatch } from './text-patch.js';
+import { translationLeaves, TranslationError } from './translations.js';
 import { diffTokens, editSegments, MIN_SIMILARITY } from './word-diff.js';
 
 /** @typedef {import('./markdown.js').Run} Run */
@@ -18,15 +20,27 @@ const CONTEXT = 2;
 const MIN_FOLD = 4;
 const BLANK = /^[ \t]*$/;
 const WHITESPACE = /^\s*$/;
+const PATH_READERS = { code: shownTextLeaves, translations: translationLeaves };
 // the first of the private-use code points that stand for pictures' names in leafDiff's word diff
 const PICTURE_TOKEN = 0xf0000;
 
-/** Merges a file's old and new blocks from its whole-file patch; `{ whole: false }` when the patch doesn't hold the whole file. */
-export function proseDiff(file, kind) {
+/** Merges a prose file's old and new blocks from its whole-file patch; code and translation files are read by their path. */
+export function proseDiff(file, kind, path = null) {
   const sides = wholeSides(file);
   if (sides === null) return { whole: false };
-  const parse = kind === 'markdown' ? parseDocument : parseText;
-  const items = mergedItems(file, blocks(sides.old, parse), blocks(sides.new, parse), segments);
+  const byPath = Object.hasOwn(PATH_READERS, kind);
+  const read = { old: null, new: null };
+  for (const side of ['old', 'new']) {
+    const present = (side === 'old' ? file.oldPath : file.newPath) !== null;
+    const parse = byPath ? (text) => (present ? PATH_READERS[kind](text, path) : []) : kind === 'markdown' ? parseDocument : parseText;
+    try {
+      read[side] = blocks(sides[side], parse);
+    } catch (error) {
+      if (!(error instanceof TranslationError)) throw error;
+      return { whole: true, error: { side, reason: error.reason, line: error.line } };
+    }
+  }
+  const items = mergedItems(file, read.old, read.new, { compare: segments, byKey: byPath });
   const every = (kind) => items.length > 0 && items.every((item) => item.kind === kind);
   return { whole: true, status: every('added') ? 'added' : every('removed') ? 'removed' : 'changed', items };
 }
@@ -37,7 +51,7 @@ export function leafDiff(oldLeaves, newLeaves) {
   const keys = (leaves) => leaves.map((leaf) => `${leafKey(leaf)}\n`).join('');
   const file = textPatch(keys(oldSide), keys(newSide));
   const sides = wholeSides(file);
-  const items = mergedItems(file, blocks(sides.old, () => oldSide), blocks(sides.new, () => newSide), pictureSegments);
+  const items = mergedItems(file, blocks(sides.old, () => oldSide), blocks(sides.new, () => newSide), { compare: pictureSegments, byKey: false });
   return { whole: true, status: oldLeaves === null ? 'added' : newLeaves === null ? 'removed' : 'changed', items };
 }
 
@@ -62,6 +76,12 @@ export function wholeSides(file) {
   });
   const whole = ({ texts, rows }) => ({ text: texts.length === 0 ? '' : `${texts.join('\n')}\n`, rows });
   return { old: whole(sides.old), new: whole(sides.new) };
+}
+
+/** What a view shows in place of a model's items: 'none' when it has none, 'unchanged' when none changed, else null. */
+export function emptyState(items) {
+  if (items.length === 0) return 'none';
+  return items.every((item) => item.kind === 'unchanged') ? 'unchanged' : null;
 }
 
 /** Folds the unchanged stretches more than two blocks from a change, keeping open each block that shows one of the rows in `keep` or is in `held`. */
@@ -116,13 +136,14 @@ function rowsOf(item) {
   return item.kind === 'fold' ? item.items.flatMap(rowsOf) : item.rows;
 }
 
-// the items of a whole-file patch's groups and the gaps between them, from each side's leaves; `compare` gives a changed pair's segments
-function mergedItems(file, oldSide, newSide, compare) {
-  const { groups, gaps } = grouped(file.hunks[0]?.lines ?? [], oldSide, newSide);
+// the items of a whole-file patch's groups and the gaps between them, from each side's leaves; `how.compare` gives a changed pair's segments,
+// and `how.byKey` compares a pair by what shows of it rather than by its source lines, and also groups the leaves on lines the line diff pairs
+function mergedItems(file, oldSide, newSide, how) {
+  const { groups, gaps } = grouped(file.hunks[0]?.lines ?? [], oldSide, newSide, how.byKey);
   const items = [];
   gaps.forEach((gap, index) => {
-    items.push(...merged(gap.old, gap.new, true, compare));
-    if (index < groups.length) items.push(...merged(groups[index].old, groups[index].new, false, compare));
+    items.push(...merged(gap.old, gap.new, true, how));
+    if (index < groups.length) items.push(...merged(groups[index].old, groups[index].new, false, how));
   });
   return items;
 }
@@ -182,18 +203,30 @@ function parseText(text) {
   return leaves;
 }
 
-// the groups of leaves sharing context lines, in order, and the leaves in no group between each two of them
-function grouped(lines, oldSide, newSide) {
+// the groups of leaves sharing context lines, or lines the line diff pairs when `paired`, in order, and the leaves in no group between each two
+function grouped(lines, oldSide, newSide, paired) {
   const count = oldSide.leaves.length;
   const parent = Int32Array.from({ length: count + newSide.leaves.length }, (_, index) => index);
   const root = (index) => {
     while (parent[index] !== index) index = parent[index] = parent[parent[index]];
     return index;
   };
-  for (const line of lines) {
-    if (line.kind !== ' ') continue;
-    const [a, b] = [oldSide.leafAt[line.oldLine], newSide.leafAt[line.newLine]];
+  const link = (oldLine, newLine) => {
+    const [a, b] = [oldSide.leafAt[oldLine], newSide.leafAt[newLine]];
     if (a !== -1 && b !== -1) parent[root(a)] = root(count + b);
+  };
+  for (const line of lines) if (line.kind === ' ') link(line.oldLine, line.newLine);
+  // as the line diff pairs them: a change block's k-th removed line with its k-th added line
+  for (let at = 0; paired && at < lines.length; ) {
+    if (lines[at].kind !== '-') {
+      at++;
+      continue;
+    }
+    const removed = at;
+    while (at < lines.length && lines[at].kind === '-') at++;
+    const added = at;
+    while (at < lines.length && lines[at].kind === '+') at++;
+    for (let k = 0; k < Math.min(added - removed, at - added); k++) link(lines[removed + k].oldLine, lines[added + k].newLine);
   }
   const byRoot = new Map();
   const sides = [
@@ -223,14 +256,14 @@ function grouped(lines, oldSide, newSide) {
 }
 
 // pairs the k-th old leaf with the k-th new one, then lists the pairs, the removed leaves and the added ones
-function merged(oldLeaves, newLeaves, between, compare) {
+function merged(oldLeaves, newLeaves, between, how) {
   const pairs = [];
   const removed = [];
   const added = [];
   for (let k = 0; k < Math.max(oldLeaves.length, newLeaves.length); k++) {
     const [a, b] = [oldLeaves[k], newLeaves[k]];
     if (a !== undefined && b !== undefined && pairable(a, b, between)) {
-      pairs.push(pair(a, b, compare));
+      pairs.push(pair(a, b, how));
     } else {
       if (a !== undefined) removed.push({ kind: 'removed', block: a.leaf, rows: a.rows });
       if (b !== undefined) added.push({ kind: 'added', block: b.leaf, rows: b.rows });
@@ -247,11 +280,11 @@ function pairable(a, b, between) {
   return !between || (a.leaf.type === b.leaf.type && diffTokens(oldText, newText).similarity >= MIN_SIMILARITY);
 }
 
-function pair(a, b, compare) {
+function pair(a, b, { compare, byKey }) {
   const rows = [...new Set([...a.rows, ...b.rows])].sort((x, y) => x - y);
-  if (sameLines(a.source, b.source)) return { kind: 'unchanged', block: b.leaf, rows };
+  if (byKey ? leafKey(a.leaf) === leafKey(b.leaf) : sameLines(a.source, b.source)) return { kind: 'unchanged', block: b.leaf, rows };
   const rowsCompared = a.leaf.type === 'row';
-  const formatting = plainText(a.leaf) === plainText(b.leaf) && normalized(a.source) !== normalized(b.source);
+  const formatting = !byKey && plainText(a.leaf) === plainText(b.leaf) && normalized(a.source) !== normalized(b.source);
   return {
     kind: 'changed',
     old: a.leaf,

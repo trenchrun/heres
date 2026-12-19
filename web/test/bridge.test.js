@@ -339,8 +339,8 @@ test('mock off removes the switches it names from the mode\'s reply', async () =
     ...recorded(modes, 'mode', { mode: 'product' }),
     on: [
       'drafts', 'getBack', 'getLatest', 'imageCompare', 'keptVersions', 'notebookView', 'pdfView', 'plainReplies', 'readingView', 'renderedMarkdown', 'reviews',
-      'saveCopy', 'screenshots', 'settingsView', 'sitePreview', 'slidesView', 'spreadsheetView', 'svgCompare', 'tableView', 'taskCommits', 'unsaved',
-      'wordView',
+      'saveCopy', 'screenshots', 'settingsView', 'shownText', 'sitePreview', 'slidesView', 'spreadsheetView', 'svgCompare', 'tableView', 'taskCommits',
+      'translationsView', 'unsaved', 'wordView',
     ],
   });
 });
@@ -364,8 +364,8 @@ test('mock on turns on the switches it names in the mode\'s reply', async () => 
 
   assert.deepEqual(reply.on.toSorted(), [
     'drafts', 'getBack', 'getLatest', 'imageCompare', 'keptVersions', 'notebookView', 'notes', 'pdfView', 'plainReplies', 'plainStatus', 'readingView',
-    'renderedMarkdown', 'reviews', 'saveCopy', 'screenshots', 'settingsView', 'sitePreview', 'slidesView', 'spreadsheetView', 'status', 'svgCompare',
-    'tableView', 'taskCommits', 'unsaved', 'wordView', 'worktrees',
+    'renderedMarkdown', 'reviews', 'saveCopy', 'screenshots', 'settingsView', 'shownText', 'sitePreview', 'slidesView', 'spreadsheetView', 'status',
+    'svgCompare', 'tableView', 'taskCommits', 'translationsView', 'unsaved', 'wordView', 'worktrees',
   ]);
 });
 
@@ -383,8 +383,8 @@ test('mock on applies after off', async () => {
 
   assert.deepEqual(reply.on.toSorted(), [
     'drafts', 'getBack', 'getLatest', 'imageCompare', 'keptVersions', 'notebookView', 'notes', 'pdfView', 'plainReplies', 'readingView', 'renderedMarkdown',
-    'reviews', 'saveCopy', 'screenshots', 'settingsView', 'sitePreview', 'slidesView', 'spreadsheetView', 'svgCompare', 'tableView', 'taskCommits', 'unsaved',
-    'wordView',
+    'reviews', 'saveCopy', 'screenshots', 'settingsView', 'shownText', 'sitePreview', 'slidesView', 'spreadsheetView', 'svgCompare', 'tableView', 'taskCommits',
+    'translationsView', 'unsaved', 'wordView',
   ]);
 });
 
@@ -408,8 +408,8 @@ test('mock setTool on answers {}, then sends modeChanged with the tool on in the
     {},
     [
       'drafts', 'getBack', 'getLatest', 'imageCompare', 'keptVersions', 'notebookView', 'pdfView', 'plainReplies', 'plainStatus', 'ranges', 'readingView',
-      'renderedMarkdown', 'reviews', 'saveCopy', 'screenshots', 'settingsView', 'sitePreview', 'slidesView', 'spreadsheetView', 'svgCompare', 'tableView',
-      'taskCommits', 'unsaved', 'wordView',
+      'renderedMarkdown', 'reviews', 'saveCopy', 'screenshots', 'settingsView', 'shownText', 'sitePreview', 'slidesView', 'spreadsheetView', 'svgCompare',
+      'tableView', 'taskCommits', 'translationsView', 'unsaved', 'wordView',
     ],
   ]);
 });
@@ -425,8 +425,8 @@ test('mock setTool off answers {}, then sends modeChanged with the tool off in t
     {},
     [
       'drafts', 'getBack', 'getLatest', 'imageCompare', 'keptVersions', 'notebookView', 'notes', 'pdfView', 'plainReplies', 'plainStatus', 'ranges',
-      'readingView', 'reviews', 'saveCopy', 'screenshots', 'settingsView', 'sitePreview', 'slidesView', 'spreadsheetView', 'svgCompare', 'tableView',
-      'taskCommits', 'unsaved', 'wordView',
+      'readingView', 'reviews', 'saveCopy', 'screenshots', 'settingsView', 'shownText', 'sitePreview', 'slidesView', 'spreadsheetView', 'svgCompare',
+      'tableView', 'taskCommits', 'translationsView', 'unsaved', 'wordView',
     ],
   ]);
 });
