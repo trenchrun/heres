@@ -108,8 +108,8 @@ test('vocabulary picks plain words while Plain words is chosen, else git terms',
 
 test('the changes summary\'s phrases, which hold no git term, are the same in both vocabularies', () => {
   const keys = [
-    'added', 'changed', 'documents', 'files', 'images', 'joined', 'moreFiles', 'moreOtherFiles', 'notebooks', 'one', 'otherFiles', 'presentations',
-    'removed', 'replaced', 'separator', 'settingsFiles', 'tables', 'two',
+    'added', 'changed', 'code', 'documents', 'files', 'images', 'joined', 'moreFiles', 'moreOtherFiles', 'notebooks', 'one', 'otherFiles',
+    'presentations', 'removed', 'replaced', 'separator', 'settingsFiles', 'tables', 'translations', 'two',
   ];
 
   assert.deepEqual(Object.keys(WORDS.gitTerms.summary).sort(), keys);

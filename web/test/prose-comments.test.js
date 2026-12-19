@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { findPatch, parsePatch } from '../js/diff-parse.js';
 import { readDocx, wordDiff } from '../js/docx.js';
 import { leafDiff, proseDiff } from '../js/prose-diff.js';
-import { changeDraft, changesOf, itemText, locateQuote, placeProseComments, selectionFields, sideText, stackCards } from '../js/prose-comments.js';
+import { changeDraft, changesOf, itemShowingRow, itemText, locateQuote, placeProseComments, selectionFields, sideText, stackCards } from '../js/prose-comments.js';
+import { placeNotes } from '../js/notes.js';
 import { WORDS } from '../js/words.js';
 import { loadFixtures, recorded, recordedContent, recordedDiff } from './helpers.js';
 
@@ -321,6 +322,75 @@ test('a quote over two items goes beside the first', () => {
   const { beside } = placeProseComments(bellItems, bells, [quoted('fell. Rain', onNew(5, 'Night fell.'))], true);
 
   assert.deepEqual(beside.map(({ item }) => item), [2]);
+});
+
+function codePatch(path, ...lines) {
+  const oldCount = lines.filter((line) => line[0] !== '+').length;
+  const newCount = lines.filter((line) => line[0] !== '-').length;
+  return parsePatch([`diff --git a/${path} b/${path}`, `--- a/${path}`, `+++ b/${path}`, `@@ -1,${oldCount} +1,${newCount} @@`, ...lines, ''].join('\n'))[0];
+}
+
+// rows: 0 unchanged text, 1 code, 2–3 changed text, 4 code, 5 removed text, 6 code, 7 added text
+const code = codePatch(
+  'a.js',
+  ' const a = "Hello there.";',
+  ' const n = 1;',
+  '-const b = "Your cover ends soon.";',
+  '+const b = "Your cover renews soon.";',
+  ' let x = 2;',
+  '-const c = "Gone for good now.";',
+  ' const m = 2;',
+  '+const d = "Brand new text here.";',
+);
+const codeItems = proseDiff(code, 'code', 'a.js').items;
+const renews = 'const b = "Your cover renews soon.";';
+
+test('the item showing a row is the unchanged, changed, removed or added item whose rows hold it, and none for a row between items', () => {
+  assert.deepEqual(codeItems.map((item) => item.kind), ['unchanged', 'changed', 'removed', 'added']);
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 6, 7, 8].map((row) => itemShowingRow(codeItems, row)), [0, null, 1, 1, null, 2, null, 3, null]);
+});
+
+test('with exact, a line comment on a text\'s line goes beside its item, and one on code between texts to the top with its lines', () => {
+  const onText = lineComment({ key: 1, lines: { side: 'new', start: 3, end: 3 }, diffLines: [added(3, renews)] });
+  const onCode = lineComment({ key: 2, lines: { side: 'new', start: 4, end: 4 }, diffLines: [context(4, 4, 'let x = 2;')] });
+  const placed = placeProseComments(codeItems, code, [onText, onCode], true, [], { exact: true });
+
+  assert.deepEqual(placed.top, [{ comment: onCode, located: { state: 'inPlace', lines: onCode.lines } }]);
+  assert.deepEqual(placed.beside, [{ comment: onText, located: { state: 'inPlace', lines: onText.lines }, item: 1, ranges: [] }]);
+});
+
+test('with exact, an outdated line comment goes to the top, and a quote is found as without it', () => {
+  const outdated = lineComment({ key: 1, lines: { side: 'new', start: 3, end: 3 }, diffLines: [added(3, 'Something else')] });
+  const onQuote = quoted('renews soon', { key: 2, lines: { side: 'new', start: 3, end: 3 }, diffLines: [added(3, renews)] });
+  const exact = placeProseComments(codeItems, code, [outdated, onQuote], true, [], { exact: true });
+
+  assert.deepEqual(exact.top, [{ comment: outdated, located: { state: 'outdated' } }]);
+  assert.deepEqual(exact, placeProseComments(codeItems, code, [outdated, onQuote], true));
+  assert.deepEqual(exact.beside.map(({ comment, item }) => [comment.key, item]), [[2, 1]]);
+});
+
+test('without exact, a line comment on code between texts goes beside the nearest item before', () => {
+  const onCode = lineComment({ lines: { side: 'new', start: 4, end: 4 }, diffLines: [context(4, 4, 'let x = 2;')] });
+  const placed = placeProseComments(codeItems, code, [onCode], true);
+
+  assert.deepEqual([placed.top, placed.beside.map(({ item }) => item)], [[], [1]]);
+});
+
+test('the app set\'s Friendlier renewal reminder: a note on the reminder\'s line is under its text, and one on the date\'s code is under none', () => {
+  const app = loadFixtures('app');
+  const path = 'ios/PetCover/RenewalView.swift';
+  const file = findPatch(parsePatch(recordedDiff(app, 'Friendlier renewal reminder', path, { full: true }).diff), path);
+  const { items } = proseDiff(file, 'code', path);
+  const notes = loadFixtures('app-notes').notes.filter((note) => note.file === path);
+  const { top, under } = placeNotes(file, notes, true);
+  const shown = [...under].map(([key, entries]) => [entries[0].note.text, itemShowingRow(items, Number(key.split(':')[1]))]);
+  const reminder = items.findIndex((item) => item.kind === 'changed' && itemText(item, 'new').startsWith('Good news:'));
+
+  assert.deepEqual(top, []);
+  assert.deepEqual(shown, [
+    ['The reminder now leads with the good news.', reminder],
+    ['The date now comes from the plan, not the phone\'s clock.', null],
+  ]);
 });
 
 test('cards far enough apart sit at their anchors, at least the gap below each other', () => {

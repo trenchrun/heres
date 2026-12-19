@@ -88,15 +88,25 @@ export function locateQuote(items, file, comment, { elsewhere = false } = {}) {
   return best === null ? CHANGED_SINCE : found(spans, best.at, quote.length);
 }
 
-/** A prose file's comments, then those from older versions found on new: those at the top, and those beside items, with their highlight ranges. */
-export function placeProseComments(items, file, comments, rows, older = []) {
+/** The index of the item whose rows hold a hunk row, or null when none does; folds aren't items here. */
+export function itemShowingRow(items, row) {
+  const at = items.findIndex((item) => item.rows.includes(row));
+  return at === -1 ? null : at;
+}
+
+/** A prose file's comments, then those from older versions found on new; with `exact`, a comment without a quote no item holds goes to the top. */
+export function placeProseComments(items, file, comments, rows, older = [], { exact = false } = {}) {
   const quoting = (comment) => (comment.quote != null || comment.paragraph != null) && comment.page == null;
   const placed = placeComments(file, comments.filter((comment) => !quoting(comment)), rows);
   const top = new Map(placed.top.map(({ comment, located }) => [comment, located]));
   const under = new Map();
   for (const [key, entries] of placed.under) {
-    const item = itemOfRow(items, Number(key.split(':')[1]));
-    for (const { comment, located } of entries) under.set(comment, { comment, located, item, ranges: [] });
+    const row = Number(key.split(':')[1]);
+    const item = exact ? itemShowingRow(items, row) : itemOfRow(items, row);
+    for (const { comment, located } of entries) {
+      if (item === null) top.set(comment, located);
+      else under.set(comment, { comment, located, item, ranges: [] });
+    }
   }
   const result = { top: [], beside: [] };
   for (const comment of comments) {

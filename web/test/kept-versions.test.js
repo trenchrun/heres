@@ -118,7 +118,7 @@ test('versionSummary sums up the recorded changes by kind of file, in both vocab
     version([['M', 'index.html']]),
     version([['M', 'chapters/01-start.md'], ['A', 'notes.txt'], ['M', 'b.md']]),
     version([['A', 'images/a.png'], ['A', 'images/b.png']]),
-    version([['M', 'site.js'], ['D', 'old.css']]),
+    version([['M', 'site.css'], ['D', 'old.css']]),
   ];
   const summaries = ['index.html changed', '01-start and 2 other documents changed', '2 images added', '2 files changed'];
 
@@ -129,7 +129,7 @@ test('versionSummary counts the changes beyond those recorded as other files, in
   const versions = [
     version([['M', 'index.html']], 2),
     version([['M', 'a.md']], 1),
-    version([['M', 'a.md'], ['A', 'site.js']], 4),
+    version([['M', 'a.md'], ['A', 'site.css']], 4),
     version([], 1),
     version([], 3),
   ];

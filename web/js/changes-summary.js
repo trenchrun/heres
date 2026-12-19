@@ -1,4 +1,4 @@
-/** The one-line summary of a list of changes by kind of file: documents, presentations, tables, notebooks, settings files, images, then other files. */
+/** The one-line summary of a list of changes by kind of file: documents, presentations, tables, notebooks, settings, translation, image, code, other files. */
 
 import { sections } from './changes-scroll.js';
 import { fileKind } from './file-kinds.js';
@@ -16,16 +16,18 @@ const GROUPS = {
   settings: 'settingsFiles',
   image: 'images',
   svg: 'images',
-  code: 'otherFiles',
-  translations: 'otherFiles',
+  code: 'code',
+  translations: 'translations',
   other: 'otherFiles',
 };
 // the groups that name their files, as documents do
-const NAMED = new Set(['documents', 'presentations', 'tables', 'notebooks', 'settingsFiles']);
+const NAMED = new Set(['documents', 'presentations', 'tables', 'notebooks', 'settingsFiles', 'translations']);
+// the groups whose names keep their extension, as other files' do
+const WHOLE_NAMES = new Set(['translations', 'code', 'otherFiles']);
 
 /** The summary line of a list of changes in the window's words, `more` unlisted ones counted as other files: a phrase per group, joined; '' for none. */
 export function changesSummary(changes, words, more = 0) {
-  const groups = { documents: [], presentations: [], tables: [], notebooks: [], settingsFiles: [], images: [], otherFiles: [] };
+  const groups = { documents: [], presentations: [], tables: [], notebooks: [], settingsFiles: [], translations: [], images: [], code: [], otherFiles: [] };
   for (const { change } of sections(changes, { showAll: true }).sections) groups[GROUPS[fileKind(change)]].push(change);
   const shown = Object.entries(groups).filter(([kind, group]) => group.length > 0 || (kind === 'otherFiles' && more > 0));
   const alone = shown.length === 1;
@@ -45,7 +47,7 @@ function phrase(kind, group, alone, texts) {
     if (count === 2) return fill(texts.two, { name, second: fileName(kind, group[1]), status });
     return fill(texts[kind], { name, count: count - 1, status });
   }
-  if (kind === 'images') return fill(texts.images, { count, status });
+  if (kind === 'images' || kind === 'code') return fill(texts[kind], { count, status });
   return fill(alone ? texts.files : texts.otherFiles, { count, status });
 }
 
@@ -63,5 +65,5 @@ function statusKey(kind, group) {
 function fileName(kind, change) {
   const name = change.path.slice(change.path.lastIndexOf('/') + 1);
   const dot = name.lastIndexOf('.');
-  return kind === 'otherFiles' || dot <= 0 ? name : name.slice(0, dot);
+  return WHOLE_NAMES.has(kind) || dot <= 0 ? name : name.slice(0, dot);
 }

@@ -8,7 +8,7 @@ import { createNotebookView } from './notebook-view.js';
 import { noteLabel, placeNotes } from './notes.js';
 import { noteCard } from './notes-view.js';
 import { createPdfView } from './pdf-view.js';
-import { placeProseComments } from './prose-comments.js';
+import { itemShowingRow, placeProseComments } from './prose-comments.js';
 import { emptyState, itemOfRow } from './prose-diff.js';
 import { createProseView } from './prose-view.js';
 import { commentLabel, holdsText, placeComments } from './review.js';
@@ -341,16 +341,19 @@ export function createDiffView(
     return new Set((itemTarget ?? []).map(({ index }) => itemAt(index)).filter((at) => at !== null));
   }
 
-  // comments with a found quote sit beside its first item, line comments beside the item they'd be under; Undo this and Keep this show on a changed
-  // document's changes while comments can be added and no editor holds text; a Word document's notes are on the whole file, at the top
+  // quoted comments sit beside their quote's first item, line comments under their row's item (in code and translations the item showing it, else the
+  // top); Undo this and Keep this show on changes while comments can be added and no editor holds text; a Word document's notes are at the top
   function renderProse(top, placed, rows) {
     const { prose: model, docKind } = current.view;
     const [view, root] = showsWord() ? [wordProse, wordRoot] : [prose, proseRoot];
-    const highlight = targeted(itemAtRow(model.items));
-    const placedComments = placeProseComments(model.items, current.file, comments, rows, older.map(({ comment }) => comment));
+    const exact = docKind === 'code' || docKind === 'translations';
+    const itemAt = exact ? (row) => itemShowingRow(model.items, row) : itemAtRow(model.items);
+    const highlight = targeted(itemAt);
+    const olderOnes = older.map(({ comment }) => comment);
+    const placedComments = placeProseComments(model.items, current.file, comments, rows, olderOnes, { exact });
     const from = ({ comment, elsewhere }) => (elsewhere ? older.find((entry) => entry.comment === comment).from : null);
     if (docKind === 'code') top.unshift(codeLine(current.change));
-    const empty = docKind === 'code' || docKind === 'translations' ? emptyState(model.items) : null;
+    const empty = exact ? emptyState(model.items) : null;
     if (empty !== null) {
       // the texts don't show, so the cards under them and the comments beside them go to the top
       const shownTop = [...top];
@@ -367,12 +370,14 @@ export function createDiffView(
       ranges: entry.ranges,
       side: entry.elsewhere ? 'new' : entry.comment.side,
     }));
+    const topNodes = showsWord() && current.view.tracked ? [element('div', 'word-tracked', words.word.tracked), ...top] : top;
+    const cards = cardsUnder(itemAt, placed, null, topNodes);
     view.show({
       prose: model,
       docKind: showsWord() ? 'word' : docKind,
       words,
-      top: showsWord() && current.view.tracked ? [element('div', 'word-tracked', words.word.tracked), ...top] : top,
-      cards: cardsUnder(itemAtRow(model.items), placed),
+      top: topNodes,
+      cards,
       highlight,
       openRows: openedRows(),
       loadImage: current.view.loadImage,

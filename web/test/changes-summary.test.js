@@ -50,13 +50,13 @@ test('images, SVGs among them, name one and count two or more', () => {
 test('other files name one and count two or more as other files after other groups, or as files alone', () => {
   assert.deepEqual(
     [
-      summary([change('build.js')]),
-      summary([change('build.js'), change('fonts/serif.woff2')]),
-      summary([change('build.js'), change('a.css'), change('b.css')]),
-      summary([change('notes.txt'), change('build.js'), change('fonts/serif.woff2')]),
-      summary([change('cover.png'), change('build.js'), change('a.css'), change('b.css')]),
+      summary([change('build.sh')]),
+      summary([change('build.sh'), change('fonts/serif.woff2')]),
+      summary([change('build.sh'), change('a.css'), change('b.css')]),
+      summary([change('notes.txt'), change('build.sh'), change('fonts/serif.woff2')]),
+      summary([change('cover.png'), change('build.sh'), change('a.css'), change('b.css')]),
     ],
-    ['build.js changed', '2 files changed', '3 files changed', 'notes changed and 2 other files changed', 'cover replaced and 3 other files changed'],
+    ['build.sh changed', '2 files changed', '3 files changed', 'notes changed and 2 other files changed', 'cover replaced and 3 other files changed'],
   );
 });
 
@@ -71,7 +71,7 @@ test('a group of additions is added, of deletions removed, and of anything else 
       summary([change('a.md', 'D'), change('b.txt', 'D')]),
       summary([change('a.md', 'A'), change('b.txt', 'D')]),
       summary([change('a.png', 'D'), change('b.png', 'D')]),
-      summary([change('a.js', 'A'), change('b.js', 'M')]),
+      summary([change('a.sh', 'A'), change('b.sh', 'M')]),
     ],
     ['a and b added', 'a and b removed', 'a and b changed', '2 images removed', '2 files changed'],
   );
@@ -101,14 +101,14 @@ test('phrases join with commas, the last one with "and"', () => {
     [
       summary([change('a.md')]),
       summary([change('a.md'), change('b.png', 'A')]),
-      summary([change('a.md'), change('b.png', 'A'), change('c.js', 'D')]),
+      summary([change('a.md'), change('b.png', 'A'), change('c.sh', 'D')]),
     ],
-    ['a changed', 'a changed and b added', 'a changed, b added and c.js removed'],
+    ['a changed', 'a changed and b added', 'a changed, b added and c.sh removed'],
   );
 });
 
 test('groups go documents, images, then other files, whatever the files\' order', () => {
-  assert.equal(summary([change('c.js'), change('b.png'), change('a.md')]), 'a changed, b replaced and c.js changed');
+  assert.equal(summary([change('c.sh'), change('b.png'), change('a.md')]), 'a changed, b replaced and c.sh changed');
 });
 
 test('tables, workbooks among them, notebooks and settings files each name one, two, or the first and a count of the others', () => {
@@ -140,8 +140,8 @@ test('tables, workbooks among them, notebooks and settings files each name one, 
 
 test('groups go documents, tables, notebooks, settings files, images, then other files', () => {
   assert.equal(
-    summary([change('f.js'), change('e.png'), change('d.yaml'), change('c.ipynb'), change('b.xlsx'), change('a.md')]),
-    'a changed, b changed, c changed, d changed, e replaced and f.js changed',
+    summary([change('f.sh'), change('e.png'), change('d.yaml'), change('c.ipynb'), change('b.xlsx'), change('a.md')]),
+    'a changed, b changed, c changed, d changed, e replaced and f.sh changed',
   );
 });
 
@@ -172,13 +172,45 @@ test('presentations follow documents and come before the other groups', () => {
     [
       summary([change('sales/pitch.pptx'), change('policy/wording.docx'), change('marketing/brochure.pdf')]),
       summary([change('a.pptx'), change('b.pptx', 'A'), change('c.pptx'), change('wording.docx', 'A')]),
-      summary([change('f.js'), change('e.png'), change('d.yaml'), change('c.ipynb'), change('b.xlsx'), change('p.pptx'), change('a.pdf')]),
+      summary([change('f.sh'), change('e.png'), change('d.yaml'), change('c.ipynb'), change('b.xlsx'), change('p.pptx'), change('a.pdf')]),
     ],
     [
       'brochure and wording changed and pitch changed',
       'wording added and a and 2 other presentations changed',
-      'a changed, p changed, b changed, c changed, d changed, e replaced and f.js changed',
+      'a changed, p changed, b changed, c changed, d changed, e replaced and f.sh changed',
     ],
+  );
+});
+
+test('translation files name one, two, or the first and a count of the others, by their whole names', () => {
+  assert.deepEqual(
+    [
+      summary([change('ios/en.lproj/Localizable.strings')]),
+      summary([change('ios/Localizable.xcstrings', 'A'), change('res/values-de/strings.xml', 'A')]),
+      summary([change('a.strings'), change('b.xcstrings'), change('res/values/strings.xml'), change('res/values-fr-rCA/strings.xml')]),
+    ],
+    ['Localizable.strings changed', 'Localizable.xcstrings and strings.xml added', 'strings.xml and 3 other translation files changed'],
+  );
+});
+
+test('code files name one by its whole name and count two or more', () => {
+  assert.deepEqual(
+    [
+      summary([change('web/src/Pricing.tsx')]),
+      summary([change('a.py', 'A'), change('b.swift', 'A')]),
+      summary([change('a.js'), change('b.ts'), change('c.kt', 'D')]),
+    ],
+    ['Pricing.tsx changed', '2 code files added', '3 code files changed'],
+  );
+});
+
+test('groups go documents, presentations, tables, notebooks, settings files, translation files, images, code files, then other files', () => {
+  assert.equal(
+    summary([
+      change('i.sh'), change('h.js'), change('g.png'), change('f.strings'), change('e.yaml'), change('d.ipynb'), change('c.xlsx'), change('b.pptx'),
+      change('a.md'),
+    ]),
+    'a changed, b changed, c changed, d changed, e changed, f.strings changed, g replaced, h.js changed and i.sh changed',
   );
 });
 
@@ -189,8 +221,8 @@ test('unlisted changes count as other files after the named groups', () => {
   );
 });
 
-test('the book set\'s Start the book summarizes its two documents, three images and two other files', () => {
-  assert.equal(summary(commitChanges('book', 'Start the book')), '01-arrival and notes added, 3 images added and 2 other files added');
+test('the book set\'s Start the book summarizes its two documents, three images, one code file and one other file', () => {
+  assert.equal(summary(commitChanges('book', 'Start the book')), '01-arrival and notes added, 3 images added, build.js added and serif.woff2 added');
 });
 
 test('the data set\'s Start the data folder summarizes its two tables, one notebook and three settings files', () => {
@@ -205,12 +237,30 @@ test('the office set\'s claim form and old files are three documents', () => {
   assert.equal(summary(commitChanges('office', 'Add the claim form and old files')), 'claim-form and 2 other documents added');
 });
 
+test('the app set\'s Friendlier renewal reminder changes four code files', () => {
+  assert.equal(summary(commitChanges('app', 'Friendlier renewal reminder')), '4 code files changed');
+});
+
+test('the app set\'s Add German translations changes three translation files, the catalog among them', () => {
+  assert.equal(summary(commitChanges('app', 'Add German translations')), 'strings.xml and 2 other translation files changed');
+});
+
+test('the app set\'s Rename the quote button changes translation files, then the pricing page\'s code', () => {
+  assert.equal(summary(commitChanges('app', 'Rename the quote button')), 'strings.xml and 3 other translation files changed and Pricing.tsx changed');
+});
+
+test('the app set\'s Refactor the price calculation changes two code files', () => {
+  assert.equal(summary(commitChanges('app', 'Refactor the price calculation')), '2 code files changed');
+});
+
 test('both vocabularies give the same summary', () => {
   const data = ['a.csv', 'b.xlsx', 'c.csv', 'd.ipynb', 'e.ipynb', 'f.ipynb', 'g.json', 'h.yml', 'i.yaml'].map((path) => change(path));
   const office = ['a.docx', 'b.pdf', 'c.pptx', 'd.pptx', 'e.pptm'].map((path) => change(path));
   const book = commitChanges('book', 'Start the book');
   const recordedSets = [book, commitChanges('data', 'Start the data folder'), commitChanges('office', 'Start the office files')];
-  for (const changes of [...recordedSets, data, office, [change('a.md'), change('b.png'), change('c.js'), change('d.js')], []]) {
+  const app = [commitChanges('app', 'Rename the quote button'), commitChanges('app', 'Friendlier renewal reminder')];
+  const code = ['a.strings', 'b.xcstrings', 'c.strings', 'd.swift', 'e.kt'].map((path) => change(path));
+  for (const changes of [...recordedSets, ...app, data, office, code, [change('a.md'), change('b.png'), change('c.sh'), change('d.sh')], []]) {
     assert.equal(changesSummary(changes, WORDS.plainWords), changesSummary(changes, WORDS.gitTerms));
   }
 });

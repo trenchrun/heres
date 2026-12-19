@@ -1,6 +1,6 @@
 # Rendered comments
 
-Besides diff lines and files, the user comments on what they see in Heres' rendered views: text they select in rendered Markdown or a Reading view, text on a website page, or an element they pin on it. Such a comment has the fields `reviews.md` lists, and these, each absent when it doesn't apply:
+Besides diff lines and files, the user comments on what they see in Heres' rendered views: text they select in rendered Markdown, a Reading view, or a code or translation file's text view, text on a website page, or an element they pin on it. Such a comment has the fields `reviews.md` lists, and these, each absent when it doesn't apply:
 
 - `quote`: the text the user selected, or the pinned element's text, as it reads, whitespace runs as one space. A quote ending in "…" was cut: match the words before it.
 - `side`: the version the user saw. `new` is the version after the change. `old` is the version before it: the text a change removed, or the website's Before page.
@@ -11,6 +11,8 @@ Besides diff lines and files, the user comments on what they see in Heres' rende
 ## Finding the passage
 
 - Search the file for the quote's words, not the quote as a whole: Markdown formatting, links, line breaks or HTML tags may separate them in the source.
+- In a code file, the quote holds the text of string literals or JSX text as Heres shows it: escapes decoded, and each interpolation as its expression, such as `name` for `\(name)` or `${name}`. Texts sharing a line show one per line, so a space separates them in the quote. Search the words between interpolations, and the `lines`, which hold the literal.
+- In a translation file, the quote is the text of one or more rows, with the key when it was selected. `lines` hold the entry.
 - Look on the comment's `side`. Text on `old` is gone from the version after the change: find it in the version before it, and where it stood.
 - `lines` and `diffLines` locate the passage when present. On a page comment, `lines` are the lines of the element's tag in `file`, when Heres found it, without `diffLines`. The file may have changed since the comment: trust the quote's words over the numbers.
 - Without `lines`, find an element by its `html`, the id and classes in its `path`, or its `quote`. A site's script may have made it, so it may not be in the HTML file.
