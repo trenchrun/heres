@@ -1,9 +1,11 @@
-/** Kinds of changed files by extension, the switches that show them by their views, and whether a header offers that view. */
+/** Kinds of changed files by path, the switches that show them by their views, and whether a header offers that view. */
 
+import { languageOf } from './shown-text.js';
 import { MODE_NAMES, isActive } from './tools.js';
+import { translationFormat } from './translations.js';
 import { fill } from './words.js';
 
-/** @typedef {'markdown'|'text'|'image'|'svg'|'table'|'spreadsheet'|'settings'|'notebook'|'word'|'pdf'|'slides'|'other'} Kind */
+/** @typedef {'markdown'|'text'|'image'|'svg'|'table'|'spreadsheet'|'settings'|'notebook'|'word'|'pdf'|'slides'|'code'|'translations'|'other'} Kind */
 
 const KINDS = new Map([
   ...['md', 'markdown', 'mdown', 'mkd', 'mkdn'].map((extension) => [extension, 'markdown']),
@@ -30,6 +32,8 @@ const TOOLS = {
   word: 'wordView',
   pdf: 'pdfView',
   slides: 'slidesView',
+  code: 'shownText',
+  translations: 'translationsView',
 };
 const TYPES = {
   png: 'image/png',
@@ -48,7 +52,7 @@ const TYPES = {
 };
 const NO_VIEW = new Set(['submodule', 'lfs', 'repository']);
 // the kinds whose views read text, which a file git reads as binary doesn't offer, and those whose views read binary files only
-const TEXT_KINDS = new Set(['markdown', 'text', 'table', 'settings', 'notebook']);
+const TEXT_KINDS = new Set(['markdown', 'text', 'table', 'settings', 'notebook', 'code', 'translations']);
 const BINARY_KINDS = new Set(['spreadsheet', 'word', 'pdf', 'slides']);
 // each kind's chooser labels, without and with its view, and title, by key in the words' views group
 const CHOOSERS = {
@@ -63,10 +67,14 @@ const CHOOSERS = {
   word: { off: 'info', on: 'document', title: 'wordTitle' },
   pdf: { off: 'info', on: 'pages', title: 'pdfTitle' },
   slides: { off: 'info', on: 'slides', title: 'slidesTitle' },
+  code: { off: 'code', on: 'text', title: 'codeTitle' },
+  translations: { off: 'lines', on: 'text', title: 'translationsTitle' },
 };
 
-/** The kind of a change's file from its path's extension, ignoring case: the new path, or the old one for a deletion. */
+/** The kind of a change's file from its path, the new one or the old one for a deletion: code, translations, else by extension ignoring case. */
 export function fileKind(change) {
+  if (languageOf(change.path) !== null) return 'code';
+  if (translationFormat(change.path) !== null) return 'translations';
   return KINDS.get(extension(change.path)) ?? 'other';
 }
 

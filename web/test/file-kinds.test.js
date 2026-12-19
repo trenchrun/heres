@@ -27,12 +27,34 @@ test('each extension gives its kind, ignoring case', () => {
 });
 
 test('other extensions, no extension and dotfiles are other', () => {
-  for (const path of ['build.js', 'fonts/serif.woff2', 'README', '.md', 'notes.md.orig', 'docs.md/file']) {
+  for (const path of ['build.sh', 'fonts/serif.woff2', 'README', '.md', 'notes.md.orig', 'docs.md/file']) {
+    assert.equal(fileKind(change(path)), 'other', path);
+  }
+});
+
+test('each code extension gives the code kind, ignoring case', () => {
+  for (const extension of ['js', 'mjs', 'cjs', 'jsx', 'ts', 'mts', 'cts', 'tsx', 'py', 'swift', 'kt', 'kts', 'JS', 'Swift', 'KT']) {
+    assert.equal(fileKind(change(`app/file.${extension}`)), 'code', extension);
+  }
+});
+
+test('Apple strings files, String Catalogs and Android string resources give the translations kind', () => {
+  for (const path of ['ios/de.lproj/Localizable.strings', 'ios/Localizable.xcstrings', 'android/app/src/main/res/values/strings.xml',
+    'android/app/src/main/res/values-de/strings.xml']) {
+    assert.equal(fileKind(change(path)), 'translations', path);
+  }
+});
+
+test('an Android resource file other than strings.xml, or strings.xml outside a values folder in res, is other', () => {
+  for (const path of ['android/app/src/main/res/values/colors.xml', 'android/strings.xml', 'android/app/src/main/values/strings.xml']) {
     assert.equal(fileKind(change(path)), 'other', path);
   }
 });
 
 test('a deletion takes its kind from its old path, and a rename from its new path', () => {
+  assert.equal(fileKind(change('ios/RenewalView.swift', { status: 'D' })), 'code');
+  assert.equal(fileKind(change('android/res/values-de/strings.xml', { status: 'D' })), 'translations');
+  assert.equal(fileKind(change('docs/renewal.md', { status: 'R', oldPath: 'ios/Renewal.swift' })), 'markdown');
   assert.equal(fileKind(change('images/sketch.jpg', { status: 'D' })), 'image');
   assert.equal(fileKind(change('notes.txt', { status: 'R', oldPath: 'notes.md' })), 'text');
   assert.equal(fileKind(change('data/claims.csv', { status: 'D' })), 'table');
@@ -60,6 +82,11 @@ test('a Word document\'s switch is wordView', () => {
 
 test('a slide deck\'s switch is slidesView', () => {
   assert.equal(viewTool('slides'), 'slidesView');
+});
+
+test('a code file\'s switch is shownText, and a translation file\'s translationsView', () => {
+  assert.equal(viewTool('code'), 'shownText');
+  assert.equal(viewTool('translations'), 'translationsView');
 });
 
 test('a PDF\'s switch is pdfView', () => {
@@ -175,7 +202,7 @@ test('a deleted Markdown file and a large one have the chooser', () => {
 
 test('the chooser doesn\'t show for other files, binary prose, submodules, LFS pointers or repositories', () => {
   const on = tools('product', ['renderedMarkdown', 'readingView', 'imageCompare', 'svgCompare']);
-  assert.equal(chooserState(change('build.js'), TEXT, on, WORDS.gitTerms), null);
+  assert.equal(chooserState(change('build.sh'), TEXT, on, WORDS.gitTerms), null);
   for (const state of ['binary', 'submodule', 'lfs', 'repository']) {
     assert.equal(chooserState(change('a.md'), { state }, on, WORDS.gitTerms), null, `markdown ${state}`);
     assert.equal(chooserState(change('a.txt'), { state }, on, WORDS.gitTerms), null, `text ${state}`);
@@ -444,4 +471,61 @@ test('a PDF\'s chooser offers Info or Details, and Pages', () => {
 test('the chooser doesn\'t show for a PDF git reads as text or a Git LFS pointer', () => {
   const on = tools('product', ['pdfView']);
   for (const state of ['text', 'large', 'lfs']) assert.equal(chooserState(change('marketing/brochure.pdf'), { state }, on, WORDS.gitTerms), null, state);
+});
+
+test('code and translation files offer their views as text does, but not as binary, a Git LFS pointer, a submodule or a repository', () => {
+  for (const kind of ['code', 'translations']) {
+    for (const state of ['text', 'large', 'empty', 'modeOnly', 'unchangedRename']) assert.equal(offersView(kind, { state }), true, `${kind} ${state}`);
+    for (const state of ['binary', 'submodule', 'lfs', 'repository']) assert.equal(offersView(kind, { state }), false, `${kind} ${state}`);
+  }
+});
+
+test('a code file\'s chooser offers Diff and Text in git terms, and Code and Text in plain words', () => {
+  assert.deepEqual(chooserState(change('web/src/Pricing.tsx'), TEXT, tools('engineering', ['shownText']), WORDS.gitTerms), {
+    tool: 'shownText',
+    on: true,
+    options: [
+      { on: false, label: 'Diff' },
+      { on: true, label: 'Text' },
+    ],
+    title: 'Code files show this way in Engineering mode.',
+  });
+  assert.deepEqual(chooserState(change('ios/RenewalView.swift'), { state: 'large' }, tools('product'), WORDS.plainWords), {
+    tool: 'shownText',
+    on: false,
+    options: [
+      { on: false, label: 'Code' },
+      { on: true, label: 'Text' },
+    ],
+    title: 'Code files show this way in Product mode.',
+  });
+});
+
+test('a translation file\'s chooser offers Diff or Lines, and Text', () => {
+  assert.deepEqual(chooserState(change('ios/Localizable.xcstrings'), TEXT, tools('engineering'), WORDS.gitTerms), {
+    tool: 'translationsView',
+    on: false,
+    options: [
+      { on: false, label: 'Diff' },
+      { on: true, label: 'Text' },
+    ],
+    title: 'Translation files show this way in Engineering mode.',
+  });
+  const strings = change('android/app/src/main/res/values-de/strings.xml', { status: 'D' });
+  assert.deepEqual(chooserState(strings, TEXT, tools('product', ['translationsView']), WORDS.plainWords), {
+    tool: 'translationsView',
+    on: true,
+    options: [
+      { on: false, label: 'Lines' },
+      { on: true, label: 'Text' },
+    ],
+    title: 'Translation files show this way in Product mode.',
+  });
+});
+
+test('the chooser doesn\'t show for a code or translation file git reads as binary, such as a UTF-16 strings file, or a Git LFS pointer', () => {
+  const on = tools('product', ['shownText', 'translationsView']);
+  for (const path of ['ios/RenewalView.swift', 'ios/en.lproj/Localizable.strings']) {
+    for (const state of ['binary', 'lfs']) assert.equal(chooserState(change(path), { state }, on, WORDS.gitTerms), null, `${path} ${state}`);
+  }
 });

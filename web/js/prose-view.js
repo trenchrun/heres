@@ -1,4 +1,4 @@
-/** Rendered Markdown and Reading view: draws a prose model as a document with its changes marked inline, its folds, and its cards under or beside blocks. */
+/** Draws a prose model as a document, such as rendered Markdown or a code file's shown text, with its changes marked inline, folds and cards. */
 
 import { placeholderReason } from './image-compare.js';
 import { changesOf, stackCards } from './prose-comments.js';
@@ -14,6 +14,9 @@ const NOT_TEXT = '.prose-mark, .prose-image, .prose-placeholder, .prose-code-inf
 // the words a side leaves out of a changed block
 const OTHER_SIDE = { new: 'del.prose-delete', old: 'ins.prose-insert' };
 const NO_COMMENTS = { top: [], beside: [] };
+// a document's class by its kind, where `prose-<kind>` would name another element, and the kinds whose folds count texts
+const DOC_CLASSES = { code: 'prose-shown-text' };
+const SHOWN_TEXT_KINDS = new Set(['code', 'translations']);
 
 /** Draws a prose model in `root` and returns the view's controls; callbacks get an opened fold's rows, a clicked quote's key and a change's action. */
 export function createProseView(root, { onToggleFold = () => {}, onPickComment = () => {}, onChangeAction = () => {} } = {}) {
@@ -51,7 +54,7 @@ export function createProseView(root, { onToggleFold = () => {}, onPickComment =
   }
 
   return {
-    /** Draws a prose model of a `markdown`, `text` or `word` document with its cards, highlights, marked quotes, opened folds, images and change actions. */
+    /** Draws a prose model of a `docKind` document, such as `markdown` or `code`, with its cards, highlights, quotes, folds, images and change actions. */
     show({
       prose,
       docKind,
@@ -132,9 +135,10 @@ function documentNode(
   { docKind, words, plain, top = [], cards = new Map(), beside = new Set(), highlight = new Set(), openRows, onToggleFold, loadImage, changes = null },
 ) {
   const indices = new Map(prose.items.map((item, at) => [item, at]));
-  const doc = element('div', `prose-document prose-${docKind}`);
+  const doc = element('div', `prose-document ${DOC_CLASSES[docKind] ?? `prose-${docKind}`}`);
   if (top.length > 0) doc.append(cardsBlock(top, 'diff-notes-top'));
-  const builder = documentBuilder(doc, { words, plain, cards, beside, highlight, onToggleFold, loadImage, changes });
+  const foldLabel = SHOWN_TEXT_KINDS.has(docKind) ? words.views.foldTexts : words.views.fold;
+  const builder = documentBuilder(doc, { words, plain, cards, beside, highlight, onToggleFold, loadImage, changes, foldLabel });
   for (const item of foldItems(prose.items, openRows)) {
     if (item.kind === 'fold') builder.fold(item);
     else builder.leaf(item, indices.get(item));
@@ -143,7 +147,7 @@ function documentNode(
 }
 
 // appends leaves and folds to `doc`, opening and closing the quotes, lists, items and tables that hold them; `blocks` holds each item's cards block
-function documentBuilder(doc, { words, plain, cards, beside, highlight, onToggleFold, loadImage, changes }) {
+function documentBuilder(doc, { words, plain, cards, beside, highlight, onToggleFold, loadImage, changes, foldLabel }) {
   // the open containers, outermost first: the container, the side its object comes from, and the element holding its children
   const stack = [];
   const parent = () => stack.at(-1)?.node ?? doc;
@@ -296,7 +300,7 @@ function documentBuilder(doc, { words, plain, cards, beside, highlight, onToggle
         if (item?.type === 'item') count(list, item);
       }
     }
-    const button = element('button', 'prose-fold', fill(words.views.fold, { count: items.length }));
+    const button = element('button', 'prose-fold', fill(foldLabel, { count: items.length }));
     button.addEventListener('click', () => onToggleFold(items.flatMap((item) => item.rows)));
     const holder = parent();
     if (list?.container.type === 'table') {

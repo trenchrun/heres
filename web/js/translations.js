@@ -36,7 +36,15 @@ export class TranslationError extends Error {
 
 /** A translation file's texts as table rows, one per text, in source order; throws TranslationError. */
 export function translationLeaves(text, path) {
-  switch (translationFormat(path)) {
+  const rows = formatRows(text, translationFormat(path));
+  // one table holds the file's rows, so the prose view draws them as one
+  const table = { type: 'table', align: (rows[0]?.cells ?? []).map(() => null) };
+  for (const leaf of rows) leaf.containers = [table];
+  return rows;
+}
+
+function formatRows(text, format) {
+  switch (format) {
     case 'strings':
       return stringsRows(text);
     case 'catalog':
@@ -49,7 +57,7 @@ export function translationLeaves(text, path) {
 }
 
 function row(cells, lines) {
-  return { type: 'row', header: false, cells, containers: [{ type: 'table', align: cells.map(() => null) }], lines };
+  return { type: 'row', header: false, cells, containers: [], lines };
 }
 
 function keyCell(key) {

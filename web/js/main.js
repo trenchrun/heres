@@ -122,16 +122,17 @@ import { readWorkbook, WorkbookError } from './workbook.js';
 import { createWorktreesView } from './worktrees-view.js';
 
 const SHARE_DELAY = 300;
-// the largest whole-file patches, in characters, that a document's view, the Table view, the Settings view and the Notebook view render
+// the largest whole-file patches, in characters, that a document's view or Shown text, the Table view or the Translations view, the Settings
+// view and the Notebook view render
 const MAX_PROSE_SIZE = 1024 * 1024;
 const MAX_TABLE_SIZE = 4 * 1024 * 1024;
 const MAX_SETTINGS_SIZE = 1024 * 1024;
 const MAX_NOTEBOOK_SIZE = 10 * 1024 * 1024;
 const LINES = { kind: 'lines' };
-// the kinds shown as documents, by their whole-file patches like tables, settings and notebooks, and as images, by their sides' content like
-// workbooks
+// the kinds shown as documents, by their whole-file patches like code, translations, tables, settings and notebooks, and as images, by their
+// sides' content like workbooks
 const DOCUMENTS = new Set(['markdown', 'text']);
-const WHOLE_FILE = new Set([...DOCUMENTS, 'table', 'settings', 'notebook']);
+const WHOLE_FILE = new Set([...DOCUMENTS, 'code', 'translations', 'table', 'settings', 'notebook']);
 const IMAGES = new Set(['image', 'svg']);
 // the file views whose selected text comments on one of their units, as `unit-comments.js` decides
 const UNIT_VIEWS = new Set(['settings', 'notebook', 'slides', 'pdf']);
@@ -656,10 +657,21 @@ async function viewedDiff(shown, kind, at, rawSize, loadHunks) {
   if (kind === 'table') return tableView(shown, rawSize, loadHunks);
   if (kind === 'settings') return settingsView(shown, rawSize, loadHunks);
   if (kind === 'notebook') return notebookView(shown, at, rawSize, loadHunks);
+  if (kind === 'code' || kind === 'translations') return shownTextView(shown, kind, rawSize, loadHunks);
   const prose = rawSize <= MAX_PROSE_SIZE ? proseDiff(shown.file, kind) : { whole: false };
   const loadImage = kind === 'markdown' ? markdownImages(shown.change, at) : null;
   if (prose.whole) return { ...shown, view: { kind: 'prose', prose, docKind: kind, loadImage } };
   return { ...(await loadHunks()), view: { kind: 'lines', tooLong: true } };
+}
+
+// a code file renders its shown texts when its whole-file patch is at most 1 MiB, and a translation file its rows at most 4 MiB, when the patch
+// holds the whole file and, for translations, both sides read; else its patch shows with hunks and the fallback line
+async function shownTextView(shown, kind, rawSize, loadHunks) {
+  const limit = kind === 'code' ? MAX_PROSE_SIZE : MAX_TABLE_SIZE;
+  const prose = rawSize <= limit ? proseDiff(shown.file, kind, shown.change.path) : { whole: false };
+  if (!prose.whole) return { ...(await loadHunks()), view: { kind: 'lines', tooLong: true } };
+  if (prose.error !== undefined) return { ...(await loadHunks()), view: { kind: 'lines', unreadableTranslations: prose.error } };
+  return { ...shown, view: { kind: 'prose', prose, docKind: kind, loadImage: null } };
 }
 
 // an image while git reads it as binary, or an SVG while it reads as text, shows its sides' content; `working` is the working side's size

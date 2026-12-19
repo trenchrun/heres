@@ -52,6 +52,17 @@ test('a row is a table row of a code key cell and a text cell, aligned by nothin
   });
 });
 
+test('a file\'s rows share one table, as a Markdown table\'s do', () => {
+  for (const [text, path] of [
+    ['"a" = "A";\n"b" = "B";', STRINGS],
+    ['{"sourceLanguage": "en", "strings": {"a": {}, "b": {}}}', CATALOG],
+    ['<resources><string name="a">A</string><string name="b">B</string></resources>', ANDROID],
+  ]) {
+    const [first, second] = translationLeaves(text, path);
+    assert.equal(first.containers[0], second.containers[0], path);
+  }
+});
+
 test('a strings file\'s keys and values are quoted or bare words', () => {
   assert.deepEqual(rows('"title" = "Time to renew";\nquote_button = Quote;\n"a.b-c/d:e$f+g" = "1";\n', STRINGS), [
     ['`title`', 'Time to renew', [1, 1]], ['`quote_button`', 'Quote', [2, 2]], ['`a.b-c/d:e$f+g`', '1', [3, 3]],

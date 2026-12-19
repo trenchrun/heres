@@ -78,6 +78,12 @@ export function wholeSides(file) {
   return { old: whole(sides.old), new: whole(sides.new) };
 }
 
+/** What a view shows in place of a model's items: 'none' when it has none, 'unchanged' when none changed, else null. */
+export function emptyState(items) {
+  if (items.length === 0) return 'none';
+  return items.every((item) => item.kind === 'unchanged') ? 'unchanged' : null;
+}
+
 /** Folds the unchanged stretches more than two blocks from a change, keeping open each block that shows one of the rows in `keep` or is in `held`. */
 export function foldItems(items, keep = [], held = new Set()) {
   if (items.every((item) => item.kind === 'unchanged')) return items;

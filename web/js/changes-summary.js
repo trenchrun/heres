@@ -16,6 +16,8 @@ const GROUPS = {
   settings: 'settingsFiles',
   image: 'images',
   svg: 'images',
+  code: 'otherFiles',
+  translations: 'otherFiles',
   other: 'otherFiles',
 };
 // the groups that name their files, as documents do

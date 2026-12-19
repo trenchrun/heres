@@ -34,6 +34,8 @@ export const TOOL_NAMES = {
   wordView: 'Word view',
   pdfView: 'PDF view',
   slidesView: 'Slides view',
+  shownText: 'Shown text',
+  translationsView: 'Translations view',
   sitePreview: 'Website preview',
   workingState: 'Working state',
   uncommitted: 'Uncommitted',

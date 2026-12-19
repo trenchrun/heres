@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { findPatch, parsePatch } from '../js/diff-parse.js';
-import { foldItems, itemOfRow, leafDiff, leafKey, proseDiff, wholeSides } from '../js/prose-diff.js';
+import { emptyState, foldItems, itemOfRow, leafDiff, leafKey, proseDiff, wholeSides } from '../js/prose-diff.js';
 import { textPatch } from '../js/text-patch.js';
 import { loadFixtures, recordedDiff } from './helpers.js';
 
@@ -499,6 +499,18 @@ test('the price refactor\'s code files have every text unchanged', () => {
 test('the book\'s build script, without shown text, has no items', () => {
   const { diff } = recordedDiff(book, 'Speed up the build script', 'build.js', { full: true });
   assert.deepEqual(proseDiff(findPatch(parsePatch(diff), 'build.js'), 'code', 'build.js'), { whole: true, status: 'changed', items: [] });
+});
+
+test('emptyState is none without items, unchanged when every item is, else null', () => {
+  const { diff } = recordedDiff(book, 'Speed up the build script', 'build.js', { full: true });
+  const build = proseDiff(findPatch(parsePatch(diff), 'build.js'), 'code', 'build.js');
+
+  assert.deepEqual(
+    [build, appProse('Refactor the price calculation', 'web/src/api.ts'), appProse('Rename the quote button', 'web/src/Pricing.tsx')].map(
+      (prose) => emptyState(prose.items),
+    ),
+    ['none', 'unchanged', null],
+  );
 });
 
 test('a translation side that can\'t be read gives the first failing side, its reason and its line', () => {
