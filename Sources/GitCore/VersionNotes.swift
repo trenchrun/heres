@@ -235,7 +235,7 @@ public enum VersionNotes {
         return deleted
     }
 
-    private static func commitFolder(_ commit: CommitHash, in repository: URL) -> URL {
+    static func commitFolder(_ commit: CommitHash, in repository: URL) -> URL {
         repository.appendingPathComponent(commit.value, isDirectory: true)
     }
 

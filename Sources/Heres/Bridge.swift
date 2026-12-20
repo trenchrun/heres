@@ -14,7 +14,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     enum Event {
         case refresh, shown, workingTree, focusSearch, toggleDiffLayout, toggleUncommitted, toggleWebsite, fetch, pull, getLatest, navigate, sendSelection
         case previousNote, nextNote, replies, addComment, sendReview, previousComment, nextComment, agentStatus, cleanUp, switchBranch, newBranch, modeChanged
-        case keptVersionsChanged, copyMessage
+        case keptVersionsChanged, copyMessage, versionNotes
         case preview(PreviewEvent), previewMark(PreviewSide, PreviewMessage)
     }
 
@@ -42,6 +42,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     private var chosenMenuItem: String?
     private var isClosed = false
     private let screenshotsFolder: URL
+    private let versionNotesFolder: URL
     private var screenshots = ScreenshotLedger()
     private var undoEntry: (id: String, undo: UndoGetBack)?
     private var savedFiles: [String: URL] = [:]
@@ -53,9 +54,11 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         client: GitClient, selections: SelectionStore, agentStatus: AgentStatusStore, modes: ModeStore, keeper: VersionKeeper, fetchOnOpen: Bool,
         defaults: UserDefaults = .standard,
         screenshotsFolder: URL = Screenshots.folder(besides: SelectionSnapshot.fileURL),
+        versionNotesFolder: URL = VersionNotes.folder(besides: SelectionSnapshot.fileURL),
         showWorktree: @escaping @MainActor (String, WorktreeOpen?) async -> BridgeReply, readWorktrees: @escaping @MainActor () -> Void
     ) {
         self.screenshotsFolder = screenshotsFolder
+        self.versionNotesFolder = versionNotesFolder
         self.client = client
         self.pdfs = PDFReader(client: client)
         self.selections = selections
@@ -113,6 +116,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         case .newBranch: ["type": "command", "name": "newBranch"]
         case .modeChanged: ["type": "modeChanged"]
         case .keptVersionsChanged: ["type": "keptVersionsChanged"]
+        case .versionNotes: ["type": "versionNotes"]
         case .preview(let event):
             [
                 "type": "preview", "side": event.side.rawValue, "state": event.state.rawValue, "address": event.address ?? NSNull(),
@@ -290,6 +294,8 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
                 if case .failure(_, let text) = BridgeReply(error) { message = text }
                 return .failure(code: "modesFailed", message: message)
             }
+        case .versionNotes(let request):
+            return BridgeReply.versionNotes(request, commonDir: client.repo.commonDir, in: versionNotesFolder)
         case .preview(let request):
             guard let preview else { return Self.windowClosed }
             preview.show(request)

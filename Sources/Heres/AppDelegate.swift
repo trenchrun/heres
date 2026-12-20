@@ -8,6 +8,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private static let repliesFolder = ReviewReplies.folder(besides: SelectionSnapshot.fileURL)
     private static let settingsFile = AgentSettings.fileURL(besides: SelectionSnapshot.fileURL)
     private static let screenshotsFolder = Screenshots.folder(besides: SelectionSnapshot.fileURL)
+    private static let versionNotesFolder = VersionNotes.folder(besides: SelectionSnapshot.fileURL)
     private static let teamID = UpdateChecker.runningTeamID()
 
     private var windows: [RepoKey: RepoWindowController] = [:]
@@ -17,6 +18,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     )
     private let agentStatus = AgentStatusStore(folder: AgentSession.folder(besides: SelectionSnapshot.fileURL), settingsFile: AppDelegate.settingsFile)
     private let modes = ModeStore(fileURL: ModeSettings.fileURL(besides: SelectionSnapshot.fileURL))
+    private var versionNotesWatcher: VersionNotesWatcher?
     private lazy var keeper = VersionKeeper(
         keptFile: KeptFolders.fileURL(besides: SelectionSnapshot.fileURL), histories: FolderHistory.folderURL,
         runner: { () throws(GitError) -> GitRunner in GitRunner(git: try GitLocator.find(), environment: ProcessInfo.processInfo.environment) },
@@ -52,6 +54,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             for key in keys { self?.windows[key]?.keptVersionsChanged() }
         }
         agentStatus.start()
+        watchVersionNotes()
         modes.onChange = { [weak self] in self?.modesChanged() }
         // a window that becomes main while the app is inactive, as when opened in the background, leaves NSApp.mainWindow nil until activation
         for name in [NSWindow.didBecomeMainNotification, NSApplication.didBecomeActiveNotification] {
@@ -306,6 +309,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func modesChanged() {
         for window in windows.values { window.modeChanged() }
         MainMenu.updateToolItems()
+    }
+
+    private func watchVersionNotes() {
+        do {
+            try FileManager.default.createDirectory(at: Self.versionNotesFolder, withIntermediateDirectories: true)
+        } catch {
+            NSLog("Heres couldn't create %@ to watch the notes agents keep: %@", Self.versionNotesFolder.path, error.localizedDescription)
+            return
+        }
+        let watcher = VersionNotesWatcher(folder: Self.versionNotesFolder) { [weak self] change in self?.versionNotesChanged(change) }
+        guard watcher.start() else {
+            NSLog("Heres couldn't watch %@ for the notes agents keep.", Self.versionNotesFolder.path)
+            return
+        }
+        versionNotesWatcher = watcher
+    }
+
+    private func versionNotesChanged(_ change: VersionNotesChange) {
+        for (key, window) in windows {
+            if case .repositories(let ids) = change, !ids.contains(KeptVersions.folderID(key)) { continue }
+            window.versionNotesChanged()
+        }
     }
 
     private func agentStatusChanged(_ keys: Set<RepoKey>) {

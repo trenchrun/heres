@@ -1,7 +1,10 @@
+import CoreGraphics
 import Foundation
 import GitCore
+import ImageIO
 import PDFPages
 import RepoBuilder
+import UniformTypeIdentifiers
 
 let usage = """
     Usage: make-fixtures
@@ -10,8 +13,8 @@ let usage = """
                default settings into settings.json, the modes replies into modes.json, the website repo into
                website.json, the book repo into book.json, its note set into book-notes.json, the data repo into
                data.json, its note set into data-notes.json, the office repo into office.json, its note set into
-               office-notes.json, the app repo into app.json, its note set into app-notes.json, and the folder without
-               git, read through its history, into folder.json.
+               office-notes.json, the app repo with its kept notes into app.json, its note set into app-notes.json, and
+               the folder without git, read through its history, into folder.json.
            make-fixtures --from <repo> [--commits <n>] [--name <name>]
                Records a repo's refs, log and newest n commits (default 200) into web/dev-fixtures/<name>.json,
                named after the repo's folder by default.
@@ -77,14 +80,16 @@ final class Recorder {
     private let name: String
     private let root: String
     private let paths: [(real: String, recorded: String)]
+    private let versionNotes: URL?
     private var entries: [String: Entry] = [:]
     private(set) var failures: [String] = []
     /// The fingerprints of the pages whose drawing is recorded.
     var drawnPages: Set<String> = []
 
-    /// Records from a client at `root`, `/fixtures/<name>` by default, writing each real folder path in `paths` as its mapped path in the replies.
-    init(client: GitClient, name: String, root: String? = nil, paths: [String: String] = [:]) {
+    /// Records from a client at `root`, `/fixtures/<name>` by default, mapping the real folder paths in `paths`, and kept notes from `versionNotes`.
+    init(client: GitClient, name: String, root: String? = nil, paths: [String: String] = [:], versionNotes: URL? = nil) {
         self.client = client
+        self.versionNotes = versionNotes
         self.pdfs = PDFReader(client: client)
         self.name = name
         self.root = root ?? "/fixtures/\(name)"
@@ -116,6 +121,9 @@ final class Recorder {
             reply = await BridgeReply.run(gitRequest, on: client)
         case .pdf, .pdfPage:
             reply = await pdfs.reply(to: request)
+        case .versionNotes(let notesRequest):
+            guard let versionNotes else { throw ToolError(description: "\(kind) reads a version notes store, which this recording has none of.") }
+            reply = recordingPaths(inData: BridgeReply.versionNotes(notesRequest, commonDir: client.repo.commonDir, in: versionNotes))
         case .prefs, .setPrefs, .copyText, .takeNavigation, .showWorktree, .setSelection, .sendSelection, .setReview, .sendReview, .takeReplies, .contextMenu,
              .revealInFinder, .link, .agentStatus, .takeAutoFetch, .mode, .setTool, .preview, .previewCommand, .chooseSiteFolder, .screenshot,
              .discardScreenshots, .copyScreenshots, .previewPinMode, .previewPins, .revealSaved, .keptVersions, .setKeptVersions:
@@ -681,17 +689,26 @@ func recordApp() async throws {
     defer { try? repo.remove() }
     let client = try await isolatedClient(repo)
     let root = URL(fileURLWithPath: client.repo.root)
-    let recorder = Recorder(client: client, name: "app", paths: [root.path: "/fixtures/app", root.deletingLastPathComponent().path: "/fixtures"])
+    let store = FileManager.default.temporaryDirectory.appendingPathComponent("heres-app-notes-\(UUID().uuidString)", isDirectory: true)
+    defer { try? FileManager.default.removeItem(at: store) }
+    let paths = [
+        root.path: "/fixtures/app", root.deletingLastPathComponent().path: "/fixtures",
+        VersionNotes.repositoryFolder(commonDir: client.repo.commonDir, in: store).path: "/fixtures/version-notes/app",
+    ]
+    let recorder = Recorder(client: client, name: "app", paths: paths, versionNotes: store)
 
     try await recorder.record("repoInfo")
     try await recorder.record("refs")
     try await recorder.record("tracks")
     for full in [false, true] { try await recorder.record("worktrees", ["full": .bool(full)]) }
-    let all = try commits(try await recorder.record("log", ["scope": .string("all")]))
+    let log = try await recorder.record("log", ["scope": .string("all")])
+    let all = try commits(log)
     for commit in all { try await recordCommit(commit, with: recorder) }
     try await recordUncommitted(with: recorder)
     // an empty listing, which Product mode's timeline reads
     try await recorder.record("versions")
+    try await keepAppNotes(in: store, client: client, log: log)
+    try await recordVersionNotes(with: recorder)
 
     guard recorder.failures.isEmpty else {
         throw ToolError(description: "Requests failed on the app repo:\n" + recorder.failures.joined(separator: "\n"))
@@ -706,6 +723,116 @@ func recordApp() async throws {
         return commit.hash
     }), to: notesFile)
     print("Wrote \(notesFile.path)")
+}
+
+/// Keeps the app repo's mock note sets in `store`: two with drawn screenshots and an unreadable one, on commits found by subject in `log`.
+func keepAppNotes(in store: URL, client: GitClient, log: [String: JSONValue]?) async throws {
+    guard case .string(let output) = log?["log"] else { throw ToolError(description: "The log reply has no log output.") }
+    let fields = output.split(separator: "\0", omittingEmptySubsequences: false)
+    func commit(_ subject: String) throws -> (hash: CommitHash, keptAt: Date) {
+        // groups of 7 fields: the hash first, the author time fifth and the subject sixth
+        guard let at = stride(from: 0, to: fields.count - 6, by: 7).first(where: { fields[$0 + 5] == subject }), let time = Double(fields[at + 4]) else {
+            throw ToolError(description: "The app repo's log has no commit \"\(subject)\".")
+        }
+        return (try CommitHash(String(fields[at])), Date(timeIntervalSince1970: time + 60))
+    }
+    let repository = RepoKey(root: client.repo.commonDir).path
+    let reminder = try commit("Friendlier renewal reminder"), german = try commit("Add German translations")
+
+    let remindersPath = try RepoPath("server/reminders.py")
+    guard let encoded = try await client.run(.content(at: reminder.hash, path: remindersPath)).outputs["content"],
+          let content = Data(base64Encoded: encoded)
+    else {
+        throw ToolError(description: "The content reply of server/reminders.py has no content.")
+    }
+    let subject = "Good news: you can renew your pet's cover"
+    let lines = String(decoding: content, as: UTF8.self).split(separator: "\n", omittingEmptySubsequences: false)
+    guard let line = lines.firstIndex(where: { $0.contains(subject) }) else {
+        throw ToolError(description: "server/reminders.py has no line with the reminder's subject.")
+    }
+    let email = """
+        An example reminder email, for a customer whose dog is Biscuit:
+
+        ```
+        Subject: \(subject)
+
+        Good news: Biscuit can stay covered for another year. Renew by 14 March and nothing changes.
+        ```
+        """
+    let reminderSet = try VersionNoteSet(
+        id: UUID(uuidString: "5E0C1A2B-3D4F-4A6B-8C9D-0E1F2A3B4C5D")!, repository: repository, commit: reminder.hash, time: reminder.keptAt,
+        title: "Renewal reminder", notes: [
+            VersionNote(file: nil, lines: nil, text: "The reminder now leads with the good news and asks before renewing.", image: .png),
+            VersionNote(file: remindersPath, lines: LineRange(side: .new, start: line + 1, end: line + 1), text: email, image: nil),
+            VersionNote(file: nil, lines: nil, text: "Checks: the 12 reminder tests pass.", image: nil),
+        ])
+    try VersionNotes.keep(reminderSet, images: [0: try drawnScreen(header: (0.05, 0.45, 0.45), button: (0.15, 0.6, 0.3))], in: store)
+    let germanSet = try VersionNoteSet(
+        id: UUID(uuidString: "9A8B7C6D-5E4F-4A3B-9C2D-1E0F9A8B7C6D")!, repository: repository, commit: german.hash, time: german.keptAt, title: nil,
+        notes: [VersionNote(file: nil, lines: nil, text: "The renewal screen in German.", image: .png)])
+    try VersionNotes.keep(germanSet, images: [0: try drawnScreen(header: (0.25, 0.2, 0.55), button: (0.85, 0.45, 0.1))], in: store)
+
+    // a set a later Heres wrote, which this one reads as unreadable
+    let later = #"{"version": 2, "repository": "/fixtures/app/.git", "commit": "\#(reminder.hash.value)", "time": 0, "notes": [{"text": "x"}]}"#
+    let laterFile = VersionNotes.repositoryFolder(commonDir: repository, in: store).appendingPathComponent(reminder.hash.value, isDirectory: true)
+        .appendingPathComponent("2C3D4E5F-6A7B-4C8D-9E0F-1A2B3C4D5E6F.json", isDirectory: false)
+    try Data(later.utf8).write(to: laterFile)
+}
+
+/// Records the version notes marks, each marked commit's sets and each image of their readable sets.
+@MainActor
+func recordVersionNotes(with recorder: Recorder) async throws {
+    guard case .array(let marks) = try await recorder.record("versionNoteMarks")?["marks"] else {
+        throw ToolError(description: "The versionNoteMarks reply has no marks.")
+    }
+    for case .object(let mark) in marks {
+        guard case .string(let commit) = mark["commit"] else { throw ToolError(description: "A version notes mark has no commit.") }
+        guard case .array(let sets) = try await recorder.record("versionNotes", ["commit": .string(commit)])?["sets"] else {
+            throw ToolError(description: "The versionNotes reply of \(commit) has no sets.")
+        }
+        for case .object(let set) in sets {
+            guard case .string(let id) = set["id"], case .array(let notes) = set["notes"] else { continue }
+            for case .object(let note) in notes {
+                guard case .object(let image) = note["image"], case .string(let name) = image["name"] else { continue }
+                try await recorder.record("versionNoteImage", ["commit": .string(commit), "set": .string(id), "name": .string(name)])
+            }
+        }
+    }
+}
+
+/// A 390×844 PNG of a phone screen drawn as shapes only: a header bar, bars standing for lines of text, and a button, in the given RGB colors.
+func drawnScreen(header: (Double, Double, Double), button: (Double, Double, Double)) throws -> Data {
+    let width = 390, height = 844
+    guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+          let context = CGContext(
+              data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+          )
+    else {
+        throw ToolError(description: "A drawing context for a screenshot couldn't be made.")
+    }
+    // whole-pixel rectangles without antialiasing, so every run draws the same pixels
+    context.setShouldAntialias(false)
+    func fill(_ color: (Double, Double, Double), _ x: Int, _ top: Int, _ w: Int, _ h: Int) {
+        context.setFillColor(red: color.0, green: color.1, blue: color.2, alpha: 1)
+        context.fill(CGRect(x: x, y: height - top - h, width: w, height: h))
+    }
+    fill((1, 1, 1), 0, 0, width, height)
+    fill(header, 0, 0, width, 120)
+    fill((1, 1, 1), 24, 70, 180, 22)
+    let text = (0.78, 0.8, 0.82)
+    for (index, length) in [320, 300, 250, 330, 180].enumerated() { fill(text, 24, 170 + index * 40, length, 16) }
+    for (index, length) in [300, 270].enumerated() { fill(text, 24, 420 + index * 40, length, 16) }
+    fill(button, 24, 720, width - 48, 56)
+    fill((1, 1, 1), 135, 741, 120, 14)
+
+    guard let image = context.makeImage() else { throw ToolError(description: "A screenshot couldn't be drawn.") }
+    let data = NSMutableData()
+    guard let destination = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil) else {
+        throw ToolError(description: "A PNG encoder couldn't be made.")
+    }
+    CGImageDestinationAddImage(destination, image, nil)
+    guard CGImageDestinationFinalize(destination) else { throw ToolError(description: "A screenshot couldn't be encoded as a PNG.") }
+    return data as Data
 }
 
 /// Records the folder without git's history: its versions, each one's changes against the version before, and the unsaved changes.

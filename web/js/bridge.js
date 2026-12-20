@@ -236,6 +236,7 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay, connectD
   const worktreesError = query.has('worktreesError');
   const menuChoice = query.get('menu');
   const screenshotError = query.has('screenshotError');
+  const versionNoteImageError = query.has('versionNoteImageError');
   // whether the repository keeps versions: ?keptVersions=off, else on, until setKeptVersions changes it
   let keepsVersions = query.get('keptVersions') !== 'off';
   const keptVersionsFailure = query.has('keptVersionsFailure') ? KEPT_VERSIONS_FAILURE : null;
@@ -398,7 +399,9 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay, connectD
     // a page's drawing replays at any width, scaled to its place
     const key = requestKey(kind, kind === 'pdfPage' ? { ...params, width: RECORDED_PAGE_WIDTH } : params);
     const editedReply = WORKING_TREE_KINDS.has(kind) ? edited?.get(key) : undefined;
-    const reply = editedReply ?? (await replies).get(key) ?? failure('notRecorded', `No recorded reply for ${key}.`);
+    if (kind === 'versionNoteImage' && versionNoteImageError) return imageGone(set, params);
+    const reply = editedReply ?? (await replies).get(key) ?? unrecordedVersionNotes(kind, set, params)
+      ?? failure('notRecorded', `No recorded reply for ${key}.`);
     // ?clean keeps the recorded HEAD and drops every change against it; changes against a base replay as recorded
     if (kind === 'uncommitted' && clean && params.base == null && reply.ok) {
       return { ok: true, data: { head: reply.data.head, status: '', diffIndex: '' } };
@@ -406,6 +409,17 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay, connectD
     return reply;
   };
   return answer;
+}
+
+function unrecordedVersionNotes(kind, set, params) {
+  if (kind === 'versionNoteMarks') return { ok: true, data: { marks: [] } };
+  if (kind === 'versionNotes') return { ok: true, data: { sets: [] } };
+  if (kind === 'versionNoteImage') return imageGone(set, params);
+  return undefined;
+}
+
+function imageGone(set, { commit, name }) {
+  return failure('imageGone', `The picture is gone: /fixtures/version-notes/${set}/${commit}/${name} was deleted.`);
 }
 
 async function loadReplies(location, set, fetch) {

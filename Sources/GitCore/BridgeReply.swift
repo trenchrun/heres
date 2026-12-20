@@ -98,6 +98,54 @@ public enum BridgeReply: Sendable, Equatable {
         return .success(["saved": .string(saved.id), "name": .string(saved.name)])
     }
 
+    /// Answers a version notes request from the store in `folder` for the repository with `commonDir`.
+    public static func versionNotes(_ request: VersionNotesRequest, commonDir: String, in folder: URL) -> BridgeReply {
+        switch request {
+        case .marks:
+            return .success(["marks": .array(VersionNotes.marks(commonDir: commonDir, in: folder).map { mark in
+                .object([
+                    "commit": .string(mark.commit.value), "notes": .number(Double(mark.notes)), "images": .number(Double(mark.images)),
+                    "unreadable": .number(Double(mark.unreadable)),
+                ])
+            })])
+        case .sets(let commit):
+            let commitFolder = VersionNotes.commitFolder(commit, in: VersionNotes.repositoryFolder(commonDir: commonDir, in: folder))
+            return .success(["sets": .array(VersionNotes.sets(commit: commit, commonDir: commonDir, in: folder).map { read in
+                switch read {
+                case .set(let set): coded(set, in: commitFolder)
+                case .unreadable(let id, let message): .object(["id": .string(id), "error": .string(message)])
+                }
+            })])
+        case .image(let commit, let set, let name):
+            do throws(GitError) {
+                let image = try VersionNotes.image(commit: commit, set: set, name: name, commonDir: commonDir, in: folder)
+                return .success(["type": .string(image.kind.mimeType), "content": .string(image.data.base64EncodedString())])
+            } catch {
+                return BridgeReply(error)
+            }
+        }
+    }
+
+    private static func coded(_ set: VersionNoteSet, in commitFolder: URL) -> JSONValue {
+        var object: [String: JSONValue] = [
+            "id": .string(set.id.uuidString), "time": .number(set.time.timeIntervalSince1970),
+            "notes": .array(set.notes.indices.map { index in
+                let note = set.notes[index]
+                var coded = place(commit: nil, uncommitted: false, base: nil, file: note.file, lines: note.lines)
+                coded["text"] = .string(note.text)
+                if let kind = note.image, let name = set.imageName(at: index) {
+                    let url = commitFolder.appendingPathComponent(name, isDirectory: false)
+                    // a missing image's size is 0; reading it fails with `imageGone`
+                    let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
+                    coded["image"] = .object(["name": .string(name), "type": .string(kind.mimeType), "size": .number(Double(size))])
+                }
+                return .object(coded)
+            }),
+        ]
+        if let title = set.title { object["title"] = .string(title) }
+        return .object(object)
+    }
+
     private static func coded(_ stash: StashOutcome) -> JSONValue {
         switch stash {
         case .restored: .object(["restored": .bool(true)])
