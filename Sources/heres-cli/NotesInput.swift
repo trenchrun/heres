@@ -7,12 +7,21 @@ struct NotesInput: Equatable {
     let notes: [NoteInput]
 }
 
-/// One note as typed: what it is on, its file and lines, and its text.
+/// One note as typed: what it is on, its file and lines, its text, and a kept note's image path.
 struct NoteInput: Equatable {
     let place: NotePlace
     let file: RepoPath?
     let lines: LineRange?
     let text: String
+    let image: String?
+
+    init(place: NotePlace, file: RepoPath?, lines: LineRange?, text: String, image: String? = nil) {
+        self.place = place
+        self.file = file
+        self.lines = lines
+        self.text = text
+        self.image = image
+    }
 }
 
 /// What a note, `open` or a `link` target is on, as typed; a nil place is the repository itself.
@@ -39,13 +48,13 @@ extension CLI {
     /// The most bytes `heres notes` reads.
     static let notesInputLimit = 1 << 20
 
-    /// Decodes `heres notes`' input; throws naming the place of the first mistake, such as `notes[2].lines`.
-    static func decodeNotes(_ data: Data) throws(NotesInputError) -> NotesInput {
-        try decodeNotes(try inputObject(data))
+    /// Decodes `heres notes`' input, a kept set's with `keep`; throws naming the place of the first mistake, such as `notes[2].lines`.
+    static func decodeNotes(_ data: Data, keep: Bool = false) throws(NotesInputError) -> NotesInput {
+        try decodeNotes(try inputObject(data), keep: keep)
     }
 
-    /// Decodes `heres notes`' input object, as `decodeNotes(_: Data)` does after reading it.
-    static func decodeNotes(_ object: [String: JSONValue]) throws(NotesInputError) -> NotesInput {
+    /// Decodes `heres notes`' input object, as `decodeNotes(_:keep:)` does after reading it.
+    static func decodeNotes(_ object: [String: JSONValue], keep: Bool = false) throws(NotesInputError) -> NotesInput {
         let set = InputFields(values: object, prefix: "")
         try set.rejectUnknownKeys(["title", "notes"], of: "a note set")
         let title = try set.string("title")
@@ -58,7 +67,11 @@ extension CLI {
         var notes: [NoteInput] = []
         for (index, item) in items.enumerated() {
             guard case .object(let note) = item else { throw NotesInputError(message: "notes[\(index)]: expected an object") }
-            notes.append(try decodeNote(InputFields(values: note, prefix: "notes[\(index)].")))
+            notes.append(try decodeNote(InputFields(values: note, prefix: "notes[\(index)]."), keep: keep))
+        }
+        let images = notes.count { $0.image != nil }
+        if images > VersionNoteSet.maxImages {
+            throw set.mistake("notes", "expected at most \(VersionNoteSet.maxImages) images, not \(images)")
         }
         return NotesInput(title: title, notes: notes)
     }
@@ -104,13 +117,27 @@ extension CLI {
         return object
     }
 
-    private static func decodeNote(_ note: InputFields) throws(NotesInputError) -> NoteInput {
-        try note.rejectUnknownKeys(["commit", "uncommitted", "base", "mergeBase", "file", "lines", "side", "text"], of: "a note")
+    private static func decodeNote(_ fields: InputFields, keep: Bool) throws(NotesInputError) -> NoteInput {
+        var note = fields
+        if keep {
+            let refused = ["uncommitted", "base", "mergeBase"]
+            if let field = refused.first(where: note.isPresent) { throw note.mistake(field, "kept notes are on a commit") }
+            // what is left of them is null, which reads as absent
+            note = InputFields(values: note.values.filter { !refused.contains($0.key) }, prefix: note.prefix)
+            try note.rejectUnknownKeys(["commit", "file", "lines", "side", "text", "image"], of: "a kept note")
+        } else {
+            if note.isPresent("image") { throw note.mistake("image", "only kept notes take an image (--keep)") }
+            try note.rejectUnknownKeys(["commit", "uncommitted", "base", "mergeBase", "file", "lines", "side", "text"], of: "a note")
+        }
         let input = try placeFields(note)
         guard let text = try note.string("text") else { throw note.mistake("text", "is missing") }
         try note.checking("text") { () throws(GitError) in try Note.checkText(text) }
-        guard let place = input.place else { throw note.mistake(nil, "expected commit or uncommitted") }
-        return NoteInput(place: place, file: input.file, lines: input.lines, text: text)
+        guard let place = input.place else {
+            throw note.mistake(nil, keep ? "expected commit; kept notes are on a commit" : "expected commit or uncommitted")
+        }
+        let image = try note.string("image")
+        if image?.isEmpty == true { throw note.mistake("image", "is empty") }
+        return NoteInput(place: place, file: input.file, lines: input.lines, text: text, image: image)
     }
 
     // the rules every place follows; a nil place drops base, which callers check

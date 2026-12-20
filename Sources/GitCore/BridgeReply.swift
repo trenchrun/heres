@@ -28,6 +28,7 @@ public enum BridgeReply: Sendable, Equatable {
             self = .failure(code: "folderTooBig", message: "“\(name)” has too many files for Heres to keep versions of: over 20,000 files or 2 GB.")
         case .folderHistoryMissing(let path):
             self = .failure(code: "folderHistoryMissing", message: "The history Heres kept of this folder is gone: \(path) was deleted.")
+        case .imageGone(let path): self = .failure(code: "imageGone", message: "The picture is gone: \(path) was deleted.")
         }
     }
 

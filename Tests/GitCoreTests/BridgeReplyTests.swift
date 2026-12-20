@@ -31,6 +31,7 @@ private let repo = URL(fileURLWithPath: "/tmp/repo")
         (GitError.contentsNotDownloaded, "contentsNotDownloaded"),
         (GitError.folderTooBig(path: "/Users/me/Book"), "folderTooBig"),
         (GitError.folderHistoryMissing(path: "/Users/me/Versions/a.git"), "folderHistoryMissing"),
+        (GitError.imageGone(path: "/Users/me/notes/a-1.png"), "imageGone"),
     ])
     func anErrorRepliesWithItsCode(error: GitError, code: String) {
         guard case .object(let reply) = BridgeReply(error).json, case .object(let detail) = reply["error"] else {
@@ -61,6 +62,12 @@ private let repo = URL(fileURLWithPath: "/tmp/repo")
     @Test func aMissingHistoryNamesItsPath() {
         #expect(BridgeReply(.folderHistoryMissing(path: "/Users/me/Versions/a.git")) == .failure(
             code: "folderHistoryMissing", message: "The history Heres kept of this folder is gone: /Users/me/Versions/a.git was deleted."
+        ))
+    }
+
+    @Test func aGoneImageNamesItsPath() {
+        #expect(BridgeReply(.imageGone(path: "/Users/me/notes/a-1.png")) == .failure(
+            code: "imageGone", message: "The picture is gone: /Users/me/notes/a-1.png was deleted."
         ))
     }
 

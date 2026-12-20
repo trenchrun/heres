@@ -351,6 +351,8 @@ import Testing
         (["notes", "set.json"], .notes(file: "set.json", background: false)),
         (["notes", "--background", "set.json"], .notes(file: "set.json", background: true)),
         (["notes", "-", "--background"], .notes(file: "-", background: true)),
+        (["notes", "--keep"], .notes(file: nil, background: false, keep: true)),
+        (["notes", "set.json", "--keep"], .notes(file: "set.json", background: false, keep: true)),
     ])
     func notesReadsAFileOrStdin(arguments: [String], command: CLICommand) throws {
         #expect(try CLI.parse(arguments) == command)
@@ -367,6 +369,9 @@ import Testing
         (["notes", "--background", "--background"], "--background is given more than once"),
         (["notes", "--file", "a.json"], "unknown option --file"),
         (["notes", "-x"], "unknown option -x"),
+        (["notes", "--keep", "--keep"], "--keep is given more than once"),
+        (["notes", "--keep", "--background"], "--keep and --background can't be combined"),
+        (["notes", "--background", "set.json", "--keep"], "--keep and --background can't be combined"),
     ])
     func aMisusedNotesArgumentIsAUsageError(arguments: [String], message: String) {
         #expect(throws: UsageError(message: message)) { try CLI.parse(arguments) }
@@ -378,8 +383,9 @@ import Testing
     }
 
     @Test func theUsageAndHelpDescribeNotes() {
-        #expect(CLI.usage.contains("heres notes [--background] [<file> | -]"))
+        #expect(CLI.usage.contains("heres notes [--background | --keep] [<file> | -]"))
         #expect(CLI.help.contains("heres notes reads a note set as JSON"))
+        #expect(CLI.help.contains("--keep keeps the notes with their commit instead of showing them"))
         #expect(CLI.help.contains("A folder named notes opens as ./notes."))
     }
 
@@ -613,6 +619,163 @@ private struct HistoryScene {
 
     func remove() {
         try? FileManager.default.removeItem(at: directory)
+    }
+}
+
+private let pngBytes = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]) + Data(repeating: 1, count: 16)
+private let jpegBytes = Data([0xFF, 0xD8, 0xFF, 0xE0]) + Data(repeating: 2, count: 16)
+
+private func keptInput(_ notes: [(commit: String, image: String?)], title: String? = nil) -> NotesInput {
+    NotesInput(title: title, notes: notes.enumerated().map { index, note in
+        NoteInput(place: .commit(note.commit), file: nil, lines: nil, text: "Note \(index + 1).", image: note.image)
+    })
+}
+
+@Suite struct ReadImagesTests {
+    private let directory = FileManager.default.temporaryDirectory.appendingPathComponent("heres-images-\(UUID().uuidString)", isDirectory: true)
+
+    private func write(_ data: Data, as name: String) throws -> URL {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let url = directory.appendingPathComponent(name)
+        try data.write(to: url)
+        return url
+    }
+
+    @Test func relativeAndAbsolutePathsAreReadKeyedByNoteIndex() throws {
+        defer { try? FileManager.default.removeItem(at: directory) }
+        _ = try write(pngBytes, as: "screen.png")
+        let absolute = try write(jpegBytes, as: "email.jpg")
+
+        let images = try CLI.readImages(
+            keptInput([("HEAD", "screen.png"), ("HEAD", nil), ("HEAD", absolute.path)]), currentDirectory: directory)
+
+        #expect(images == [0: pngBytes, 2: jpegBytes])
+    }
+
+    @Test func aRelativePathWithoutACurrentDirectoryIsRefused() {
+        #expect(throws: NotesInputError(message: "notes[0].image: expected an absolute path")) {
+            try CLI.readImages(keptInput([("HEAD", "screen.png")]), currentDirectory: nil)
+        }
+    }
+
+    @Test func aMissingFileCantBeRead() throws {
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+
+        #expect(throws: NotesInputError(message: "notes[1].image: missing.png couldn't be read: No such file or directory")) {
+            try CLI.readImages(keptInput([("HEAD", nil), ("HEAD", "missing.png")]), currentDirectory: directory)
+        }
+    }
+
+    @Test func aTextFileIsntAnImage() throws {
+        defer { try? FileManager.default.removeItem(at: directory) }
+        _ = try write(Data("not a picture".utf8), as: "notes.txt")
+
+        #expect(throws: NotesInputError(message: "notes[0].image: notes.txt isn't a PNG or JPEG image")) {
+            try CLI.readImages(keptInput([("HEAD", "notes.txt")]), currentDirectory: directory)
+        }
+    }
+
+    @Test func anImageOf10MiBIsReadAndOneByteMoreRefused() throws {
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let limit = pngBytes + Data(count: NoteImage.maxBytes - pngBytes.count)
+        _ = try write(limit, as: "limit.png")
+        _ = try write(limit + Data([0]), as: "big.png")
+
+        #expect(try CLI.readImages(keptInput([("HEAD", "limit.png")]), currentDirectory: directory)[0]?.count == NoteImage.maxBytes)
+        #expect(throws: NotesInputError(message: "notes[0].image: big.png is over 10 MiB")) {
+            try CLI.readImages(keptInput([("HEAD", "big.png")]), currentDirectory: directory)
+        }
+    }
+}
+
+@Suite struct KeepNotesTests {
+    private static let now = Date(timeIntervalSince1970: 1_766_160_000.5)
+
+    private struct Scene {
+        let builder: RepoBuilder, stateFile: URL, first: String, second: String
+
+        init() throws {
+            builder = try RepoBuilder()
+            try builder.write("a.txt", "one\n")
+            first = try builder.commit("Initial commit")
+            try builder.write("a.txt", "two\n")
+            second = try builder.commit("Edit a")
+            stateFile = builder.directory.appendingPathComponent("state/selection.json")
+        }
+
+        var store: URL { VersionNotes.folder(besides: stateFile) }
+        var commonDir: String { builder.root.appendingPathComponent(".git").path }
+
+        func keep(_ input: NotesInput, images: [Int: Data] = [:], in folder: URL? = nil) async throws(KeepFailure) -> String {
+            let repo: CLI.Repo
+            do throws(CLIError) { repo = try await CLI.Repo(folder: folder ?? builder.root) } catch { throw .other(error) }
+            return try await CLI.keepNotes(input, images: images, repo: repo, stateFile: stateFile, now: KeepNotesTests.now) { _ in }
+        }
+    }
+
+    @Test func aSetOnHEADIsKeptWithItsImageUnderTheCommonDirAndNamesTheShortHash() async throws {
+        let scene = try Scene()
+        defer { try? scene.builder.remove() }
+
+        let line = try await scene.keep(keptInput([("HEAD", "a.png"), ("HEAD", nil)], title: "Reminder"), images: [0: pngBytes])
+
+        #expect(line == "Kept 2 notes with \(scene.second.prefix(7)).")
+        let reads = VersionNotes.sets(commit: try CommitHash(scene.second), commonDir: scene.commonDir, in: scene.store)
+        guard case .set(let set)? = reads.first, reads.count == 1 else { Issue.record("expected one set, not \(reads)"); return }
+        #expect(set.title == "Reminder")
+        #expect(set.time == Date(timeIntervalSince1970: 1_766_160_000))
+        #expect(set.notes.map(\.image) == [.png, nil])
+        #expect(set.notes.map(\.text) == ["Note 1.", "Note 2."])
+        let image = try VersionNotes.image(
+            commit: CommitHash(scene.second), set: set.id, name: try #require(set.imageName(at: 0)), commonDir: scene.commonDir, in: scene.store)
+        #expect(image.data == pngBytes)
+    }
+
+    @Test func notesOnDifferentCommitsAreAMistakeInTheInput() async throws {
+        let scene = try Scene()
+        defer { try? scene.builder.remove() }
+
+        await #expect(throws: KeepFailure.input(NotesInputError(
+            message: "notes[1].commit: names \(scene.first.prefix(7)), not \(scene.second.prefix(7)) as notes[0] does; kept notes are on one commit"
+        ))) {
+            try await scene.keep(keptInput([("HEAD", nil), ("HEAD~1", nil)]))
+        }
+        #expect(VersionNotes.marks(commonDir: scene.commonDir, in: scene.store).isEmpty)
+    }
+
+    @Test func aRevisionNamingNoCommitFailsAsHeresNotesDoes() async throws {
+        let scene = try Scene()
+        defer { try? scene.builder.remove() }
+
+        await #expect(throws: KeepFailure.other(CLIError("nope doesn't name a commit in \(scene.builder.root.lastPathComponent)."))) {
+            try await scene.keep(keptInput([("nope", nil)]))
+        }
+    }
+
+    @Test func aLinkedWorktreesSetLandsInTheMainRepositorysFolder() async throws {
+        let scene = try Scene()
+        defer { try? scene.builder.remove() }
+        let linked = try scene.builder.addWorktree(branch: "feature")
+
+        let line = try await scene.keep(keptInput([("HEAD", nil)]), in: linked)
+
+        #expect(line == "Kept 1 note with \(scene.second.prefix(7)).")
+        #expect(VersionNotes.marks(commonDir: scene.commonDir, in: scene.store) == [
+            VersionNoteMark(commit: try CommitHash(scene.second), notes: 1, images: 0, unreadable: 0),
+        ])
+    }
+
+    @Test func aFolderWithAHeresHistoryIsRefused() async throws {
+        let scene = try await HistoryScene()
+        defer { scene.remove() }
+        let repo = try await CLI.Repo(folder: scene.subfolder, histories: scene.histories)
+        let stateFile = scene.directory.appendingPathComponent("state/selection.json")
+
+        await #expect(throws: KeepFailure.other(CLIError("Kept notes need a commit, and this folder has no git repository."))) {
+            try await CLI.keepNotes(keptInput([("HEAD", nil)]), images: [:], repo: repo, stateFile: stateFile, now: KeepNotesTests.now) { _ in }
+        }
+        #expect(!FileManager.default.fileExists(atPath: VersionNotes.folder(besides: stateFile).path))
     }
 }
 
