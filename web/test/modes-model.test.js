@@ -52,6 +52,16 @@ const malformed = [
     /expected costs\.screenshotTokens to be a positive whole number, got undefined/,
   ],
   [
+    'a reply without a version notes instruction cost',
+    (data) => (delete data.costs.versionNotesInstruction, data),
+    /expected costs\.versionNotesInstruction to be a positive whole number, got undefined/,
+  ],
+  [
+    'a reply without a keep_notes tool cost',
+    (data) => (delete data.costs.keepNotesTool, data),
+    /expected costs\.keepNotesTool to be a positive whole number, got undefined/,
+  ],
+  [
     'an unknown default mode',
     (data) => ({ ...data, defaultMode: 'design' }),
     /expected defaultMode to be engineering, product or null, got "design"/,
@@ -163,6 +173,7 @@ test('modeRows gives Engineering a heading per region, a choice row per choice r
     ['agent', 'switch', 'screenshots', false],
     ['agent', 'switch', 'taskCommits', false],
     ['agent', 'switch', 'plainReplies', false],
+    ['agent', 'switch', 'versionNotes', false],
     ['actions', 'switch', 'fetch', true],
     ['actions', 'switch', 'pull', true],
     ['actions', 'switch', 'getLatest', false],
@@ -286,6 +297,34 @@ test('modeRows gives Task commits and Plain replies their cost lines from the re
   ]);
 });
 
+test('modeRows names and describes Version notes after Plain replies, on in Product and off in Engineering, with its cost line', () => {
+  const row = (mode) => {
+    const rows = modeRows(parseModesReply(reply()), mode);
+    return rows[rows.findIndex((candidate) => candidate.id === 'plainReplies') + 1];
+  };
+
+  assert.deepEqual(['engineering', 'product'].map((mode) => [row(mode).id, row(mode).label, row(mode).value]), [
+    ['versionNotes', 'Version notes', false],
+    ['versionNotes', 'Version notes', true],
+  ]);
+  assert.deepEqual([row('product').description, row('product').cost], [
+    'Asks agents to keep screenshots, examples and check results with each version, when a task changes what software shows or does '
+      + 'beyond what Heres shows itself.',
+    'Costs up to about 175 tokens at the start of each agent session in a repository in this mode, and up to about 500 for the keep_notes '
+      + 'tool in MCP clients. Applies to new sessions.',
+  ]);
+});
+
+test('Version notes\' cost line computes both counts from the reply\'s costs, rounded up', () => {
+  const data = reply();
+  data.costs.versionNotesInstruction = 702;
+  data.costs.keepNotesTool = 1_000;
+
+  const row = modeRows(parseModesReply(data), 'product').find((candidate) => candidate.id === 'versionNotes');
+
+  assert.match(row.cost, /^Costs up to about 176 tokens at the start .* and up to about 250 for the keep_notes tool/);
+});
+
 test('modeRows describes Screenshots, with its cost line in tokens rounded to the nearest hundred', () => {
   const row = modeRows(parseModesReply(reply()), 'product').find((candidate) => candidate.id === 'screenshots');
 
@@ -310,7 +349,7 @@ test('modeRows gives no other row a cost line', () => {
 
   assert.deepEqual(
     rows.filter((row) => row.cost !== null).map((row) => row.id),
-    ['screenshots', 'taskCommits', 'plainReplies', 'screenshots', 'taskCommits', 'plainReplies'],
+    ['screenshots', 'taskCommits', 'plainReplies', 'versionNotes', 'screenshots', 'taskCommits', 'plainReplies', 'versionNotes'],
   );
 });
 

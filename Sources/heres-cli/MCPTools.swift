@@ -16,6 +16,8 @@ struct MCPEnvironment: Sendable {
     /// The Claude Code process the server runs under.
     var sessionProcess: SessionProcess? = nil
     var isRunning: @Sendable (SessionProcess) -> Bool = { ProcessLookup.isRunning($0) }
+    /// The folder of the histories of folders without git.
+    var histories: URL = FolderHistory.folderURL
     /// Writes a line to stderr, after `heres mcp: `.
     var log: @Sendable (_ message: String) -> Void = { message in FileHandle.standardError.write(Data("heres mcp: \(message)\n".utf8)) }
 
@@ -119,8 +121,8 @@ struct MCPResource: Sendable {
 }
 
 extension MCPTool {
-    /// The tools that open Heres or cite it.
-    static let placeTools = [open, link, showNotes]
+    /// The tools that open Heres, cite it or keep notes in it.
+    static let placeTools = [open, link, showNotes, keepNotes]
 
     /// The tools that read the user's selection in Heres or wait for a Send.
     static let selectionTools = [readSelection, waitForSelection]
@@ -239,6 +241,53 @@ extension MCPTool {
                     set, repo: repo.root, stateFile: context.environment.stateFile, background: background,
                     openInApp: context.environment.openInApp, warn: warn)
                 return "Sent \(set.notes.count) note\(set.notes.count == 1 ? "" : "s") to Heres."
+            }
+        })
+
+    /// Keeps a set of notes with a commit, as `heres notes --keep` does.
+    static let keepNotes = MCPTool(
+        name: "keep_notes", title: "Keep notes with a version in Heres", group: .places,
+        description: """
+            Keeps notes with a commit, which Heres shows with that version for a user who can't run the software: a screenshot of each changed \
+            screen or email, an example such as a request and its response or a short conversation, and the results of checks you ran. Call it \
+            after committing the task, as the session's instructions ask. Every note is on the same commit. Text is a few plain sentences in \
+            the Markdown subset show_notes lists. Limits: \(NoteSet.maxNotes) notes, \(Note.maxText) characters each, and \
+            \(VersionNoteSet.maxImages) images. Heres keeps every set and never changes what its window shows.
+            """,
+        inputSchema: schema([
+            "repo": repoProperty,
+            "title": .object(["type": .string("string"), "description": .string("The set's title, one line of up to \(NoteSet.maxTitle) characters.")]),
+            "notes": .object([
+                "type": .string("array"), "minItems": .number(1), "maxItems": .number(Double(NoteSet.maxNotes)),
+                "description": .string("The notes, in reading order."),
+                "items": schema(
+                    placeProperties(uncommitted: false).filter { ["file", "lines", "side"].contains($0.key) }.merging([
+                        "commit": string("A revision, such as HEAD, that every note names."), "text": string("The note, in plain words."),
+                        "image": string("The absolute path of a PNG or JPEG of up to 10 MiB."),
+                    ]) { $1 },
+                    required: ["commit", "text"]),
+            ]),
+        ], required: ["notes"]),
+        annotations: ["readOnlyHint": .bool(false), "destructiveHint": .bool(false), "idempotentHint": .bool(false), "openWorldHint": .bool(false)],
+        call: { arguments, context in
+            await run { (_) async throws(CLIError) in
+                let fields = InputFields(values: arguments, prefix: "")
+                let (folder, input, images) = try decoding { () throws(NotesInputError) in
+                    try fields.rejectUnknownKeys(["repo", "title", "notes"], of: "keep_notes' arguments")
+                    let folder = try fields.string("repo")
+                    let input = try CLI.decodeNotes(arguments.filter { $0.key == "title" || $0.key == "notes" }, keep: true)
+                    return (folder, input, try CLI.readImages(input, currentDirectory: nil))
+                }
+                let environment = context.environment
+                let repo = try await openRepo(folder, context)
+                do throws(KeepFailure) {
+                    return try await CLI.keepNotes(input, images: images, repo: repo, stateFile: environment.stateFile, now: Date(), warn: environment.log)
+                } catch {
+                    switch error {
+                    case .input(let mistake): throw CLIError(mistake.message)
+                    case .other(let failure): throw failure
+                    }
+                }
             }
         })
 
@@ -604,7 +653,7 @@ extension MCPTool {
     }
 
     private static func openRepo(_ folder: String?, _ context: MCPCallContext) async throws(CLIError) -> CLI.Repo {
-        try await CLI.Repo(folder: folderURL(folder, context.environment))
+        try await CLI.Repo(folder: folderURL(folder, context.environment), histories: context.environment.histories)
     }
 
     // repo's common dir, else the default folder's unless Claude's desktop app calls; nil when neither names one; first checks Heres runs

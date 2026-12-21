@@ -26,13 +26,14 @@ extension CLI {
         return taskCommitsSessionInstruction
     }
 
-    private static func tools(ofRepository commonDir: String?, besides stateFile: URL, report: (CLIError) -> Void) -> ResolvedTools? {
+    /// The tools of the repository with `commonDir`'s mode, none for nil; an unreadable modes file gives none and goes to `report`.
+    static func tools(ofRepository commonDir: String?, besides stateFile: URL, report: (CLIError) -> Void) -> ResolvedTools? {
         guard let commonDir else { return nil }
         do throws(CLIError) {
             return try readModes(besides: stateFile).tools(ofRepository: commonDir)
         } catch {
             let message = error.message.hasSuffix(".") ? String(error.message.dropLast()) : error.message
-            report(CLIError(message + "; Task commits and Plain replies are off until it's fixed."))
+            report(CLIError(message + "; Task commits, Plain replies and Version notes are off until it's fixed."))
             return nil
         }
     }

@@ -33,7 +33,7 @@ import Testing
 
             let path = ModeSettings.fileURL(besides: state.file).path
             #expect(instructions(state, commonDir: "/tmp/one/.git") == Reported(instructions: nil, failures: [
-                "Invalid version in \(path): 2 isn't one this version of Heres reads; Task commits and Plain replies are off until it's fixed.",
+                "Invalid version in \(path): 2 isn't one this version of Heres reads; Task commits, Plain replies and Version notes are off until it's fixed.",
             ]))
         }
     }
@@ -65,7 +65,7 @@ import Testing
 
             let path = ModeSettings.fileURL(besides: state.file).path
             #expect(session(state, commonDir: "/tmp/one/.git") == Reported(instructions: nil, failures: [
-                "Invalid version in \(path): 2 isn't one this version of Heres reads; Task commits and Plain replies are off until it's fixed.",
+                "Invalid version in \(path): 2 isn't one this version of Heres reads; Task commits, Plain replies and Version notes are off until it's fixed.",
             ]))
         }
     }

@@ -200,13 +200,17 @@ actor MCPServer {
         }
         var groups = MCPToolGroup.listed(by: settings)
         if !waits { groups.remove(.push) }
-        tools.removeAll { !groups.contains($0.group) || !waits && MCPTool.waitTools.contains($0.name) }
+        let modeTools = await repositoryTools()
+        let versionNotes = modeTools?.on.contains("versionNotes") == true
+        tools.removeAll { tool in
+            !groups.contains(tool.group) || !waits && MCPTool.waitTools.contains(tool.name) || !versionNotes && tool.name == MCPTool.keepNotes.name
+        }
         if !groups.contains(.selection) { resources = [] }
         isPushing = groups.contains(.push)
         var capabilities: [String: JSONValue] = ["tools": .object([:])]
         if !resources.isEmpty { capabilities["resources"] = .object([:]) }
         if isPushing { capabilities["experimental"] = .object(["claude/channel": .object([:])]) }
-        let taskCommits = client == .claudeCode ? false : await hasTaskCommits()
+        let taskCommits = client != .claudeCode && modeTools?.on.contains("taskCommits") == true
         await respond(id, [
             "protocolVersion": .string(Self.protocolVersions.contains(requested) ? requested : Self.protocolVersions[0]),
             "capabilities": .object(capabilities),
@@ -215,15 +219,15 @@ actor MCPServer {
         ])
     }
 
-    private func hasTaskCommits() async -> Bool {
+    private func repositoryTools() async -> ResolvedTools? {
         let commonDir: String?
         do throws(GitError) {
             commonDir = try await CLI.commonDir(of: environment.defaultFolder)
         } catch {
-            environment.log("\(Self.clause(CLIError(error))), so Task commits' instruction is left out")
-            return false
+            environment.log("\(Self.clause(CLIError(error))), so Task commits' instruction and keep_notes are left out")
+            return nil
         }
-        return CLI.sessionInstruction(commonDir: commonDir, besides: environment.stateFile) { environment.log($0.message) } != nil
+        return CLI.tools(ofRepository: commonDir, besides: environment.stateFile) { environment.log($0.message) }
     }
 
     private func call(_ id: JSONValue, _ params: JSONValue?) async {
