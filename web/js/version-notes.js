@@ -1,5 +1,7 @@
 /** The notes agents keep with commits: reading the store's replies, and turning kept sets into notes that `notes.js` places. */
 
+import { fill } from './words.js';
+
 /** @typedef {{ commit: string, notes: number, images: number, unreadable: number }} Mark */
 /** @typedef {{ name: string, type: 'image/png' | 'image/jpeg', size: number }} ImageRef */
 /** @typedef {{ kept: true, commit: string, file?: string, lines?: { side: 'old' | 'new', start: number, end: number }, text: string,
@@ -54,6 +56,24 @@ export function detailsGroups(sets, entries) {
 /** The page's cache key for a note's image, `<commit>/<set>/<name>`, or null when the note has none. */
 export function imageKey(note) {
   return note.image === null ? null : `${note.commit}/${note.set}/${note.image.name}`;
+}
+
+/** The timeline marker of a commit's mark: its notes' count, or that its sets are unreadable, with the tooltip; null for neither. */
+export function markLabel(mark, words) {
+  const texts = words.versionNotes;
+  let text = null;
+  if (mark.notes === 1) text = texts.markOne;
+  else if (mark.notes > 1) text = fill(texts.mark, { count: mark.notes });
+  else if (mark.unreadable > 0) text = texts.markUnreadable;
+  return text === null ? null : { text, title: texts.markTitle };
+}
+
+/** Reads the `versionNoteImage` reply into a data URL of its type; throws naming the field at fault. */
+export function imageURL(data) {
+  const type = data?.type;
+  if (!Object.hasOwn(EXTENSIONS, type)) throw malformed('imageURL', `type to be image/png or image/jpeg, got ${JSON.stringify(type)}`);
+  if (typeof data.content !== 'string') throw malformed('imageURL', `content to be base64, got ${JSON.stringify(data.content)}`);
+  return `data:${type};base64,${data.content}`;
 }
 
 function parseSet(set, field, commit) {

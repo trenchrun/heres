@@ -47,7 +47,7 @@ const DESCRIPTIONS = {
   agent: 'What the window shows of your agents, and what it sends them.',
   status: "Each agent's status in the toolbar and the worktree switcher.",
   plainStatus: "Your agent's status as a sentence in the toolbar, such as “Claude is working on Website”.",
-  notes: "An agent's notes: the notes bar, the notes in the panes, and Previous Note and Next Note.",
+  notes: "An agent's notes: the notes bar, the notes in the panes, the notes agents keep with versions, and Previous Note and Next Note.",
   selection: 'Send Selection to Agent (⌘↩), and the Send … to Agent items of the context menus.',
   reviews: 'Comments in the panes, the review bar, Add Comment, Send Review (⇧⌘↩), and Previous Comment and Next Comment.',
   screenshots: 'A picture of what you saw with each comment on rendered text, a page or a file view, which the agent reads.',

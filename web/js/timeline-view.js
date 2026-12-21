@@ -44,6 +44,7 @@ export function createTimelineView(root, handlers = {}) {
   let hosted = null;
   let statuses = new Map();
   let openFolders = false;
+  let marks = new Map();
   // the hosting row, kept in the page through a redraw so an editor in it keeps its text and focus
   let kept = null;
 
@@ -402,6 +403,7 @@ export function createTimelineView(root, handlers = {}) {
       const mark = element('span', 'timeline-kept', words.keptVersions.mark);
       mark.title = words.keptVersions.markTitle;
       meta.append(element('span', 'timeline-who', card.who), element('span', 'timeline-when', formatDate(card.time, now)), mark);
+      fillMark(meta, card);
       const summary = element('div', 'timeline-summary');
       summary.append(element('span', 'timeline-text', card.summary));
       summary.title = card.summary;
@@ -426,6 +428,7 @@ export function createTimelineView(root, handlers = {}) {
       toggle.dataset.expand = String(!expanded);
       meta.append(toggle);
     }
+    fillMark(meta, card);
     const summary = element('div', 'timeline-summary');
     if (card.combines?.name === null) summary.append(element('span', 'ref ref-local', words.timeline.combining));
     for (const name of card.names ?? []) summary.append(element('span', 'ref ref-local', name));
@@ -435,6 +438,16 @@ export function createTimelineView(root, handlers = {}) {
     summary.title = card.summary;
     head.append(meta, summary);
     return head;
+  }
+
+  // the kept notes' marker goes before a combined draft's toggle
+  function fillMark(meta, card) {
+    meta.querySelector(':scope > .timeline-notes')?.remove();
+    const label = marks.get(card.hash);
+    if (label === undefined) return;
+    const mark = element('span', 'timeline-notes', label.text);
+    mark.title = label.title;
+    meta.insertBefore(mark, meta.querySelector(':scope > .timeline-toggle'));
   }
 
   function trackColor(index) {
@@ -542,6 +555,15 @@ export function createTimelineView(root, handlers = {}) {
     setStatuses(next) {
       statuses = next;
       refillHeaders();
+    },
+    /** Shows the kept notes' marker, `markLabel`'s text with its title as the tooltip, on the cards of the commits `labels` maps; redraws only markers. */
+    setMarks(labels) {
+      marks = labels;
+      for (const [row, shown] of rows) {
+        const card = data.cards[row];
+        const meta = cardNode(shown).querySelector(':scope > .timeline-head > .timeline-meta');
+        if (meta !== null) fillMark(meta, card);
+      }
     },
     /** Makes the headers of tracks with a folder open it on click, calling `onOpenFolder` with its path; false makes them plain. */
     setOpenFolders(enabled) {

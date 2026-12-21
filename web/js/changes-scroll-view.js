@@ -31,6 +31,7 @@ export function createChangesScroll(
     onChangeAction = () => {},
     onContextMenu = () => {},
     commentActions = {},
+    keptImages,
   },
 ) {
   root.replaceChildren();
@@ -193,6 +194,7 @@ export function createChangesScroll(
       onChangeAction: (action, shown) => onChangeAction(entry.key, action, shown),
       onContextMenu: (menu) => onContextMenu(entry.key, menu),
       commentActions,
+      keptImages,
     });
     view.setWords(words);
     view.setLayout(layout);

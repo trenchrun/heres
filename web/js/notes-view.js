@@ -1,6 +1,8 @@
-/** The notes bar, which steps through an agent's note set, and the note cards the diff and details panes place. */
+/** The notes bar, which steps through an agent's note set, the note cards the diff and details panes place, and the kept notes' cards and image viewer. */
 
+import { formatDate } from './format.js';
 import { parseMarkdown } from './markdown.js';
+import { fill } from './words.js';
 
 const DEFAULT_TITLE = 'Notes from your agent';
 
@@ -55,9 +57,89 @@ export function noteCard(note, { label, count, current, onSelect }) {
   return card;
 }
 
+/** Builds a kept note's card: its label, its text and its image, which `images.load` fetches and a click opens with `images.open`. */
+export function keptNoteCard(note, { label, images, words }) {
+  const card = element('div', 'note-card kept-note');
+  const header = element('div', 'note-header');
+  header.append(element('span', 'note-label', label));
+  const text = element('div', 'note-text');
+  text.append(...markdownNodes(note.text));
+  card.append(header, text);
+  if (note.image !== null) showImage(card, text, note, images, words);
+  return card;
+}
+
+/** Builds a kept set's heading: its title, else the default one, and when it was kept in the log's date format. */
+export function keptSetHeading(set, words) {
+  const heading = element('div', 'kept-set-heading');
+  const title = set.title ?? words.versionNotes.heading;
+  const time = element('span', 'kept-set-time', fill(words.versionNotes.kept, { time: formatDate(set.time, Date.now()) }));
+  time.title = new Date(set.time * 1000).toLocaleString();
+  heading.append(element('span', 'kept-set-title', title), time);
+  heading.title = title;
+  return heading;
+}
+
+/** Builds the line that stands for a kept set that couldn't be read, or for sets that couldn't be loaded. */
+export function keptNotesFailure(text) {
+  return element('div', 'kept-notes-failure', text);
+}
+
+/** A full-size image over the page, closed by Esc or a click. */
+export function createImageViewer(root) {
+  const dialog = element('dialog', 'image-viewer');
+  const image = element('img');
+  dialog.append(image);
+  root.append(dialog);
+  let focused = null;
+  dialog.addEventListener('click', () => dialog.close());
+  // the page's shortcuts wait while it's open; Esc still cancels it
+  dialog.addEventListener('keydown', (event) => event.stopPropagation());
+  dialog.addEventListener('close', () => {
+    image.removeAttribute('src');
+    if (focused?.isConnected) focused.focus({ preventScroll: true });
+    focused = null;
+  });
+
+  return {
+    /** Shows the image at `url` with `alt` as its text, scaled down to fit the window. */
+    open(url, alt) {
+      if (dialog.open) dialog.close();
+      focused = document.activeElement;
+      image.src = url;
+      image.alt = alt;
+      dialog.showModal();
+    },
+    /** Closes the viewer, returning the focus to where it was. */
+    close() {
+      if (dialog.open) dialog.close();
+    },
+  };
+}
+
 /** Draws text in the Markdown subset notes use, as block nodes. */
 export function markdownNodes(text) {
   return parseMarkdown(text).map(blockNode);
+}
+
+// the image takes a placeholder's place above the text once it loads; a failure shows its line under the text
+function showImage(card, text, note, images, words) {
+  const slot = element('div', 'kept-note-image loading');
+  text.before(slot);
+  images.load(note).then(
+    (url) => {
+      const image = element('img');
+      image.src = url;
+      image.alt = words.versionNotes.imageAlt;
+      image.addEventListener('click', () => images.open(url, image.alt));
+      slot.classList.remove('loading');
+      slot.replaceChildren(image);
+    },
+    (error) => {
+      slot.remove();
+      card.append(element('div', 'kept-note-failure', fill(words.versionNotes.imageFailed, { error: error.message })));
+    },
+  );
 }
 
 function blockNode(block) {

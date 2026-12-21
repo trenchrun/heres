@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { parsePatch } from '../js/diff-parse.js';
 import { notesByPane, notesOn, placeNotes } from '../js/notes.js';
 import { parseChanges, parseLog } from '../js/parse.js';
-import { detailsGroups, imageKey, keptNotes, parseMarks, parseSets } from '../js/version-notes.js';
+import { detailsGroups, imageKey, imageURL, keptNotes, markLabel, parseMarks, parseSets } from '../js/version-notes.js';
+import { WORDS } from '../js/words.js';
 import { loadFixtures, recorded, recordedDiff } from './helpers.js';
 
 const app = loadFixtures('app');
@@ -193,3 +194,42 @@ test('imageKey names a note\'s image by commit, set and name, and is null withou
   assert.equal(imageKey(screen), `${reminder.hash}/${setID}/${setID}-1.png`);
   assert.equal(imageKey(email), null);
 });
+
+const mark = (notes, unreadable) => ({ commit: hash, notes, images: 0, unreadable });
+
+for (const [vocabulary, title] of [
+  ['gitTerms', 'Notes your agent kept with this commit'],
+  ['plainWords', 'Notes your agent kept with this version'],
+]) {
+  for (const [notes, unreadable, text] of [
+    [1, 0, '1 note'],
+    [1, 2, '1 note'],
+    [3, 0, '3 notes'],
+    [3, 1, '3 notes'],
+    [0, 1, 'Unreadable notes'],
+  ]) {
+    test(`markLabel words ${notes} notes and ${unreadable} unreadable sets as "${text}" in ${vocabulary}`, () => {
+      assert.deepEqual(markLabel(mark(notes, unreadable), WORDS[vocabulary]), { text, title });
+    });
+  }
+
+  test(`markLabel is null without notes or unreadable sets in ${vocabulary}`, () => {
+    assert.equal(markLabel(mark(0, 0), WORDS[vocabulary]), null);
+  });
+}
+
+test('imageURL turns the recorded image reply into a data URL of its type', () => {
+  const [screen] = reminderSets[0].notes;
+  const reply = recorded(app, 'versionNoteImage', { commit: reminder.hash, set: setID, name: screen.image.name });
+
+  assert.equal(imageURL(reply), `data:image/png;base64,${reply.content}`);
+});
+
+for (const [name, data, expected] of [
+  ['another type', { type: 'image/gif', content: 'R0lG' }, /imageURL: expected type to be image\/png or image\/jpeg, got "image\/gif"/],
+  ['no content', { type: 'image/jpeg' }, /imageURL: expected content to be base64, got undefined/],
+]) {
+  test(`imageURL rejects ${name}, naming the field`, () => {
+    assert.throws(() => imageURL(data), expected);
+  });
+}
