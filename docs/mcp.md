@@ -9,6 +9,7 @@ A tool works in the repository containing its `repo` argument, a folder. Without
 | `open` | Opens Heres on a commit, the uncommitted changes or a range, with a file and lines in its diff, as `heres` and `heres diff` do, or on the repository itself. |
 | `link` | Returns the `heres://open` URLs of up to 100 commits, ranges, files or lines, as `heres link` does, for the agent to cite as links. |
 | `show_notes` | Shows a set of notes in Heres, as `heres notes` does. |
+| `keep_notes` | Keeps a set of notes with a commit, as `heres notes --keep` does, with each `image` an absolute path. Listed only while the repository's mode has Version notes on. |
 | `read_selection` | Returns what is selected in the repository's most recently focused window, or in every worktree open in a window, as `heres selection [--all]` does. |
 | `wait_for_selection` | Waits for the next selection you send with ⌘↩ and returns it, as `heres selection --wait` does. |
 | `read_reviews` | Returns the repository's reviews with their comments still without a reply, or every comment, and takes their Sends, as `heres review [--all]` does. |
@@ -26,9 +27,9 @@ A wait takes only a Send made after it starts, and gives up after its `timeout`,
 
 The server also offers the selection as the resource `heres://selection`, as `read_selection` returns it. In Claude Code, `@heres:heres://selection` in a prompt attaches it from a hand-added server, and `@plugin:heres:heres:heres://selection` from the plugin's.
 
-[Settings](settings.md) turn off push and each group of tools: the place tools, `open`, `link` and `show_notes`; the selection tools, `read_selection`, `wait_for_selection` and the resource; the review tools, `read_reviews`, `read_screenshot`, `wait_for_review` and `reply_to_review`; and the worktree tools, `read_worktrees`. The server lists only the groups left on, and its instructions, which tell the agent when to use each tool, leave out the rest. Its instructions have the agent cite links unprompted only while Links unprompted is on. The server reads these settings when a session starts it, so a change applies to new sessions.
+[Settings](settings.md) turn off push and each group of tools: the place tools, `open`, `link`, `show_notes` and `keep_notes`; the selection tools, `read_selection`, `wait_for_selection` and the resource; the review tools, `read_reviews`, `read_screenshot`, `wait_for_review` and `reply_to_review`; and the worktree tools, `read_worktrees`. The server lists only the groups left on, and its instructions, which tell the agent when to use each tool, leave out the rest. Its instructions have the agent cite links unprompted only while Links unprompted is on. The server reads these settings when a session starts it, so a change applies to new sessions.
 
-For clients other than Claude Code, which takes it from the [hook](claude-code.md#claude-code-hooks), the server's instructions also carry Task commits' instruction when the repository of the folder it starts in has it on in its [mode](settings.md#modes).
+For clients other than Claude Code, which takes them from the [hook](claude-code.md#claude-code-hooks), the server's instructions also carry Task commits' and Version notes' instructions, each on its own line in that order, when the repository of the folder it starts in has them on in its [mode](settings.md#modes). Version notes' asks the agent to keep screenshots, examples and check results with a task's commit, with `keep_notes`, when the task changes what software shows or does beyond what Heres shows itself. For every client, the server lists `keep_notes` only while that repository's mode has Version notes on and the place tools are on. The server reads the mode when a session starts it, so a change applies to new sessions.
 
 ## Reviews without a project folder
 

@@ -340,7 +340,7 @@ test('mock off removes the switches it names from the mode\'s reply', async () =
     on: [
       'drafts', 'getBack', 'getLatest', 'imageCompare', 'keptVersions', 'notebookView', 'pdfView', 'plainReplies', 'readingView', 'renderedMarkdown', 'reviews',
       'saveCopy', 'screenshots', 'settingsView', 'shownText', 'sitePreview', 'slidesView', 'spreadsheetView', 'svgCompare', 'tableView', 'taskCommits',
-      'translationsView', 'unsaved', 'wordView',
+      'translationsView', 'unsaved', 'versionNotes', 'wordView',
     ],
   });
 });
@@ -365,7 +365,7 @@ test('mock on turns on the switches it names in the mode\'s reply', async () => 
   assert.deepEqual(reply.on.toSorted(), [
     'drafts', 'getBack', 'getLatest', 'imageCompare', 'keptVersions', 'notebookView', 'notes', 'pdfView', 'plainReplies', 'plainStatus', 'readingView',
     'renderedMarkdown', 'reviews', 'saveCopy', 'screenshots', 'settingsView', 'shownText', 'sitePreview', 'slidesView', 'spreadsheetView', 'status',
-    'svgCompare', 'tableView', 'taskCommits', 'translationsView', 'unsaved', 'wordView', 'worktrees',
+    'svgCompare', 'tableView', 'taskCommits', 'translationsView', 'unsaved', 'versionNotes', 'wordView', 'worktrees',
   ]);
 });
 
@@ -384,7 +384,7 @@ test('mock on applies after off', async () => {
   assert.deepEqual(reply.on.toSorted(), [
     'drafts', 'getBack', 'getLatest', 'imageCompare', 'keptVersions', 'notebookView', 'notes', 'pdfView', 'plainReplies', 'readingView', 'renderedMarkdown',
     'reviews', 'saveCopy', 'screenshots', 'settingsView', 'shownText', 'sitePreview', 'slidesView', 'spreadsheetView', 'svgCompare', 'tableView', 'taskCommits',
-    'translationsView', 'unsaved', 'wordView',
+    'translationsView', 'unsaved', 'versionNotes', 'wordView',
   ]);
 });
 
@@ -409,7 +409,7 @@ test('mock setTool on answers {}, then sends modeChanged with the tool on in the
     [
       'drafts', 'getBack', 'getLatest', 'imageCompare', 'keptVersions', 'notebookView', 'pdfView', 'plainReplies', 'plainStatus', 'ranges', 'readingView',
       'renderedMarkdown', 'reviews', 'saveCopy', 'screenshots', 'settingsView', 'shownText', 'sitePreview', 'slidesView', 'spreadsheetView', 'svgCompare',
-      'tableView', 'taskCommits', 'translationsView', 'unsaved', 'wordView',
+      'tableView', 'taskCommits', 'translationsView', 'unsaved', 'versionNotes', 'wordView',
     ],
   ]);
 });
@@ -426,7 +426,7 @@ test('mock setTool off answers {}, then sends modeChanged with the tool off in t
     [
       'drafts', 'getBack', 'getLatest', 'imageCompare', 'keptVersions', 'notebookView', 'notes', 'pdfView', 'plainReplies', 'plainStatus', 'ranges',
       'readingView', 'reviews', 'saveCopy', 'screenshots', 'settingsView', 'shownText', 'sitePreview', 'slidesView', 'spreadsheetView', 'svgCompare',
-      'tableView', 'taskCommits', 'translationsView', 'unsaved', 'wordView',
+      'tableView', 'taskCommits', 'translationsView', 'unsaved', 'versionNotes', 'wordView',
     ],
   ]);
 });
@@ -1800,4 +1800,37 @@ test('mock keptVersionsFailure in a folder\'s history replies with git\'s messag
   const { failure } = await mockBridge('?mock=folder&keptVersionsFailure').request('keptVersions');
 
   assert.match(failure, /^error: insufficient permission/);
+});
+
+const app = loadFixtures('app');
+const keptOn = recorded(app, 'versionNoteMarks').marks[0].commit;
+const keptImage = recorded(app, 'versionNotes', { commit: keptOn }).sets[0];
+const keptImageParams = { commit: keptOn, set: keptImage.id, name: keptImage.notes[0].image.name };
+
+test('mock version notes replay the recorded marks, sets and images', async () => {
+  const bridge = mockBridge('?mock=app');
+
+  assert.deepEqual(await bridge.request('versionNoteMarks', {}), recorded(app, 'versionNoteMarks'));
+  assert.deepEqual(await bridge.request('versionNotes', { commit: keptOn }), recorded(app, 'versionNotes', { commit: keptOn }));
+  assert.deepEqual(await bridge.request('versionNoteImage', keptImageParams), recorded(app, 'versionNoteImage', keptImageParams));
+});
+
+test('mock version notes of a set without recorded ones answer no marks, no sets and a gone image', async () => {
+  const bridge = mockBridge();
+  const params = { commit: commits[0].hash, set: keptImage.id, name: `${keptImage.id}-1.png` };
+
+  assert.deepEqual(await bridge.request('versionNoteMarks', {}), { marks: [] });
+  assert.deepEqual(await bridge.request('versionNotes', { commit: commits[0].hash }), { sets: [] });
+  await assert.rejects(bridge.request('versionNoteImage', params), (error) => {
+    assert.equal(error.code, 'imageGone');
+    assert.match(error.message, new RegExp(`^The picture is gone: .*/${params.name} was deleted\\.$`));
+    return true;
+  });
+});
+
+test('mock versionNoteImageError fails every recorded image with imageGone, and leaves marks and sets as recorded', async () => {
+  const bridge = mockBridge('?mock=app&versionNoteImageError');
+
+  await assert.rejects(bridge.request('versionNoteImage', keptImageParams), { code: 'imageGone' });
+  assert.deepEqual(await bridge.request('versionNoteMarks', {}), recorded(app, 'versionNoteMarks'));
 });

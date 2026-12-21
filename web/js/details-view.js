@@ -5,7 +5,7 @@ import { agentLine } from './agents.js';
 import { formatDate, shortHash } from './format.js';
 import { versionDetails, versionSummary } from './kept-versions.js';
 import { noteLabel } from './notes.js';
-import { noteCard } from './notes-view.js';
+import { keptNoteCard, keptNotesFailure, keptSetHeading, noteCard } from './notes-view.js';
 import { splitMessage } from './parse.js';
 import { commentLabel } from './review.js';
 import { commentNode } from './review-view.js';
@@ -26,6 +26,7 @@ export function createDetailsView(
     commentActions = {},
     onGetBack = () => {},
     onSaveCopy = () => {},
+    keptImages = { load: async () => '', open: () => {} },
   } = {},
 ) {
   root.replaceChildren();
@@ -33,6 +34,8 @@ export function createDetailsView(
   let words = WORDS.gitTerms;
   let summary = null;
   let showing = false;
+  let kept = { groups: [], kind: null, failure: null };
+  let keptBlock = null;
   let notes = { entries: [], kind: null, count: 0 };
   let notesBlock = null;
   let currentNote = null;
@@ -109,6 +112,31 @@ export function createDetailsView(
     return commentNode(comment, { label, located, current, quoted: true, editor: comments.editor, actions: commentActions, words });
   }
 
+  function drawVersionNotes() {
+    keptBlock?.remove();
+    keptBlock = null;
+    showCards();
+    if (kept.groups.length === 0 && kept.failure === null) return;
+    keptBlock = element('div', 'details-notes details-kept');
+    if (kept.failure !== null) keptBlock.append(keptNotesFailure(fill(words.versionNotes.loadFailed, { error: kept.failure })));
+    for (const { set, notes: entries } of kept.groups) {
+      if (set.kind === 'unreadable') {
+        keptBlock.append(keptNotesFailure(fill(words.versionNotes.unreadable, { error: set.error })));
+        continue;
+      }
+      const group = element('div', 'kept-set');
+      group.append(keptSetHeading(set, words));
+      for (const { note } of entries) {
+        const label = noteLabel(note, { placement: 'details', kind: kept.kind }, words);
+        group.append(keptNoteCard(note, { label, images: keptImages, words }));
+      }
+      keptBlock.append(group);
+    }
+    const next = notesBlock ?? commentsBlock;
+    if (next === null) root.append(keptBlock);
+    else next.before(keptBlock);
+  }
+
   function drawNotes() {
     notesBlock?.remove();
     notesBlock = null;
@@ -134,7 +162,17 @@ export function createDetailsView(
   }
 
   function showCards() {
-    root.classList.toggle('with-notes', notes.entries.length + comments.entries.length > 0);
+    const shown = notes.entries.length + comments.entries.length + kept.groups.length + (kept.failure === null ? 0 : 1);
+    root.classList.toggle('with-notes', shown > 0);
+  }
+
+  function sameVersionNotes(groups, kind, failure) {
+    if (failure !== kept.failure || groups.length !== kept.groups.length) return false;
+    if (groups.length === 0) return true;
+    return kind === kept.kind && groups.every(({ set, notes: entries }, at) => {
+      const before = kept.groups[at];
+      return set === before.set && entries.length === before.notes.length && entries.every((entry, index) => entry.note === before.notes[index].note);
+    });
   }
 
   function sameNotes(entries, kind, count) {
@@ -365,6 +403,12 @@ export function createDetailsView(
       changesLine.textContent = text;
       placeChangesLine();
     },
+    /** Draws `detailsGroups`' kept sets, labelled for what `kind` shows, before the notes, or the sets' load `failure` message; none for neither. */
+    setVersionNotes(groups, kind, failure = null) {
+      if (sameVersionNotes(groups, kind, failure)) return;
+      kept = { groups, kind, failure };
+      drawVersionNotes();
+    },
     /** Draws a card for each `{ note, unchanged }` of a set of `count` below the pane's content, labelled for what `kind` shows; none for an empty list. */
     setNotes(entries, kind, count = 0) {
       if (sameNotes(entries, kind, count)) return;
@@ -383,6 +427,7 @@ export function createDetailsView(
       words = next;
       if (cleared) this.clear();
       drawActions();
+      drawVersionNotes();
       drawNotes();
       drawComments();
     },

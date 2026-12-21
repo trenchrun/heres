@@ -21,11 +21,11 @@ private let softwareViews = ["shownText", "translationsView"]
 private let fileViews = ["renderedMarkdown", "readingView", "imageCompare", "svgCompare"] + dataViews + documentViews + softwareViews + ["sitePreview"]
 private let switches = fileViews + [
     "uncommitted", "unsaved", "keptVersions", "worktrees", "drafts", "ranges", "status", "plainStatus", "notes", "selection", "reviews", "screenshots",
-    "taskCommits", "plainReplies", "fetch", "pull", "getLatest", "switch", "newBranch", "cleanUp", "getBack", "saveCopy",
+    "taskCommits", "plainReplies", "versionNotes", "fetch", "pull", "getLatest", "switch", "newBranch", "cleanUp", "getBack", "saveCopy",
 ]
 private let defaultChoices: [ToolRegion: String] = [.words: "gitTerms", .history: "laneGraph", .details: "commitPane", .changes: "lineDiff"]
 private let engineeringOff = Set(fileViews).union([
-    "unsaved", "keptVersions", "drafts", "plainStatus", "getLatest", "taskCommits", "plainReplies", "screenshots", "getBack", "saveCopy",
+    "unsaved", "keptVersions", "drafts", "plainStatus", "getLatest", "taskCommits", "plainReplies", "versionNotes", "screenshots", "getBack", "saveCopy",
 ])
 private let engineeringOn = Set(switches).subtracting(engineeringOff)
 private let productOff: Set = [
@@ -45,7 +45,7 @@ private let bothReviewSentences = "The user asks for replies in plain words, wit
             .fileViews, .fileViews, .fileViews, .fileViews, .fileViews, .fileViews, .fileViews, .fileViews, .fileViews, .fileViews, .fileViews, .fileViews,
             .fileViews, .fileViews,
             .workingState, .workingState, .workingState, .workingState, .workingState, .workingState,
-            .agent, .agent, .agent, .agent, .agent, .agent, .agent, .agent, .actions, .actions, .actions, .actions, .actions, .actions, .actions, .actions,
+            .agent, .agent, .agent, .agent, .agent, .agent, .agent, .agent, .agent, .actions, .actions, .actions, .actions, .actions, .actions, .actions, .actions,
         ])
     }
 
@@ -141,6 +141,10 @@ private let bothReviewSentences = "The user asks for replies in plain words, wit
 
     @Test func productHoldsEveryFileViewAndEngineeringNone() {
         #expect(Mode.allCases.map { ToolCatalog.defaults($0).on.intersection(fileViews) } == [[], Set(fileViews)])
+    }
+
+    @Test func versionNotesIsOnInProductOnly() {
+        #expect(Mode.allCases.map { ToolCatalog.defaults($0).on.contains("versionNotes") } == [false, true])
     }
 
     @Test func aScreenshotCostsTheVisualTokensOfTheSizeCap() {
@@ -488,7 +492,7 @@ private let bothReviewSentences = "The user asks for replies in plain words, wit
                     [
                         "drafts", "getBack", "getLatest", "imageCompare", "keptVersions", "notebookView", "pdfView", "plainReplies", "plainStatus",
                         "readingView", "renderedMarkdown", "reviews", "saveCopy", "screenshots", "settingsView", "shownText", "sitePreview", "slidesView",
-                        "spreadsheetView", "svgCompare", "tableView", "taskCommits", "translationsView", "unsaved", "wordView",
+                        "spreadsheetView", "svgCompare", "tableView", "taskCommits", "translationsView", "unsaved", "versionNotes", "wordView",
                     ].map(JSONValue.string)
                 ),
                 "error": .null, "reviewInstructions": .string(bothReviewSentences),
@@ -551,7 +555,7 @@ private let bothReviewSentences = "The user asks for replies in plain words, wit
                     choice("details", ["commitPane", "timelineCard"], choices[.details]!), choice("changes", ["lineDiff", "whatChanged"], choices[.changes]!),
                     region("fileViews", tools(fileViews)),
                     region("workingState", tools(["uncommitted", "unsaved", "keptVersions", "worktrees", "drafts", "ranges"])),
-                    region("agent", tools(["status", "plainStatus", "notes", "selection", "reviews", "screenshots", "taskCommits", "plainReplies"])),
+                    region("agent", tools(["status", "plainStatus", "notes", "selection", "reviews", "screenshots", "taskCommits", "plainReplies", "versionNotes"])),
                     region("actions", tools(["fetch", "pull", "getLatest", "switch", "newBranch", "cleanUp", "getBack", "saveCopy"])),
                 ])])
             }
@@ -563,6 +567,7 @@ private let bothReviewSentences = "The user asks for replies in plain words, wit
                 ]),
                 "costs": .object([
                     "charactersPerToken": .number(4), "sessionInstruction": .number(600), "reviewSentence": .number(100), "screenshotTokens": .number(1_419),
+                    "versionNotesInstruction": .number(700), "keepNotesTool": .number(2_000),
                 ]),
             ])
         }

@@ -53,6 +53,7 @@ export const TOOL_NAMES = {
   screenshots: 'Screenshots',
   taskCommits: 'Task commits',
   plainReplies: 'Plain replies',
+  versionNotes: 'Version notes',
   actions: 'Actions',
   fetch: 'Fetch',
   pull: 'Pull',

@@ -77,6 +77,7 @@
             "taskCommits",
             "translationsView",
             "unsaved",
+            "versionNotes",
             "wordView"
           ],
           "own" : true,
@@ -94,9 +95,11 @@
         "data" : {
           "costs" : {
             "charactersPerToken" : 4,
+            "keepNotesTool" : 2000,
             "reviewSentence" : 100,
             "screenshotTokens" : 1419,
-            "sessionInstruction" : 600
+            "sessionInstruction" : 600,
+            "versionNotesInstruction" : 700
           },
           "defaultMode" : null,
           "modes" : [
@@ -298,6 +301,11 @@
                     {
                       "customized" : false,
                       "id" : "plainReplies",
+                      "on" : false
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "versionNotes",
                       "on" : false
                     }
                   ]
@@ -548,6 +556,11 @@
                     {
                       "customized" : false,
                       "id" : "plainReplies",
+                      "on" : true
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "versionNotes",
                       "on" : true
                     }
                   ]

@@ -151,6 +151,10 @@ public enum AgentCosts {
     public static let mcpNotice = 400
     /// The most characters of Task commits' session instruction.
     public static let sessionInstruction = 600
+    /// The most characters of Version notes' session instruction.
+    public static let versionNotesInstruction = 700
+    /// The most characters of `keep_notes`' definition, as `tools/list` encodes it.
+    public static let keepNotesTool = 2_000
     /// The most characters of each review sentence of Task commits and Plain replies.
     public static let reviewSentence = 100
     /// The largest screenshot, in pixels.

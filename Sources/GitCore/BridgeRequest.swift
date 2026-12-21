@@ -10,7 +10,7 @@ public enum BridgeRequest: Sendable, Equatable {
     case setReview(Review?, unsent: Int), sendReview(Review, sent: [Int], unsent: Int), takeReplies, agentStatus, activity, takeAutoFetch
     case removeWorktree(WorktreeTarget, agentSession: Bool), cleanUp(CleanupRequest)
     case switchBranch(SwitchRequest), createBranch(name: RefName, start: CommitHash), mode, setTool(String, on: Bool)
-    case keptVersions, setKeptVersions(on: Bool)
+    case keptVersions, setKeptVersions(on: Bool), versionNotes(VersionNotesRequest)
     case preview(PreviewRequest), previewCommand(PreviewCommand), chooseSiteFolder, previewPinMode(Bool), previewPins(PreviewPinsRequest)
     case screenshot(ScreenshotRequest), discardScreenshots([String]), copyScreenshots([String])
     case getBack(GetBackRequest, label: String), undoGetBack(id: String), saveCopy(commit: CommitHash, file: RepoPath?, name: String), revealSaved(id: String)
@@ -186,6 +186,13 @@ public enum BridgeRequest: Sendable, Equatable {
         case "setKeptVersions":
             try params.rejectingUnknownKeys(["on"])
             return .setKeptVersions(on: try params.bool("on"))
+        case "versionNoteMarks":
+            try params.rejectingUnknownKeys([])
+            return .versionNotes(.marks)
+        case "versionNotes":
+            try params.rejectingUnknownKeys(["commit"])
+            return .versionNotes(.sets(try params.fullLengthHash("commit")))
+        case "versionNoteImage": return .versionNotes(try versionNoteImage(params))
         case "preview": return .preview(try preview(params))
         case "previewCommand":
             try params.rejectingUnknownKeys(["command"])
@@ -248,6 +255,22 @@ public enum BridgeRequest: Sendable, Equatable {
             return .revealSaved(id: try params.string("saved"))
         default: throw .invalidRequest(field: "kind", reason: "unknown kind \"\(kind)\"")
         }
+    }
+
+    private static func versionNoteImage(_ params: Params) throws(GitError) -> VersionNotesRequest {
+        try params.rejectingUnknownKeys(["commit", "set", "name"])
+        let commit = try params.fullLengthHash("commit"), raw = try params.string("set")
+        guard let set = UUID(uuidString: raw), set.uuidString == raw else {
+            throw .invalidRequest(field: "set", reason: "expected a UUID in upper case")
+        }
+        let name = try params.string("name"), prefix = raw + "-"
+        let index = name.hasPrefix(prefix) ? name.dropFirst(prefix.count).split(separator: ".", omittingEmptySubsequences: false) : []
+        guard index.count == 2, ["png", "jpg"].contains(index[1]), let number = Int(index[0]), String(number) == index[0],
+              (1...NoteSet.maxNotes).contains(number)
+        else {
+            throw .invalidRequest(field: "name", reason: "expected <set>-<n>.png or <set>-<n>.jpg, with n from 1 to \(NoteSet.maxNotes)")
+        }
+        return .image(commit: commit, set: set, name: name)
     }
 
     private static func preview(_ params: Params) throws(GitError) -> PreviewRequest {
@@ -368,6 +391,11 @@ public enum BridgeRequest: Sendable, Equatable {
         if review.isPresent("sent") { throw .invalidRequest(field: review.field("sent"), reason: "is set by Heres") }
         return try Review(coded: review)
     }
+}
+
+/// What a version notes request asks for, for the window's repository.
+public enum VersionNotesRequest: Sendable, Equatable {
+    case marks, sets(CommitHash), image(commit: CommitHash, set: UUID, name: String)
 }
 
 /// What `showWorktree` opens in the worktree it shows: its work since the base, as a range from the merge base, or its uncommitted changes.

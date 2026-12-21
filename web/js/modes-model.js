@@ -4,7 +4,7 @@ import { MODE_NAMES, TOOL_NAMES } from './tools.js';
 
 const REGION_KINDS = ['choice', 'switches'];
 const CHOICE_LABEL = 'Tool';
-const COSTS = ['charactersPerToken', 'sessionInstruction', 'reviewSentence', 'screenshotTokens'];
+const COSTS = ['charactersPerToken', 'sessionInstruction', 'reviewSentence', 'screenshotTokens', 'versionNotesInstruction', 'keepNotesTool'];
 
 // one line per region and tool; a switch's says what it shows
 const DESCRIPTIONS = {
@@ -47,7 +47,7 @@ const DESCRIPTIONS = {
   agent: 'What the window shows of your agents, and what it sends them.',
   status: "Each agent's status in the toolbar and the worktree switcher.",
   plainStatus: "Your agent's status as a sentence in the toolbar, such as “Claude is working on Website”.",
-  notes: "An agent's notes: the notes bar, the notes in the panes, and Previous Note and Next Note.",
+  notes: "An agent's notes: the notes bar, the notes in the panes, the notes agents keep with versions, and Previous Note and Next Note.",
   selection: 'Send Selection to Agent (⌘↩), and the Send … to Agent items of the context menus.',
   reviews: 'Comments in the panes, the review bar, Add Comment, Send Review (⇧⌘↩), and Previous Comment and Next Comment.',
   screenshots: 'A picture of what you saw with each comment on rendered text, a page or a file view, which the agent reads.',
@@ -55,6 +55,9 @@ const DESCRIPTIONS = {
     "Asks agents to commit after each task, with a summary in plain words of what changed for your project's users, to push only when you ask, "
     + 'and to name new branches and worktrees plainly.',
   plainReplies: 'Asks agents to reply to review comments in plain words, without code, file names or git terms.',
+  versionNotes:
+    'Asks agents to keep screenshots, examples and check results with each version, when a task changes what software shows or does '
+    + 'beyond what Heres shows itself.',
   actions: 'What the window does with git.',
   fetch: 'The Fetch button and Repository ▸ Fetch, and the fetch when a window opens.',
   pull: 'The Pull button and Repository ▸ Pull, and Switch and Pull.',
@@ -176,6 +179,10 @@ function costLine(id, costs) {
   if (id === 'taskCommits') {
     return `Costs up to about ${tokens(costs.sessionInstruction)} tokens at the start of each agent session in a repository in this mode, `
       + `and ${tokens(costs.reviewSentence)} with each review. Applies to new sessions.`;
+  }
+  if (id === 'versionNotes') {
+    return `Costs up to about ${tokens(costs.versionNotesInstruction)} tokens at the start of each agent session in a repository in this mode, `
+      + `and up to about ${tokens(costs.keepNotesTool)} for the keep_notes tool in MCP clients. Applies to new sessions.`;
   }
   if (id === 'plainReplies') return `Costs up to about ${tokens(costs.reviewSentence)} tokens with each review an agent reads.`;
   if (id === 'screenshots') {

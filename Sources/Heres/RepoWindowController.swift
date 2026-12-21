@@ -137,6 +137,11 @@ final class RepoWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
         for page in pages.values { page.send(.keptVersionsChanged) }
     }
 
+    /// Tells every page, shown or hidden, that the notes agents kept with the repository's commits changed.
+    func versionNotesChanged() {
+        for page in pages.values { page.send(.versionNotes) }
+    }
+
     /// Turns keeping versions of the repository on or off through the shown page, showing a failure in a sheet.
     @objc func toggleKeptVersions(_ sender: Any?) {
         let page = shown, on = !keeper.keeps(repository: key)

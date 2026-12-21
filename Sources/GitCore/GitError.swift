@@ -22,4 +22,6 @@ public enum GitError: Error, Equatable, Sendable {
     case folderTooBig(path: String)
     /// The history Heres kept of a folder, at `path`, was deleted after the folder opened.
     case folderHistoryMissing(path: String)
+    /// A kept note's image, at `path`, was deleted.
+    case imageGone(path: String)
 }

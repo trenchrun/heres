@@ -123,6 +123,51 @@ import Testing
     }
 }
 
+@Suite struct DecodeKeptNotesTests {
+    @Test func aKeptNoteKeepsItsImageAsTyped() throws {
+        let input = try decode(kept: #"{"commit": "HEAD", "file": "a.txt", "image": "shots/reminder.png", "text": "t"}"#)
+
+        #expect(input == NotesInput(title: nil, notes: [
+            NoteInput(place: .commit("HEAD"), file: try RepoPath("a.txt"), lines: nil, text: "t", image: "shots/reminder.png"),
+        ]))
+    }
+
+    @Test func aNullRefusedFieldReadsAsAbsent() throws {
+        let input = try decode(kept: #"{"commit": "HEAD", "uncommitted": null, "base": null, "mergeBase": null, "image": null, "text": "t"}"#)
+
+        #expect(input.notes == [NoteInput(place: .commit("HEAD"), file: nil, lines: nil, text: "t")])
+    }
+
+    @Test func anImageIsRefusedWithoutKeep() {
+        #expect(throws: NotesInputError(message: "notes[0].image: only kept notes take an image (--keep)")) {
+            try decode(notes: #"{"commit": "HEAD", "image": "a.png", "text": "t"}"#)
+        }
+    }
+
+    @Test(arguments: [
+        (#"{"file": "a.txt", "text": "t"}"#, "notes[1]: expected commit; kept notes are on a commit"),
+        (#"{"uncommitted": true, "text": "t"}"#, "notes[1].uncommitted: kept notes are on a commit"),
+        (#"{"commit": "HEAD", "base": "main", "text": "t"}"#, "notes[1].base: kept notes are on a commit"),
+        (#"{"commit": "HEAD", "mergeBase": true, "text": "t"}"#, "notes[1].mergeBase: kept notes are on a commit"),
+        (#"{"commit": "HEAD", "image": "", "text": "t"}"#, "notes[1].image: is empty"),
+        (#"{"commit": "HEAD", "image": 5, "text": "t"}"#, "notes[1].image: expected a string"),
+        (#"{"commit": "HEAD", "text": "t", "colour": "red"}"#,
+         "notes[1].colour: isn't a key of a kept note, which takes commit, file, lines, side, text and image"),
+    ])
+    func aMistakeInAKeptNoteNamesItsPlace(note: String, message: String) {
+        #expect(throws: NotesInputError(message: message)) { try decode(kept: #"{"commit": "HEAD", "text": "fine"}"#, note) }
+    }
+
+    @Test func twentyImagesAreKeptAnd21Refused() throws {
+        let images = (1...20).map { #"{"commit": "HEAD", "image": "\#($0).png", "text": "t"}"# }
+
+        #expect(try decode(kept: images + [#"{"commit": "HEAD", "text": "t"}"#]).notes.count == 21)
+        #expect(throws: NotesInputError(message: "notes: expected at most 20 images, not 21")) {
+            try decode(kept: images + [#"{"commit": "HEAD", "image": "21.png", "text": "t"}"#])
+        }
+    }
+}
+
 @Suite struct DecodePlaceTests {
     @Test func noPlaceKeysAreTheRepositoryItself() throws {
         #expect(try decodePlace("{}") == PlaceInput(place: nil, file: nil, lines: nil))
@@ -172,6 +217,14 @@ private func decode(_ json: String) throws(NotesInputError) -> NotesInput {
 
 private func decode(notes: String...) throws(NotesInputError) -> NotesInput {
     try decode(#"{"notes": [\#(notes.joined(separator: ","))]}"#)
+}
+
+private func decode(kept notes: String...) throws(NotesInputError) -> NotesInput {
+    try decode(kept: notes)
+}
+
+private func decode(kept notes: [String]) throws(NotesInputError) -> NotesInput {
+    try CLI.decodeNotes(Data(#"{"notes": [\#(notes.joined(separator: ","))]}"#.utf8), keep: true)
 }
 
 @Suite struct ResolveNotesTests {

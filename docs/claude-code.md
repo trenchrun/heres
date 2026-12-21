@@ -102,7 +102,7 @@ On `UserPromptSubmit`, the hook also delivers what you send: a selection or a re
 
 While Screenshots is on in [Settings](settings.md), a comment on rendered text or a website page names a screenshot in `screenshots/` in Heres' Application Support folder, which the agent reads before fixing the comment. That folder is outside the session's working directories, so in the default permission mode Claude Code asks before the read; auto mode doesn't.
 
-On `SessionStart`, when a session starts, after `/clear` and after compaction, but not when it resumes, the hook adds Task commits' instruction when the session's repository's [mode](settings.md#modes) turns it on, even with Heres not running. A Claude Code session with only the [MCP server](mcp.md) added doesn't get it.
+On `SessionStart`, when a session starts, after `/clear` and after compaction, but not when it resumes, the hook adds the instructions the session's repository's [mode](settings.md#modes) turns on, even with Heres not running: Task commits' asks for a commit after each task, and Version notes' asks the agent, after committing a task that changes what an app's screens, an email, a bot's messages or a server's responses show or do, to keep screenshots, examples and the results of its checks with the commit, with `heres notes --keep`, for Heres to show with that version. With both on, Task commits' comes first. A change to the mode applies to new sessions. A Claude Code session with only the [MCP server](mcp.md) added doesn't get them.
 
 The [plugin](#claude-code-plugin) adds the hooks, and [Without the plugin](#without-the-plugin) shows them for `settings.json`.
 

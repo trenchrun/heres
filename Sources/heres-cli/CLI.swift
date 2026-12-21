@@ -8,8 +8,8 @@ enum CLICommand: Equatable {
     case link(OpenArguments)
     case diff(DiffArguments, background: Bool)
     case linkDiff(DiffArguments)
-    /// nil and "-" read stdin.
-    case notes(file: String?, background: Bool)
+    /// nil and "-" read stdin; `keep` keeps the set with its commit instead of showing it.
+    case notes(file: String?, background: Bool, keep: Bool = false)
     case selection(all: Bool)
     case waitForSend(timeout: Int)
     case review(all: Bool)
@@ -81,7 +81,7 @@ enum CLI {
                heres diff [<rev> | <a> <b> | <a>..<b> | <a>...<b>] [--merge-base] [--file <path>] [--lines <n>[-<m>]] [--side old|new] [--background]
                heres link [--commit <rev>] [--file <path>] [--lines <n>[-<m>]] [--side old|new] [path]
                heres link diff (<a> <b> | <a>..<b> | <a>...<b>) [--merge-base] [--file <path>] [--lines <n>[-<m>]] [--side old|new]
-               heres notes [--background] [<file> | -]
+               heres notes [--background | --keep] [<file> | -]
                heres selection [--all | --wait [--timeout <seconds>]]
                heres review [--all | --wait [--timeout <seconds>]]
                heres review reply [<file> | -]
@@ -120,7 +120,10 @@ enum CLI {
         "commit" or the uncommitted changes, with "uncommitted": true. "base" makes it a range, as heres diff <base>
         [<commit>] compares, and "mergeBase": true compares with the merge base. "file" is a path relative to the
         repository's top level, "lines" takes <n>[-<m>] and "side" takes "old" or "new", as above. A new set replaces
-        the one the window shows. --background works as above. A folder named notes opens as ./notes.
+        the one the window shows. --background works as above.
+        --keep keeps the notes with their commit instead of showing them: every note is on the same commit, and a note
+        may carry "image", the path of a PNG or JPEG of up to 10 MiB. Heres shows them with that version.
+        A folder named notes opens as ./notes.
 
         heres selection prints the commit, file and diff lines selected in one window as JSON: the most recently focused
         window of the current folder's repository, in any of its worktrees, or of any repository when none of its
@@ -191,8 +194,8 @@ enum CLI {
             return await printLink { () async throws(CLIError) in try await target(arguments, background: false) }
         case .linkDiff(let arguments):
             return await printLink { () async throws(CLIError) in try await target(arguments, background: false) }
-        case .notes(let file, let background):
-            return await postNotes(file: file == "-" ? nil : file, background: background)
+        case .notes(let file, let background, let keep):
+            return await postNotes(file: file == "-" ? nil : file, background: background, keep: keep)
         case .reviewReply(let file):
             return await postReplies(file: file == "-" ? nil : file)
         case .selection(let all):
@@ -396,7 +399,7 @@ enum CLI {
     }
 
     private static func parseNotes(_ arguments: ArraySlice<String>) throws(UsageError) -> CLICommand {
-        var file: String?, background = false
+        var file: String?, background = false, keep = false
         for argument in arguments {
             switch argument {
             case "-h", "--help":
@@ -404,13 +407,17 @@ enum CLI {
             case "--background":
                 if background { throw UsageError(message: "--background is given more than once") }
                 background = true
+            case "--keep":
+                if keep { throw UsageError(message: "--keep is given more than once") }
+                keep = true
             default:
                 if argument.hasPrefix("-"), argument != "-" { throw UsageError(message: "unknown option \(argument)") }
                 if file != nil { throw UsageError(message: "only one file may be given") }
                 file = argument
             }
         }
-        return .notes(file: file, background: background)
+        if keep, background { throw UsageError(message: "--keep and --background can't be combined") }
+        return .notes(file: file, background: background, keep: keep)
     }
 
     private static func parseReviewReply(_ arguments: ArraySlice<String>) throws(UsageError) -> CLICommand {
@@ -631,12 +638,14 @@ enum CLI {
         }
     }
 
-    private static func postNotes(file: String?, background: Bool) async -> Int32 {
-        let input: NotesInput
+    private static func postNotes(file: String?, background: Bool, keep: Bool) async -> Int32 {
+        let input: NotesInput, images: [Int: Data]
         do throws(NotesInputError) {
             let data = try readNotesInput(file, terminalMessage: "heres notes reads a note set as JSON from a file or stdin")
             do throws(NotesInputError) {
-                input = try decodeNotes(data)
+                input = try decodeNotes(data, keep: keep)
+                let currentDirectory = URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true)
+                images = keep ? try readImages(input, currentDirectory: currentDirectory) : [:]
             } catch {
                 throw NotesInputError(message: "\(file ?? "stdin"): \(error.message)")
             }
@@ -644,6 +653,7 @@ enum CLI {
             printError("heres: \(error.message)")
             return 2
         }
+        if keep { return await keepNotes(input, images: images, file: file) }
         do throws(CLIError) {
             let repo = try await Repo(".")
             let set = try await resolveNotes(
@@ -657,6 +667,24 @@ enum CLI {
         } catch {
             printError("heres: \(error.message)")
             return 1
+        }
+    }
+
+    private static func keepNotes(_ input: NotesInput, images: [Int: Data], file: String?) async -> Int32 {
+        do throws(KeepFailure) {
+            let repo: Repo
+            do throws(CLIError) { repo = try await Repo(".") } catch { throw .other(error) }
+            print(try await keepNotes(input, images: images, repo: repo, stateFile: SelectionSnapshot.fileURL, now: Date()) { printError("heres: \($0)") })
+            return 0
+        } catch {
+            switch error {
+            case .input(let mistake):
+                printError("heres: \(file ?? "stdin"): \(mistake.message)")
+                return 2
+            case .other(let failure):
+                printError("heres: \(failure.message)")
+                return 1
+            }
         }
     }
 
@@ -728,17 +756,24 @@ enum CLI {
         }
         guard descriptor >= 0 else { throw unreadable() }
         defer { if path != nil { close(descriptor) } }
+        guard let data = readFile(descriptor, upTo: notesInputLimit) else { throw unreadable() }
+        if data.count > notesInputLimit { throw NotesInputError(message: "the input is over 1 MiB") }
+        return data
+    }
+
+    /// Reads a descriptor to its end, or to one byte past `limit`; nil when a read fails, with `errno` set.
+    static func readFile(_ descriptor: Int32, upTo limit: Int) -> Data? {
         var data = Data(), buffer = [UInt8](repeating: 0, count: 1 << 16)
         while true {
-            // one byte past the limit at most, so a longer input is rejected without reading it all
-            let count = read(descriptor, &buffer, min(buffer.count, notesInputLimit + 1 - data.count))
+            // one byte past the limit at most, so a longer file is rejected without reading it all
+            let count = read(descriptor, &buffer, min(buffer.count, limit + 1 - data.count))
             if count == 0 { return data }
             if count < 0 {
                 if errno == EINTR { continue }
-                throw unreadable()
+                return nil
             }
             data.append(contentsOf: buffer[..<count])
-            if data.count > notesInputLimit { throw NotesInputError(message: "the input is over 1 MiB") }
+            if data.count > limit { return data }
         }
     }
 

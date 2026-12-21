@@ -6,7 +6,7 @@ import { formatSize, shortHash } from './format.js';
 import { createImageView } from './image-view.js';
 import { createNotebookView } from './notebook-view.js';
 import { noteLabel, placeNotes } from './notes.js';
-import { noteCard } from './notes-view.js';
+import { keptNoteCard, noteCard } from './notes-view.js';
 import { createPdfView } from './pdf-view.js';
 import { itemShowingRow, placeProseComments } from './prose-comments.js';
 import { emptyState, itemOfRow } from './prose-diff.js';
@@ -61,6 +61,7 @@ export function createDiffView(
     onChangeAction = () => {},
     onContextMenu = () => {},
     commentActions = {},
+    keptImages = { load: async () => '', open: () => {} },
   } = {},
 ) {
   root.replaceChildren();
@@ -212,15 +213,13 @@ export function createDiffView(
   const shownProse = () => (showsProse() ? prose : showsWord() ? wordProse : null);
   const showsRows = () =>
     current?.view.kind === 'lines' && (current.result.state === 'text' || (current.result.state === 'large' && revealed));
-  const card = ({ note, inDiff = true }, placement) =>
-    noteCard(note, {
-      label: noteLabel(note, { placement, inDiff }, words),
-      count: noteCount,
-      current: note.number === currentNote,
-      onSelect: onSelectNote,
-    });
+  const card = ({ note, inDiff = true }, placement) => {
+    const label = noteLabel(note, { placement, inDiff }, words);
+    if (note.kept === true) return keptNoteCard(note, { label, images: keptImages, words });
+    return noteCard(note, { label, count: noteCount, current: note.number === currentNote, onSelect: onSelectNote });
+  };
   const noteCards = () => body.querySelectorAll('.note-card');
-  // an editor taller or shorter after typing or resizing changes its row's height in its column
+  // an editor taller or shorter after typing or resizing, or a kept note whose image loaded, changes its row's height in its column
   const growing = new ResizeObserver(() => alignNotes());
   const editing = (items, state) => (state !== null && items.some((comment) => comment.key === state.key) ? state : null);
   const commentItem = ({ comment, located }, placement, from = null) =>
@@ -582,6 +581,7 @@ export function createDiffView(
     growing.disconnect();
     const editorNode = body.querySelector('.comment-editor');
     if (editorNode !== null) growing.observe(editorNode);
+    for (const keptCard of body.querySelectorAll('.kept-note')) growing.observe(keptCard);
     // an editor drawn for the first time scrolls into view once a redraw has restored the scroll position
     const drawn = editorNode === null ? null : editor;
     if (drawn !== null && (drawnEditor?.key !== drawn.key || drawnEditor?.place !== drawn.place)) {

@@ -18,7 +18,10 @@ const engineering = parseModeReply(engineeringReply);
 const product = parseModeReply(productReply);
 const everySwitch = {
   ...engineering,
-  on: new Set([...engineering.on, 'plainStatus', 'drafts', 'getLatest', 'taskCommits', 'plainReplies', 'sitePreview', 'getBack', 'saveCopy', 'keptVersions']),
+  on: new Set([
+    ...engineering.on, 'plainStatus', 'drafts', 'getLatest', 'taskCommits', 'plainReplies', 'versionNotes', 'sitePreview', 'getBack', 'saveCopy',
+    'keptVersions',
+  ]),
 };
 const without = (...off) => ({ ...everySwitch, on: new Set([...everySwitch.on].filter((tool) => !off.includes(tool))) });
 const hidden = (tools) => Object.entries(shownControls(tools)).filter(([, shown]) => !shown).map(([control]) => control);
@@ -67,7 +70,7 @@ test('parseModeReply reads the fixture\'s Product reply', () => {
     on: new Set([
       'drafts', 'getBack', 'getLatest', 'imageCompare', 'keptVersions', 'notebookView', 'notes', 'pdfView', 'plainReplies', 'plainStatus', 'readingView',
       'renderedMarkdown', 'reviews', 'saveCopy', 'screenshots', 'settingsView', 'shownText', 'sitePreview', 'slidesView', 'spreadsheetView', 'svgCompare',
-      'tableView', 'taskCommits', 'translationsView', 'unsaved', 'wordView',
+      'tableView', 'taskCommits', 'translationsView', 'unsaved', 'versionNotes', 'wordView',
     ]),
     error: null,
     reviewInstructions: 'The user asks for replies in plain words, without code, file names or git terms. '
@@ -138,6 +141,7 @@ for (const [tool, controls] of [
   ['reviews', ['comments']],
   ['taskCommits', []],
   ['plainReplies', []],
+  ['versionNotes', []],
   ['fetch', ['fetch']],
   ['pull', ['pull']],
   ['getLatest', ['getLatest']],

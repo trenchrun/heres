@@ -8,7 +8,7 @@ heres --commit <rev> [--file <path>] [--lines <n>[-<m>]] [--side old|new] [--bac
 heres diff [<rev> | <a> <b> | <a>..<b> | <a>...<b>] [--merge-base] [--file <path>] [--lines <n>[-<m>]] [--side old|new] [--background]
 heres link [--commit <rev>] [--file <path>] [--lines <n>[-<m>]] [--side old|new] [path]
 heres link diff (<a> <b> | <a>..<b> | <a>...<b>) [--merge-base] [--file <path>] [--lines <n>[-<m>]] [--side old|new]
-heres notes [--background] [<file> | -]
+heres notes [--background | --keep] [<file> | -]
 heres selection [--all | --wait [--timeout <seconds>]]
 heres review [--all | --wait [--timeout <seconds>]]
 heres review reply [<file> | -]
@@ -45,6 +45,18 @@ heres plugin path
   ]}
   EOF
   ```
+- `heres notes --keep` keeps the notes with their commit instead of showing them, for Heres to show with that version. Every note is on a `commit`, all naming the same one, without `uncommitted`, `base` or `mergeBase`, and a note may carry `image`: the path of a PNG or JPEG of up to 10 MiB, relative to the current directory or absolute, at most 20 in a set. It checks every image before writing anything, prints `Kept 3 notes with a1b2c3d.`, and works without Heres running, never opening it. `--keep` can't be combined with `--background`, and a folder with a Heres history but no git repository is refused, since kept notes need a commit.
+  ```sh
+  heres notes --keep <<'EOF'
+  {"title": "Renewal reminder", "notes": [
+    {"commit": "HEAD", "image": "reminder.png", "text": "The reminder now asks before renewing."},
+    {"commit": "HEAD", "file": "server/reminders.py", "lines": "40-52", "text": "The email it sends: …"}
+  ]}
+  EOF
+  ```
+  - Kept sets are stored with their images in `version-notes/` in Heres' Application Support folder, one folder per repository, which every worktree's window shares; nothing is written in the repository. Each repository's sets are capped at 500 MiB: after keeping a set, the oldest are deleted until they fit, never the new one. A deletion that fails is a warning, and the set is still kept.
+  - It exits with 2 for a mistake in the input, named by its place, such as `notes[2].image`: an image that can't be read, isn't a PNG or JPEG or is too big, more than 20 images, a refused field, or notes on different commits. It exits with 1 for a revision that names no commit, a folder without git, or a set that can't be written.
+  - Without `--keep`, a note's `image` is refused.
 - The notes bar, below the toolbar, shows the set's title and the current note's position, and steps through the notes, as View ▸ Previous Note (⌘[) and Next Note (⌘]) do. Stepping to a note shows it as `heres` or `heres diff` would. Each note on what the window shows appears as a card: under its last line in the diff, at the top of the diff, or under the commit's details or the summary of the changes. Clicking a card makes it the current note.
 - `heres selection` prints what is selected in one window as JSON, diff lines included: the most recently focused window of the current directory's repo, in any of its worktrees, or of any repo when none of its windows is open. `--all` prints every worktree open in a window, the most recently shown first. `uncommitted` is true for a window showing the uncommitted changes, `range` for one showing a range's combined changes, and `note` holds the current note while the window shows what it is on.
 - Edit ▸ Send Selection to Agent (⌘↩) sends the window's selection to an agent waiting with `heres selection --wait`, or with Heres' [Claude Code hook](claude-code.md#claude-code-hooks) to your next Claude Code prompt. The wait prints it once, takes no Send made before it started, and gives up after `--timeout` seconds, 600 by default, with exit status 3.

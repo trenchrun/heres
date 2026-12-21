@@ -175,6 +175,104 @@ import Testing
     }
 }
 
+@Suite(ToolsRepo.Scope()) struct MCPKeepNotesTests {
+    @Test func keepNotesKeepsTheSetWithItsImageBesideTheStateFileAndNamesTheShortHash() async throws {
+        let repo = try ToolsRepo.require(), handoffs = Handoffs()
+        let image = repo.directory.appendingPathComponent("screen-\(UUID().uuidString).png")
+        try pngBytes.write(to: image)
+        defer { try? FileManager.default.removeItem(at: image) }
+        let environment = repo.environment(handoffs)
+        let notes: JSONValue = .array([
+            ["commit": "HEAD", "text": "The reminder.", "image": .string(image.path)], ["commit": "main", "file": "a.txt", "lines": "2", "text": "Checked."],
+        ])
+
+        let outcome = await call(MCPTool.keepNotes, ["title": "Reminder", "notes": notes], environment)
+
+        #expect(outcome == .result(text: "Kept 2 notes with \(repo.edit.value.prefix(7)).", isError: false))
+        let store = VersionNotes.folder(besides: environment.stateFile)
+        let reads = VersionNotes.sets(commit: repo.edit, commonDir: repo.commonDir, in: store)
+        guard case .set(let set)? = reads.first, reads.count == 1 else { Issue.record("expected one set, not \(reads)"); return }
+        #expect(set.title == "Reminder")
+        #expect(set.notes.map(\.text) == ["The reminder.", "Checked."])
+        #expect(set.notes.map(\.image) == [.png, nil])
+        let kept = try VersionNotes.image(
+            commit: repo.edit, set: set.id, name: try #require(set.imageName(at: 0)), commonDir: repo.commonDir, in: store)
+        #expect(kept.data == pngBytes)
+        #expect(await handoffs.opened.isEmpty)
+    }
+
+    @Test func aRepoNamesTheRepositoryAndALinkedWorktreesSetIsTheMainRepositorys() async throws {
+        let repo = try ToolsRepo.require()
+        let environment = repo.environment(Handoffs(), defaultFolder: repo.directory)
+
+        let outcome = await call(MCPTool.keepNotes, ["repo": .string(repo.linked.path), "notes": .array([["commit": "HEAD", "text": "t"]])], environment)
+
+        #expect(outcome == .result(text: "Kept 1 note with \(repo.feature.value.prefix(7)).", isError: false))
+        #expect(VersionNotes.marks(commonDir: repo.commonDir, in: VersionNotes.folder(besides: environment.stateFile)) == [
+            VersionNoteMark(commit: repo.feature, notes: 1, images: 0, unreadable: 0),
+        ])
+    }
+
+    @Test(arguments: [
+        (JSONValue.object(["notes": .array([["commit": "HEAD", "text": "t"]]), "background": true]),
+         "background: isn't a key of keep_notes' arguments, which takes repo, title and notes"),
+        (["notes": .array([["commit": "HEAD", "text": "t", "image": "screen.png"]])], "notes[0].image: expected an absolute path"),
+        (["notes": .array([["uncommitted": true, "text": "t"]])], "notes[0].uncommitted: kept notes are on a commit"),
+        (["notes": .array([["commit": "HEAD", "base": "main", "text": "t"]])], "notes[0].base: kept notes are on a commit"),
+        (["notes": .array([["text": "t"]])], "notes[0]: expected commit; kept notes are on a commit"),
+        (["notes": .array([["commit": "HEAD", "text": "t", "image": "/nonexistent/screen.png"]])],
+         "notes[0].image: /nonexistent/screen.png couldn't be read: No such file or directory"),
+        (["title": "T"], "notes: is missing"),
+    ] as [(JSONValue, String)])
+    func aKeepNotesMistakeIsNamedAndKeepsNothing(arguments: JSONValue, message: String) async throws {
+        let repo = try ToolsRepo.require()
+        let environment = repo.environment(Handoffs())
+
+        let outcome = await call(MCPTool.keepNotes, arguments, environment)
+
+        #expect(outcome == .result(text: message, isError: true))
+        #expect(!FileManager.default.fileExists(atPath: VersionNotes.folder(besides: environment.stateFile).path))
+    }
+
+    @Test func notesOnTwoCommitsAreAMistakeNamingBoth() async throws {
+        let repo = try ToolsRepo.require()
+        let environment = repo.environment(Handoffs())
+
+        let outcome = await call(MCPTool.keepNotes, ["notes": .array([["commit": "HEAD", "text": "t"], ["commit": "feature", "text": "u"]])], environment)
+
+        let names = "names \(repo.feature.value.prefix(7)), not \(repo.edit.value.prefix(7)) as notes[0] does"
+        #expect(outcome == .result(text: "notes[1].commit: \(names); kept notes are on one commit", isError: true))
+        #expect(VersionNotes.marks(commonDir: repo.commonDir, in: VersionNotes.folder(besides: environment.stateFile)).isEmpty)
+    }
+
+    @Test func aRevisionNamingNoCommitFailsWithTheCLIsMessage() async throws {
+        let repo = try ToolsRepo.require()
+
+        let outcome = await call(MCPTool.keepNotes, ["notes": .array([["commit": "nope", "text": "t"]])], repo.environment(Handoffs()))
+
+        #expect(outcome == .result(text: "nope doesn't name a commit in repo.", isError: true))
+    }
+
+    @Test func aFolderWithAHeresHistoryIsAnError() async throws {
+        let repo = try ToolsRepo.require()
+        let directory = repo.directory.appendingPathComponent("history-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let folder = directory.appendingPathComponent("Book", isDirectory: true), histories = directory.appendingPathComponent("histories")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data("one\n".utf8).write(to: folder.appendingPathComponent("one.md"))
+        let variables = ProcessInfo.processInfo.environment.merging(["HOME": directory.path, "XDG_CONFIG_HOME": directory.path]) { $1 }
+        let runner = GitRunner(git: try GitLocator.find(), environment: variables)
+        _ = try await FolderHistory.create(for: folder, in: histories, runner: runner, at: Date(timeIntervalSince1970: 0))
+        var environment = repo.environment(Handoffs(), defaultFolder: folder)
+        environment.histories = histories
+
+        let outcome = await call(MCPTool.keepNotes, ["notes": .array([["commit": "HEAD", "text": "t"]])], environment)
+
+        #expect(outcome == .result(text: "Kept notes need a commit, and this folder has no git repository.", isError: true))
+        #expect(!FileManager.default.fileExists(atPath: VersionNotes.folder(besides: environment.stateFile).path))
+    }
+}
+
 @Suite(ToolsRepo.Scope()) struct MCPSelectionToolsTests {
     @Test func readSelectionPrintsTheDefaultFoldersRepositorysWindowAsTheCLIDoesWithoutTheNewline() async throws {
         let repo = try ToolsRepo.require()
@@ -752,15 +850,19 @@ import Testing
             == "Heres is a Git client for macOS: a commit graph, each commit's changed files and their diffs.")
     }
 
-    @Test func taskCommitsInstructionIsTheLineAfterTheOpeningSentenceAndTheRestIsUnchanged() {
-        var lines = CLI.mcpInstructions(groups: Set(MCPToolGroup.allCases), links: true, taskCommits: true).components(separatedBy: "\n")
+    @Test func theSessionInstructionsAreEachALineAfterTheOpeningSentenceInOrderAndTheRestIsUnchanged() {
+        let session = ["Commit after each task.", "Keep notes with the commit."]
+        var lines = CLI.mcpInstructions(groups: Set(MCPToolGroup.allCases), links: true, sessionInstructions: session).components(separatedBy: "\n")
 
-        #expect(lines.remove(at: 1) == CLI.taskCommitsSessionInstruction)
+        #expect(Array(lines[1...2]) == session)
+        lines.removeSubrange(1...2)
         #expect(lines.joined(separator: "\n") == CLI.mcpInstructions(groups: Set(MCPToolGroup.allCases), links: true))
     }
 
-    @Test func withoutTaskCommitsTheInstructionsLeaveItsInstructionOut() {
-        #expect(!CLI.mcpInstructions(groups: Set(MCPToolGroup.allCases), links: true).contains("a commit after each task"))
+    @Test func withoutSessionInstructionsTheInstructionsLeaveBothOut() {
+        let instructions = CLI.mcpInstructions(groups: Set(MCPToolGroup.allCases), links: true)
+
+        #expect(!instructions.contains("a commit after each task") && !instructions.contains("keep_notes"))
     }
 
     @Test func withoutWaitsTheInstructionsLeaveOutTheWaitToolsAndKeepTheRest() {
@@ -800,7 +902,7 @@ import Testing
 @Suite struct MCPToolGroupTests {
     @Test func eachToolIsInItsGroupInTheServersOrder() {
         #expect(Dictionary(grouping: MCPTool.all, by: \.group).mapValues { $0.map(\.name) } == [
-            .places: ["open", "link", "show_notes"], .selection: ["read_selection", "wait_for_selection"],
+            .places: ["open", "link", "show_notes", "keep_notes"], .selection: ["read_selection", "wait_for_selection"],
             .reviews: ["read_reviews", "read_screenshot", "wait_for_review", "reply_to_review"], .worktrees: ["read_worktrees"], .push: ["take_send"],
         ])
     }
@@ -823,10 +925,11 @@ import Testing
     }
 
     @Test(arguments: [true, false])
-    func theInstructionsWithEveryGroupOnAndTaskCommitsStayWithin2600Characters(links: Bool) {
-        let instructions = CLI.mcpInstructions(groups: Set(MCPToolGroup.allCases), links: links, taskCommits: true)
+    func theInstructionsWithEveryGroupOnAndBothSessionInstructionsStayWithinTheirCaps(links: Bool) {
+        let session = [CLI.taskCommitsSessionInstruction, CLI.versionNotesSessionInstruction]
+        let instructions = CLI.mcpInstructions(groups: Set(MCPToolGroup.allCases), links: links, sessionInstructions: session)
 
-        #expect(instructions.utf16.count <= AgentCosts.mcpInstructions + AgentCosts.sessionInstruction)
+        #expect(instructions.utf16.count <= AgentCosts.mcpInstructions + AgentCosts.sessionInstruction + AgentCosts.versionNotesInstruction)
     }
 
     @Test(arguments: MCPToolGroup.allCases)
@@ -834,9 +937,24 @@ import Testing
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
 
-        let encoded = try encoder.encode(JSONValue.array(MCPTool.all.filter { $0.group == group }.map(\.listing)))
+        let encoded = try encoder.encode(JSONValue.array(MCPTool.all.filter { $0.group == group && $0.name != "keep_notes" }.map(\.listing)))
 
         #expect(String(decoding: encoded, as: UTF8.self).utf16.count <= AgentCosts.mcpToolGroup)
+    }
+
+    @Test func keepNotesDefinitionStaysWithinItsCapAsToolsListEncodesIt() throws {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+
+        let encoded = try encoder.encode(MCPTool.keepNotes.listing)
+
+        #expect(String(decoding: encoded, as: UTF8.self).utf16.count <= AgentCosts.keepNotesTool)
+    }
+
+    @Test func keepNotesIsNeitherReadOnlyNorDestructiveNorIdempotentAndClosedWorld() {
+        #expect(MCPTool.keepNotes.annotations == [
+            "readOnlyHint": .bool(false), "destructiveHint": .bool(false), "idempotentHint": .bool(false), "openWorldHint": .bool(false),
+        ])
     }
 
     @Test(arguments: [(ChannelNotice.Kind.selection, nil), (.review, 100)] as [(ChannelNotice.Kind, Int?)])
@@ -847,6 +965,8 @@ import Testing
         #expect(content.utf16.count <= AgentCosts.mcpNotice)
     }
 }
+
+private let pngBytes = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]) + Data(repeating: 1, count: 16)
 
 private let instructionMarkers: [MCPToolGroup: [String]] = [
     .places: ["`link`", "`open`", "`show_notes`"], .selection: ["`read_selection`", "`wait_for_selection`"],

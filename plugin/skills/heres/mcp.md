@@ -7,6 +7,7 @@ When the Heres MCP server's tools are connected, use them in place of the comman
 | `heres link`, `heres link diff` | `link`: up to 100 `targets` in one call, one URL each, in order |
 | `heres`, `heres diff` | `open`, with a note's place fields: `commit`, `uncommitted`, `base`, `mergeBase` |
 | `heres notes` | `show_notes` |
+| `heres notes --keep` | `keep_notes`, with each `image` an absolute path; listed only while the repository's mode asks for version notes |
 | `heres selection [--all]` | `read_selection` |
 | `heres selection --wait` | `wait_for_selection` |
 | `heres review [--all]` | `read_reviews` |

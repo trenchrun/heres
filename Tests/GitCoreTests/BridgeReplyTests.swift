@@ -31,6 +31,7 @@ private let repo = URL(fileURLWithPath: "/tmp/repo")
         (GitError.contentsNotDownloaded, "contentsNotDownloaded"),
         (GitError.folderTooBig(path: "/Users/me/Book"), "folderTooBig"),
         (GitError.folderHistoryMissing(path: "/Users/me/Versions/a.git"), "folderHistoryMissing"),
+        (GitError.imageGone(path: "/Users/me/notes/a-1.png"), "imageGone"),
     ])
     func anErrorRepliesWithItsCode(error: GitError, code: String) {
         guard case .object(let reply) = BridgeReply(error).json, case .object(let detail) = reply["error"] else {
@@ -61,6 +62,12 @@ private let repo = URL(fileURLWithPath: "/tmp/repo")
     @Test func aMissingHistoryNamesItsPath() {
         #expect(BridgeReply(.folderHistoryMissing(path: "/Users/me/Versions/a.git")) == .failure(
             code: "folderHistoryMissing", message: "The history Heres kept of this folder is gone: /Users/me/Versions/a.git was deleted."
+        ))
+    }
+
+    @Test func aGoneImageNamesItsPath() {
+        #expect(BridgeReply(.imageGone(path: "/Users/me/notes/a-1.png")) == .failure(
+            code: "imageGone", message: "The picture is gone: /Users/me/notes/a-1.png was deleted."
         ))
     }
 
@@ -250,5 +257,133 @@ private let repo = URL(fileURLWithPath: "/tmp/repo")
             ]),
             "branches": .array([.object(["name": .string("refs/heads/x"), "tip": .string(hashB), "error": .null])]),
         ]))
+    }
+}
+
+private let noteCommonDir = "/tmp/heres-bridge-reply-tests/PetCover/.git"
+private let pngBytes = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]) + Data(repeating: 1, count: 8)
+private let jpegBytes = Data([0xFF, 0xD8, 0xFF, 0xE0]) + Data(repeating: 2, count: 4)
+private let firstSet = UUID(uuidString: "11111111-2222-3333-4444-555555555555")!
+private let secondSet = UUID(uuidString: "66666666-7777-8888-9999-AAAAAAAAAAAA")!
+
+private struct NoteStore {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent("heres-reply-notes-\(UUID().uuidString)", isDirectory: true)
+
+    var folder: URL { VersionNotes.folder(besides: directory.appendingPathComponent("selection.json")) }
+
+    func remove() {
+        try? FileManager.default.removeItem(at: directory)
+    }
+
+    func commitFolder(_ commit: String) -> URL {
+        VersionNotes.repositoryFolder(commonDir: noteCommonDir, in: folder).appendingPathComponent(commit, isDirectory: true)
+    }
+
+    func keep(id: UUID, commit: String = hashA, time: TimeInterval, title: String?, notes: [VersionNote], images: [Int: Data] = [:]) throws {
+        let set = try VersionNoteSet(
+            id: id, repository: noteCommonDir, commit: CommitHash(commit), time: Date(timeIntervalSince1970: time), title: title, notes: notes)
+        try VersionNotes.keep(set, images: images, in: folder)
+    }
+
+    func keepBoth() throws {
+        try keep(id: firstSet, time: 200, title: "Renewal reminder", notes: [
+            VersionNote(file: nil, lines: nil, text: "The reminder screen.", image: .png),
+            VersionNote(file: RepoPath("server/reminders.py"), lines: LineRange(side: .new, start: 40, end: 52), text: "An email.", image: nil),
+        ], images: [0: pngBytes])
+        try keep(id: secondSet, time: 100, title: nil, notes: [
+            VersionNote(file: RepoPath("app/de.json"), lines: nil, text: "German.", image: .jpeg),
+        ], images: [0: jpegBytes])
+    }
+}
+
+@Suite struct VersionNotesReplyTests {
+    @Test func marksCountEachCommitsNotesImagesAndUnreadableSets() throws {
+        let store = NoteStore()
+        defer { store.remove() }
+        try store.keepBoth()
+        try store.keep(id: UUID(), commit: hashB, time: 1, title: nil, notes: [VersionNote(file: nil, lines: nil, text: "x", image: nil)])
+        try Data("{".utf8).write(to: store.commitFolder(hashB).appendingPathComponent("\(firstSet.uuidString).json"))
+
+        #expect(BridgeReply.versionNotes(.marks, commonDir: noteCommonDir, in: store.folder) == .success(["marks": .array([
+            .object(["commit": .string(hashA), "notes": .number(3), "images": .number(2), "unreadable": .number(0)]),
+            .object(["commit": .string(hashB), "notes": .number(1), "images": .number(0), "unreadable": .number(1)]),
+        ])]))
+    }
+
+    @Test func aRepositoryWithoutAFolderHasNoMarksOrSets() throws {
+        let store = NoteStore()
+
+        #expect(BridgeReply.versionNotes(.marks, commonDir: noteCommonDir, in: store.folder) == .success(["marks": .array([])]))
+        #expect(BridgeReply.versionNotes(.sets(try CommitHash(hashA)), commonDir: noteCommonDir, in: store.folder) == .success(["sets": .array([])]))
+    }
+
+    @Test func setsAreOldestFirstWithTitlesFilesLinesAndImagesOnlyWhenPresent() throws {
+        let store = NoteStore()
+        defer { store.remove() }
+        try store.keepBoth()
+
+        #expect(BridgeReply.versionNotes(.sets(try CommitHash(hashA)), commonDir: noteCommonDir, in: store.folder) == .success(["sets": .array([
+            .object(["id": .string(secondSet.uuidString), "time": .number(100), "notes": .array([
+                .object(["file": .string("app/de.json"), "text": .string("German."), "image": .object([
+                    "name": .string("\(secondSet.uuidString)-1.jpg"), "type": .string("image/jpeg"), "size": .number(Double(jpegBytes.count)),
+                ])]),
+            ])]),
+            .object(["id": .string(firstSet.uuidString), "time": .number(200), "title": .string("Renewal reminder"), "notes": .array([
+                .object(["text": .string("The reminder screen."), "image": .object([
+                    "name": .string("\(firstSet.uuidString)-1.png"), "type": .string("image/png"), "size": .number(Double(pngBytes.count)),
+                ])]),
+                .object([
+                    "file": .string("server/reminders.py"), "lines": .object(["side": .string("new"), "start": .number(40), "end": .number(52)]),
+                    "text": .string("An email."),
+                ]),
+            ])]),
+        ])]))
+    }
+
+    @Test func anUnreadableSetGivesItsIDAndMessage() throws {
+        let store = NoteStore()
+        defer { store.remove() }
+        let file = store.commitFolder(hashA).appendingPathComponent("\(firstSet.uuidString).json")
+        try FileManager.default.createDirectory(at: store.commitFolder(hashA), withIntermediateDirectories: true)
+        try Data("[]".utf8).write(to: file)
+
+        #expect(BridgeReply.versionNotes(.sets(try CommitHash(hashA)), commonDir: noteCommonDir, in: store.folder) == .success(["sets": .array([
+            .object(["id": .string(firstSet.uuidString), "error": .string("\(file.path) isn't a JSON object")]),
+        ])]))
+    }
+
+    @Test func anImageRepliesWithItsTypeAndBase64Content() throws {
+        let store = NoteStore()
+        defer { store.remove() }
+        try store.keepBoth()
+
+        let request = VersionNotesRequest.image(commit: try CommitHash(hashA), set: secondSet, name: "\(secondSet.uuidString)-1.jpg")
+        #expect(BridgeReply.versionNotes(request, commonDir: noteCommonDir, in: store.folder) == .success([
+            "type": .string("image/jpeg"), "content": .string(jpegBytes.base64EncodedString()),
+        ]))
+    }
+
+    @Test func aDeletedImageFailsWithImageGone() throws {
+        let store = NoteStore()
+        defer { store.remove() }
+        try store.keepBoth()
+        let file = store.commitFolder(hashA).appendingPathComponent("\(firstSet.uuidString)-1.png")
+        try FileManager.default.removeItem(at: file)
+
+        let request = VersionNotesRequest.image(commit: try CommitHash(hashA), set: firstSet, name: "\(firstSet.uuidString)-1.png")
+        #expect(BridgeReply.versionNotes(request, commonDir: noteCommonDir, in: store.folder) == BridgeReply(.imageGone(path: file.path)))
+    }
+
+    @Test func anImageNoSetNamesFailsAsAnInvalidRequest() throws {
+        let store = NoteStore()
+        defer { store.remove() }
+        try store.keepBoth()
+
+        let request = VersionNotesRequest.image(commit: try CommitHash(hashA), set: firstSet, name: "\(firstSet.uuidString)-2.png")
+        guard case .failure(let code, _) = BridgeReply.versionNotes(request, commonDir: noteCommonDir, in: store.folder) else {
+            Issue.record("expected a failure")
+            return
+        }
+        #expect(code == "invalidRequest")
     }
 }

@@ -991,6 +991,84 @@ select {
   padding: 0 12px 10px;
 }
 
+/* the notes agents kept with the version: each set under its heading, its pictures scaled down to the card's width */
+
+.kept-set {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.kept-set-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 8px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.kept-set-title {
+  font-weight: 600;
+}
+
+.kept-set-time {
+  color: var(--fg-dim);
+  font-size: 11px;
+}
+
+.kept-notes-failure,
+.kept-note-failure {
+  color: var(--error);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.kept-note-failure {
+  margin-top: 4px;
+}
+
+.kept-note-image {
+  margin-top: 4px;
+}
+
+.kept-note-image.loading {
+  height: 120px;
+  border-radius: 3px;
+  background: var(--diff-gutter-bg);
+}
+
+.kept-note-image img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border: 1px solid var(--note-border);
+  border-radius: 3px;
+  cursor: zoom-in;
+}
+
+/* a kept note's picture at full size, scaled down to fit the window, over the dimmed page */
+
+.image-viewer {
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  border: none;
+  background: transparent;
+  outline: none;
+  cursor: zoom-out;
+}
+
+.image-viewer::backdrop {
+  background: rgb(0 0 0 / 0.6);
+}
+
+.image-viewer img {
+  display: block;
+  max-width: calc(100vw - 40px);
+  max-height: calc(100vh - 40px);
+}
+
 /* the user's comment cards, warm where notes are blue; like note cards, they stay out of text selections */
 
 .comment-card,
@@ -2290,6 +2368,22 @@ select {
   line-height: 14px;
 }
 
+.timeline-notes {
+  flex: none;
+  margin-left: auto;
+  padding: 0 5px;
+  border: 1px solid var(--note-border);
+  border-radius: 8px;
+  background: var(--note-bg);
+  color: var(--accent);
+  font-size: 10px;
+  line-height: 14px;
+}
+
+.timeline-kept ~ .timeline-notes {
+  margin-left: 0;
+}
+
 .timeline-toggle {
   margin-left: auto;
   padding: 0 6px;
@@ -2299,6 +2393,10 @@ select {
   color: var(--accent);
   font-size: 11px;
   line-height: 15px;
+}
+
+.timeline-notes ~ .timeline-toggle {
+  margin-left: 0;
 }
 
 .timeline-text {

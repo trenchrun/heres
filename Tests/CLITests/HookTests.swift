@@ -247,13 +247,33 @@ import Testing
     }
 
     @Test(arguments: ["startup", "clear", "compact"])
-    func aNewClearedOrCompactedSessionInAProductRepositoryGetsTheSessionInstruction(source: String) async throws {
+    func aNewClearedOrCompactedSessionInAProductRepositoryGetsBothSessionInstructions(source: String) async throws {
         try await withStateFolder { state in
             try state.writeModes(#"{"version":1,"defaultMode":"product"}"#)
 
             let result = try await sessionStart(state, source: source)
 
             #expect(result == HookResult(output: sessionStartOutput, recordingFailure: nil))
+        }
+    }
+
+    @Test func withOnlyVersionNotesOnASessionGetsItsInstruction() async throws {
+        try await withStateFolder { state in
+            try state.writeModes(#"{"version":1,"defaultMode":"product","tools":{"product":{"taskCommits":false}}}"#)
+
+            let result = try await sessionStart(state, source: "startup")
+
+            #expect(result == HookResult(output: sessionStartJSON(versionNotesText), recordingFailure: nil))
+        }
+    }
+
+    @Test func withOnlyTaskCommitsOnASessionGetsItsInstruction() async throws {
+        try await withStateFolder { state in
+            try state.writeModes(#"{"version":1,"defaultMode":"product","tools":{"product":{"versionNotes":false}}}"#)
+
+            let result = try await sessionStart(state, source: "startup")
+
+            #expect(result == HookResult(output: sessionStartJSON(taskCommitsText), recordingFailure: nil))
         }
     }
 
@@ -934,11 +954,23 @@ private func eventInput(_ name: String, _ fields: String = "") -> Data {
     Data(#"{"session_id":"s","transcript_path":"/tmp/t.jsonl","cwd":"/tmp/one","hook_event_name":"\#(name)"\#(fields)}"#.utf8)
 }
 
-private let sessionStartOutput = #"{"hookSpecificOutput":{"additionalContext":"The user reviews this repository in Heres, their Git client, "#
-    + #"one version per task, so they want a commit after each task without being asked. Its subject, under 60 characters, says in plain words "#
-    + #"what changed, as the project's users would see it; its body says in one to three sentences what changed for those users, without code "#
-    + #"terms, then your usual trailers follow. They want nothing pushed unless they ask. New branches and worktrees get names of a few plain "#
-    + #"words, such as new-pricing-page.","hookEventName":"SessionStart"}}"#
+private let taskCommitsText = "The user reviews this repository in Heres, their Git client, "
+    + "one version per task, so they want a commit after each task without being asked. Its subject, under 60 characters, says in plain words "
+    + "what changed, as the project's users would see it; its body says in one to three sentences what changed for those users, without code "
+    + "terms, then your usual trailers follow. They want nothing pushed unless they ask. New branches and worktrees get names of a few plain "
+    + "words, such as new-pricing-page."
+
+private let versionNotesText = "The user reviews each version in Heres, which shows changed files, documents, images and static web pages but "
+    + "can't run the software. When a task changes what an app's screens, an email, a bot's messages or a server's responses show or do, keep "
+    + "notes with the task's commit once it's made, with Heres' keep_notes tool or `heres notes --keep` as the heres skill's version-notes.md "
+    + "says: a screenshot of each changed screen or email, an example such as a request and its response or a short conversation, and the "
+    + "results of checks you ran, each with a sentence or two in plain words."
+
+private func sessionStartJSON(_ context: String) -> String {
+    #"{"hookSpecificOutput":{"additionalContext":""# + context + #"","hookEventName":"SessionStart"}}"#
+}
+
+private let sessionStartOutput = sessionStartJSON(taskCommitsText + #"\n\n"# + versionNotesText)
 
 private func sessionStart(
     _ state: StateFolder, source: String, isAppRunning: Bool = true, settings: AgentSettings = .defaults

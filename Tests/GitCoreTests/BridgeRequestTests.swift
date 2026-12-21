@@ -120,6 +120,13 @@ private func saveCopyParams(name: String = "site-bbbbbbb.zip", extra: [String: J
     ["commit": .string(hashB), "name": .string(name)].merging(extra) { $1 }
 }
 
+private let noteSetID = "6F9619FF-8B86-D011-B42D-00C04FC964FF"
+private let otherSetID = "0E3B5D4A-1C2F-4E6B-9A8D-7F1E2D3C4B5A"
+
+private func noteImageParams(name: String) -> [String: JSONValue] {
+    ["commit": .string(hashA), "set": .string(noteSetID), "name": .string(name)]
+}
+
 @Suite struct BridgeRequestTests {
     @Test func repoInfoDecodes() throws {
         #expect(try BridgeRequest.decode(kind: "repoInfo", params: [:]) == .repoInfo)
@@ -762,6 +769,58 @@ private func saveCopyParams(name: String = "site-bbbbbbb.zip", extra: [String: J
 
     @Test func keptVersionsRejectsAParamNamingIt() {
         #expect { try BridgeRequest.decode(kind: "keptVersions", params: ["on": .bool(true)]) } throws: { invalidField($0) == "on" }
+    }
+
+    @Test func versionNoteMarksDecodesWithoutParams() throws {
+        #expect(try BridgeRequest.decode(kind: "versionNoteMarks", params: [:]) == .versionNotes(.marks))
+    }
+
+    @Test func versionNoteMarksRejectsAParamNamingIt() {
+        #expect { try BridgeRequest.decode(kind: "versionNoteMarks", params: ["commit": .string(hashA)]) } throws: { invalidField($0) == "commit" }
+    }
+
+    @Test func versionNotesDecodesAFullHash() throws {
+        #expect(try BridgeRequest.decode(kind: "versionNotes", params: ["commit": .string(hashA)]) == .versionNotes(.sets(CommitHash(hashA))))
+    }
+
+    @Test(arguments: [
+        ([:], "commit"), (["commit": JSONValue.string("aaaaaaa")], "commit"), (["commit": .string("HEAD")], "commit"),
+        (["commit": .string(hashA), "set": .string(noteSetID)], "set"),
+    ] as [([String: JSONValue], String)])
+    func versionNotesRefusalsNameTheField(params: [String: JSONValue], field: String) {
+        #expect { try BridgeRequest.decode(kind: "versionNotes", params: params) } throws: { invalidField($0) == field }
+    }
+
+    @Test(arguments: ["png", "jpg"])
+    func versionNoteImageDecodesAnImageOfTheSet(fileExtension: String) throws {
+        let params = noteImageParams(name: "\(noteSetID)-1.\(fileExtension)")
+
+        #expect(try BridgeRequest.decode(kind: "versionNoteImage", params: params)
+            == .versionNotes(.image(commit: CommitHash(hashA), set: UUID(uuidString: noteSetID)!, name: "\(noteSetID)-1.\(fileExtension)")))
+        #expect(try BridgeRequest.decode(kind: "versionNoteImage", params: noteImageParams(name: "\(noteSetID)-100.png"))
+            == .versionNotes(.image(commit: CommitHash(hashA), set: UUID(uuidString: noteSetID)!, name: "\(noteSetID)-100.png")))
+    }
+
+    @Test(arguments: [
+        (["commit": JSONValue.string("aaaaaaa")], "commit"), (["set": .string("not-a-uuid")], "set"), (["set": .number(1)], "set"),
+        (["set": .string(noteSetID.lowercased())], "set"), (["name": .string("\(otherSetID)-1.png")], "name"),
+        (["name": .string("\(noteSetID)-0.png")], "name"), (["name": .string("\(noteSetID)-101.png")], "name"),
+        (["name": .string("\(noteSetID)-01.png")], "name"), (["name": .string("\(noteSetID)-1.gif")], "name"),
+        (["name": .string("\(noteSetID)-1.jpeg")], "name"), (["name": .string("../\(noteSetID)-1.png")], "name"),
+        (["width": .number(100)], "width"),
+    ] as [([String: JSONValue], String)])
+    func versionNoteImageRefusalsNameTheField(changes: [String: JSONValue], field: String) {
+        let params = noteImageParams(name: "\(noteSetID)-1.png").merging(changes) { $1 }
+
+        #expect { try BridgeRequest.decode(kind: "versionNoteImage", params: params) } throws: { invalidField($0) == field }
+    }
+
+    @Test(arguments: ["commit", "set", "name"])
+    func versionNoteImageRefusalsNameAMissingField(field: String) {
+        var params = noteImageParams(name: "\(noteSetID)-1.png")
+        params[field] = nil
+
+        #expect { try BridgeRequest.decode(kind: "versionNoteImage", params: params) } throws: { invalidField($0) == field }
     }
 
     @Test(arguments: [true, false])

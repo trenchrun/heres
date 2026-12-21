@@ -29,7 +29,7 @@ import { commitMenu, detailsMenu, diffMenu, fileActionsMenu, fileMenu, joinMenus
 import { followTarget, navigationStep } from './navigate.js';
 import { isShowing, keepsRange, notesByPane, notesOn, reportedNote } from './notes.js';
 import { createNewBranchView } from './new-branch-view.js';
-import { createNotesBar } from './notes-view.js';
+import { createImageViewer, createNotesBar } from './notes-view.js';
 import { createOfferBar } from './offer-view.js';
 import { overviewRows } from './overview.js';
 import { createPanes } from './panes.js';
@@ -117,6 +117,7 @@ import {
 } from './tools.js';
 import { followUncommitted, toggleState, uncommittedSummary } from './uncommitted.js';
 import { archiveName, cardActions, fileActions, getBackNotice, offersFileActions, saveNotice, undoNotice, versionLabel } from './version-actions.js';
+import { detailsGroups, imageKey, imageURL, keptNotes, markLabel, parseMarks, parseSets } from './version-notes.js';
 import { fill, vocabulary } from './words.js';
 import { readWorkbook, WorkbookError } from './workbook.js';
 import { createWorktreesView } from './worktrees-view.js';
@@ -208,6 +209,8 @@ const detailsPane = document.querySelector('#details');
 const filesPane = document.querySelector('#files');
 const panes = createPanes(panesRoot, { onChange: saveSplits });
 const commentActions = { onSelect: pickComment, onEdit: editComment, onDelete: deleteComment, onInput: editorInput, onSave: saveComment, onCancel: closeEditor };
+const imageViewer = createImageViewer(document.body);
+const keptImages = { load: loadKeptImage, open: (url, alt) => imageViewer.open(url, alt) };
 const details = createDetailsView(detailsPane, {
   onSelectParent: selectParent,
   onCopy: (text) => bridge.request('copyText', { text }),
@@ -216,6 +219,7 @@ const details = createDetailsView(detailsPane, {
   commentActions,
   onGetBack: () => getBack(state.details.hash),
   onSaveCopy: () => saveCopy(state.details.hash),
+  keptImages,
 });
 const diff = createDiffView(document.querySelector('#diff'), {
   onLayoutChange: (value) => {
@@ -239,6 +243,7 @@ const diff = createDiffView(document.querySelector('#diff'), {
   onChangeAction: addChangeDraft,
   onContextMenu: showDiffMenu,
   commentActions,
+  keptImages,
 });
 const scroll = createChangesScroll(document.querySelector('#changes'), {
   loadSection,
@@ -277,6 +282,7 @@ const scroll = createChangesScroll(document.querySelector('#changes'), {
   },
   onContextMenu: showSectionMenu,
   commentActions,
+  keptImages,
 });
 const notesBar = createNotesBar(document.querySelector('#notes'), {
   onStep: stepNote,
@@ -483,6 +489,14 @@ const state = {
   // the agent's note set, its notes numbered from 1, and the note whose card waits to be revealed once it shows
   notes: null,
   noteReveal: null,
+  // the notes agents kept: the commits with sets and their counts (null before they load) and the notice of their failed load; the sets read,
+  // by commit, with the versionNotes event's count when read, and the reads running; each image's data URL promise by imageKey
+  noteMarks: null,
+  marksNotice: null,
+  keptEvents: 0,
+  keptSets: new Map(),
+  keptReads: new Map(),
+  imageURLs: new Map(),
   // the user's review, its current comment's key, the open editor, and the comment whose card waits to be revealed once it shows
   review: null,
   currentComment: null,
@@ -568,6 +582,7 @@ const fetchActivity = latest(async () => parseActivity(await bridge.request('act
 const fetchCandidates = latest(async () => (await bridge.request('cleanupCandidates')).candidates);
 const fetchMode = latest(async () => parseModeReply(await bridge.request('mode')));
 const fetchKept = latest(async () => parseKeptState(await bridge.request('keptVersions')));
+const fetchMarks = latest(async () => parseMarks(await bridge.request('versionNoteMarks')));
 const sendSelection = latest((report) => bridge.request('setSelection', report));
 const shareReview = latest((params) => bridge.request('setReview', params));
 // the uncommitted changes against HEAD, or against the version Heres `kept`, which they're counted against
@@ -871,6 +886,7 @@ async function start() {
   state.ready = true;
   loadAgentStatus();
   loadKeptVersions();
+  loadMarks();
   await takeNavigation();
   // focusing clears a selection outside the log, so it comes before the mode's diff can show a target's lines
   historyView().focus();
@@ -915,6 +931,8 @@ function applyTools(modeTools) {
   if (!isActive(before, 'plainStatus') && active('plainStatus')) loadActivity();
   else showAgentStatus();
   showSync();
+  if (!isActive(before, 'notes') && active('notes')) loadMarks();
+  showMarks();
   showNotes();
   showReviewBar();
   if (!historyChanged && active('timeline') && isActive(before, 'unsaved') !== active('unsaved')) showTimeline();
@@ -1543,8 +1561,10 @@ function showNotes() {
 
 // places the notes and comments on what the window shows in the details pane and the shown diff, and updates the report's note
 function placeNotes() {
-  const { kind, details: entries, byFile } = notePlacement();
-  details.setNotes(entries, kind, noteCount());
+  const { kind, details: entries, byFile, kept } = notePlacement();
+  const isKept = (entry) => entry.note.kept === true;
+  details.setVersionNotes(kept === null ? [] : detailsGroups(kept.sets, entries.filter(isKept)), kind, kept?.error ?? null);
+  details.setNotes(entries.filter((entry) => !isKept(entry)), kind, noteCount());
   diff.setNotes(state.diffShown === null ? [] : (byFile.get(state.diffShown.change.path) ?? []), noteCount());
   const comments = commentPlacement();
   details.setComments(comments.details, comments.kind, state.editor);
@@ -1566,10 +1586,77 @@ function cardsByFile(notes, { byFile: comments, older }) {
   return byFile;
 }
 
+// the kept notes go before the walk-through's
 function notePlacement() {
   const shown = shownPlace();
   const notes = state.notes === null || shown === null || !active('notes') ? [] : notesOn(state.notes.notes, shown);
-  return { kind: shown?.kind ?? null, ...notesByPane(notes, shownChanges()) };
+  const kept = shownSets(shown);
+  return { kind: shown?.kind ?? null, kept, ...notesByPane([...keptNotes(kept?.sets ?? []), ...notes], shownChanges()) };
+}
+
+// reads which commits have kept notes while the Notes tool is on; a failure shows its notice once and leaves the marks as they were
+async function loadMarks() {
+  if (!active('notes')) return;
+  try {
+    state.noteMarks = await fetchMarks();
+  } catch (error) {
+    showFailure('marksNotice', fill(state.words.versionNotes.loadFailed, { error: error.message }));
+    return;
+  }
+  showFailure('marksNotice', null);
+  showMarks();
+  placeNotes();
+}
+
+function showMarks() {
+  const labels = new Map();
+  for (const [commit, mark] of active('notes') ? (state.noteMarks ?? []) : []) {
+    const label = markLabel(mark, state.words);
+    if (label !== null) labels.set(commit, label);
+  }
+  timeline.setMarks(labels);
+}
+
+// a set kept or pruned makes every commit's sets read again once shown, while the ones read before show until then
+function versionNotesChanged() {
+  state.keptEvents += 1;
+  loadMarks();
+}
+
+// the shown commit's kept sets, `{ sets, error }`, while the Notes tool is on and it is marked and compared with its first parent; reads them when
+// they're unread or older than the last versionNotes event; null when none show
+function shownSets(shown) {
+  if (!active('notes') || shown?.kind !== 'commit' || shown.parent !== shown.firstParent || !state.noteMarks?.has(shown.hash)) return null;
+  const read = state.keptSets.get(shown.hash) ?? null;
+  if (read?.events !== state.keptEvents && state.keptReads.get(shown.hash) !== state.keptEvents) readSets(shown.hash);
+  return read;
+}
+
+async function readSets(hash) {
+  const events = state.keptEvents;
+  state.keptReads.set(hash, events);
+  let read;
+  try {
+    read = { sets: parseSets(await bridge.request('versionNotes', { commit: hash }), hash), error: null };
+  } catch (error) {
+    read = { sets: [], error: error.message };
+  }
+  if (state.keptReads.get(hash) !== events) return;
+  state.keptReads.delete(hash);
+  state.keptSets.set(hash, { ...read, events });
+  placeNotes();
+}
+
+// an image's data URL, read once for the window's life; a failed read is tried again when its card next shows
+function loadKeptImage(note) {
+  const key = imageKey(note);
+  let url = state.imageURLs.get(key);
+  if (url === undefined) {
+    url = bridge.request('versionNoteImage', { commit: note.commit, set: note.set, name: note.image.name }).then(imageURL);
+    url.catch(() => state.imageURLs.delete(key));
+    state.imageURLs.set(key, url);
+  }
+  return url;
 }
 
 function noteCount() {
@@ -4255,6 +4342,7 @@ document.addEventListener('contextmenu', (event) => {
 bridge.onEvent((event) => {
   if (event.type === 'command' && !(commandTools(event.name)?.some(active) ?? true)) return;
   if (event.type === 'modeChanged') reloadMode();
+  if (event.type === 'versionNotes' && state.ready) versionNotesChanged();
   if (event.type === 'keptVersionsChanged' && state.ready) {
     loadKeptVersions();
     load();

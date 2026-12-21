@@ -565,13 +565,25 @@ private func frame(_ input: String) -> [FramedLine] {
     }
 
     @Test(arguments: [["name": "cursor", "version": "1"], nil] as [JSONValue?])
-    func anotherClientOrOneWithoutClientInfoGetsTaskCommitsInstructionInAProductRepository(clientInfo: JSONValue?) async throws {
+    func anotherClientOrOneWithoutClientInfoGetsBothSessionInstructionsInOrderInAProductRepository(clientInfo: JSONValue?) async throws {
         try await withPushRepo { root, state in
             try state.writeModes(#"{"version":1,"defaultMode":"product"}"#)
 
             let instructions = try await initializeInstructions(pushEnvironment(root, state), clientInfo: clientInfo)
 
-            #expect(instructions == .string(CLI.mcpInstructions(groups: Set(MCPToolGroup.allCases), links: true, taskCommits: true)))
+            let session = [CLI.taskCommitsSessionInstruction, CLI.versionNotesSessionInstruction]
+            #expect(instructions == .string(CLI.mcpInstructions(groups: Set(MCPToolGroup.allCases), links: true, sessionInstructions: session)))
+        }
+    }
+
+    @Test func withOnlyVersionNotesOnAnotherClientGetsItsInstructionAlone() async throws {
+        try await withPushRepo { root, state in
+            try state.writeModes(#"{"version":1,"defaultMode":"product","tools":{"product":{"taskCommits":false}}}"#)
+
+            let instructions = try await initializeInstructions(pushEnvironment(root, state), clientInfo: ["name": "cursor", "version": "1"])
+
+            let session = [CLI.versionNotesSessionInstruction]
+            #expect(instructions == .string(CLI.mcpInstructions(groups: Set(MCPToolGroup.allCases), links: true, sessionInstructions: session)))
         }
     }
 
@@ -617,7 +629,76 @@ private func frame(_ input: String) -> [FramedLine] {
             let path = ModeSettings.fileURL(besides: state.file).path
             #expect(instructions == .string(CLI.mcpInstructions(groups: Set(MCPToolGroup.allCases), links: true)))
             #expect(logs.items == [
-                "Invalid version in \(path): 2 isn't one this version of Heres reads; Task commits and Plain replies are off until it's fixed.",
+                "Invalid version in \(path): 2 isn't one this version of Heres reads; Task commits, Plain replies and Version notes are off until it's fixed.",
+            ])
+        }
+    }
+
+    @Test(arguments: [["name": "claude-code", "version": "2.1.341"], ["name": "cursor", "version": "1"]] as [JSONValue])
+    func aProductRepositoryListsKeepNotesAfterShowNotesForEveryClient(clientInfo: JSONValue) async throws {
+        try await withPushRepo { root, state in
+            try state.writeModes(#"{"version":1,"defaultMode":"product"}"#)
+
+            let listed = try await initialized(pushEnvironment(root, state), clientInfo: clientInfo).tools
+
+            #expect(listed == ["open", "link", "show_notes", "keep_notes"] + allToolNames.dropFirst(3))
+        }
+    }
+
+    @Test(arguments: [
+        #"{"version":1,"defaultMode":"engineering"}"#, #"{"version":1,"defaultMode":"product","tools":{"product":{"versionNotes":false}}}"#,
+    ])
+    func withoutVersionNotesInTheRepositorysModeKeepNotesIsntListedAndACallIsRefused(modes: String) async throws {
+        try await withPushRepo { root, state in
+            try state.writeModes(modes)
+            let client = Client(tools: MCPTool.all, environment: pushEnvironment(root, state))
+            await client.request(1, "initialize", ["protocolVersion": "2025-11-25", "clientInfo": ["name": "cursor", "version": "1"]])
+            _ = try await client.next()
+
+            await client.request(2, "tools/list")
+            let listed = try await client.next()?.result?["tools"]
+            await client.request(3, "tools/call", ["name": "keep_notes", "arguments": ["notes": .array([["commit": "HEAD", "text": "t"]])]])
+
+            #expect(toolNames(listed) == allToolNames)
+            #expect(try await client.answers() == [error(3, -32602)])
+        }
+    }
+
+    @Test func withPlaceToolsOffAProductRepositoryListsNeitherThemNorKeepNotes() async throws {
+        try await withPushRepo { root, state in
+            try state.writeModes(#"{"version":1,"defaultMode":"product"}"#)
+            try state.writeSettings(#"{"version":1,"mcpPlaceTools":false}"#)
+
+            let listed = try await initialized(pushEnvironment(root, state), clientInfo: ["name": "claude-code", "version": "2.1.341"]).tools
+
+            #expect(listed == Array(allToolNames.dropFirst(3)))
+        }
+    }
+
+    @Test func aDefaultFolderOutsideARepositoryDoesntListKeepNotes() async throws {
+        try await withStateFolder { state in
+            try state.writeModes(#"{"version":1,"defaultMode":"product"}"#)
+
+            let listed = try await initialized(stateEnvironment(state), clientInfo: ["name": "claude-code", "version": "2.1.341"]).tools
+
+            #expect(listed == allToolNames)
+        }
+    }
+
+    @Test func anUnreadableModesFileLeavesKeepNotesOutAndIsLoggedOnceForClaudeCode() async throws {
+        try await withPushRepo { root, state in
+            try state.writeModes(#"{"version":2,"defaultMode":"product"}"#)
+            let logs = Recorded<String>()
+            var environment = pushEnvironment(root, state)
+            environment.log = { logs.append($0) }
+
+            let (instructions, listed) = try await initialized(environment, clientInfo: ["name": "claude-code", "version": "2.1.341"])
+
+            let path = ModeSettings.fileURL(besides: state.file).path
+            #expect(listed == allToolNames)
+            #expect(instructions == .string(CLI.mcpInstructions(groups: Set(MCPToolGroup.allCases), links: true)))
+            #expect(logs.items == [
+                "Invalid version in \(path): 2 isn't one this version of Heres reads; Task commits, Plain replies and Version notes are off until it's fixed.",
             ])
         }
     }
@@ -639,7 +720,7 @@ private func frame(_ input: String) -> [FramedLine] {
             let groups = Set(MCPToolGroup.allCases).subtracting([.push])
             #expect(toolNames(listed) == allToolNames.filter { !["wait_for_selection", "wait_for_review", "take_send"].contains($0) })
             #expect(answer?["capabilities"] == ["tools": [:], "resources": [:]])
-            #expect(answer?["instructions"] == .string(CLI.mcpInstructions(groups: groups, links: true, taskCommits: false, waits: false)))
+            #expect(answer?["instructions"] == .string(CLI.mcpInstructions(groups: groups, links: true, waits: false)))
             guard case .string(let instructions) = answer?["instructions"] else { Issue.record("instructions aren't a string"); return }
             #expect(!instructions.contains("wait_for") && !instructions.contains("<channel>") && !instructions.contains("take_send"))
             #expect(try await client.end().isEmpty)
@@ -722,6 +803,14 @@ private func initializeInstructions(_ environment: MCPEnvironment, clientInfo: J
     params["clientInfo"] = clientInfo
     await client.request(1, "initialize", .object(params))
     return try await client.end().map(parse).first?.result?["instructions"]
+}
+
+private func initialized(_ environment: MCPEnvironment, clientInfo: JSONValue) async throws -> (instructions: JSONValue?, tools: [String]?) {
+    let client = Client(tools: MCPTool.all, environment: environment)
+    await client.request(1, "initialize", ["protocolVersion": "2025-11-25", "capabilities": [:], "clientInfo": clientInfo])
+    let instructions = try await client.next()?.result?["instructions"]
+    await client.request(2, "tools/list")
+    return (instructions, toolNames(try await client.end().map(parse).first?.result?["tools"]))
 }
 
 private func withPushRepo(_ body: (URL, StateFolder) async throws -> Void) async throws {
