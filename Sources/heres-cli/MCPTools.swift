@@ -734,8 +734,8 @@ extension MCPTool {
 }
 
 extension CLI {
-    /// The instructions for the groups listed, with links unprompted or on request, Task commits' instruction second, and the wait tools only with `waits`.
-    static func mcpInstructions(groups: Set<MCPToolGroup>, links: Bool, taskCommits: Bool = false, waits: Bool = true) -> String {
+    /// The instructions for the groups listed, with links unprompted or on request, the session instructions second, and the wait tools only with `waits`.
+    static func mcpInstructions(groups: Set<MCPToolGroup>, links: Bool, sessionInstructions: [String] = [], waits: Bool = true) -> String {
         let waitForSelectionLine = "- When the user will pick something in Heres, tell them to press ⌘↩ to send a selection, then call `wait_for_selection`."
         func part(_ group: MCPToolGroup) -> String {
             switch group {
@@ -775,8 +775,7 @@ extension CLI {
             }
         }
         let opening = "Heres is a Git client for macOS: a commit graph, each commit's changed files and their diffs."
-        let instruction = taskCommits ? [taskCommitsSessionInstruction] : []
-        return ([opening] + instruction + MCPToolGroup.allCases.filter(groups.contains).map(part)).joined(separator: "\n")
+        return ([opening] + sessionInstructions + MCPToolGroup.allCases.filter(groups.contains).map(part)).joined(separator: "\n")
     }
 }
 

@@ -565,13 +565,25 @@ private func frame(_ input: String) -> [FramedLine] {
     }
 
     @Test(arguments: [["name": "cursor", "version": "1"], nil] as [JSONValue?])
-    func anotherClientOrOneWithoutClientInfoGetsTaskCommitsInstructionInAProductRepository(clientInfo: JSONValue?) async throws {
+    func anotherClientOrOneWithoutClientInfoGetsBothSessionInstructionsInOrderInAProductRepository(clientInfo: JSONValue?) async throws {
         try await withPushRepo { root, state in
             try state.writeModes(#"{"version":1,"defaultMode":"product"}"#)
 
             let instructions = try await initializeInstructions(pushEnvironment(root, state), clientInfo: clientInfo)
 
-            #expect(instructions == .string(CLI.mcpInstructions(groups: Set(MCPToolGroup.allCases), links: true, taskCommits: true)))
+            let session = [CLI.taskCommitsSessionInstruction, CLI.versionNotesSessionInstruction]
+            #expect(instructions == .string(CLI.mcpInstructions(groups: Set(MCPToolGroup.allCases), links: true, sessionInstructions: session)))
+        }
+    }
+
+    @Test func withOnlyVersionNotesOnAnotherClientGetsItsInstructionAlone() async throws {
+        try await withPushRepo { root, state in
+            try state.writeModes(#"{"version":1,"defaultMode":"product","tools":{"product":{"taskCommits":false}}}"#)
+
+            let instructions = try await initializeInstructions(pushEnvironment(root, state), clientInfo: ["name": "cursor", "version": "1"])
+
+            let session = [CLI.versionNotesSessionInstruction]
+            #expect(instructions == .string(CLI.mcpInstructions(groups: Set(MCPToolGroup.allCases), links: true, sessionInstructions: session)))
         }
     }
 
@@ -708,7 +720,7 @@ private func frame(_ input: String) -> [FramedLine] {
             let groups = Set(MCPToolGroup.allCases).subtracting([.push])
             #expect(toolNames(listed) == allToolNames.filter { !["wait_for_selection", "wait_for_review", "take_send"].contains($0) })
             #expect(answer?["capabilities"] == ["tools": [:], "resources": [:]])
-            #expect(answer?["instructions"] == .string(CLI.mcpInstructions(groups: groups, links: true, taskCommits: false, waits: false)))
+            #expect(answer?["instructions"] == .string(CLI.mcpInstructions(groups: groups, links: true, waits: false)))
             guard case .string(let instructions) = answer?["instructions"] else { Issue.record("instructions aren't a string"); return }
             #expect(!instructions.contains("wait_for") && !instructions.contains("<channel>") && !instructions.contains("take_send"))
             #expect(try await client.end().isEmpty)

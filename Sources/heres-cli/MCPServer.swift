@@ -210,12 +210,12 @@ actor MCPServer {
         var capabilities: [String: JSONValue] = ["tools": .object([:])]
         if !resources.isEmpty { capabilities["resources"] = .object([:]) }
         if isPushing { capabilities["experimental"] = .object(["claude/channel": .object([:])]) }
-        let taskCommits = client != .claudeCode && modeTools?.on.contains("taskCommits") == true
+        let sessionInstructions = client == .claudeCode ? [] : modeTools.map(CLI.sessionInstructions) ?? []
         await respond(id, [
             "protocolVersion": .string(Self.protocolVersions.contains(requested) ? requested : Self.protocolVersions[0]),
             "capabilities": .object(capabilities),
             "serverInfo": .object(["name": .string("heres"), "title": .string("Heres"), "version": .string(environment.version)]),
-            "instructions": .string(CLI.mcpInstructions(groups: groups, links: settings.links, taskCommits: taskCommits, waits: waits)),
+            "instructions": .string(CLI.mcpInstructions(groups: groups, links: settings.links, sessionInstructions: sessionInstructions, waits: waits)),
         ])
     }
 
@@ -224,7 +224,7 @@ actor MCPServer {
         do throws(GitError) {
             commonDir = try await CLI.commonDir(of: environment.defaultFolder)
         } catch {
-            environment.log("\(Self.clause(CLIError(error))), so Task commits' instruction and keep_notes are left out")
+            environment.log("\(Self.clause(CLIError(error))), so the session instructions and keep_notes are left out")
             return nil
         }
         return CLI.tools(ofRepository: commonDir, besides: environment.stateFile) { environment.log($0.message) }

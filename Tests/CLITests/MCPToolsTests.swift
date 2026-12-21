@@ -850,15 +850,19 @@ import Testing
             == "Heres is a Git client for macOS: a commit graph, each commit's changed files and their diffs.")
     }
 
-    @Test func taskCommitsInstructionIsTheLineAfterTheOpeningSentenceAndTheRestIsUnchanged() {
-        var lines = CLI.mcpInstructions(groups: Set(MCPToolGroup.allCases), links: true, taskCommits: true).components(separatedBy: "\n")
+    @Test func theSessionInstructionsAreEachALineAfterTheOpeningSentenceInOrderAndTheRestIsUnchanged() {
+        let session = ["Commit after each task.", "Keep notes with the commit."]
+        var lines = CLI.mcpInstructions(groups: Set(MCPToolGroup.allCases), links: true, sessionInstructions: session).components(separatedBy: "\n")
 
-        #expect(lines.remove(at: 1) == CLI.taskCommitsSessionInstruction)
+        #expect(Array(lines[1...2]) == session)
+        lines.removeSubrange(1...2)
         #expect(lines.joined(separator: "\n") == CLI.mcpInstructions(groups: Set(MCPToolGroup.allCases), links: true))
     }
 
-    @Test func withoutTaskCommitsTheInstructionsLeaveItsInstructionOut() {
-        #expect(!CLI.mcpInstructions(groups: Set(MCPToolGroup.allCases), links: true).contains("a commit after each task"))
+    @Test func withoutSessionInstructionsTheInstructionsLeaveBothOut() {
+        let instructions = CLI.mcpInstructions(groups: Set(MCPToolGroup.allCases), links: true)
+
+        #expect(!instructions.contains("a commit after each task") && !instructions.contains("keep_notes"))
     }
 
     @Test func withoutWaitsTheInstructionsLeaveOutTheWaitToolsAndKeepTheRest() {
@@ -921,10 +925,11 @@ import Testing
     }
 
     @Test(arguments: [true, false])
-    func theInstructionsWithEveryGroupOnAndTaskCommitsStayWithin2600Characters(links: Bool) {
-        let instructions = CLI.mcpInstructions(groups: Set(MCPToolGroup.allCases), links: links, taskCommits: true)
+    func theInstructionsWithEveryGroupOnAndBothSessionInstructionsStayWithinTheirCaps(links: Bool) {
+        let session = [CLI.taskCommitsSessionInstruction, CLI.versionNotesSessionInstruction]
+        let instructions = CLI.mcpInstructions(groups: Set(MCPToolGroup.allCases), links: links, sessionInstructions: session)
 
-        #expect(instructions.utf16.count <= AgentCosts.mcpInstructions + AgentCosts.sessionInstruction)
+        #expect(instructions.utf16.count <= AgentCosts.mcpInstructions + AgentCosts.sessionInstruction + AgentCosts.versionNotesInstruction)
     }
 
     @Test(arguments: MCPToolGroup.allCases)

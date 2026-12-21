@@ -10,6 +10,21 @@ extension CLI {
         ask. New branches and worktrees get names of a few plain words, such as new-pricing-page.
         """
 
+    /// Version notes' instruction at the start of an agent session.
+    static let versionNotesSessionInstruction = """
+        The user reviews each version in Heres, which shows changed files, documents, images and static web pages but can't run the software. \
+        When a task changes what an app's screens, an email, a bot's messages or a server's responses show or do, keep notes with the task's \
+        commit once it's made, with Heres' keep_notes tool or `heres notes --keep` as the heres skill's version-notes.md says: a screenshot of \
+        each changed screen or email, an example such as a request and its response or a short conversation, and the results of checks you ran, \
+        each with a sentence or two in plain words.
+        """
+
+    /// The session instructions of the tools on: Task commits', then Version notes'.
+    static func sessionInstructions(_ tools: ResolvedTools) -> [String] {
+        [("taskCommits", taskCommitsSessionInstruction), ("versionNotes", versionNotesSessionInstruction)]
+            .filter { tools.on.contains($0.0) }.map(\.1)
+    }
+
     /// The modes file beside the state file, none chosen when it's missing; throws naming the key and the file when it's invalid.
     static func readModes(besides stateFile: URL) throws(CLIError) -> ModeSettings {
         try reportingGitErrors { () throws(GitError) in try ModeSettings.read(from: ModeSettings.fileURL(besides: stateFile)) }
@@ -20,10 +35,11 @@ extension CLI {
         tools(ofRepository: commonDir, besides: stateFile, report: report)?.reviewInstructions
     }
 
-    /// Task commits' session instruction, when the repository with `commonDir` has it on; an unreadable modes file gives none and goes to `report`.
+    /// The session instructions the repository with `commonDir` has on, joined by a blank line; an unreadable modes file gives none and goes to `report`.
     static func sessionInstruction(commonDir: String?, besides stateFile: URL, report: (CLIError) -> Void) -> String? {
-        guard let tools = tools(ofRepository: commonDir, besides: stateFile, report: report), tools.on.contains("taskCommits") else { return nil }
-        return taskCommitsSessionInstruction
+        guard let tools = tools(ofRepository: commonDir, besides: stateFile, report: report) else { return nil }
+        let instructions = sessionInstructions(tools)
+        return instructions.isEmpty ? nil : instructions.joined(separator: "\n\n")
     }
 
     /// The tools of the repository with `commonDir`'s mode, none for nil; an unreadable modes file gives none and goes to `report`.

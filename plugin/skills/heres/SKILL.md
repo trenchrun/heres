@@ -19,13 +19,14 @@ Before a command's first use in a conversation, read its file in this skill's fo
 |---|---|---|
 | The user asks to see something in Heres | `heres`, `heres diff` | `opening.md` |
 | The user asks for a walk-through or notes in Heres | `heres notes` | `notes.md` |
+| The session asks you to keep notes with a version | `heres notes --keep` | `version-notes.md` |
 | The user refers to what they're looking at in Heres, or will send a selection | `heres selection`, `--wait` | `selection.md` |
 | A review: sent with a prompt, referred to, or awaited; replying | `heres review`, `--wait`, `reply` | `reviews.md`, `rendered.md` for comments with a `quote` or a `page`, and `file-views.md` for comments with cells, a setting, a cell, a paragraph, a PDF page or a slide |
 | Heres' MCP tools are connected, or a channel notice from Heres arrives | the MCP tools, `take_send` | `mcp.md` |
 
 A prompt's text introduced as sent from Heres is a Send: a selection or a review the user sent, added by Heres' prompt hook. Read `selection.md` or `reviews.md` for its fields.
 
-Never open Heres or post notes unprompted, even with `--background`: an open replaces what the window shows, can widen its branch scope and clear its search, and without `--background` takes focus. Links are the unprompted way to point.
+Never open Heres or post notes unprompted, even with `--background`, except notes kept with a version when the session asks for them: an open replaces what the window shows, can widen its branch scope and clear its search, and without `--background` takes focus. Links are the unprompted way to point.
 
 `heres --help` lists every option.
 

@@ -3,7 +3,7 @@ import Testing
 import GitCore
 
 private let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-private let references = ["opening.md", "notes.md", "selection.md", "reviews.md", "rendered.md", "file-views.md", "mcp.md"]
+private let references = ["opening.md", "notes.md", "version-notes.md", "selection.md", "reviews.md", "rendered.md", "file-views.md", "mcp.md"]
 
 /// A skill's folder in the repo: `heres` lives in the plugin, `heres-links` in `skills/`.
 private func skillFolder(_ name: String) -> URL {
