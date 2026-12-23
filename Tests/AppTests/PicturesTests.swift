@@ -84,13 +84,26 @@ private struct Pixels {
     }
 }
 
+private func bigEndianBytes(_ value: UInt32) -> [UInt8] {
+    withUnsafeBytes(of: value.bigEndian) { Array($0) }
+}
+
+private func crc32(_ bytes: Data) -> UInt32 {
+    var sum = UInt32.max
+    for byte in bytes {
+        sum ^= UInt32(byte)
+        for _ in 0..<8 {
+            let shifted: UInt32 = sum >> 1
+            sum = sum & 1 == 1 ? shifted ^ 0xEDB8_8320 : shifted
+        }
+    }
+    return ~sum
+}
+
 private func pngClaiming(width: UInt32, height: UInt32) throws -> Data {
     var png = try encoded(blueImageWithGreenTopLeft(8, 8), as: .png)
-    png.replaceSubrange(16..<24, with: [width, height].flatMap { value in (0..<4).map { UInt8(truncatingIfNeeded: value >> (24 - 8 * $0)) } })
-    let checksum = png[12..<29].reduce(UInt32.max) { sum, byte in
-        (0..<8).reduce(sum ^ UInt32(byte)) { value, _ in value & 1 == 1 ? value >> 1 ^ 0xEDB8_8320 : value >> 1 }
-    } ^ .max
-    png.replaceSubrange(29..<33, with: (0..<4).map { UInt8(truncatingIfNeeded: checksum >> (24 - 8 * $0)) })
+    png.replaceSubrange(16..<24, with: bigEndianBytes(width) + bigEndianBytes(height))
+    png.replaceSubrange(29..<33, with: bigEndianBytes(crc32(png[12..<29])))
     // ImageIO reads no size from a file too short for the pixels its header claims
     return png + Data(count: 1 << 20)
 }
