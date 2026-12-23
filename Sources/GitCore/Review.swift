@@ -476,7 +476,8 @@ extension ReviewComment {
         }
     }
 
-    private static func picture(_ params: Params) throws(GitError) -> ReviewPicture {
+    /// Reads a picture's coded form, rejecting unknown keys and broken rules, naming fields after the params' prefix.
+    static func picture(_ params: Params) throws(GitError) -> ReviewPicture {
         try params.rejectingUnknownKeys(pictureKeys)
         let path = try params.string("path")
         let rect = try params.optionalObject("rect").map { (object) throws(GitError) in

@@ -974,8 +974,8 @@ private func noteImageParams(name: String) -> [String: JSONValue] {
         #expect(try BridgeRequest.decode(kind: "discardScreenshots", params: ["paths": strings(["/s/a.png", "b"])]) == .discardScreenshots(["/s/a.png", "b"]))
     }
 
-    @Test func discardScreenshotsTakes200Paths() throws {
-        let paths = (1...200).map { "/s/\($0).png" }
+    @Test func discardScreenshotsTakes400Paths() throws {
+        let paths = (1...400).map { "/s/\($0).png" }
 
         #expect(try BridgeRequest.decode(kind: "discardScreenshots", params: ["paths": strings(paths)]) == .discardScreenshots(paths))
     }
@@ -983,7 +983,7 @@ private func noteImageParams(name: String) -> [String: JSONValue] {
     @Test(arguments: [
         ([:], "paths"),
         (["paths": strings()], "paths"),
-        (["paths": strings((0...200).map { "/s/\($0).png" })], "paths"),
+        (["paths": strings((0...400).map { "/s/\($0).png" })], "paths"),
         (["paths": .string("/s/a.png")], "paths"),
         (["paths": .array([.string("/s/a.png"), .number(1)])], "paths[1]"),
         (["paths": strings(["/s/a.png"]), "all": .bool(true)], "all"),
@@ -997,9 +997,9 @@ private func noteImageParams(name: String) -> [String: JSONValue] {
             == .copyScreenshots(["/s/b.png", "/s/a.png"]))
     }
 
-    @Test func copyScreenshotsTakes100PathsUpToTheLengthLimit() throws {
+    @Test func copyScreenshotsTakes200PathsUpToTheLengthLimit() throws {
         let long = "/" + String(repeating: "s", count: ReviewComment.maxScreenshotPath - 5) + ".png"
-        let paths = (1...99).map { "/s/\($0).png" } + [long]
+        let paths = (1...199).map { "/s/\($0).png" } + [long]
 
         #expect(try BridgeRequest.decode(kind: "copyScreenshots", params: ["paths": strings(paths)]) == .copyScreenshots(paths))
     }
@@ -1007,7 +1007,7 @@ private func noteImageParams(name: String) -> [String: JSONValue] {
     @Test(arguments: [
         ([:], "paths"),
         (["paths": strings()], "paths"),
-        (["paths": strings((0...100).map { "/s/\($0).png" })], "paths"),
+        (["paths": strings((0...200).map { "/s/\($0).png" })], "paths"),
         (["paths": .string("/s/a.png")], "paths"),
         (["paths": .array([.string("/s/a.png"), .number(1)])], "paths[1]"),
         (["paths": strings(["/s/a.png", "s/b.png"])], "paths[1]"),
@@ -1017,6 +1017,75 @@ private func noteImageParams(name: String) -> [String: JSONValue] {
     ] as [([String: JSONValue], String)])
     func copyScreenshotsRefusesNamingItsField(params: [String: JSONValue], field: String) {
         #expect { try BridgeRequest.decode(kind: "copyScreenshots", params: params) } throws: { invalidField($0) == field }
+    }
+
+    @Test func importPictureDecodesItsBytes() throws {
+        #expect(try BridgeRequest.decode(kind: "importPicture", params: ["content": .string("aGVyZXM=")]) == .importPicture(Data("heres".utf8)))
+    }
+
+    @Test func importPictureTakes20MiB() throws {
+        let content = Data(count: 20 << 20)
+
+        #expect(try BridgeRequest.decode(kind: "importPicture", params: ["content": .string(content.base64EncodedString())]) == .importPicture(content))
+    }
+
+    @Test(arguments: [
+        ([:], "content", "is missing"),
+        (["content": .number(1)], "content", "expected a string"),
+        (["content": .string("")], "content", "is empty"),
+        (["content": .string("not base64!")], "content", "expected standard base64"),
+        (["content": .string("aGVyZXM")], "content", "expected standard base64"),
+        (["content": .string("aGVyZXM="), "name": .string("a.png")], "name", "isn't a field Heres knows"),
+    ] as [([String: JSONValue], String, String)])
+    func importPictureRefusesNamingItsField(params: [String: JSONValue], field: String, reason: String) {
+        #expect(throws: GitError.invalidRequest(field: field, reason: reason)) { try BridgeRequest.decode(kind: "importPicture", params: params) }
+    }
+
+    @Test func importPictureRefusesOver20MiB() {
+        let content = Data(count: (20 << 20) + 1).base64EncodedString()
+
+        #expect(throws: GitError.invalidRequest(field: "content", reason: "is larger than 20 MB")) {
+            try BridgeRequest.decode(kind: "importPicture", params: ["content": .string(content)])
+        }
+    }
+
+    // text that isn't base64 is refused for its length, so it wasn't decoded
+    @Test func importPictureRefusesTextOverTheLimitBeforeDecodingIt() {
+        let content = String(repeating: "!", count: 28 << 20)
+
+        #expect(throws: GitError.invalidRequest(field: "content", reason: "is larger than 20 MB")) {
+            try BridgeRequest.decode(kind: "importPicture", params: ["content": .string(content)])
+        }
+    }
+
+    @Test func choosePictureDecodesWithoutParamsAndRejectsOne() throws {
+        #expect(try BridgeRequest.decode(kind: "choosePicture", params: [:]) == .choosePicture)
+        #expect { try BridgeRequest.decode(kind: "choosePicture", params: ["path": .string("a")]) } throws: { invalidField($0) == "path" }
+    }
+
+    @Test func markPictureDecodesItsPathAndMark() throws {
+        let params: [String: JSONValue] = ["path": .string("/s/a.png"), "rect": screenshotRect(x: 10, y: 20, width: 30, height: 40)]
+
+        #expect(try BridgeRequest.decode(kind: "markPicture", params: params)
+            == .markPicture(path: "/s/a.png", rect: PictureRect(x: 10, y: 20, width: 30, height: 40)))
+    }
+
+    @Test(arguments: [
+        (["rect": screenshotRect()], "path"),
+        (["path": .string("s/a.png"), "rect": screenshotRect()], "path"),
+        (["path": .string("/s/a.jpg"), "rect": screenshotRect()], "path"),
+        (["path": .string("/" + String(repeating: "s", count: ReviewComment.maxScreenshotPath) + ".png"), "rect": screenshotRect()], "path"),
+        (["path": .string("/s/a.png")], "rect"),
+        (["path": .string("/s/a.png"), "rect": .array([])], "rect"),
+        (["path": .string("/s/a.png"), "rect": screenshotRect(x: -1)], "rect.x"),
+        (["path": .string("/s/a.png"), "rect": screenshotRect(y: 0.5)], "rect.y"),
+        (["path": .string("/s/a.png"), "rect": screenshotRect(width: 0)], "rect.width"),
+        (["path": .string("/s/a.png"), "rect": screenshotRect(y: 1_200)], "rect.height"),
+        (["path": .string("/s/a.png"), "rect": screenshotRect(extra: ["zoom": .number(2)])], "rect.zoom"),
+        (["path": .string("/s/a.png"), "rect": screenshotRect(), "color": .string("red")], "color"),
+    ] as [([String: JSONValue], String)])
+    func markPictureRefusesNamingItsField(params: [String: JSONValue], field: String) {
+        #expect { try BridgeRequest.decode(kind: "markPicture", params: params) } throws: { invalidField($0) == field }
     }
 
     @Test(arguments: [true, false])

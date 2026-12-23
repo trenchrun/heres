@@ -326,6 +326,13 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             }
             Screenshots.copy(existing, to: .general)
             return .success(["count": .number(Double(existing.count))])
+        case .importPicture(let data):
+            let folder = screenshotsFolder
+            return await writePicture { () throws(PictureFailure) in try Pictures.importPicture(data, into: folder) }
+        case .choosePicture:
+            return await choosePicture()
+        case .markPicture(let path, let rect):
+            return await markPicture(at: path, rect: rect)
         case .getBack(let request, let label):
             return await duringAction { await self.getBack(request, label: label) }
         case .undoGetBack(let id):
@@ -498,6 +505,64 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
 
     private static func screenshotFailed(_ message: String) -> BridgeReply {
         .failure(code: "screenshotFailed", message: message)
+    }
+
+    // asks for an image file in a sheet; replies as importPicture, or `cancelled`
+    private func choosePicture() async -> BridgeReply {
+        guard !isClosed, let window = webView?.window else { return Self.windowClosed }
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.allowedContentTypes = [.image]
+        panel.message = "Choose a picture to add to your comment."
+        panel.prompt = "Add"
+        guard await panel.beginSheetModal(for: window) == .OK, let chosen = panel.url else { return .success(["cancelled": .bool(true)]) }
+        let file = chosen.resolvingSymlinksInPath(), folder = screenshotsFolder
+        return await writePicture { () throws(PictureFailure) in try Pictures.importPicture(at: file, into: folder) }
+    }
+
+    private func writePicture(_ write: @Sendable () throws(PictureFailure) -> WrittenPicture) async -> BridgeReply {
+        do throws(PictureFailure) {
+            let picture = try await Self.offMainActor(write)
+            guard keepPicture(picture.url) else { return Self.windowClosed }
+            return .success([
+                "path": .string(picture.url.path), "width": .number(Double(picture.width)), "height": .number(Double(picture.height)),
+                "content": .string(picture.png.base64EncodedString()),
+            ])
+        } catch {
+            return .failure(code: error.code, message: error.message)
+        }
+    }
+
+    // outlines only a picture this window wrote
+    private func markPicture(at path: String, rect: PictureRect) async -> BridgeReply {
+        guard !isClosed else { return Self.windowClosed }
+        let folder = screenshotsFolder
+        do throws(PictureFailure) {
+            guard !screenshots.held([path]).isEmpty else { throw .gone }
+            let url = try await Self.offMainActor { () throws(PictureFailure) in
+                try Pictures.markPicture(at: URL(fileURLWithPath: path, isDirectory: false), rect: rect, into: folder)
+            }
+            guard keepPicture(url) else { return Self.windowClosed }
+            return .success(["path": .string(url.path)])
+        } catch {
+            return .failure(code: error.code, message: error.message)
+        }
+    }
+
+    // records a written picture in the ledger; false when the window closed meanwhile, which deletes the file
+    private func keepPicture(_ url: URL) -> Bool {
+        guard !isClosed else {
+            Screenshots.delete([url.path])
+            return false
+        }
+        screenshots.record(url.path)
+        return true
+    }
+
+    @concurrent private static func offMainActor<T: Sendable>(_ work: @Sendable () throws(PictureFailure) -> T) async throws(PictureFailure) -> T {
+        try work()
     }
 
     // asks for a folder in a sheet, starting at the worktree's top level; replies with its path relative to the top level, or null when cancelled
