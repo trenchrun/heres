@@ -110,8 +110,10 @@ Static sites (HTML, CSS, JavaScript, images), first:
 Sites that need a server (frameworks, build steps):
 
 - `.claude/launch.json`, which Claude writes for the desktop app's preview, is the only configuration Heres reads. Claude Code's desktop documentation gives each entry of its `configurations` array a `name`; the command as `runtimeExecutable` and `runtimeArgs`, or a Node script as `program` and `args`; and `port`, `cwd`, `env`, `autoPort` and `url`. The file may hold comments.
-- Heres connects to a server already running: the one `launch.json` names, or a local server whose process works in the worktree, found with `ProcessLookup`, which also tells two worktrees' servers apart. It previews the uncommitted work, while the server runs.
-- Past versions aren't built. Whenever a version is saved while a preview is live, Heres takes screenshots of the pages that changed, kept in Application Support by version within a size limit, so these sites get a visual history too. Screenshots the agent takes are a fallback.
+- Heres connects to a server already running: the one `launch.json` names, or a local server whose process works in the worktree, found with `ProcessLookup`, which also tells two worktrees' servers apart. Only servers on this Mac count, and a port another folder's process holds is used only when the user picks it.
+- A site whose `package.json` has a `dev` or `build` script shows from its server, and another from its files. The folder menu switches either way.
+- A server runs the files as they are now, so its page shows for the uncommitted changes, and for the newest version while nothing has changed since. Comments on it carry the page's address and the quote or element, without a file.
+- Past versions aren't built. Whenever a version is saved while the server runs and a window of the repository is open, with the Website view open or not, Heres takes screenshots of up to 10 pages: home, the pages viewed in the preview, and the changed pages whose address their file name gives. It follows no links. They're kept in Application Support by version within a size limit, so these sites get a visual history too. Screenshots the agent takes are a fallback.
 - Later, a Start Preview button runs the command `launch.json` names, after showing it, without a shell, on a free port. Heres stops it when the window closes and shows its output when it fails. An app opened from the Dock may lack the shell's PATH and not find `node`, and Heres doesn't install a project's dependencies.
 - A local web server beyond the scheme handler comes only when something needs one: opening the preview in a browser or on a phone over Wi-Fi, or a web feature the scheme can't serve.
 
@@ -243,8 +245,9 @@ A step is **To do** until its plan is written, **Planned** from then until every
 | 5.3 | [`renderer-comments`](../feature-plans/renderer-comments/summary.md) | Comments on what the data and document renderers show: table cells with their sheet and range, settings with their key, notebook cells, Word paragraphs, PDF pages and slides | Done ([#43](https://github.com/trenchrun/heres/pull/43)) |
 | 6.1 | [`shown-text`](../feature-plans/shown-text/summary.md) | The text the software shows: string literals in code, and translation files | Done ([#44](https://github.com/trenchrun/heres/pull/44)) |
 | 6.2 | [`version-notes`](../feature-plans/version-notes/summary.md) | The agent's screenshots and examples in notes kept with versions, and the agent-side tool asking for them | Done ([#46](https://github.com/trenchrun/heres/pull/46)) |
-| 6.3 | [`dropped-screenshots`](../feature-plans/dropped-screenshots/summary.md) | Screenshots the user drops onto comments, with a rectangle marked | Planned |
-| 7 | `server-previews` | Previews from running servers, and screenshots per version | To do |
+| 6.3 | [`dropped-screenshots`](../feature-plans/dropped-screenshots/summary.md) | Screenshots the user drops onto comments, with a rectangle marked | Done ([#47](https://github.com/trenchrun/heres/pull/47)) |
+| 7.1 | [`server-previews`](../feature-plans/server-previews/summary.md) | Live previews from running servers, and comments on them | Planned |
+| 7.2 | `site-screenshots` | Screenshots of each version's pages, for sites that need a server | To do |
 | 8 | `draft-status` | Draft status in plain words, only in a draft or part of your site, the setup message for cloud sessions, and replies from cloud sessions by commit trailer | To do |
 | 9 | `mailbox-relay` | The mailbox relay, which carries comments to cloud sessions and later serves Heres Mobile | To do |
 | 10 | `start-preview` | Start Preview, from `launch.json` | To do |
