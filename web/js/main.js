@@ -2112,7 +2112,7 @@ async function copyMessage() {
       showNotice(`The message couldn't be copied: ${error.message}`, { failure: true });
       return;
     }
-    const action = message.screenshots.length === 0 ? null : { title: 'Copy Screenshots', run: () => copyScreenshots(message.screenshots) };
+    const action = message.attachments.length === 0 ? null : { title: 'Copy Screenshots', run: () => copyScreenshots(message.attachments) };
     showNotice(fill(state.words.review.messageCopied, { count: copy.comments.length }), { action });
   } finally {
     state.reviewBusy = false;

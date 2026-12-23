@@ -2,20 +2,23 @@
 
 import { lineRange, selectedLines } from './diff-selection.js';
 import { noteLabel, notesByPane, placeNotes } from './notes.js';
+import { pictureFiles, samePicture } from './pictures.js';
 import { pathLabels } from './settings-diff.js';
 import { fill } from './words.js';
 
+/** @typedef {import('./pictures.js').Picture} Picture */
 /** @typedef {{ kind: ' ' | '-' | '+', old: number | null, new: number | null, text: string }} Line */
 /** @typedef {{ side: 'old' | 'new', start: number, end: number }} Lines */
 /** @typedef {{ key: number, number: number | null, commit?: string, uncommitted?: true, base?: string, file: string,
                lines?: Lines, diffLines?: Line[], quote?: string, side?: 'old' | 'new', page?: string, element?: { path: string, html: string },
                sheet?: string, range?: string, values?: string[][], setting?: (string | number)[], cell?: number, cellId?: string,
-               paragraph?: number, pdfPage?: number, slide?: number, screenshot?: string, head?: string, text: string,
+               paragraph?: number, pdfPage?: number, slide?: number, screenshot?: string, picture?: Picture, head?: string, text: string,
                reply: { text: string, addressed: boolean } | null }} Comment
              head: the HEAD an uncommitted comment was written on, kept by the page only */
 /** @typedef {{ id: string, comments: Comment[], nextKey: number }} Review */
 /** @typedef {{ state: 'inPlace' | 'moved', lines: Lines } | { state: 'outdated' } | { state: 'file' } | { state: 'page' } | { state: 'unknown' }} Located */
-/** @typedef {{ key: number | null, text: string }} Editor */
+/** @typedef {{ key: number | null, place: Comment, text: string, picture: Picture | null, written: string[], busy: 'adding' | 'saving' | null }} Editor
+             place: the comment it edits, or the new one's place; written: the picture files written while it is open */
 
 /** The most UTF-16 code units a comment's quote has. */
 export const MAX_QUOTE = 1000;
@@ -58,28 +61,43 @@ export function placeFields(shown, words) {
   return { fields: place(shown) };
 }
 
-/** The notice refusing a new comment: the review is full, or the editor holds text; null when one can be added. */
+/** The notice refusing a new comment: the review is full, or the editor holds work; null when one can be added. */
 export function addRefusal(review, editor) {
   if ((review?.comments.length ?? 0) >= MAX_COMMENTS) return 'A review holds at most 100 comments. Close this one to start another.';
-  if (holdsText(editor)) return "Finish the comment you're writing first.";
+  if (holdsWork(editor)) return "Finish the comment you're writing first.";
   return null;
 }
 
-/** The notice refusing Send Review: the editor holds text, or there are no drafts; null when it can be sent. */
+/** The notice refusing Send Review: the editor holds work, or there are no drafts; null when it can be sent. */
 export function sendRefusal(review, editor) {
-  if (holdsText(editor)) return "Finish the comment you're writing first.";
+  if (holdsWork(editor)) return "Finish the comment you're writing first.";
   if (review === null || drafts(review).length === 0) return 'Write a comment to send a review.';
   return null;
 }
 
-/** The notice refusing to edit draft `key`: the editor holds text for another comment; null when it can be edited. */
+/** The notice refusing to edit draft `key`: the editor holds work for another comment; null when it can be edited. */
 export function editRefusal(editor, key) {
-  return holdsText(editor) && editor.key !== key ? "Finish the comment you're writing first." : null;
+  return holdsWork(editor) && editor.key !== key ? "Finish the comment you're writing first." : null;
 }
 
 /** Whether an editor is open with text that isn't blank. */
 export function holdsText(editor) {
   return editor != null && !BLANK.test(editor.text);
+}
+
+/** Whether the editor's picture isn't its comment's: added, marked again or removed. */
+export function pictureChanged(editor) {
+  return !samePicture(editor.picture ?? null, editor.place?.picture ?? null);
+}
+
+/** Whether an editor is open with unfinished work: text that isn't blank, or a changed picture. */
+export function holdsWork(editor) {
+  return editor != null && (holdsText(editor) || pictureChanged(editor));
+}
+
+/** Whether Esc cancels the editor: its text is blank or unchanged, and its picture is unchanged. */
+export function cancelsOnEscape(editor) {
+  return (!holdsText(editor) || editor.text === editor.place.text) && !pictureChanged(editor);
 }
 
 /** The notice about replies taken: the comments replied to, a review the window closed, and numbers the review hasn't sent; empty for none. */
@@ -107,10 +125,14 @@ export function addDraft(review, fields, text, newId) {
   return { ...current, comments: [...current.comments, comment], nextKey: current.nextKey + 1 };
 }
 
-/** Replaces a draft's text, never a sent comment's. */
-export function updateDraft(review, key, text) {
+/** Replaces a draft's text and its picture, null removing it and undefined keeping it; never a sent comment's. */
+export function updateDraft(review, key, text, picture) {
   checkDraft(review, key);
-  return { ...review, comments: review.comments.map((comment) => (comment.key === key ? { ...comment, text } : comment)) };
+  const updated = ({ picture: current = null, ...comment }) => {
+    const kept = picture === undefined ? current : picture;
+    return { ...comment, text, ...(kept === null ? {} : { picture: kept }) };
+  };
+  return { ...review, comments: review.comments.map((comment) => (comment.key === key ? updated(comment) : comment)) };
 }
 
 /** Removes a draft, never a sent comment; null when the review is left without comments. */
@@ -273,25 +295,32 @@ export function applyReplies(review, batch) {
 export function reviewParams(review) {
   const sent = review === null ? [] : sentComments(review);
   if (sent.length === 0) return null;
-  const coded = ({ key, head, ...fields }) => Object.fromEntries(Object.entries(fields).filter(([, value]) => value != null));
+  const coded = ({ key, head, picture, ...fields }) =>
+    Object.fromEntries(Object.entries({ ...fields, picture: pictureParams(picture) }).filter(([, value]) => value != null));
   return { id: review.id, comments: sent.map(coded) };
 }
 
-/** The screenshot paths of comments, for discarding them. */
+/** Every file comments hold in the screenshots folder, for discarding them: their screenshots and their pictures' files, each once. */
 export function screenshotPaths(comments) {
-  return comments.flatMap((comment) => (comment.screenshot == null ? [] : [comment.screenshot]));
+  const files = ({ screenshot, picture }) => [...(screenshot == null ? [] : [screenshot]), ...pictureFiles(picture ?? null)];
+  return [...new Set(comments.flatMap(files))];
 }
 
-/** The comments closing would lose: the drafts, and a new comment while the editor holds text. */
+/** The comments closing would lose: the drafts, and a new comment while the editor holds work. */
 export function unsentCount(review, editor) {
   const count = review === null ? 0 : drafts(review).length;
-  return editor?.key === null && holdsText(editor) ? count + 1 : count;
+  return editor?.key === null && holdsWork(editor) ? count + 1 : count;
 }
 
 function place(shown) {
   if (shown.kind === 'commit') return { commit: shown.hash };
   if (shown.kind === 'uncommitted') return { uncommitted: true };
   return shown.head === null ? { base: shown.base, uncommitted: true } : { base: shown.base, commit: shown.head };
+}
+
+function pictureParams(picture) {
+  if (picture == null) return null;
+  return picture.rect === null ? { path: picture.path } : { path: picture.path, rect: picture.rect };
 }
 
 function commentsText(numbers) {
