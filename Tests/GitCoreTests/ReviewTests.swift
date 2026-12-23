@@ -28,15 +28,18 @@ private func comment(
 }
 
 private let screenshotPath = "/Users/me/Library/Application Support/Heres/screenshots/1C0F2D4E-5A6B-4C7D-8E9F-A0B1C2D3E4F5.png"
+private let picturePath = "/Users/me/Library/Application Support/Heres/screenshots/2D1F3E5F-6B7C-4D8E-9FA0-B1C2D3E4F5A6.png"
+private let marked = try! ReviewPicture(path: picturePath, rect: PictureRect(x: 40, y: 610, width: 300, height: 80))
+private let unmarked = try! ReviewPicture(path: picturePath, rect: nil)
 private let pinned = try! ReviewElement(path: "main > h1", html: #"<h1 class="title">Care for every paw…"#)
 
 private func rendered(
     place: AnchorPlace = onFile, diffLines: [SelectionReport.Line] = [], quote: String? = "Care for every paw", side: LineRange.Side? = .new,
-    page: String? = nil, element: ReviewElement? = nil, screenshot: String? = nil
+    page: String? = nil, element: ReviewElement? = nil, screenshot: String? = nil, picture: ReviewPicture? = nil
 ) throws -> ReviewComment {
     try ReviewComment(
         number: 1, anchor: place.anchor(), diffLines: diffLines, text: "Make this friendlier.", reply: nil, quote: quote, side: side, page: page,
-        element: element, screenshot: screenshot
+        element: element, screenshot: screenshot, picture: picture
     )
 }
 
@@ -574,6 +577,87 @@ private func renderedReview() throws -> Review {
         )
     }
     return try Review(id: reviewID, comments: listed, sent: nil)
+}
+
+@Suite struct ReviewPictureTests {
+    @Test func aPicturePathOf1024CharactersIsAccepted() throws {
+        let path = "/" + String(repeating: "s", count: 1_019) + ".png"
+
+        #expect(try ReviewPicture(path: path, rect: nil).path == path)
+    }
+
+    @Test(arguments: [
+        ("screenshots/a.png", "expected an absolute path"), ("/tmp/a.jpg", "expected a path ending in .png"),
+        ("/" + String(repeating: "s", count: 1_020) + ".png", "is longer than 1024 characters"),
+    ])
+    func aPicturePathThatIsRelativeNotAPNGOrLongIsRejected(path: String, reason: String) {
+        #expect(throws: GitError.invalidRequest(field: "path", reason: reason)) { try ReviewPicture(path: path, rect: nil) }
+    }
+
+    @Test(arguments: [(0, 0, 1, 1), (0, 0, 1_200, 1_200), (1_199, 1_199, 1, 1)])
+    func aMarkWithin1200PixelsOnEachAxisIsAccepted(x: Int, y: Int, width: Int, height: Int) throws {
+        let rect = try PictureRect(x: x, y: y, width: width, height: height)
+
+        #expect((rect.x, rect.y, rect.width, rect.height) == (x, y, width, height))
+    }
+
+    @Test(arguments: [
+        (-1, 0, 1, 1, "x", "expected 0 or more"), (0, -1, 1, 1, "y", "expected 0 or more"),
+        (0, 0, 0, 1, "width", "expected 1 or more"), (0, 0, 1, 0, "height", "expected 1 or more"),
+        (1_000, 0, 201, 1, "width", "reaches past 1200 pixels"), (0, 1_200, 1, 1, "height", "reaches past 1200 pixels"),
+        (Int.max, 0, 1, 1, "width", "reaches past 1200 pixels"), (0, 1, 1, Int.max, "height", "reaches past 1200 pixels"),
+    ])
+    func aMarkOffThePictureOrEmptyIsRejectedNamingTheField(x: Int, y: Int, width: Int, height: Int, field: String, reason: String) {
+        #expect(throws: GitError.invalidRequest(field: field, reason: reason)) { try PictureRect(x: x, y: y, width: width, height: height) }
+    }
+
+    @Test func picturesOnAFileOnLinesAndBesideAScreenshotRoundTrip() throws {
+        let anchor = try AnchorPlace(commit: hashA, file: "a.txt", lines: "3-4").anchor()
+        let review = try Review(id: reviewID, comments: [
+            ReviewComment(number: 1, anchor: onFile.anchor(), diffLines: [], text: "Too tight.", reply: nil, picture: unmarked),
+            ReviewComment(number: 2, anchor: anchor, diffLines: diffLines(2), text: "Like this.", reply: nil, picture: marked),
+            ReviewComment(
+                number: 3, anchor: onFile.anchor(), diffLines: [], text: "Not this.", reply: nil, quote: "Paw", side: .new, screenshot: screenshotPath,
+                picture: marked),
+        ], sent: nil)
+
+        #expect(try JSONDecoder().decode(Review.self, from: JSONEncoder().encode(review)) == review)
+    }
+
+    @Test func aMarkedPictureCodesItsPathAndMarkBesideTheScreenshot() throws {
+        guard case .object(let fields) = try json(rendered(screenshot: screenshotPath, picture: marked)) else { Issue.record("expected an object"); return }
+
+        #expect(fields["screenshot"] == .string(screenshotPath))
+        #expect(fields["picture"] == .object([
+            "path": .string(picturePath), "rect": .object(["x": .number(40), "y": .number(610), "width": .number(300), "height": .number(80)]),
+        ]))
+    }
+
+    @Test func anUnmarkedPictureCodesItsPathAlone() throws {
+        guard case .object(let fields) = try json(rendered(picture: unmarked)) else { Issue.record("expected an object"); return }
+
+        #expect(fields["picture"] == .object(["path": .string(picturePath)]))
+    }
+
+    @Test func aCommentWithoutAPictureDecodesWithoutOne() throws {
+        #expect(try JSONDecoder().decode(Review.self, from: Data(validReview.utf8)).comments[0].picture == nil)
+    }
+
+    @Test(arguments: [
+        (#"1"#, "Invalid comments[0].picture: expected an object."),
+        (#"{}"#, "Invalid comments[0].picture.path: is missing."),
+        (#"{"path":"a.png"}"#, "Invalid comments[0].picture.path: expected an absolute path."),
+        (#"{"path":"/a.png","width":3}"#, "Invalid comments[0].picture.width: isn't a field Heres knows."),
+        (#"{"path":"/a.png","rect":[1]}"#, "Invalid comments[0].picture.rect: expected an object."),
+        (#"{"path":"/a.png","rect":{"x":0,"y":0,"width":1}}"#, "Invalid comments[0].picture.rect.height: is missing."),
+        (#"{"path":"/a.png","rect":{"x":0.5,"y":0,"width":1,"height":1}}"#, "Invalid comments[0].picture.rect.x: expected a whole number."),
+        (#"{"path":"/a.png","rect":{"x":-1,"y":0,"width":1,"height":1}}"#, "Invalid comments[0].picture.rect.x: expected 0 or more."),
+        (#"{"path":"/a.png","rect":{"x":0,"y":0,"width":0,"height":1}}"#, "Invalid comments[0].picture.rect.width: expected 1 or more."),
+        (#"{"path":"/a.png","rect":{"x":0,"y":0,"width":1,"height":1,"z":1}}"#, "Invalid comments[0].picture.rect.z: isn't a field Heres knows."),
+    ])
+    func decodingAPictureRejectsABrokenRuleNamingTheField(picture: String, message: String) {
+        #expect(decodingMessage(Review.self, reviewWith(comment: #"{"number":1,"commit":"\#(hashA)","file":"a.txt","picture":\#(picture),"text":"x"}"#)) == message)
+    }
 }
 
 private let validReply = #"{"comment":3,"text":"Renamed it.","addressed":true}"#

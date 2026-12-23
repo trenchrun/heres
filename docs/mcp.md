@@ -13,7 +13,7 @@ A tool works in the repository containing its `repo` argument, a folder. Without
 | `read_selection` | Returns what is selected in the repository's most recently focused window, or in every worktree open in a window, as `heres selection [--all]` does. |
 | `wait_for_selection` | Waits for the next selection you send with ⌘↩ and returns it, as `heres selection --wait` does. |
 | `read_reviews` | Returns the repository's reviews with their comments still without a reply, or every comment, and takes their Sends, as `heres review [--all]` does. |
-| `read_screenshot` | Returns a review comment's screenshot as a JPEG image. |
+| `read_screenshot` | Returns a review comment's screenshot, or the picture the user added, as a JPEG image. |
 | `wait_for_review` | Waits for the next review you send for the repository with ⇧⌘↩ and returns it, as `heres review --wait` does. |
 | `reply_to_review` | Shows replies on a review's comments, as `heres review reply` does. |
 | `read_worktrees` | Returns the repository's worktree overview, compact or with every field, as `heres worktrees [--all]` does. |
@@ -21,7 +21,7 @@ A tool works in the repository containing its `repo` argument, a folder. Without
 
 The tools take a place as a note does, and check it as `heres notes` does. Their output is the CLI's, within the same [settings](settings.md) and the repository's [mode](settings.md#modes).
 
-A review's comments made in a rendered view carry `quote`, `side`, `page`, `element` and `screenshot`, and those made in a file view `sheet`, `range`, `values`, `setting`, `cell`, `cellId`, `paragraph`, `pdfPage` or `slide`, as [`heres review`](cli.md) prints them. The server's instructions have the agent find such a comment by its quote's text or its place in the file and look at its screenshot: by reading the file, or, for an agent that can't read Heres' folder, with `read_screenshot`. That tool returns the screenshot as a JPEG of at most 100,000 bytes, at a smaller size when it doesn't fit, and reads only PNGs in Heres' screenshots folder, named as Heres names them.
+A review's comments made in a rendered view carry `quote`, `side`, `page`, `element` and `screenshot`, and those made in a file view `sheet`, `range`, `values`, `setting`, `cell`, `cellId`, `paragraph`, `pdfPage` or `slide`, as [`heres review`](cli.md) prints them. Any comment may carry `picture`, a picture you added. The server's instructions have the agent find such a comment by its quote's text or its place in the file and look at its screenshot and its picture: by reading the file, or, for an agent that can't read Heres' folder, with `read_screenshot`, which returns the picture when called with `picture`. That tool returns the image as a JPEG of at most 100,000 bytes, at a smaller size when it doesn't fit, and reads only PNGs in Heres' screenshots folder, named as Heres names them.
 
 A wait takes only a Send made after it starts, and gives up after its `timeout`, 600 seconds by default. Claude Code moves a call still running after 2 minutes to the background, so a wait doesn't hold up the session; a wait reports progress every minute, so the client doesn't end it as idle. A wait the client cancels takes nothing.
 

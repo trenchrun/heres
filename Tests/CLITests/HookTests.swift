@@ -875,7 +875,10 @@ private func renderedComment(_ number: Int, page: String = "/", text: String = "
         number: number, anchor: NoteAnchor(commit: nil, uncommitted: true, base: nil, file: RepoPath("index.html"), lines: nil), diffLines: [],
         text: text, reply: nil, quote: String(repeating: "q", count: ReviewComment.maxQuote), side: .new, page: page,
         element: ReviewElement(path: String(repeating: "p", count: ReviewComment.maxElementField), html: String(repeating: "h", count: ReviewComment.maxElementField)),
-        screenshot: "/" + String(repeating: "s", count: ReviewComment.maxScreenshotPath - 5) + ".png"
+        screenshot: "/" + String(repeating: "s", count: ReviewComment.maxScreenshotPath - 5) + ".png",
+        picture: ReviewPicture(
+            path: "/Users/someone/Library/Application Support/Heres/screenshots/\(UUID().uuidString).png",
+            rect: PictureRect(x: 1_000, y: 1_000, width: 100, height: 100))
     )
 }
 

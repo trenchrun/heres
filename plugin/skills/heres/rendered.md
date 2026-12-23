@@ -1,12 +1,13 @@
 # Rendered comments
 
-Besides diff lines and files, the user comments on what they see in Heres' rendered views: text they select in rendered Markdown, a Reading view, or a code or translation file's text view, text on a website page, or an element they pin on it. Such a comment has the fields `reviews.md` lists, and these, each absent when it doesn't apply:
+Besides diff lines and files, the user comments on what they see in Heres' rendered views: text they select in rendered Markdown, a Reading view, or a code or translation file's text view, text on a website page, or an element they pin on it. Such a comment has the fields `reviews.md` lists, and these, each absent when it doesn't apply. Any comment, not only a rendered one, may carry `picture`:
 
 - `quote`: the text the user selected, or the pinned element's text, as it reads, whitespace runs as one space. A quote ending in "…" was cut: match the words before it.
 - `side`: the version the user saw. `new` is the version after the change. `old` is the version before it: the text a change removed, or the website's Before page.
 - `page`: the website address the comment was made on, its path and query, such as `/about/?tab=team`; `file` is the HTML file that serves it. A comment with `page` but no `quote` or `element` is on the whole page.
 - `element`: the pinned element, or the one holding the selected text, with `path`, a CSS selector, and `html`, the start of its HTML, cut with "…". `html` is absent in the compact form, as `diffLines` is.
 - `screenshot`: the absolute path of a PNG of what the user saw, cropped around the passage or the element, with its pin drawn.
+- `picture`: a picture the user added, such as a screenshot from their phone or the Simulator: `path`, a PNG in Heres' screenshots folder, and `rect`, the area they marked, `{x, y, width, height}` in its pixels, outlined in red on the picture. Absent without a mark.
 
 ## Finding the passage
 
@@ -20,6 +21,7 @@ Besides diff lines and files, the user comments on what they see in Heres' rende
 ## Acting on it
 
 - Read `screenshot` before fixing the comment: it shows what the comment is about, often how the passage looks. In Claude Code, reading it may ask the user for permission, since it sits in Heres' folder rather than the project.
+- Read `picture` as you read `screenshot`: it often shows what Heres can't, such as an app's screen. The outlined area is what the comment is about.
 - "Undo this change." asks you to restore what the version before the change had at the quote: put back text quoted on `old`, or take out or revert text quoted on `new`.
 - "Keep this change." asks you to leave the change as it is. Reply that it stays.
 - Reply to each comment as `reviews.md` describes.
