@@ -2,6 +2,7 @@
 
 import { formatDate } from './format.js';
 import { parseMarkdown } from './markdown.js';
+import { pictureMark } from './pictures-view.js';
 import { fill } from './words.js';
 
 const DEFAULT_TITLE = 'Notes from your agent';
@@ -88,8 +89,10 @@ export function keptNotesFailure(text) {
 /** A full-size image over the page, closed by Esc or a click. */
 export function createImageViewer(root) {
   const dialog = element('dialog', 'image-viewer');
+  const frame = element('div', 'image-viewer-frame');
   const image = element('img');
-  dialog.append(image);
+  frame.append(image);
+  dialog.append(frame);
   root.append(dialog);
   let focused = null;
   dialog.addEventListener('click', () => dialog.close());
@@ -102,12 +105,13 @@ export function createImageViewer(root) {
   });
 
   return {
-    /** Shows the image at `url` with `alt` as its text, scaled down to fit the window. */
-    open(url, alt) {
+    /** Shows the image at `url` with `alt` as its text, scaled down to fit the window, with `mark`, a markBox, drawn over it when given. */
+    open(url, alt, mark = null) {
       if (dialog.open) dialog.close();
       focused = document.activeElement;
       image.src = url;
       image.alt = alt;
+      frame.replaceChildren(image, ...(mark === null ? [] : [pictureMark(mark)]));
       dialog.showModal();
     },
     /** Closes the viewer, returning the focus to where it was. */

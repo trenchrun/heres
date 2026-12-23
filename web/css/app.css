@@ -1047,20 +1047,26 @@ select {
   cursor: zoom-in;
 }
 
-/* a kept note's picture at full size, scaled down to fit the window, over the dimmed page */
+/* a kept note's or a comment's picture at full size, scaled down to fit the window, over the dimmed page */
 
 .image-viewer {
   max-width: none;
   max-height: none;
   padding: 0;
+  overflow: visible;
   border: none;
   background: transparent;
   outline: none;
   cursor: zoom-out;
 }
 
-.image-viewer::backdrop {
+.image-viewer::backdrop,
+.picture-marker::backdrop {
   background: rgb(0 0 0 / 0.6);
+}
+
+.image-viewer-frame {
+  position: relative;
 }
 
 .image-viewer img {
@@ -1320,6 +1326,196 @@ select {
 
 .comment-save:disabled {
   color: var(--fg-dim);
+}
+
+/* the user's pictures on comments: each box is exactly its picture's size, so a mark in percent sits over it */
+
+.picture-box {
+  position: relative;
+}
+
+.picture-box img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* the outline agents see on the marked copy, just outside the marked area */
+.picture-mark {
+  position: absolute;
+  outline: 2px solid #ff3b30;
+  box-shadow: 0 0 0 3px #ffffff;
+  pointer-events: none;
+}
+
+.picture-thumbnail {
+  margin-top: 6px;
+  box-shadow: 0 0 0 1px var(--comment-border);
+  cursor: zoom-in;
+}
+
+.picture-thumbnail.missing {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--diff-gutter-bg);
+  cursor: default;
+}
+
+.picture-missing {
+  padding: 4px;
+  color: var(--fg-dim);
+  font-size: 11px;
+  text-align: center;
+}
+
+.comment-editor .picture-thumbnail {
+  cursor: crosshair;
+}
+
+.comment-picture-row {
+  margin-top: 4px;
+}
+
+.comment-picture-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 4px;
+  margin-top: 4px;
+}
+
+.comment-picture-control {
+  margin-left: -4px;
+  padding: 0 4px;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: var(--accent);
+  font-size: 11px;
+  line-height: 18px;
+}
+
+.comment-picture-control:not(:disabled):hover {
+  background: var(--selection-inactive);
+}
+
+.comment-picture-control:disabled {
+  color: var(--fg-dim);
+}
+
+.comment-picture-controls .comment-picture-control + .comment-picture-control {
+  margin-left: 4px;
+}
+
+.comment-picture-busy {
+  color: var(--fg-dim);
+  font-size: 11px;
+  line-height: 18px;
+}
+
+/* the marker covers the window: its hint, the picture fitted between, and its buttons */
+
+.picture-marker {
+  box-sizing: border-box;
+  width: 100vw;
+  max-width: none;
+  height: 100vh;
+  max-height: none;
+  margin: 0;
+  padding: 16px 24px;
+  border: none;
+  background: transparent;
+  outline: none;
+}
+
+.picture-marker[open] {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+
+.picture-marker-hint {
+  flex: none;
+  color: #ffffff;
+  font-size: 13px;
+  line-height: 20px;
+  text-align: center;
+}
+
+.picture-marker-stage {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  align-self: stretch;
+  justify-content: center;
+  min-height: 0;
+}
+
+/* the marker's padding, gaps, hint and buttons take 110 px of the window's height */
+.picture-marker-box {
+  flex: none;
+  width: min(var(--picture-width), 100vw - 48px, (100vh - 110px) * var(--picture-ratio));
+  aspect-ratio: var(--picture-ratio);
+  cursor: crosshair;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.picture-marker-buttons {
+  display: flex;
+  flex: none;
+  gap: 8px;
+}
+
+.picture-marker-buttons button {
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--bg);
+  color: var(--fg);
+  font-size: 13px;
+  line-height: 24px;
+}
+
+.picture-marker-buttons button:disabled {
+  color: var(--fg-dim);
+}
+
+.picture-marker-buttons .picture-marker-done {
+  border-color: var(--comment-accent);
+  background: var(--comment-accent);
+  color: var(--accent-fg);
+  font-weight: 600;
+}
+
+/* what a file drag over the page does when it drops */
+
+.drop-overlay {
+  position: fixed;
+  z-index: 10;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 3px solid var(--comment-accent);
+  background: color-mix(in srgb, var(--bg) 70%, transparent);
+  pointer-events: none;
+}
+
+.drop-overlay[hidden] {
+  display: none;
+}
+
+.drop-overlay-text {
+  padding: 10px 18px;
+  border-radius: 8px;
+  background: var(--comment-accent);
+  color: var(--accent-fg);
+  font-size: 14px;
+  font-weight: 600;
 }
 
 /* a message keeps its own height when cards follow it */

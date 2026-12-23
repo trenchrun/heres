@@ -52,6 +52,8 @@ import {
   parseWorktrees,
   statusCount,
 } from './parse.js';
+import { addedPicture, editorDiscards, markBox, needsOutline, withMark, withOutline } from './pictures.js';
+import { createDropOverlay, createPictureMarker, pictureAlt } from './pictures-view.js';
 import { rangeSummary, rangeToggle } from './range.js';
 import {
   addDraft,
@@ -165,6 +167,15 @@ const NO_COMMENTS = 'There are no comments in your review.';
 const NO_ROWS = { positions: [], column: null };
 // the tools before the mode is read: none is active
 const NO_TOOLS = { mode: 'engineering', own: false, choices: {}, on: new Set(), error: null, reviewInstructions: null };
+// the most bytes of a picture's file, 20 MiB as in the app, and the app's refusals of a picture whose messages show as they are
+const MAX_PICTURE_BYTES = 20 * 1024 * 1024;
+const PICTURE_REFUSALS = new Set(['pictureUnreadable', 'pictureTooLarge', 'pictureFailed']);
+// the words' keys of the footer's action and its notice, by what a message's attachments are
+const ATTACHMENT_WORDS = {
+  screenshots: { action: 'copyScreenshots', copied: 'screenshotsCopied' },
+  pictures: { action: 'copyPictures', copied: 'picturesCopied' },
+  images: { action: 'copyImages', copied: 'imagesCopied' },
+};
 // the panes whose labels take the window's words, by their words' keys
 const PANE_LABELS = { log: '#log', details: '#details', diff: '#diff', changes: '#changes' };
 // what arrived, as offers name it, for the switch a target needs
@@ -208,8 +219,23 @@ const panesRoot = document.querySelector('.panes');
 const detailsPane = document.querySelector('#details');
 const filesPane = document.querySelector('#files');
 const panes = createPanes(panesRoot, { onChange: saveSplits });
-const commentActions = { onSelect: pickComment, onEdit: editComment, onDelete: deleteComment, onInput: editorInput, onSave: saveComment, onCancel: closeEditor };
+const commentActions = {
+  onSelect: pickComment,
+  onEdit: editComment,
+  onDelete: deleteComment,
+  onOpenPicture: openPicture,
+  onInput: editorInput,
+  onSave: saveComment,
+  onCancel: closeEditor,
+  onAddPicture: choosePicture,
+  onMarkPicture: markPicture,
+  onRemovePicture: () => changeEditor({ picture: null, focused: true }),
+  onPastePicture: pastePicture,
+  pictureURL: (source) => state.pictureURLs.get(source) ?? null,
+};
 const imageViewer = createImageViewer(document.body);
+const pictureMarker = createPictureMarker(document.body);
+const dropOverlay = createDropOverlay(document.body);
 const keptImages = { load: loadKeptImage, open: (url, alt) => imageViewer.open(url, alt) };
 const details = createDetailsView(detailsPane, {
   onSelectParent: selectParent,
@@ -503,6 +529,9 @@ const state = {
   editor: null,
   confirmingClose: false,
   commentReveal: null,
+  // the data URL of each unmarked picture the comments and the editor hold, by its path, and the notice that a marked one wasn't saved
+  pictureURLs: new Map(),
+  markFailure: null,
   // while Send Review or Copy as message runs, which each refuses while the other runs
   reviewBusy: false,
   // the last setReview params tried, so each change reaches the app once
@@ -1719,7 +1748,7 @@ function withHead(fields) {
 // or the reported section's, or on the file without them; while the Website view shows, on a side's selection or page
 async function addComment() {
   if (state.site.open) {
-    commentOnSite();
+    await commentOnSite();
     return;
   }
   flushSelection();
@@ -1828,7 +1857,7 @@ function commentOnSite() {
   const view = state.site;
   const shownSide = view.layout === 'single' && view.read?.sides?.before != null ? view.shownSide : 'after';
   const { previewSide, mark } = commentMark(view.selections, shownSide);
-  siteComment(mark, previewSide);
+  return siteComment(mark, previewSide);
 }
 
 // opens the editor in a side's margin on a mark, with its element's lines when the side's file reads, and its screenshot; no mark comments on the page
@@ -1881,16 +1910,26 @@ async function readPage(side, file) {
   }
 }
 
-// deletes the screenshots of comments that go; a failure is only logged, since the window's close deletes what's left
+// deletes the screenshots and pictures of comments that go
 function discardScreenshots(comments) {
-  const paths = screenshotPaths(comments);
+  discardFiles(screenshotPaths(comments));
+}
+
+// deletes files of the screenshots folder; a failure is only logged, since the window's close deletes what's left
+function discardFiles(paths) {
   if (paths.length === 0) return;
+  for (const path of paths) state.pictureURLs.delete(path);
   bridge.request('discardScreenshots', { paths }).catch((error) => console.error(`Screenshots weren't deleted: ${error.message}`));
 }
 
-// a new comment's editor that another replaces or closes takes its screenshot with it
-function discardNewEditor() {
-  if (state.editor?.key === null) discardScreenshots([state.editor.place]);
+// closes the open editor without saving: the pictures written in it go, and a new comment's screenshot with them
+function discardEditor() {
+  const { editor } = state;
+  if (editor === null) return;
+  pictureMarker.close();
+  const before = editor.place.picture ?? null;
+  discardFiles([...(editor.key === null ? screenshotPaths([editor.place]) : []), ...editorDiscards({ before, after: before, written: editor.written })]);
+  state.editor = null;
 }
 
 // opens the editor on a changed file, which the files pane selects as a click does
@@ -1914,10 +1953,10 @@ function commentOnFile(path) {
 // editor; `failure` is a notice of what went wrong
 function openEditor(fields, failure = '') {
   showNotice(failure, { failure: failure !== '' });
-  discardNewEditor();
+  discardEditor();
   // the editor's place stands in for the card of the comment it writes
   const place = { key: null, number: null, ...withHead(fields), text: '', reply: null };
-  state.editor = { key: null, place, text: '', caret: { start: 0, end: 0 }, focused: true };
+  state.editor = { key: null, place, text: '', caret: { start: 0, end: 0 }, focused: true, picture: null, written: [], busy: null };
   showReview();
   const change = active('whatChanged') && !(state.site.open && fields.page != null) ? shownFileOf(fields.file) : null;
   if (change === null) return;
@@ -1933,23 +1972,167 @@ function editComment(key) {
   }
   const draft = state.review.comments.find((comment) => comment.key === key);
   const end = draft.text.length;
-  discardNewEditor();
-  Object.assign(state, { currentComment: key, editor: { key, place: draft, text: draft.text, caret: { start: end, end }, focused: true } });
+  discardEditor();
+  const editor = { key, place: draft, text: draft.text, caret: { start: end, end }, focused: true, picture: draft.picture ?? null, written: [], busy: null };
+  Object.assign(state, { currentComment: key, editor });
   showReview();
 }
 
-// a draft's editor keeps its card's place; a new comment's adds a draft there
-function saveComment(text) {
-  const { editor } = state;
-  state.review = editor.key === null ? addDraft(state.review, editor.place, text, newId) : updateDraft(state.review, editor.key, text);
-  Object.assign(state, { currentComment: editor.key ?? state.review.comments.at(-1).key, editor: null });
+// a draft's editor keeps its card's place; a new comment's adds a draft there; a new mark's outlined copy is written first, and the files the
+// comment doesn't hold go
+async function saveComment(text) {
+  showFailure('markFailure', null);
+  if (needsOutline(state.editor.picture) && !(await outlinePicture())) return;
+  const { key, place, picture, written } = state.editor;
+  state.review =
+    key === null
+      ? addDraft(state.review, picture === null ? place : { ...place, picture }, text, newId)
+      : updateDraft(state.review, key, text, picture);
+  Object.assign(state, { currentComment: key ?? state.review.comments.at(-1).key, editor: null });
+  discardFiles(editorDiscards({ before: place.picture ?? null, after: picture, written }));
   showReview();
+}
+
+// writes the outlined copy of the editor's picture; false when it failed, which keeps the editor open, or when the editor closed meanwhile
+async function outlinePicture() {
+  const { source, rect } = state.editor.picture;
+  const editor = changeEditor({ busy: 'saving' });
+  let path;
+  try {
+    ({ path } = await bridge.request('markPicture', { path: source, rect }));
+  } catch (error) {
+    if (state.editor !== editor) return false;
+    changeEditor({ busy: null });
+    showFailure('markFailure', fill(state.words.review.markNotSaved, { error: error.message }));
+    return false;
+  }
+  if (state.editor !== editor) {
+    discardFiles([path]);
+    return false;
+  }
+  changeEditor({ picture: withOutline(editor.picture, path), written: [...editor.written, path], busy: null });
+  return true;
 }
 
 function closeEditor() {
-  discardNewEditor();
-  state.editor = null;
+  discardEditor();
   showReview();
+}
+
+// a new object for the editor and its place, by which the panes and the margin tell that it is to be drawn again
+function changeEditor(changes) {
+  const { editor } = state;
+  state.editor = { ...editor, ...changes, place: { ...editor.place } };
+  showReview();
+  return state.editor;
+}
+
+function choosePicture() {
+  showNotice('');
+  addPicture(() => bridge.request('choosePicture', {}));
+}
+
+function pastePicture(file) {
+  showNotice('');
+  addPictureFile(file);
+}
+
+function addPictureFile(file) {
+  if (file.size > MAX_PICTURE_BYTES && state.editor.busy === null) {
+    showNotice(state.words.review.pictureTooLarge, { failure: true });
+    return;
+  }
+  addPicture(async () => bridge.request('importPicture', { content: await base64Of(file) }));
+}
+
+// adds the picture `request` replies with to the open editor, in place of its own; one that comes after the editor closed goes
+async function addPicture(request) {
+  if (state.editor.busy !== null) {
+    showNotice(state.words.review.pictureBusy);
+    return;
+  }
+  const editor = changeEditor({ busy: 'adding' });
+  let reply;
+  try {
+    reply = await request();
+  } catch (error) {
+    if (state.editor !== editor) return;
+    changeEditor({ busy: null, focused: true });
+    const text = PICTURE_REFUSALS.has(error.code) ? error.message : fill(state.words.review.pictureNotAdded, { error: error.message });
+    showNotice(text, { failure: true });
+    return;
+  }
+  if (state.editor !== editor) {
+    if (reply.cancelled !== true) discardFiles([reply.path]);
+    return;
+  }
+  if (reply.cancelled === true) {
+    changeEditor({ busy: null, focused: true });
+    return;
+  }
+  if (notice.textContent === state.words.review.pictureBusy) showNotice('');
+  state.pictureURLs.set(reply.path, `data:image/png;base64,${reply.content}`);
+  changeEditor({ picture: addedPicture(reply), written: [...editor.written, reply.path], busy: null, focused: true });
+  document.querySelector('.comment-editor')?.scrollIntoView({ block: 'nearest' });
+}
+
+function base64Of(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.addEventListener('load', () => resolve(reader.result.slice(reader.result.indexOf(',') + 1)));
+    reader.addEventListener('error', () => reject(reader.error));
+    reader.readAsDataURL(file);
+  });
+}
+
+// opens the marker on the editor's picture; a mark drawn the same changes nothing
+function markPicture() {
+  const { editor } = state;
+  const { picture } = editor;
+  pictureMarker.open({
+    url: state.pictureURLs.get(picture.source),
+    picture,
+    alt: pictureAlt(picture, state.words),
+    words: state.words,
+    onDone: (rect) => {
+      const marked = withMark(picture, rect);
+      if (state.editor === editor && marked !== picture) changeEditor({ picture: marked });
+    },
+  });
+}
+
+// a card's picture at full size, with its mark
+function openPicture(key) {
+  const { picture } = state.review.comments.find((comment) => comment.key === key);
+  const mark = picture.rect === null ? null : markBox(picture.rect, picture);
+  imageViewer.open(state.pictureURLs.get(picture.source), pictureAlt(picture, state.words), mark);
+}
+
+// whether the open editor is on screen, not on a place the window doesn't show
+function editorShown() {
+  const node = document.querySelector('.comment-editor');
+  return node !== null && node.getClientRects().length > 0;
+}
+
+// dropped files give a picture to the shown editor, or to the one Comment opens, whose refusal shows and leaves the files unread
+async function dropPicture(files) {
+  if (!active('reviews')) {
+    showNotice(state.words.review.reviewsOff);
+    return;
+  }
+  if (files.length === 0) {
+    showNotice(state.words.review.noFileDropped, { failure: true });
+    return;
+  }
+  if (editorShown()) {
+    showNotice('');
+  } else {
+    const before = state.editor;
+    await addComment();
+    if (state.editor === null || state.editor === before) return;
+  }
+  if (files.length > 1) showNotice(state.words.review.onePicture);
+  addPictureFile(files[0]);
 }
 
 // the editor's text, caret and focus, which redraws restore; a removed editor's last report is ignored
@@ -2112,7 +2295,8 @@ async function copyMessage() {
       showNotice(`The message couldn't be copied: ${error.message}`, { failure: true });
       return;
     }
-    const action = message.attachments.length === 0 ? null : { title: 'Copy Screenshots', run: () => copyScreenshots(message.attachments) };
+    const { noun } = message;
+    const action = noun === null ? null : { title: state.words.review[ATTACHMENT_WORDS[noun].action], run: () => copyAttachments(message) };
     showNotice(fill(state.words.review.messageCopied, { count: copy.comments.length }), { action });
   } finally {
     state.reviewBusy = false;
@@ -2123,15 +2307,16 @@ async function copyMessage() {
 function carryNumbered(id, comments) {
   const carried = new Map(comments.map((comment) => [comment.key, comment]));
   if (state.review?.id === id) state.review = { ...state.review, comments: state.review.comments.map((comment) => carried.get(comment.key) ?? comment) };
-  if (carried.has(state.editor?.key)) state.editor = null;
+  if (carried.has(state.editor?.key)) discardEditor();
 }
 
-async function copyScreenshots(paths) {
+// copies a message's attached files, `noun` naming what they are
+async function copyAttachments({ attachments, noun }) {
   try {
-    const { count } = await bridge.request('copyScreenshots', { paths });
-    showNotice(fill(state.words.review.screenshotsCopied, { count }));
+    const { count } = await bridge.request('copyScreenshots', { paths: attachments });
+    showNotice(fill(state.words.review[ATTACHMENT_WORDS[noun].copied], { count }));
   } catch (error) {
-    showNotice(error.code === 'screenshotsGone' ? error.message : `The screenshots couldn't be copied: ${error.message}`, { failure: true });
+    showNotice(error.code === 'screenshotsGone' ? error.message : `The ${noun} couldn't be copied: ${error.message}`, { failure: true });
   }
 }
 
@@ -2154,8 +2339,8 @@ function closeReview() {
 
 function endReview() {
   discardScreenshots(state.review?.comments ?? []);
-  discardNewEditor();
-  Object.assign(state, { review: null, editor: null });
+  discardEditor();
+  state.review = null;
   showReview();
 }
 
@@ -4005,8 +4190,8 @@ function siteMargin() {
   );
   const entries = keepEditor(ordered, state.editor?.place ?? null, sideBySide ? null : view.shownSide);
   const fromKeys = [...from].map(([comment, text]) => [comment.key, text]);
-  const key = JSON.stringify({ entries, fromKeys, sideBySide, current: state.currentComment, editor: state.editor === null ? false : state.editor.key });
-  if (view.margin?.key === key && view.margin.words === state.words) return view.margin.comments;
+  const key = JSON.stringify({ entries, fromKeys, sideBySide, current: state.currentComment });
+  if (view.margin?.key === key && view.margin.editor === state.editor && view.margin.words === state.words) return view.margin.comments;
   const node = (side) => ({ comment, located }) =>
     commentNode(comment, {
       label: commentLabel(comment, { placement: 'margin', kind: shown?.kind ?? null, located }, state.words),
@@ -4020,7 +4205,7 @@ function siteMargin() {
       words: state.words,
     });
   const comments = Object.fromEntries(SITE_SIDES.map((side) => [side, entries[side].map(node(side))]));
-  view.margin = { key, words: state.words, comments };
+  view.margin = { key, editor: state.editor, words: state.words, comments };
   return comments;
 }
 
@@ -4332,6 +4517,34 @@ document.addEventListener('keydown', (event) => {
   if (state.site.pinMode) setPinMode(false);
   else closeSite();
 });
+
+// a file drag over the page never navigates it: a drop gives a picture to a comment, unless a dialog is open; `dragTarget` is the element the drag
+// entered last, which it leaves last when it leaves the page
+let dragTarget = null;
+for (const type of ['dragenter', 'dragover']) {
+  document.addEventListener(type, (event) => {
+    if (!holdsFiles(event)) return;
+    event.preventDefault();
+    if (type === 'dragenter') dragTarget = event.target;
+    const takes = document.querySelector('dialog[open]') === null;
+    event.dataTransfer.dropEffect = takes ? 'copy' : 'none';
+    if (!takes || !active('reviews')) dropOverlay.hide();
+    else dropOverlay.show(editorShown() ? state.words.review.dropOnComment : state.words.review.dropToComment);
+  });
+}
+document.addEventListener('dragleave', (event) => {
+  if (event.target === dragTarget) dropOverlay.hide();
+});
+document.addEventListener('drop', (event) => {
+  dropOverlay.hide();
+  if (!holdsFiles(event)) return;
+  event.preventDefault();
+  dropPicture([...event.dataTransfer.files]);
+});
+
+function holdsFiles(event) {
+  return event.dataTransfer?.types.includes('Files') === true;
+}
 
 // WebKit's menu stays only in the text fields; the views that show Heres' menus have already prevented it
 document.addEventListener('contextmenu', (event) => {
