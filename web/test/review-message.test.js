@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { addedPicture, withMark, withOutline } from '../js/pictures.js';
 import { messageComments, reviewMessage } from '../js/review-message.js';
 
 const A = 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678';
@@ -8,6 +9,8 @@ const OPENING = 'The user wrote these review comments in Heres, their Git client
 const PLAIN = 'The user asks for replies in plain words, without code, file names or git terms.';
 
 const comment = (fields) => ({ key: 1, number: 1, commit: A, file: 'app.js', text: 'Fix it.', reply: null, ...fields });
+const picture = (name) => addedPicture({ path: `/s/${name}.png`, width: 554, height: 1200 });
+const marked = (name) => withOutline(withMark(picture(name), { x: 10, y: 20, width: 100, height: 40 }), `/s/${name}-marked.png`);
 const review = (...comments) => ({ id: 'r1', comments, nextKey: comments.length + 1 });
 const message = (comments, options = {}) => reviewMessage(comments, { instructions: null, subjects: new Map(), ...options });
 // the message's comment blocks, without the opening and the closing
@@ -38,6 +41,14 @@ test('messageComments without drafts takes the sent comments without a reply, by
 
 test('messageComments refuses while the editor holds text, as Send Review does', () => {
   const copy = messageComments(review(comment({ number: null })), { key: null, text: 'Half a thought' });
+
+  assert.deepEqual(copy, { refusal: "Finish the comment you're writing first." });
+});
+
+test('messageComments refuses while the editor holds only a picture', () => {
+  const place = comment({ key: null, number: null, text: '' });
+
+  const copy = messageComments(review(comment({ number: null })), { key: null, place, text: '', picture: picture('a'), written: [], busy: null });
 
   assert.deepEqual(copy, { refusal: "Finish the comment you're writing first." });
 });
@@ -141,10 +152,10 @@ test('reviewMessage quotes a text of several lines line by line', () => {
 });
 
 test('reviewMessage closes one screenshot with its attachment', () => {
-  const { text, screenshots } = message([comment({ screenshot: '/s/1.png' })]);
+  const { text, attachments } = message([comment({ screenshot: '/s/1.png' })]);
 
   assert.equal(text.split('\n\n').at(-1), 'Screenshot 1 follows as an attachment.');
-  assert.deepEqual(screenshots, ['/s/1.png']);
+  assert.deepEqual(attachments, ['/s/1.png']);
 });
 
 test('reviewMessage counts the screenshots in message order and closes several with their attachments', () => {
@@ -154,12 +165,59 @@ test('reviewMessage counts the screenshots in message order and closes several w
     comment({ number: 3, screenshot: '/s/b.png' }),
   ];
 
-  const { text, screenshots } = message(comments);
+  const { text, attachments } = message(comments);
 
   const parts = text.split('\n\n');
   assert.deepEqual([parts[1].split('\n')[1], parts[3].split('\n')[1]], ['Screenshot 1', 'Screenshot 2']);
   assert.equal(parts.at(-1), 'Screenshots 1 to 2 follow as attachments, in that order.');
-  assert.deepEqual(screenshots, ['/s/a.png', '/s/b.png']);
+  assert.deepEqual(attachments, ['/s/a.png', '/s/b.png']);
+});
+
+for (const [name, added, line] of [
+  ['without a mark', picture('a'), 'Picture 1, added by the user'],
+  ['with a mark', marked('a'), 'Picture 1, added by the user, the area they mean outlined in red'],
+]) {
+  test(`reviewMessage names a picture ${name} before the comment's text`, () => {
+    const [block] = blocks([comment({ picture: added })]);
+
+    assert.deepEqual(block.split('\n').slice(1), [line, '> Fix it.']);
+  });
+}
+
+test('reviewMessage names a comment\'s picture after its screenshot, counted with the screenshots', () => {
+  const comments = [comment({ number: 1, screenshot: '/s/1.png' }), comment({ number: 2, screenshot: '/s/2.png', picture: marked('a') })];
+
+  const { text, attachments } = message(comments);
+
+  assert.deepEqual(text.split('\n\n')[2].split('\n').slice(1), [
+    'Screenshot 2',
+    'Picture 3, added by the user, the area they mean outlined in red',
+    '> Fix it.',
+  ]);
+  assert.deepEqual(attachments, ['/s/1.png', '/s/2.png', '/s/a-marked.png']);
+});
+
+for (const [name, fields, noun, closing] of [
+  ['one screenshot', [{ screenshot: '/s/1.png' }], 'screenshots', 'Screenshot 1 follows as an attachment.'],
+  ['one picture', [{ picture: picture('a') }], 'pictures', 'Picture 1 follows as an attachment.'],
+  [
+    'two screenshots', [{ screenshot: '/s/1.png' }, { screenshot: '/s/2.png' }], 'screenshots',
+    'Screenshots 1 to 2 follow as attachments, in that order.',
+  ],
+  ['two pictures', [{ picture: picture('a') }, { picture: marked('b') }], 'pictures', 'Pictures 1 to 2 follow as attachments, in that order.'],
+  ['a screenshot and a picture', [{ screenshot: '/s/1.png', picture: picture('a') }], 'images', 'Images 1 to 2 follow as attachments, in that order.'],
+]) {
+  test(`reviewMessage with ${name} calls them ${noun} and closes with their attachments`, () => {
+    const copied = message(fields.map((given, at) => comment({ number: at + 1, ...given })));
+
+    assert.deepEqual([copied.noun, copied.text.split('\n\n').at(-1)], [noun, closing]);
+  });
+}
+
+test('reviewMessage without attachments has no noun', () => {
+  const { attachments, noun } = message([comment()]);
+
+  assert.deepEqual([attachments, noun], [[], null]);
 });
 
 test('reviewMessage builds the step\'s example: a page comment and a line comment', () => {

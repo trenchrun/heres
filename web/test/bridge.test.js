@@ -306,6 +306,76 @@ test('mock screenshotError fails screenshot with screenshotFailed and takes none
   assert.deepEqual(globalThis.heres.screenshots, { taken: [], discarded: [] });
 });
 
+test('mock importPicture and choosePicture reply with the recorded phone screen under numbered paths, taken as screenshots are', async () => {
+  const bridge = mockBridge();
+
+  const imported = await bridge.request('importPicture', { content: 'aGVyZXM=' });
+  const chosen = await bridge.request('choosePicture');
+  await bridge.request('discardScreenshots', { paths: ['/mock/screenshots/picture-1.png'] });
+  await bridge.request('copyScreenshots', { paths: ['/mock/screenshots/picture-2.png'] });
+
+  const { content, ...rest } = imported;
+  assert.deepEqual(rest, { path: '/mock/screenshots/picture-1.png', width: 390, height: 844 });
+  assert.deepEqual(chosen, { ...imported, path: '/mock/screenshots/picture-2.png' });
+  // a PNG's header holds its size after the signature and the chunk's length and type
+  const png = Buffer.from(content, 'base64');
+  assert.deepEqual([png.toString('latin1', 1, 4), png.readUInt32BE(16), png.readUInt32BE(20)], ['PNG', 390, 844]);
+  assert.deepEqual(globalThis.heres.screenshots, {
+    taken: ['/mock/screenshots/picture-1.png', '/mock/screenshots/picture-2.png'],
+    discarded: ['/mock/screenshots/picture-1.png'],
+  });
+  assert.deepEqual(globalThis.heres.lastCopiedScreenshots, ['/mock/screenshots/picture-2.png']);
+});
+
+test('mock markPicture replies with a numbered copy of a picture it gave, taken as screenshots are', async () => {
+  const bridge = mockBridge();
+  const rect = { x: 10, y: 20, width: 30, height: 40 };
+  const { path } = await bridge.request('choosePicture');
+
+  const replies = [await bridge.request('markPicture', { path, rect }), await bridge.request('markPicture', { path, rect })];
+
+  const marked = ['/mock/screenshots/marked-1.png', '/mock/screenshots/marked-2.png'];
+  assert.deepEqual(replies, marked.map((copy) => ({ path: copy })));
+  assert.deepEqual(globalThis.heres.screenshots.taken, [path, ...marked]);
+});
+
+test('mock markPicture refuses a path that is not a picture it gave with pictureGone', async () => {
+  const bridge = mockBridge();
+  const rect = { x: 0, y: 0, width: 10, height: 10 };
+  const screenshot = await bridge.request('screenshot', { view: 'page', rect });
+
+  for (const path of [screenshot.path, '/elsewhere/a.png']) {
+    await assert.rejects(bridge.request('markPicture', { path, rect }), {
+      code: 'pictureGone',
+      message: 'The picture is gone: Heres deletes pictures when their review or window closes.',
+    });
+  }
+});
+
+test('mock pictureError fails importPicture and choosePicture with pictureUnreadable and takes none', async () => {
+  const bridge = mockBridge('?mock&pictureError');
+
+  for (const [kind, params] of [['importPicture', { content: 'aGVyZXM=' }], ['choosePicture', {}]]) {
+    await assert.rejects(bridge.request(kind, params), { code: 'pictureUnreadable', message: "This file isn't a picture Heres can read." });
+  }
+  assert.deepEqual(globalThis.heres.screenshots, { taken: [], discarded: [] });
+});
+
+test('mock importPicture fails naming picture.json when it is missing or malformed', async () => {
+  const picture = { version: 1, width: 390, height: 844, content: 'aGVyZXM=' };
+  const message = 'test/fixtures/picture.json: expected version 1 with a width, a height and a PNG in base64.';
+  const malformed = [{ ...picture, version: 2 }, { ...picture, width: '390' }, { ...picture, height: 0 }, { ...picture, content: null }];
+
+  await assert.rejects(mockBridge('?mock', servedFiles({})).request('importPicture', { content: 'aGVyZXM=' }), {
+    code: 'invalidFixtures',
+    message: 'No mock picture: looked for test/fixtures/picture.json.',
+  });
+  for (const file of malformed) {
+    const bridge = mockBridge('?mock', servedFiles({ 'test/fixtures/picture.json': file }));
+    await assert.rejects(bridge.request('importPicture', { content: 'aGVyZXM=' }), { code: 'invalidFixtures', message });
+  }
+});
+
 test('mock takeAutoFetch says not to fetch without ?autoFetch', async () => {
   const bridge = mockBridge('?mock');
 

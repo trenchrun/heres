@@ -106,6 +106,51 @@ import UniformTypeIdentifiers
             }
         }
     }
+
+    @Test func thePictureIsReadWhenAskedForAndTheScreenshotOtherwise() async throws {
+        try await withScreenshot(png(noise: 0), picture: png(noise: 0, width: 554, height: 1_200)) { shot in
+            let picture = try CLI.screenshotJPEG(review: shot.review, comment: 1, picture: true, stateFile: shot.state.file, isAppRunning: true)
+            let screenshot = try CLI.screenshotJPEG(review: shot.review, comment: 1, stateFile: shot.state.file, isAppRunning: true)
+
+            #expect(picture.prefix(2) == Data([0xFF, 0xD8]))
+            #expect(picture.count <= AgentCosts.mcpScreenshotBytes)
+            #expect(try pixelSize(picture) == CGSize(width: 554, height: 1_200))
+            #expect(try pixelSize(screenshot) == CGSize(width: 1_200, height: 900))
+        }
+    }
+
+    @Test func aCommentWithoutAPictureIsAnError() async throws {
+        try await withScreenshot(png(noise: 0)) { shot in
+            #expect(throws: CLIError("Comment 1 has no picture.")) {
+                try CLI.screenshotJPEG(review: shot.review, comment: 1, picture: true, stateFile: shot.state.file, isAppRunning: true)
+            }
+        }
+    }
+
+    @Test(arguments: Placement.allCases)
+    func aPictureOutsideTheScreenshotsFolderOrThroughALinkIsRefusedAndLeftUntouched(placement: Placement) async throws {
+        let image = try png(noise: 0)
+        try await withStateFolder { state in
+            let (path, file) = try placement.place(image, in: state)
+            let review = try writeReview(screenshot: nil, picture: path, in: state)
+
+            #expect(throws: CLIError("Comment 1's picture isn't in Heres' screenshots folder, so it isn't read.")) {
+                try CLI.screenshotJPEG(review: review, comment: 1, picture: true, stateFile: state.file, isAppRunning: true)
+            }
+            #expect(try Data(contentsOf: file) == image)
+        }
+    }
+
+    @Test func aMissingPictureIsGone() async throws {
+        try await withStateFolder { state in
+            let path = screenshots(state).appendingPathComponent("\(UUID().uuidString).png").path
+            let review = try writeReview(screenshot: nil, picture: path, in: state)
+
+            #expect(throws: CLIError("Comment 1's picture is gone: Heres deletes pictures when their review or window closes.")) {
+                try CLI.screenshotJPEG(review: review, comment: 1, picture: true, stateFile: state.file, isAppRunning: true)
+            }
+        }
+    }
 }
 
 enum Placement: CaseIterable, Sendable {
@@ -142,18 +187,23 @@ struct Screenshot {
     let file: URL
 }
 
-func withScreenshot(_ data: Data, _ body: (Screenshot) async throws -> Void) async throws {
+func withScreenshot(_ data: Data, picture: Data? = nil, _ body: (Screenshot) async throws -> Void) async throws {
     try await withStateFolder { state in
         let folder = screenshots(state), file = folder.appendingPathComponent("\(UUID().uuidString).png")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try data.write(to: file)
-        let review = try writeReview(screenshot: file.path, in: state)
+        let added = try picture.map { data in
+            let file = folder.appendingPathComponent("\(UUID().uuidString).png")
+            try data.write(to: file)
+            return file.path
+        }
+        let review = try writeReview(screenshot: file.path, picture: added, in: state)
         try await body(Screenshot(state: state, review: review, file: file))
     }
 }
 
-func png(noise: Double) throws -> Data {
-    let width = 1_200, height = 900, rectangle = CGRect(x: 0, y: 0, width: width, height: height)
+func png(noise: Double, width: Int = 1_200, height: Int = 900) throws -> Data {
+    let rectangle = CGRect(x: 0, y: 0, width: width, height: height)
     let space = CGColorSpaceCreateDeviceRGB(), info = CGImageAlphaInfo.noneSkipLast.rawValue
     let context = try #require(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: info))
     context.setFillColor(CGColor(red: 0.5, green: 0.5, blue: 0.5, alpha: 1))
@@ -195,9 +245,11 @@ private func screenshots(_ state: StateFolder) -> URL {
     state.folder.appendingPathComponent("screenshots", isDirectory: true)
 }
 
-private func writeReview(screenshot: String?, in state: StateFolder) throws -> UUID {
+private func writeReview(screenshot: String?, picture: String? = nil, in state: StateFolder) throws -> UUID {
     let anchor = try NoteAnchor(commit: nil, uncommitted: true, base: nil, file: RepoPath("index.html"), lines: nil)
-    let comment = try ReviewComment(number: 1, anchor: anchor, diffLines: [], text: "Make this bigger.", reply: nil, screenshot: screenshot)
+    let comment = try ReviewComment(
+        number: 1, anchor: anchor, diffLines: [], text: "Make this bigger.", reply: nil, screenshot: screenshot,
+        picture: picture.map { path in try ReviewPicture(path: path, rect: nil) })
     let review = try Review(id: UUID(), comments: [comment], sent: SentReview(id: UUID(), at: Date(timeIntervalSince1970: 1_796_133_802), comments: [1]))
     try state.write([WindowSelection(repo: "/tmp/one", commonDir: "/tmp/one/.git", report: .empty, review: review)])
     return review.id

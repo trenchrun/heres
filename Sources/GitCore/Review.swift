@@ -27,6 +27,45 @@ public struct ReviewElement: Sendable, Equatable {
     }
 }
 
+/// A picture the user added to a comment: a PNG in Heres' screenshots folder, outlined where they marked it, and the marked area.
+public struct ReviewPicture: Sendable, Equatable {
+    /// The most pixels of a picture's sides, and of a mark's right and bottom edges.
+    public static let maxSide = AgentCosts.screenshotWidth
+
+    public let path: String
+    public let rect: PictureRect?
+
+    /// Validates the path as a comment's screenshot path.
+    public init(path: String, rect: PictureRect?) throws(GitError) {
+        try ReviewComment.checkImagePath(path, field: "path")
+        self.path = path
+        self.rect = rect
+    }
+}
+
+/// An area of a picture, in its pixels.
+public struct PictureRect: Sendable, Equatable {
+    public let x: Int
+    public let y: Int
+    public let width: Int
+    public let height: Int
+
+    /// Validates an area of at least one pixel, from 0 to `ReviewPicture.maxSide` on each axis.
+    public init(x: Int, y: Int, width: Int, height: Int) throws(GitError) {
+        if x < 0 { throw .invalidRequest(field: "x", reason: "expected 0 or more") }
+        if y < 0 { throw .invalidRequest(field: "y", reason: "expected 0 or more") }
+        if width < 1 { throw .invalidRequest(field: "width", reason: "expected 1 or more") }
+        if height < 1 { throw .invalidRequest(field: "height", reason: "expected 1 or more") }
+        // subtracted, since the sum of two large numbers overflows
+        if width > ReviewPicture.maxSide - x { throw .invalidRequest(field: "width", reason: "reaches past \(ReviewPicture.maxSide) pixels") }
+        if height > ReviewPicture.maxSide - y { throw .invalidRequest(field: "height", reason: "reaches past \(ReviewPicture.maxSide) pixels") }
+        self.x = x
+        self.y = y
+        self.width = width
+        self.height = height
+    }
+}
+
 /// Where a comment is in a file view: cells, a setting, a notebook cell, a Word paragraph, a PDF page or a slide.
 public enum ReviewPart: Sendable, Equatable {
     /// A workbook's sheet, a range on it or in a CSV or TSV file, or both, with the range's values as the grid shows them.
@@ -127,13 +166,15 @@ public struct ReviewComment: Sendable, Encodable, Equatable {
     public let element: ReviewElement?
     /// The absolute path of a PNG of what the user saw.
     public let screenshot: String?
+    public let picture: ReviewPicture?
     /// Where the comment is in a file view, on `side`.
     public let part: ReviewPart?
 
     /// Validates a number from 1, a file, 1 to `SelectionReport.maxLines` quoted lines with lines, the text with `Note.checkText`, and what the user saw.
     public init(
         number: Int, anchor: NoteAnchor, diffLines: [SelectionReport.Line], text: String, reply: ReviewReply?, quote: String? = nil,
-        side: LineRange.Side? = nil, page: String? = nil, element: ReviewElement? = nil, screenshot: String? = nil, part: ReviewPart? = nil
+        side: LineRange.Side? = nil, page: String? = nil, element: ReviewElement? = nil, screenshot: String? = nil, picture: ReviewPicture? = nil,
+        part: ReviewPart? = nil
     ) throws(GitError) {
         if number < 1 { throw .invalidRequest(field: "number", reason: "expected 1 or more") }
         if anchor.file == nil { throw .invalidRequest(field: "file", reason: "is required for a comment") }
@@ -149,7 +190,7 @@ public struct ReviewComment: Sendable, Encodable, Equatable {
         try Self.checkSide(side, lines: anchor.lines, needed: quote != nil || element != nil || page != nil || part != nil)
         if let page { try Self.checkPage(page) }
         if element != nil, page == nil { throw .invalidRequest(field: "element", reason: "requires a page") }
-        if let screenshot { try Self.checkScreenshot(screenshot) }
+        if let screenshot { try Self.checkImagePath(screenshot, field: "screenshot") }
         self.number = number
         self.anchor = anchor
         self.diffLines = diffLines
@@ -160,6 +201,7 @@ public struct ReviewComment: Sendable, Encodable, Equatable {
         self.page = page
         self.element = element
         self.screenshot = screenshot
+        self.picture = picture
         self.part = part
     }
 
@@ -249,10 +291,11 @@ public struct ReviewComment: Sendable, Encodable, Equatable {
         }
     }
 
-    private static func checkScreenshot(_ path: String) throws(GitError) {
-        guard path.hasPrefix("/") else { throw .invalidRequest(field: "screenshot", reason: "expected an absolute path") }
-        guard path.hasSuffix(".png") else { throw .invalidRequest(field: "screenshot", reason: "expected a path ending in .png") }
-        if path.count > maxScreenshotPath { throw .invalidRequest(field: "screenshot", reason: "is longer than \(maxScreenshotPath) characters") }
+    /// Rejects a path that isn't absolute, doesn't end in .png or is longer than `maxScreenshotPath`, naming `field`.
+    static func checkImagePath(_ path: String, field: String) throws(GitError) {
+        guard path.hasPrefix("/") else { throw .invalidRequest(field: field, reason: "expected an absolute path") }
+        guard path.hasSuffix(".png") else { throw .invalidRequest(field: field, reason: "expected a path ending in .png") }
+        if path.count > maxScreenshotPath { throw .invalidRequest(field: field, reason: "is longer than \(maxScreenshotPath) characters") }
     }
 }
 
@@ -367,10 +410,12 @@ public struct ReviewReplies: Sendable, Codable, Equatable {
 
 extension ReviewComment {
     private static let keys: Set = [
-        "number", "commit", "uncommitted", "base", "file", "lines", "diffLines", "quote", "side", "page", "element", "screenshot", "text", "reply",
-        "sheet", "range", "values", "setting", "cell", "cellId", "paragraph", "pdfPage", "slide",
+        "number", "commit", "uncommitted", "base", "file", "lines", "diffLines", "quote", "side", "page", "element", "screenshot", "picture", "text",
+        "reply", "sheet", "range", "values", "setting", "cell", "cellId", "paragraph", "pdfPage", "slide",
     ]
     private static let elementKeys: Set = ["path", "html"]
+    private static let pictureKeys: Set = ["path", "rect"]
+    private static let rectKeys: Set = ["x", "y", "width", "height"]
     private static let replyKeys: Set = ["text", "addressed"]
 
     /// The coded form: the number, the place as a navigation gives it, the quoted lines when there are any, what the user saw, the text and the reply.
@@ -383,6 +428,7 @@ extension ReviewComment {
         if let page { object["page"] = .string(page) }
         if let element { object["element"] = .object(["path": .string(element.path), "html": .string(element.html)]) }
         if let screenshot { object["screenshot"] = .string(screenshot) }
+        if let picture { object["picture"] = picture.coded }
         if let part { object.merge(part.coded) { _, new in new } }
         object["text"] = .string(text)
         if let reply { object["reply"] = .object(["text": .string(reply.text), "addressed": .bool(reply.addressed)]) }
@@ -410,6 +456,9 @@ extension ReviewComment {
             return try element.prefixingFields { () throws(GitError) in try ReviewElement(path: path, html: html) }
         }
         let screenshot = params.isPresent("screenshot") ? try params.string("screenshot") : nil
+        let picture = try params.optionalObject("picture").map { (object) throws(GitError) in
+            try Self.picture(Params(values: object, prefix: params.field("picture.")))
+        }
         let part = try ReviewPart(coded: params)
         let text = try params.string("text")
         let reply = try params.optionalObject("reply").map { (object) throws(GitError) in
@@ -421,9 +470,36 @@ extension ReviewComment {
         self = try params.prefixingFields { () throws(GitError) in
             try ReviewComment(
                 number: number, anchor: NoteAnchor(commit: commit, uncommitted: uncommitted, base: base, file: file, lines: lines), diffLines: diffLines,
-                text: text, reply: reply, quote: quote, side: side, page: page, element: element, screenshot: screenshot, part: part
+                text: text, reply: reply, quote: quote, side: side, page: page, element: element, screenshot: screenshot, picture: picture,
+                part: part
             )
         }
+    }
+
+    /// Reads a picture's coded form, rejecting unknown keys and broken rules, naming fields after the params' prefix.
+    static func picture(_ params: Params) throws(GitError) -> ReviewPicture {
+        try params.rejectingUnknownKeys(pictureKeys)
+        let path = try params.string("path")
+        let rect = try params.optionalObject("rect").map { (object) throws(GitError) in
+            let rect = Params(values: object, prefix: params.field("rect."))
+            try rect.rejectingUnknownKeys(rectKeys)
+            let x = try rect.integer("x"), y = try rect.integer("y"), width = try rect.integer("width"), height = try rect.integer("height")
+            return try rect.prefixingFields { () throws(GitError) in try PictureRect(x: x, y: y, width: width, height: height) }
+        }
+        return try params.prefixingFields { () throws(GitError) in try ReviewPicture(path: path, rect: rect) }
+    }
+}
+
+extension ReviewPicture {
+    /// The coded form: the path, and the mark when there is one.
+    var coded: JSONValue {
+        var object: [String: JSONValue] = ["path": .string(path)]
+        if let rect {
+            object["rect"] = .object([
+                "x": .number(Double(rect.x)), "y": .number(Double(rect.y)), "width": .number(Double(rect.width)), "height": .number(Double(rect.height)),
+            ])
+        }
+        return .object(object)
     }
 }
 

@@ -13,8 +13,8 @@ let usage = """
                default settings into settings.json, the modes replies into modes.json, the website repo into
                website.json, the book repo into book.json, its note set into book-notes.json, the data repo into
                data.json, its note set into data-notes.json, the office repo into office.json, its note set into
-               office-notes.json, the app repo with its kept notes into app.json, its note set into app-notes.json, and
-               the folder without git, read through its history, into folder.json.
+               office-notes.json, the app repo with its kept notes into app.json, its note set into app-notes.json, the
+               folder without git, read through its history, into folder.json, and the mock picture into picture.json.
            make-fixtures --from <repo> [--commits <n>] [--name <name>]
                Records a repo's refs, log and newest n commits (default 200) into web/dev-fixtures/<name>.json,
                named after the repo's folder by default.
@@ -126,7 +126,8 @@ final class Recorder {
             reply = recordingPaths(inData: BridgeReply.versionNotes(notesRequest, commonDir: client.repo.commonDir, in: versionNotes))
         case .prefs, .setPrefs, .copyText, .takeNavigation, .showWorktree, .setSelection, .sendSelection, .setReview, .sendReview, .takeReplies, .contextMenu,
              .revealInFinder, .link, .agentStatus, .takeAutoFetch, .mode, .setTool, .preview, .previewCommand, .chooseSiteFolder, .screenshot,
-             .discardScreenshots, .copyScreenshots, .previewPinMode, .previewPins, .revealSaved, .keptVersions, .setKeptVersions:
+             .discardScreenshots, .copyScreenshots, .importPicture, .choosePicture, .markPicture, .previewPinMode, .previewPins, .revealSaved,
+             .keptVersions, .setKeptVersions:
             throw ToolError(description: "\(kind) is answered by the bridge itself and isn't recorded.")
         case .activity:
             throw ToolError(description: "activity depends on when it's read and isn't recorded; the mock answers it from ?activity.")
@@ -800,9 +801,11 @@ func recordVersionNotes(with recorder: Recorder) async throws {
     }
 }
 
-/// A 390×844 PNG of a phone screen drawn as shapes only: a header bar, bars standing for lines of text, and a button, in the given RGB colors.
+let drawnScreenWidth = 390, drawnScreenHeight = 844
+
+/// A PNG of a phone screen drawn as shapes only: a header bar, bars standing for lines of text, and a button, in the given RGB colors.
 func drawnScreen(header: (Double, Double, Double), button: (Double, Double, Double)) throws -> Data {
-    let width = 390, height = 844
+    let width = drawnScreenWidth, height = drawnScreenHeight
     guard let space = CGColorSpace(name: CGColorSpace.sRGB),
           let context = CGContext(
               data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
@@ -1021,6 +1024,18 @@ func recordModes() throws {
     print("Wrote \(file.path)")
 }
 
+/// Draws the phone screen that mock mode adds as a comment's picture, whatever file is given, into the committed fixtures.
+func recordPicture() throws {
+    let png = try drawnScreen(header: (0.75, 0.2, 0.35), button: (0.1, 0.35, 0.75))
+    let picture: [String: JSONValue] = [
+        "version": .number(1), "width": .number(Double(drawnScreenWidth)), "height": .number(Double(drawnScreenHeight)),
+        "content": .string(png.base64EncodedString()),
+    ]
+    let file = webRoot.appendingPathComponent("test/fixtures/picture.json")
+    try writeFixture(JSONValue.object(picture), to: file)
+    print("Wrote \(file.path)")
+}
+
 /// Writes a value as pretty-printed JSON with sorted keys and plain slashes, ending in a newline, as the fixture files are.
 func writeFixture(_ value: some Encodable, to file: URL) throws {
     let encoder = JSONEncoder()
@@ -1065,6 +1080,7 @@ do {
         try await recordFolder()
         try recordSettings()
         try recordModes()
+        try recordPicture()
     }
 } catch {
     FileHandle.standardError.write(Data("make-fixtures: \(error)\n".utf8))

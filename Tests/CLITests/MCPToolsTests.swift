@@ -532,7 +532,8 @@ import Testing
         (JSONValue.object(["comment": 1]), "review: is missing"), (["review": "abc", "comment": 1], "review: expected a UUID"),
         (["review": .string(UUID().uuidString)], "comment: is missing"),
         (["review": .string(UUID().uuidString), "comment": 0], "comment: expected a whole number from 1"),
-        (["review": .string(UUID().uuidString), "comment": 1, "all": true], "all: isn't a key of read_screenshot's arguments, which takes review and comment"),
+        (["review": .string(UUID().uuidString), "comment": 1, "all": true], "all: isn't a key of read_screenshot's arguments, which takes review, comment and picture"),
+        (["review": .string(UUID().uuidString), "comment": 1, "picture": "yes"], "picture: expected true or false"),
     ] as [(JSONValue, String)])
     func aReadScreenshotMistakeIsNamed(arguments: JSONValue, message: String) async throws {
         let repo = try ToolsRepo.require()
@@ -549,6 +550,18 @@ import Testing
 
             let jpeg = try CLI.screenshotJPEG(review: shot.review, comment: 1, stateFile: shot.state.file, isAppRunning: true)
             #expect(outcome == .result(content: [.text("Comment 1's screenshot:"), .image(jpeg, mimeType: "image/jpeg")], isError: false))
+        }
+    }
+
+    @Test func readScreenshotWithPictureReturnsThePictureNamedInItsText() async throws {
+        let repo = try ToolsRepo.require()
+        try await withScreenshot(png(noise: 0), picture: png(noise: 0, width: 554, height: 1_200)) { shot in
+            let arguments: JSONValue = ["review": .string(shot.review.uuidString), "comment": 1, "picture": true]
+
+            let outcome = await call(MCPTool.readScreenshot, arguments, repo.environment(Handoffs(), state: shot.state))
+
+            let jpeg = try CLI.screenshotJPEG(review: shot.review, comment: 1, picture: true, stateFile: shot.state.file, isAppRunning: true)
+            #expect(outcome == .result(content: [.text("Comment 1's picture:"), .image(jpeg, mimeType: "image/jpeg")], isError: false))
         }
     }
 
@@ -880,7 +893,7 @@ import Testing
         #expect(MCPTool.readReviews.description.contains("Call it when the user asks you to check their Heres comments"))
     }
 
-    @Test(arguments: ["sheet", "range", "values", "setting", "cell", "cellId", "paragraph", "pdfPage", "slide"])
+    @Test(arguments: ["sheet", "range", "values", "setting", "cell", "cellId", "paragraph", "pdfPage", "slide", "picture"])
     func readReviewsDescriptionNamesEachFieldOfACommentInAFileView(field: String) throws {
         #expect(MCPTool.readReviews.description.contains(try Regex("\\b\(field)\\b")))
     }
@@ -970,7 +983,7 @@ private let pngBytes = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]) + 
 
 private let instructionMarkers: [MCPToolGroup: [String]] = [
     .places: ["`link`", "`open`", "`show_notes`"], .selection: ["`read_selection`", "`wait_for_selection`"],
-    .reviews: ["`read_reviews`", "`wait_for_review`", "`reply_to_review`", "`quote`", "`screenshot`", "`read_screenshot`"], .worktrees: ["`read_worktrees`"], .push: ["<channel>", "`take_send`"],
+    .reviews: ["`read_reviews`", "`wait_for_review`", "`reply_to_review`", "`quote`", "`screenshot`", "`picture`", "`read_screenshot`"], .worktrees: ["`read_worktrees`"], .push: ["<channel>", "`take_send`"],
 ]
 
 private func switches(places: Bool = true, selection: Bool = true, reviews: Bool = true, worktrees: Bool = true, push: Bool = true) -> AgentSettings {

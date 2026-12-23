@@ -85,6 +85,9 @@ const WORKTREES_ERROR = 'fatal: bad config line 12 in file /fixtures/scripted/.g
 const SCREENSHOT_ERROR = 'The snapshot failed.';
 // the app's refusal of copyScreenshots when none of the files is left
 const SCREENSHOTS_GONE = 'The screenshots are gone: Heres deletes them when their review or window closes.';
+// the app's refusals of a file that isn't a picture, which ?pictureError replies to importPicture and choosePicture with, and of a path it didn't write
+const PICTURE_ERROR = "This file isn't a picture Heres can read.";
+const PICTURE_GONE = 'The picture is gone: Heres deletes pictures when their review or window closes.';
 // git's failure to write a version's objects, which ?keptVersionsFailure replies to keptVersions with
 const KEPT_VERSIONS_FAILURE = [
   'error: insufficient permission for adding an object to repository database .git/objects',
@@ -110,6 +113,7 @@ const MODES_SAVE_ERROR =
   'You don’t have permission to save the file “modes.json” in the folder “io.github.trenchrun.heres”.';
 // ?modesError's unreadable modes file
 const MODES_ERROR = `Invalid tools.product.notes in ${SUPPORT}/modes.json: expected true or false.`;
+const PICTURE_KINDS = new Set(['importPicture', 'choosePicture', 'markPicture']);
 const SETTINGS_KINDS = new Set(['settings', 'setSettings', 'resetSettings']);
 const MODES_KINDS = new Set(['modes', 'setDefaultMode', 'setTools', 'resetTools', 'resetModes']);
 const MODES = ['engineering', 'product'];
@@ -243,6 +247,7 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay, connectD
   // the paths taken and discarded, kept for review in the console
   const screenshots = { taken: [], discarded: [] };
   globalThis.heres.screenshots = screenshots;
+  const pictures = mockPictures(location, fetch, query, screenshots.taken);
   const agent = query.has('agent');
   const settings = mockSettings(location, fetch, query);
   const mode = mockMode(location, fetch, query);
@@ -342,6 +347,7 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay, connectD
       globalThis.heres.lastCopiedScreenshots = copied;
       return { ok: true, data: { count: copied.length } };
     }
+    if (PICTURE_KINDS.has(kind)) return pictures(kind, params);
     if (kind === 'changes' && downloaded?.has(`${params.hash} ${params.parent}`) === false) {
       return failure('contentsNotDownloaded', NOT_DOWNLOADED);
     }
@@ -492,6 +498,36 @@ async function mockNotes(location, set, fetch) {
     return { ok: true, data: { notes } };
   }
   return failure('invalidFixtures', `No note set for "${set}": looked for ${folders.map(name).join(' and ')}.`);
+}
+
+// the drawn phone screen for every file, and a new path for each of its marked copies; every path it gives joins `taken`
+function mockPictures(location, fetch, query, taken) {
+  const file = 'test/fixtures/picture.json';
+  const given = new Set();
+  let marked = 0;
+  function take(path) {
+    taken.push(path);
+    return path;
+  }
+  return async (kind, { path }) => {
+    if (kind === 'markPicture') {
+      if (!given.has(path)) return failure('pictureGone', PICTURE_GONE);
+      marked += 1;
+      return { ok: true, data: { path: take(`/mock/screenshots/marked-${marked}.png`) } };
+    }
+    if (query.has('pictureError')) return failure('pictureUnreadable', PICTURE_ERROR);
+    const response = await fetch(new URL(file, location.href).href);
+    if (!response.ok) return failure('invalidFixtures', `No mock picture: looked for ${file}.`);
+    const picture = await response.json();
+    const isSized = [picture?.width, picture?.height].every((side) => Number.isInteger(side) && side > 0);
+    if (picture?.version !== 1 || !isSized || typeof picture.content !== 'string') {
+      return failure('invalidFixtures', `${file}: expected version 1 with a width, a height and a PNG in base64.`);
+    }
+    const { width, height, content } = picture;
+    const written = take(`/mock/screenshots/picture-${given.size + 1}.png`);
+    given.add(written);
+    return { ok: true, data: { path: written, width, height, content } };
+  };
 }
 
 // the settings fixture's reply with the values setSettings stored, mirrored to localStorage, when there is one, so they survive a reload

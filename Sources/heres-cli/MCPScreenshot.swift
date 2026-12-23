@@ -5,8 +5,10 @@ import ImageIO
 import UniformTypeIdentifiers
 
 extension CLI {
-    /// The JPEG of a review comment's screenshot, within `AgentCosts.mcpScreenshotBytes`; reads only a `<UUID>.png` in Heres' screenshots folder.
-    static func screenshotJPEG(review id: UUID, comment number: Int, stateFile: URL, isAppRunning: Bool) throws(CLIError) -> Data {
+    /// The JPEG of a comment's screenshot, or its picture, within `AgentCosts.mcpScreenshotBytes`; reads only a `<UUID>.png` in the screenshots folder.
+    static func screenshotJPEG(
+        review id: UUID, comment number: Int, picture: Bool = false, stateFile: URL, isAppRunning: Bool
+    ) throws(CLIError) -> Data {
         guard isAppRunning else { throw CLIError("Heres isn't running.") }
         let snapshot = try readSnapshot(fileURL: stateFile)
         guard let review = snapshot.windows.lazy.compactMap(\.review).first(where: { $0.id == id }) else {
@@ -15,24 +17,25 @@ extension CLI {
         guard let comment = review.comments.first(where: { $0.number == number }) else {
             throw CLIError("Comment \(number) isn't in review \(id.uuidString).")
         }
-        guard let path = comment.screenshot else { throw CLIError("Comment \(number) has no screenshot.") }
+        let kind = picture ? "picture" : "screenshot", named = "Comment \(number)'s \(kind)"
+        guard let path = picture ? comment.picture?.path : comment.screenshot else { throw CLIError("Comment \(number) has no \(kind).") }
         let folder = stateFile.deletingLastPathComponent().appendingPathComponent("screenshots", isDirectory: true)
-        let png = try readScreenshot(path, comment: number, folder: folder)
+        let png = try readImage(path, kind: kind, named: named, folder: folder)
         guard let source = CGImageSourceCreateWithData(png as CFData, nil), let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
-            throw CLIError("Comment \(number)'s screenshot can't be read as an image.")
+            throw CLIError("\(named) can't be read as an image.")
         }
         // its own width, then 75% and 50%, the height in proportion
         for scale in [1.0, 0.75, 0.5] {
-            guard let jpeg = jpeg(image, scale: scale) else { throw CLIError("Comment \(number)'s screenshot couldn't be encoded as a JPEG.") }
+            guard let jpeg = jpeg(image, scale: scale) else { throw CLIError("\(named) couldn't be encoded as a JPEG.") }
             if jpeg.count <= AgentCosts.mcpScreenshotBytes { return jpeg }
         }
         let limit = AgentCosts.mcpScreenshotBytes.formatted(.number.locale(Locale(identifier: "en_US")))
-        throw CLIError("Comment \(number)'s screenshot doesn't fit in \(limit) bytes, even at half its width.")
+        throw CLIError("\(named) doesn't fit in \(limit) bytes, even at half its width.")
     }
 
     // a file named <UUID>.png directly in the folder, opened without following a link at the folder or the file
-    private static func readScreenshot(_ path: String, comment number: Int, folder: URL) throws(CLIError) -> Data {
-        let outside = CLIError("Comment \(number)'s screenshot isn't in Heres' screenshots folder, so it isn't read.")
+    private static func readImage(_ path: String, kind: String, named: String, folder: URL) throws(CLIError) -> Data {
+        let outside = CLIError("\(named) isn't in Heres' screenshots folder, so it isn't read.")
         let name = (path as NSString).lastPathComponent
         guard name.hasSuffix(".png"), UUID(uuidString: String(name.dropLast(4))) != nil, path == folder.appendingPathComponent(name).path else {
             throw outside
@@ -43,8 +46,8 @@ extension CLI {
         guard descriptor >= 0 else {
             let code = errno
             if code == ELOOP { throw outside }
-            if code == ENOENT { throw CLIError("Comment \(number)'s screenshot is gone: Heres deletes screenshots when their review or window closes.") }
-            throw CLIError("Comment \(number)'s screenshot can't be read: \(String(cString: strerror(code)))")
+            if code == ENOENT { throw CLIError("\(named) is gone: Heres deletes \(kind)s when their review or window closes.") }
+            throw CLIError("\(named) can't be read: \(String(cString: strerror(code)))")
         }
         let file = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
         var status = stat()
@@ -52,7 +55,7 @@ extension CLI {
         do {
             return try file.readToEnd() ?? Data()
         } catch {
-            throw CLIError("Comment \(number)'s screenshot can't be read: \(error.localizedDescription)")
+            throw CLIError("\(named) can't be read: \(error.localizedDescription)")
         }
     }
 

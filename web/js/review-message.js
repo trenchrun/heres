@@ -1,6 +1,6 @@
 /** Decisions for Copy as message: which comments a copy takes, and the Markdown message an agent's chat box gets for them. */
 
-import { holdsText, numberDrafts, sendRefusal } from './review.js';
+import { holdsWork, numberDrafts, sendRefusal } from './review.js';
 
 /** The sentence that makes an MCP agent read the review, as `read_reviews`' description names it. */
 export const CHECK_COMMENTS = 'Check my Heres comments';
@@ -8,10 +8,12 @@ const OPENING = 'The user wrote these review comments in Heres, their Git client
 const MAX_DIFF_LINES = 20;
 const MAX_VALUE_ROWS = 20;
 const SHORT_HASH = 7;
+const ONE = { screenshots: 'Screenshot', pictures: 'Picture' };
+const SEVERAL = { screenshots: 'Screenshots', pictures: 'Pictures', images: 'Images' };
 
 /** The comments Copy as message takes: the drafts once numbered, else the sent ones without a reply; { review, comments, numbered }, or { refusal }. */
 export function messageComments(review, editor) {
-  if (holdsText(editor)) return { refusal: sendRefusal(review, editor) };
+  if (holdsWork(editor)) return { refusal: sendRefusal(review, editor) };
   if (review !== null && review.comments.some((comment) => comment.number === null)) {
     const numbered = numberDrafts(review);
     const sent = new Set(numbered.sent);
@@ -23,9 +25,14 @@ export function messageComments(review, editor) {
   return { review, comments: unreplied, numbered: false };
 }
 
-/** The message for `comments`: { text, screenshots }, the screenshots' paths in the order the text names them. */
+/** The message for `comments`: { text, attachments, noun }, the attached files in the order the text names them, and what they are. */
 export function reviewMessage(comments, { instructions, subjects }) {
-  const screenshots = [];
+  const attachments = [];
+  const kinds = new Set();
+  const attach = (kind, path) => {
+    kinds.add(kind);
+    return `${ONE[kind]} ${attachments.push(path)}`;
+  };
   const blocks = comments.map((comment) => {
     const lines = [heading(comment, subjects)];
     if (comment.page != null) lines.push(`Page: \`${comment.page}\``);
@@ -34,18 +41,20 @@ export function reviewMessage(comments, { instructions, subjects }) {
     if (part !== null) lines.push(comment.side === 'old' ? `${part} of the old version` : part);
     if (comment.values != null) lines.push(...valuesBlock(comment.values));
     if (comment.quote != null) lines.push(`${comment.side === 'old' ? 'Removed text' : 'Text'}: “${comment.quote}”`);
-    if (comment.screenshot != null) {
-      screenshots.push(comment.screenshot);
-      lines.push(`Screenshot ${screenshots.length}`);
+    if (comment.screenshot != null) lines.push(attach('screenshots', comment.screenshot));
+    if (comment.picture != null) {
+      const marked = comment.picture.rect === null ? '' : ', the area they mean outlined in red';
+      lines.push(`${attach('pictures', comment.picture.path)}, added by the user${marked}`);
     }
     if (comment.diffLines?.length > 0) lines.push(...diffBlock(comment.diffLines));
     lines.push(...comment.text.split('\n').map((line) => `> ${line}`));
     return lines.join('\n');
   });
   const parts = [instructions == null ? OPENING : `${OPENING} ${instructions}`, ...blocks];
-  if (screenshots.length === 1) parts.push('Screenshot 1 follows as an attachment.');
-  if (screenshots.length > 1) parts.push(`Screenshots 1 to ${screenshots.length} follow as attachments, in that order.`);
-  return { text: parts.join('\n\n'), screenshots };
+  const noun = kinds.size > 1 ? 'images' : ([...kinds][0] ?? null);
+  if (attachments.length === 1) parts.push(`${ONE[noun]} 1 follows as an attachment.`);
+  if (attachments.length > 1) parts.push(`${SEVERAL[noun]} 1 to ${attachments.length} follow as attachments, in that order.`);
+  return { text: parts.join('\n\n'), attachments, noun };
 }
 
 function heading(comment, subjects) {

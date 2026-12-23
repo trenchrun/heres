@@ -57,9 +57,9 @@ test('Send Review\'s notice in each vocabulary fills in the sentence that makes 
   ]);
 });
 
-test('the copy notices count their comments and screenshots in each vocabulary', () => {
+test('the copy notices count their comments, screenshots, pictures and images in each vocabulary', () => {
   for (const words of ['gitTerms', 'plainWords']) {
-    const { messageCopied, screenshotsCopied } = WORDS[words].review;
+    const { messageCopied, screenshotsCopied, picturesCopied, imagesCopied } = WORDS[words].review;
     assert.deepEqual([fill(messageCopied, { count: 1 }), fill(messageCopied, { count: 3 })], [
       'Copied 1 comment as a message. Paste it where you talk to your agent.',
       'Copied 3 comments as a message. Paste it where you talk to your agent.',
@@ -67,6 +67,14 @@ test('the copy notices count their comments and screenshots in each vocabulary',
     assert.deepEqual([fill(screenshotsCopied, { count: 1 }), fill(screenshotsCopied, { count: 2 })], [
       'Copied 1 screenshot. Paste it after the message.',
       'Copied 2 screenshots. Paste them after the message.',
+    ], words);
+    assert.deepEqual([fill(picturesCopied, { count: 1 }), fill(picturesCopied, { count: 2 })], [
+      'Copied 1 picture. Paste it after the message.',
+      'Copied 2 pictures. Paste them after the message.',
+    ], words);
+    assert.deepEqual([fill(imagesCopied, { count: 1 }), fill(imagesCopied, { count: 2 })], [
+      'Copied 1 image. Paste it after the message.',
+      'Copied 2 images. Paste them after the message.',
     ], words);
   }
 });

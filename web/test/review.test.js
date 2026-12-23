@@ -2,10 +2,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parsePatch } from '../js/diff-parse.js';
 import { parseLog } from '../js/parse.js';
+import { addedPicture, withMark, withOutline } from '../js/pictures.js';
 import {
   addDraft,
   addRefusal,
   applyReplies,
+  cancelsOnEscape,
   checkText,
   commentFromSelection,
   commentLabel,
@@ -14,6 +16,7 @@ import {
   deleteDraft,
   editRefusal,
   holdsText,
+  holdsWork,
   lineFields,
   locateComment,
   numberDrafts,
@@ -80,6 +83,12 @@ const sent = (number, key, fields = {}) => comment({ key, number, ...fields });
 const draft = (key, fields = {}) => comment({ key, ...fields });
 const review = (...comments) => ({ id: 'A1B2C3D4-0000-4000-8000-000000000001', comments, nextKey: 100 });
 const reviewId = review().id;
+
+const MARK = { x: 10, y: 20, width: 100, height: 40 };
+const picture = (name) => addedPicture({ path: `/s/${name}.png`, width: 554, height: 1200 });
+const marked = (name) => withOutline(withMark(picture(name), MARK), `/s/${name}-marked.png`);
+const editorOn = (place, fields = {}) => ({ key: place.key, place, text: place.text, picture: place.picture ?? null, written: [], busy: null, ...fields });
+const newEditor = (fields = {}) => editorOn(comment({ key: null, text: '' }), fields);
 
 test('commentFromSelection puts a comment on "Edit main" on the commit, its file and the selected line', () => {
   assert.deepEqual(commentFromSelection(onEdit, main, editMain, unified(at(0, 3)), git), {
@@ -443,6 +452,24 @@ test('updateDraft replaces a draft\'s text', () => {
   assert.deepEqual(updateDraft(review(sent(1, 1), draft(2)), 2, 'Edited.').comments.map((entry) => entry.text), ['Fix this.', 'Edited.']);
 });
 
+for (const [name, held, given, kept] of [
+  ['keeps a draft\'s picture without one given', marked('a'), undefined, marked('a')],
+  ['adds a picture to a draft without one', undefined, picture('a'), picture('a')],
+  ['replaces a draft\'s picture', marked('a'), picture('b'), picture('b')],
+]) {
+  test(`updateDraft ${name}`, () => {
+    const updated = updateDraft(review(draft(1, { picture: held })), 1, 'Edited.', given);
+
+    assert.deepEqual(updated.comments, [draft(1, { text: 'Edited.', picture: kept })]);
+  });
+}
+
+test('updateDraft removes a draft\'s picture for null, leaving the other drafts\'', () => {
+  const updated = updateDraft(review(draft(1, { picture: marked('a') }), draft(2, { picture: picture('b') })), 1, 'Edited.', null);
+
+  assert.deepEqual(updated.comments, [draft(1, { text: 'Edited.' }), draft(2, { picture: picture('b') })]);
+});
+
 test('updateDraft and deleteDraft throw for a sent comment', () => {
   const withSent = review(sent(1, 1), draft(2));
 
@@ -539,6 +566,12 @@ test('reviewParams leaves out the HEAD an uncommitted comment was written on', (
   assert.deepEqual(params.comments, [{ number: 1, uncommitted: true, file: 'src/app/main.txt', text: 'Fix this.' }]);
 });
 
+test('reviewParams gives a picture\'s path, and its mark when it has one, without the page\'s own fields', () => {
+  const params = reviewParams(review(sent(1, 1, { picture: picture('a') }), sent(2, 2, { picture: marked('b') })));
+
+  assert.deepEqual(params.comments.map((entry) => entry.picture), [{ path: '/s/a.png' }, { path: '/s/b-marked.png', rect: MARK }]);
+});
+
 test('reviewParams is null while nothing is sent', () => {
   assert.deepEqual([reviewParams(null), reviewParams(review(draft(1)))], [null, null]);
 });
@@ -552,6 +585,10 @@ test('unsentCount adds a new comment while its editor holds text, not while it i
   const editors = [{ key: null, text: 'Rename it.' }, { key: null, text: ' \n' }, { key: 2, text: 'Edited.' }];
 
   assert.deepEqual(editors.map((editor) => unsentCount(current, editor)), [2, 1, 1]);
+});
+
+test('unsentCount adds a new comment while its editor holds only a picture', () => {
+  assert.equal(unsentCount(review(draft(2)), newEditor({ picture: picture('a') })), 2);
 });
 
 test('checkText refuses blank text', () => {
@@ -582,6 +619,42 @@ test('addRefusal refuses while the editor holds text, not while it is blank', ()
 
 test('holdsText is true for an editor with text that isn\'t blank', () => {
   assert.deepEqual([null, { key: null, text: ' \n' }, { key: 2, text: 'Edited.' }].map(holdsText), [false, false, true]);
+});
+
+const withPicture = draft(2, { picture: marked('a') });
+for (const [name, editor, holds] of [
+  ['a new comment without a picture', newEditor(), false],
+  ['a new comment with an added picture', newEditor({ picture: picture('a') }), true],
+  ['a draft\'s blanked text and its picture unchanged', editorOn(withPicture, { text: ' ' }), false],
+  ['a draft\'s blanked text and an added picture', editorOn(draft(2), { text: '', picture: picture('a') }), true],
+  [
+    'a draft\'s blanked text and its picture marked again',
+    editorOn(withPicture, { text: '', picture: withMark(marked('a'), { ...MARK, x: 11 }) }), true,
+  ],
+  ['a draft\'s blanked text and its picture removed', editorOn(withPicture, { text: '', picture: null }), true],
+]) {
+  test(`holdsWork is ${holds} for ${name}, and Esc ${holds ? 'keeps' : 'cancels'} its editor`, () => {
+    assert.deepEqual([holdsWork(editor), cancelsOnEscape(editor)], [holds, !holds]);
+  });
+}
+
+test('holdsWork is true for text that isn\'t blank, and false without an editor', () => {
+  assert.deepEqual([holdsWork(newEditor({ text: 'Rename it.' })), holdsWork(null)], [true, false]);
+});
+
+test('cancelsOnEscape is true for a draft\'s unchanged text, unless its picture changed, and false for changed text', () => {
+  const editors = [editorOn(withPicture), editorOn(withPicture, { picture: null }), editorOn(withPicture, { text: 'Edited.' })];
+
+  assert.deepEqual(editors.map(cancelsOnEscape), [true, false, false]);
+});
+
+test('addRefusal, sendRefusal and editRefusal of another draft refuse while the editor holds only a picture', () => {
+  const holding = newEditor({ picture: picture('a') });
+  const current = review(draft(2));
+
+  const refusals = [addRefusal(current, holding), sendRefusal(current, holding), editRefusal(holding, 2)];
+
+  assert.deepEqual(refusals, Array(3).fill("Finish the comment you're writing first."));
 });
 
 test('sendRefusal refuses while the editor holds text, then without drafts', () => {
@@ -678,6 +751,12 @@ test('screenshotPaths lists the comments\' screenshots in order, leaving out com
   ];
 
   assert.deepEqual(screenshotPaths(comments), ['/s/a.png', '/s/b.png']);
+});
+
+test('screenshotPaths lists a comment\'s screenshot, its picture and the outlined copy, each once', () => {
+  const comments = [draft(1, { screenshot: '/s/shot.png', picture: marked('a') }), draft(2, { picture: picture('b') })];
+
+  assert.deepEqual(screenshotPaths(comments), ['/s/shot.png', '/s/a.png', '/s/a-marked.png', '/s/b.png']);
 });
 
 test('screenshotPaths of no comments is empty', () => {

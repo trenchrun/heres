@@ -13,6 +13,7 @@ public enum BridgeRequest: Sendable, Equatable {
     case keptVersions, setKeptVersions(on: Bool), versionNotes(VersionNotesRequest)
     case preview(PreviewRequest), previewCommand(PreviewCommand), chooseSiteFolder, previewPinMode(Bool), previewPins(PreviewPinsRequest)
     case screenshot(ScreenshotRequest), discardScreenshots([String]), copyScreenshots([String])
+    case importPicture(Data), choosePicture, markPicture(path: String, rect: PictureRect)
     case getBack(GetBackRequest, label: String), undoGetBack(id: String), saveCopy(commit: CommitHash, file: RepoPath?, name: String), revealSaved(id: String)
     case pdf(at: CommitHash?, path: RepoPath), pdfPage(at: CommitHash?, path: RepoPath, page: Int, width: Int)
 
@@ -41,9 +42,11 @@ public enum BridgeRequest: Sendable, Equatable {
     /// The site widths a `preview` request takes, in CSS px.
     public static let siteWidths = 200.0...4_000.0
     /// The most paths a `discardScreenshots` request takes.
-    public static let discardScreenshotsLimit = 200
+    public static let discardScreenshotsLimit = 400
     /// The most paths a `copyScreenshots` request takes.
-    public static let copyScreenshotsLimit = 100
+    public static let copyScreenshotsLimit = 200
+    /// The most bytes of a file `importPicture` and `choosePicture` read: 20 MiB.
+    public static let pictureBytesLimit = 20 << 20
     /// The most pins a `previewPins` request takes: 100 comments and an editor's pending pin.
     public static let previewPinsLimit = 101
     /// The most characters a `getBack` request's label has.
@@ -232,6 +235,16 @@ public enum BridgeRequest: Sendable, Equatable {
                 paths.append(path)
             }
             return .copyScreenshots(paths)
+        case "importPicture":
+            try params.rejectingUnknownKeys(["content"])
+            return .importPicture(try pictureContent(params))
+        case "choosePicture":
+            try params.rejectingUnknownKeys([])
+            return .choosePicture
+        case "markPicture":
+            let picture = try ReviewComment.picture(params)
+            guard let rect = picture.rect else { throw .invalidRequest(field: "rect", reason: "is missing") }
+            return .markPicture(path: picture.path, rect: rect)
         case "getBack":
             try params.rejectingUnknownKeys(["head", "source", "file", "label", "agentSession"])
             let label = try params.string("label")
@@ -255,6 +268,16 @@ public enum BridgeRequest: Sendable, Equatable {
             return .revealSaved(id: try params.string("saved"))
         default: throw .invalidRequest(field: "kind", reason: "unknown kind \"\(kind)\"")
         }
+    }
+
+    private static func pictureContent(_ params: Params) throws(GitError) -> Data {
+        let field = "content", text = try params.string(field), tooLarge = GitError.invalidRequest(field: field, reason: "is larger than 20 MB")
+        // base64 writes 4 characters for every 3 bytes, the last ones padded
+        guard text.utf8.count <= (pictureBytesLimit + 2) / 3 * 4 else { throw tooLarge }
+        guard let content = Data(base64Encoded: text) else { throw .invalidRequest(field: field, reason: "expected standard base64") }
+        if content.isEmpty { throw .invalidRequest(field: field, reason: "is empty") }
+        guard content.count <= pictureBytesLimit else { throw tooLarge }
+        return content
     }
 
     private static func versionNoteImage(_ params: Params) throws(GitError) -> VersionNotesRequest {

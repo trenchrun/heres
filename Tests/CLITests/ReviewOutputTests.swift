@@ -108,6 +108,17 @@ import Testing
             + #""repo":"/tmp/one","review":"8F0C2D4E-1B2A-4C3D-9E8F-0A1B2C3D4E5F"}],"version":1}"#)
     }
 
+    @Test(arguments: [true, false])
+    func aPictureIsPrintedWithItsMarkWithAndWithoutQuotedLines(quotingLines: Bool) throws {
+        let entry = ReviewEntry(repo: "/tmp/one", review: reviewID, sentID: nil, comments: try pictureReview().comments)
+
+        #expect(try CLI.reviewsJSON([entry], quotingLines: quotingLines) == #"{"reviews":[{"comments":["#
+            + #"{"file":"App.swift","number":1,"picture":{"path":"/tmp/heres/screenshots/b.png","#
+            + #""rect":{"height":80,"width":300,"x":40,"y":610}},"text":"This overlaps.","uncommitted":true},"#
+            + #"{"file":"App.swift","number":2,"picture":{"path":"/tmp/heres/screenshots/c.png"},"text":"Match this.","uncommitted":true}],"#
+            + #""repo":"/tmp/one","review":"8F0C2D4E-1B2A-4C3D-9E8F-0A1B2C3D4E5F"}],"version":1}"#)
+    }
+
     @Test func theUnrepliedCommentsLeaveOutRepliedOnesAddressedOrNotAndKeepThoseOfAnEarlierSend() throws {
         let review = try sentReview([
             reviewComment(1), reviewComment(2, reply: ReviewReply(text: "Done.", addressed: true)),
@@ -255,6 +266,14 @@ private func renderedReview() throws -> Review {
         + #""screenshot":"/tmp/heres/screenshots/a.png","text":"Undo this change."},"#
         + #"{"number":2,"uncommitted":true,"file":"index.html","lines":{"side":"new","start":12,"end":14},"quote":"Care for every paw","side":"new","#
         + #""page":"/about/","element":{"path":"main > h1","html":"<h1 class=\"title\">"},"text":"Make this friendlier."}]}"#
+    return try JSONDecoder().decode(Review.self, from: Data(json.utf8))
+}
+
+private func pictureReview() throws -> Review {
+    let json = #"{"id":"8F0C2D4E-1B2A-4C3D-9E8F-0A1B2C3D4E5F","comments":["#
+        + #"{"number":1,"uncommitted":true,"file":"App.swift","picture":{"path":"/tmp/heres/screenshots/b.png","#
+        + #""rect":{"x":40,"y":610,"width":300,"height":80}},"text":"This overlaps."},"#
+        + #"{"number":2,"uncommitted":true,"file":"App.swift","picture":{"path":"/tmp/heres/screenshots/c.png"},"text":"Match this."}]}"#
     return try JSONDecoder().decode(Review.self, from: Data(json.utf8))
 }
 

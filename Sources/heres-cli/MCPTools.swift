@@ -366,8 +366,9 @@ extension MCPTool {
             with path, a CSS selector, and html, its start, absent as diffLines are; sheet and range, cells in A1 notation on side, and values, \
             their texts as shown, absent as diffLines are; setting, a path of keys and list positions from 0; cell and cellId, a notebook \
             cell's number from 1 and its id; paragraph, a Word paragraph's number; pdfPage and slide, a PDF page's and a slide's number; \
-            screenshot, the path of a PNG of what they saw, to look at before fixing: read the file, or call read_screenshot; text, in \
-            Markdown; and reply, with text and addressed, once given.
+            screenshot, the path of a PNG of what they saw, to look at before fixing: read the file, or call read_screenshot; picture, a \
+            picture the user added, such as a phone screenshot, with path, a PNG, and rect, the area they marked in its pixels, outlined in red \
+            on it: look at it as at screenshot; text, in Markdown; and reply, with text and addressed, once given.
             """,
         inputSchema: schema(["repo": repoProperty, "all": boolean("true lists every sent comment, with its reply.")]),
         annotations: ["readOnlyHint": .bool(false), "destructiveHint": .bool(false), "openWorldHint": .bool(false)],
@@ -391,35 +392,36 @@ extension MCPTool {
             }
         })
 
-    /// Returns a review comment's screenshot as a JPEG image, for agents that can't read Heres' screenshots folder.
+    /// Returns a review comment's screenshot, or the picture the user added, as a JPEG image, for agents that can't read Heres' screenshots folder.
     static let readScreenshot = MCPTool(
         name: "read_screenshot", title: "Read a screenshot from Heres", group: .reviews,
         description: """
-            Returns what the user saw when they wrote a review comment: its screenshot, as a JPEG image. Call it for each comment with a \
-            screenshot when you can't read the screenshot's file, before fixing that comment.
+            Returns what the user saw when they wrote a review comment: its screenshot, or with picture, the picture they added, as a JPEG \
+            image. Call it for each comment with a screenshot or a picture when you can't read its file, before fixing that comment.
             """,
         inputSchema: schema([
             "review": string("The review's id, as read_reviews or wait_for_review returns it."),
             "comment": .object(["type": .string("integer"), "minimum": .number(1), "description": .string("The comment's number.")]),
+            "picture": boolean("true returns the picture the user added instead of the screenshot."),
         ], required: ["review", "comment"]),
         annotations: ["readOnlyHint": .bool(true), "destructiveHint": .bool(false), "openWorldHint": .bool(false)],
         call: { arguments, context in
             await runBlocks { (_) async throws(CLIError) -> [MCPContent] in
                 let fields = InputFields(values: arguments, prefix: "")
-                let (review, comment) = try decoding { () throws(NotesInputError) in
-                    try fields.rejectUnknownKeys(["review", "comment"], of: "read_screenshot's arguments")
+                let (review, comment, picture) = try decoding { () throws(NotesInputError) in
+                    try fields.rejectUnknownKeys(["review", "comment", "picture"], of: "read_screenshot's arguments")
                     guard let raw = try fields.string("review") else { throw fields.mistake("review", "is missing") }
                     guard let review = UUID(uuidString: raw) else { throw fields.mistake("review", "expected a UUID") }
                     guard fields.isPresent("comment") else { throw fields.mistake("comment", "is missing") }
                     guard case .number(let number) = fields.values["comment"], let comment = Int(exactly: number), comment >= 1 else {
                         throw fields.mistake("comment", "expected a whole number from 1")
                     }
-                    return (review, comment)
+                    return (review, comment, try fields.flag("picture"))
                 }
                 let environment = context.environment
                 let jpeg = try CLI.screenshotJPEG(
-                    review: review, comment: comment, stateFile: environment.stateFile, isAppRunning: environment.isAppRunning())
-                return [.text("Comment \(comment)'s screenshot:"), .image(jpeg, mimeType: "image/jpeg")]
+                    review: review, comment: comment, picture: picture, stateFile: environment.stateFile, isAppRunning: environment.isAppRunning())
+                return [.text("Comment \(comment)'s \(picture ? "picture" : "screenshot"):"), .image(jpeg, mimeType: "image/jpeg")]
             }
         })
 
@@ -756,9 +758,9 @@ extension CLI {
                 "- When the user asks you to check their Heres comments, call `read_reviews`. "
                     + (waits ? "When they will review in Heres, tell them to press ⇧⌘↩ to send a review, then call `wait_for_review`. " : "")
                     + """
-                    Fix what each comment asks and reply with `reply_to_review` as each is done. Find working-tree lines by `diffLines`' text, since \
-                    their numbers are as of the comment. Find rendered comments by `quote`'s text, file-view ones also by `sheet`, \
-                    `range`, `setting`, `cell`, `paragraph`, `pdfPage` or `slide`, and look at each `screenshot`: read the file, or call \
+                    Fix what each comment asks and reply with `reply_to_review` as each is done. Find working-tree lines by `diffLines`' text: \
+                    numbers are as of the comment. Find rendered comments by `quote`, file-view ones also by `sheet`, `range`, `setting`, \
+                    `cell`, `paragraph`, `pdfPage` or `slide`, and look at each `screenshot` and `picture`: read the file, or call \
                     `read_screenshot`. Don't commit work under review unless asked.
                     """
             case .worktrees:

@@ -1,8 +1,12 @@
 /** The review bar, which steps through the user's comments and sends or copies them, the comment cards the diff and details panes place, and the editor. */
 
 import { markdownNodes } from './notes-view.js';
-import { checkText, holdsText } from './review.js';
+import { pictureAlt, pictureThumbnail } from './pictures-view.js';
+import { cancelsOnEscape, checkText } from './review.js';
 
+// the most CSS px high a picture shows in the editor and on a card
+const EDITOR_PICTURE_HEIGHT = 160;
+const CARD_PICTURE_HEIGHT = 120;
 const QUOTE_CLASSES = { ' ': 'quote-context', '-': 'quote-del', '+': 'quote-add' };
 
 /** Creates the review bar; `onStep` gets -1 or 1, and each other callback runs on its control. */
@@ -65,7 +69,10 @@ export function createReviewBar(root, { onStep, onShowCurrent, onSend, onCopy, o
 }
 
 /** Builds a comment's card, its quote or, when `quoted`, its lines quoted, and a preview `side`'s label when given; the callbacks get its key. */
-export function commentCard(comment, { label, side = null, from = null, located, current, quoted, words, onSelect, onEdit, onDelete }) {
+export function commentCard(
+  comment,
+  { label, side = null, from = null, located, current, quoted, words, pictureURL, onSelect, onEdit, onDelete, onOpenPicture },
+) {
   const card = element('div', current ? 'comment-card current' : 'comment-card');
   card.dataset.comment = String(comment.key);
   const header = element('div', 'comment-header');
@@ -95,6 +102,14 @@ export function commentCard(comment, { label, side = null, from = null, located,
   const text = element('div', 'comment-text');
   text.append(...markdownNodes(comment.text));
   card.append(text);
+  if (comment.picture != null) {
+    const picture = thumbnail(comment.picture, { maxHeight: CARD_PICTURE_HEIGHT, pictureURL, words });
+    picture.addEventListener('click', (event) => {
+      event.stopPropagation();
+      onOpenPicture(comment.key);
+    });
+    card.append(picture);
+  }
   if (comment.reply !== null) {
     const reply = element('div', 'comment-reply');
     reply.append(element('div', 'comment-reply-from', 'Your agent:'), ...markdownNodes(comment.reply.text));
@@ -107,19 +122,20 @@ export function commentCard(comment, { label, side = null, from = null, located,
 /** Builds a comment's card, or the editor when `editor` edits it; `actions` holds both's callbacks, and its `onInput` also gets the editor. */
 export function commentNode(comment, { label, side = null, from = null, located, current, quoted, editor, actions, words }) {
   if (editor === null || comment.key !== editor.key) return commentCard(comment, { label, side, from, located, current, quoted, words, ...actions });
-  const { text, caret, focused } = editor;
+  const { place, text, caret, focused, picture, busy } = editor;
   const onInput = (change) => actions.onInput(change, editor);
-  const node = commentEditor({ label, text, original: comment.text, caret, focused, ...actions, onInput });
+  const node = commentEditor({ label, place, text, caret, focused, picture, busy, words, ...actions, onInput });
   node.dataset.comment = String(comment.key);
   return node;
 }
 
 /** Builds the editor for a new comment or a draft; `onInput` gets its text, caret and focus as they change, `onSave` the text to save. */
-export function commentEditor({ label, text, original, caret, focused, onInput, onSave, onCancel }) {
+export function commentEditor({ label, place, text, caret, focused, picture, busy, words, onInput, onSave, onCancel, onPastePicture, ...pictureActions }) {
   const editor = element('div', 'comment-editor');
   const area = element('textarea', 'comment-input');
   area.value = text;
   area.rows = 4;
+  area.readOnly = busy === 'saving';
   area.placeholder = 'Write a comment for your agent';
   area.setAttribute('aria-label', 'Comment');
   const reason = element('div', 'comment-reason');
@@ -128,16 +144,16 @@ export function commentEditor({ label, text, original, caret, focused, onInput, 
   save.title = 'Save the comment (⌘↩)';
   const buttons = element('div', 'comment-buttons');
   buttons.append(reason, cancel, save);
-  editor.append(element('div', 'comment-header', label), area, buttons);
+  editor.append(element('div', 'comment-header', label), area, pictureRow({ picture, busy, words, ...pictureActions }), buttons);
 
   const check = () => {
     const refusal = checkText(area.value);
     reason.textContent = refusal ?? '';
-    save.disabled = refusal !== null;
+    save.disabled = refusal !== null || busy !== null;
   };
   const report = (hasFocus) => onInput({ text: area.value, caret: { start: area.selectionStart, end: area.selectionEnd }, focused: hasFocus });
   const trySave = () => {
-    if (checkText(area.value) === null) onSave(area.value);
+    if (checkText(area.value) === null && busy === null) onSave(area.value);
   };
   area.addEventListener('input', () => {
     check();
@@ -148,11 +164,17 @@ export function commentEditor({ label, text, original, caret, focused, onInput, 
   area.addEventListener('blur', () => {
     if (area.isConnected) report(false);
   });
+  area.addEventListener('paste', (event) => {
+    const file = event.clipboardData?.files[0];
+    if (file === undefined) return;
+    event.preventDefault();
+    onPastePicture(file);
+  });
   area.addEventListener('keydown', (event) => {
     if (event.key === 'Enter' && event.metaKey && !event.shiftKey && !event.altKey && !event.ctrlKey) {
       event.preventDefault();
       trySave();
-    } else if (event.key === 'Escape' && (!holdsText({ text: area.value }) || area.value === original)) {
+    } else if (event.key === 'Escape' && cancelsOnEscape({ place, picture, text: area.value })) {
       event.preventDefault();
       onCancel();
     }
@@ -169,6 +191,49 @@ export function commentEditor({ label, text, original, caret, focused, onInput, 
     });
   }
   return editor;
+}
+
+// Add Picture…, or the picture with its controls; `busy` says what the user waits for
+function pictureRow({ picture, busy, words, pictureURL, onAddPicture, onMarkPicture, onRemovePicture }) {
+  const row = element('div', 'comment-picture-row');
+  if (busy === 'adding') {
+    row.append(element('span', 'comment-picture-busy', words.review.addingPicture));
+    return row;
+  }
+  if (picture === null) {
+    row.append(pictureControl(words.review.addPicture, onAddPicture, busy));
+    return row;
+  }
+  const shown = thumbnail(picture, { maxHeight: EDITOR_PICTURE_HEIGHT, pictureURL, words });
+  if (busy === null) {
+    keepFocus(shown);
+    shown.addEventListener('click', onMarkPicture);
+  }
+  const controls = element('div', 'comment-picture-controls');
+  controls.append(
+    pictureControl(picture.rect === null ? words.review.markArea : words.review.changeMark, onMarkPicture, busy),
+    pictureControl(words.review.removePicture, onRemovePicture, busy),
+  );
+  if (busy === 'saving') controls.append(element('span', 'comment-picture-busy', words.review.savingPicture));
+  row.append(shown, controls);
+  return row;
+}
+
+function pictureControl(text, onClick, busy) {
+  const node = element('button', 'comment-picture-control', text);
+  node.disabled = busy !== null;
+  keepFocus(node);
+  node.addEventListener('click', onClick);
+  return node;
+}
+
+// a click on the node leaves the focus in the editor's text
+function keepFocus(node) {
+  node.addEventListener('mousedown', (event) => event.preventDefault());
+}
+
+function thumbnail(picture, { maxHeight, pictureURL, words }) {
+  return pictureThumbnail(picture, { url: pictureURL(picture.source), alt: pictureAlt(picture, words), maxHeight });
 }
 
 function commentState(comment) {
