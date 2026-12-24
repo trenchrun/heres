@@ -77,8 +77,30 @@ private func reply(_ comment: Int, _ text: String = "Done.") throws -> ReviewRep
     }
 
     @Test(arguments: [AnchorPlace(commit: hashA), AnchorPlace(commit: nil, uncommitted: true, base: hashB)])
-    func aCommentWithoutAFileIsRejected(place: AnchorPlace) {
-        #expect(throws: GitError.invalidRequest(field: "file", reason: "is required for a comment")) { try comment(place: place) }
+    func aCommentWithoutAFileOrAPageIsRejected(place: AnchorPlace) {
+        #expect(throws: GitError.invalidRequest(field: "file", reason: "is required for a comment without a page")) { try comment(place: place) }
+    }
+
+    @Test(arguments: [(nil, nil), ("Care for every paw", nil), ("Care for every paw", pinned)] as [(String?, ReviewElement?)])
+    func aPageCommentWithoutAFileIsAccepted(quote: String?, element: ReviewElement?) throws {
+        let comment = try rendered(place: AnchorPlace(commit: hashA), quote: quote, page: "/quotes?pet=cat", element: element)
+
+        #expect(comment.anchor.file == nil)
+        #expect(comment.page == "/quotes?pet=cat")
+    }
+
+    @Test func aPageCommentWithoutAFileButWithLinesIsRejected() {
+        #expect(throws: GitError.invalidRequest(field: "lines", reason: "requires a file")) {
+            try rendered(place: AnchorPlace(commit: hashA, lines: "12-14"), page: "/quotes")
+        }
+    }
+
+    @Test func aPageCommentWithoutAFileButWithDiffLinesIsRejected() throws {
+        let quoted = try diffLines(1)
+
+        #expect(throws: GitError.invalidRequest(field: "diffLines", reason: "requires lines")) {
+            try rendered(place: AnchorPlace(commit: hashA), diffLines: quoted, page: "/quotes")
+        }
     }
 
     @Test(arguments: [1, 400])
@@ -444,7 +466,9 @@ private func reviewWith(sent: String) -> String {
             reviewWith(sent: #"{"id":"\#(sendID.uuidString)","at":"2026-12-01T14:03:22Z","comments":[1],"by":"me"}"#),
             "Invalid sent.by: isn't a field Heres knows."
         ),
-        (reviewWith(comment: #"{"number":1,"commit":"\#(hashA)","text":"x"}"#), "Invalid comments[0].file: is required for a comment."),
+        (reviewWith(comment: #"{"number":1,"commit":"\#(hashA)","text":"x"}"#), "Invalid comments[0].file: is required for a comment without a page."),
+        (reviewWith(comment: #"{"number":1,"commit":"\#(hashA)","page":"/quotes","text":"x"}"#),
+            "Invalid comments[0].side: is required with a quote, an element, a page or a place in a file."),
         (reviewWith(comment: #"{"number":1,"file":"a.txt","text":"x"}"#), "Invalid comments[0].file: requires a commit or uncommitted."),
         (
             reviewWith(comment: #"{"number":1,"commit":"0123456","file":"a.txt","text":"x"}"#),
@@ -557,6 +581,14 @@ private func reviewWith(sent: String) -> String {
             "screenshot": .string(screenshotPath), "text": .string("Make this friendlier."),
         ]))
     }
+
+    @Test func aPageCommentWithoutAFileCodesNoFile() throws {
+        let comment = try rendered(place: AnchorPlace(commit: nil, uncommitted: true), quote: nil, page: "/quotes")
+
+        #expect(try json(comment) == .object([
+            "number": .number(1), "uncommitted": .bool(true), "side": .string("new"), "page": .string("/quotes"), "text": .string("Make this friendlier."),
+        ]))
+    }
 }
 
 private func renderedWith(_ fields: String) -> String {
@@ -570,6 +602,7 @@ private func renderedReview() throws -> Review {
         rendered(place: AnchorPlace(commit: hashA, file: "about/index.html"), quote: nil, page: "/about/", screenshot: screenshotPath),
         rendered(place: AnchorPlace(commit: hashA, base: hashB, file: "index.html", lines: "12-14", side: .old), side: .old, page: "/", element: pinned),
         rendered(place: AnchorPlace(commit: hashA, file: "index.html"), page: "/?tab=team", element: pinned),
+        rendered(place: AnchorPlace(commit: nil, uncommitted: true), page: "/quotes?pet=cat", element: pinned, screenshot: screenshotPath),
     ].enumerated().map { index, comment in
         try ReviewComment(
             number: index + 1, anchor: comment.anchor, diffLines: comment.diffLines, text: comment.text, reply: nil, quote: comment.quote,

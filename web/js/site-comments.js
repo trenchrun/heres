@@ -3,6 +3,7 @@
 import { notesOn } from './notes.js';
 import { contentOf } from './image-compare.js';
 import { cutText, MAX_ELEMENT_FIELD, quoteText, stepOrder } from './review.js';
+import { isLive } from './site-source.js';
 
 /** @typedef {{ type: 'start' | 'end', name: string, attributes: { [name: string]: string }, line: number, lastLine: number, selfClosing: boolean }} Tag */
 /** @typedef {{ tag: string, index: number, id: string | null, classes: string | null, path: string, html: string }} Element
@@ -10,6 +11,7 @@ import { cutText, MAX_ELEMENT_FIELD, quoteText, stepOrder } from './review.js';
 /** @typedef {{ quote: string | null, element: Element }} Mark   a selection on a side, or a pinned element */
 /** @typedef {{ quote: string, element: Element, rect: { x: number, y: number, width: number, height: number }, order: number }} Selection
              order: higher for a later report */
+/** @typedef {{ file: string } | { page: string }} SidePage   the served file, or a server page's address */
 
 const SIDES = { before: 'old', after: 'new' };
 const ELLIPSIS = '…';
@@ -109,11 +111,17 @@ export function pageSource(reply) {
   return content.state === 'present' ? utf8.decode(content.bytes) : null;
 }
 
-/** A website comment's fields from a side's page and what the user marked, with the file's source when it was read. */
-export function pageCommentFields({ previewSide, page, file, mark, source, words }) {
-  if (file === null) return { refused: words.site.notInVersion };
+/** What identifies a side's page for its comments: the served file, or a server page's address without its fragment; null while neither is known. */
+export function sidePage({ file, address, live }) {
+  if (live) return address === null ? null : { page: address.split('#', 1)[0] };
+  return file === null ? null : { file };
+}
+
+/** A website comment's fields from a side's address, its `sidePage` and what the user marked, with the file's source when it was read. */
+export function pageCommentFields({ previewSide, page, place, mark, source, words }) {
+  if (place === null) return { refused: words.site.notInVersion };
   const side = SIDES[previewSide];
-  const fields = { page, file, side };
+  const fields = { page, ...place, side };
   if (mark === null) return { fields };
   const quote = quoteText(mark.quote ?? '');
   if (quote !== '') fields.quote = quote;
@@ -140,11 +148,19 @@ export function reportedSelection(previous, { quote, element, rect }, order) {
   return { quote, element, rect, order: same ? previous.order : order };
 }
 
-/** The comments a preview side shows: on what's shown, on the side's file, on its side; After adds the `older` ones on its file's pages. */
-export function commentsOnSide(comments, { shown, previewSide, file, older = [] }) {
-  if (file === null) return [];
-  const own = notesOn(comments, shown).filter((comment) => comment.page != null && comment.file === file && comment.side === SIDES[previewSide]);
-  return previewSide === 'after' ? [...own, ...older.filter((comment) => comment.page != null && comment.file === file)] : own;
+/** The comments a preview side shows: on what's shown, on its `sidePage`, on its side; After adds the `older` ones on that page. */
+export function commentsOnSide(comments, { shown, previewSide, place, older = [] }) {
+  if (place === null) return [];
+  const served = place.file === undefined;
+  const onPage = ({ page, file }) => page != null && (served ? file == null && page === place.page : file === place.file);
+  const own = notesOn(comments, shown).filter((comment) => onPage(comment) && comment.side === SIDES[previewSide]);
+  return previewSide === 'after' ? [...own, ...older.filter(onPage)] : own;
+}
+
+/** Whether a site's server shows the place a comment is on, given the newest version and whether nothing changed since. */
+export function isOnLivePlace({ commit, uncommitted, base }, version) {
+  if (uncommitted === true) return true;
+  return base == null && isLive({ view: 'commit', commit }, version);
 }
 
 /** Entries with an open editor's page comment kept in sight: last on its side once it shows another page; on `shownSide` in One at a time, else null. */

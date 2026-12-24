@@ -9,12 +9,12 @@ import { fill } from './words.js';
 /** @typedef {import('./pictures.js').Picture} Picture */
 /** @typedef {{ kind: ' ' | '-' | '+', old: number | null, new: number | null, text: string }} Line */
 /** @typedef {{ side: 'old' | 'new', start: number, end: number }} Lines */
-/** @typedef {{ key: number, number: number | null, commit?: string, uncommitted?: true, base?: string, file: string,
+/** @typedef {{ key: number, number: number | null, commit?: string, uncommitted?: true, base?: string, file?: string,
                lines?: Lines, diffLines?: Line[], quote?: string, side?: 'old' | 'new', page?: string, element?: { path: string, html: string },
                sheet?: string, range?: string, values?: string[][], setting?: (string | number)[], cell?: number, cellId?: string,
                paragraph?: number, pdfPage?: number, slide?: number, screenshot?: string, picture?: Picture, head?: string, text: string,
                reply: { text: string, addressed: boolean } | null }} Comment
-             head: the HEAD an uncommitted comment was written on, kept by the page only */
+             file: absent on a page the site's server built; head: the HEAD an uncommitted comment was written on, kept by the page only */
 /** @typedef {{ id: string, comments: Comment[], nextKey: number }} Review */
 /** @typedef {{ state: 'inPlace' | 'moved', lines: Lines } | { state: 'outdated' } | { state: 'file' } | { state: 'page' } | { state: 'unknown' }} Located */
 /** @typedef {{ key: number | null, place: Comment, text: string, picture: Picture | null, written: string[], busy: 'adding' | 'saving' | null }} Editor
@@ -190,7 +190,7 @@ export function commentsByPane(comments, changes) {
 
 /** Names where a comment is, for its card: its current lines under them, else the lines it was written on; a page comment by its page. */
 export function commentLabel(comment, { placement, kind, located }, words) {
-  if (placement === 'margin' && (comment.quote != null || comment.element != null)) {
+  if (placement === 'margin' && comment.file != null && (comment.quote != null || comment.element != null)) {
     return comment.lines == null ? comment.file : `${comment.file} · ${noteLabel(comment, { placement: 'under' }, words)}`;
   }
   const part = partLabel(comment, words);

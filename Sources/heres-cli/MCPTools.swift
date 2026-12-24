@@ -362,9 +362,9 @@ extension MCPTool {
             comments, each with number, from 1; commit, uncommitted and base, what it is on; file, relative to the top level; lines, with side, \
             start and end, absent on a whole-file comment; diffLines, the lines commented on as the user saw them, absent to fit the size limit \
             or when the user turned quoted lines off; quote, the text the user selected or pinned in a rendered view, to find by its words; \
-            side, old or new, the version they saw; page, the website address that file serves; element, the pinned or selected element, \
-            with path, a CSS selector, and html, its start, absent as diffLines are; sheet and range, cells in A1 notation on side, and values, \
-            their texts as shown, absent as diffLines are; setting, a path of keys and list positions from 0; cell and cellId, a notebook \
+            side, old or new, the version they saw; page, the website address, without file when the site's server built it; element, the pinned \
+            or selected element, with path, a CSS selector, and html, its start, absent as diffLines are; sheet and range, cells in A1 notation \
+            on side, and values, their texts as shown, absent as diffLines are; setting, a path of keys and list positions from 0; cell and cellId, a notebook \
             cell's number from 1 and its id; paragraph, a Word paragraph's number; pdfPage and slide, a PDF page's and a slide's number; \
             screenshot, the path of a PNG of what they saw, to look at before fixing: read the file, or call read_screenshot; picture, a \
             picture the user added, such as a phone screenshot, with path, a PNG, and rect, the area they marked in its pixels, outlined in red \

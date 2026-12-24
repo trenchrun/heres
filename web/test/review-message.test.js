@@ -108,6 +108,15 @@ test('reviewMessage gives a page comment its page, element, quote and screenshot
   assert.deepEqual(block.split('\n').slice(1), ['Page: `/pricing`', 'Element: `main > h2`', 'Text: “Cats”', 'Screenshot 1', '> Friendlier.']);
 });
 
+test('reviewMessage gives a comment on a server\'s page its place, page, element and quote, without a file', () => {
+  const element = { path: 'main > h1', html: '<h1>Get a quote</h1>' };
+  const pin = comment({ file: undefined, page: '/quotes?pet=cat', element, quote: 'Get a quote', side: 'new' });
+
+  assert.deepEqual(blocks([pin])[0].split('\n'), [
+    '**1.** in commit `a1b2c3d`', 'Page: `/quotes?pet=cat`', 'Element: `main > h1`', 'Text: “Get a quote”', '> Fix it.',
+  ]);
+});
+
 test('reviewMessage opens with the request, then the instructions after a space', () => {
   assert.equal(message([comment()], { instructions: PLAIN }).text.split('\n\n')[0], `${OPENING} ${PLAIN}`);
 });

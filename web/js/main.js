@@ -96,7 +96,18 @@ import {
   secondNames,
   startAddress,
 } from './site-preview.js';
-import { commentMark, commentsOnSide, keepEditor, marginOrder, pageCommentFields, pageSource, pinsParams, reportedSelection } from './site-comments.js';
+import {
+  commentMark,
+  commentsOnSide,
+  isOnLivePlace,
+  keepEditor,
+  marginOrder,
+  pageCommentFields,
+  pageSource,
+  pinsParams,
+  reportedSelection,
+  sidePage,
+} from './site-comments.js';
 import {
   NO_PAGE,
   choicePrefs,
@@ -1919,10 +1930,10 @@ async function makeSiteComment(mark, previewSide) {
     showNotice(placed.refused);
     return;
   }
-  const file = view.shown?.state === 'shown' ? view.files[previewSide] : null;
+  const place = view.shown?.state === 'shown' ? shownPage(previewSide) : null;
   const page = view.current[previewSide]?.split('#', 1)[0] ?? null;
-  const read = mark === null || file === null ? { source: null, failure: '' } : await readPage(view.shown.sides[previewSide], file);
-  const result = pageCommentFields({ previewSide, page, file, mark, source: read.source, words: state.words });
+  const read = mark === null || place?.file === undefined ? { source: null, failure: '' } : await readPage(view.shown.sides[previewSide], place.file);
+  const result = pageCommentFields({ previewSide, page, place, mark, source: read.source, words: state.words });
   if (result.refused !== undefined) {
     showNotice(result.refused);
     return;
@@ -1930,6 +1941,13 @@ async function makeSiteComment(mark, previewSide) {
   const shot = await takeScreenshot(previewSide, mark?.rect ?? WHOLE_VIEW);
   if (refusedLate(shot)) return;
   openEditor({ ...placed.fields, ...result.fields, ...shot.fields }, [read.failure, shot.failure].filter((text) => text !== '').join(' '));
+}
+
+// a side's page as its comments know it; a server's site has no Before
+function shownPage(side) {
+  const { shown, files, current } = state.site;
+  const live = shown?.server != null;
+  return live && side === 'before' ? null : sidePage({ file: files[side], address: current[side], live });
 }
 
 // a side's page source, at its commit or in the working tree, or null with the notice that its lines can't be named
@@ -2212,14 +2230,16 @@ function goToComment(key) {
 }
 
 // makes a comment current and shows its place as showNote does, its card revealed once it shows; true when that needs a navigation's loads
-// while Website preview is on, a page comment opens the Website view at its page and side once its place shows
+// with Website preview on, a page comment opens the Website view at its page once its place shows, unless its site's server doesn't show that place
 function showComment(key) {
+  const comment = state.review.comments.find((candidate) => candidate.key === key);
+  const live = comment.file != null || isOnLivePlace(comment, newestVersion());
+  const onPage = comment.page != null && active('sitePreview') && live;
+  // closed first, so the card is revealed where it shows then
+  if ((comment.file != null || comment.page != null) && !onPage) closeSite();
   Object.assign(state, { currentComment: key, commentReveal: key });
   showNotice('');
   showReview();
-  const comment = state.review.comments.find((candidate) => candidate.key === key);
-  const onPage = comment.page != null && active('sitePreview');
-  if (comment.file != null && !onPage) closeSite();
   const loads = showCommentPlace(comment, onPage);
   if (onPage) {
     state.site.reveal = key;
@@ -2255,7 +2275,7 @@ function revealComment(comment) {
     return true;
   }
   const change = shownFileOf(comment.file);
-  if (!isShowing(comment, shownPlace(), change)) return details.revealComment(comment.key);
+  if (comment.file == null || !isShowing(comment, shownPlace(), change)) return details.revealComment(comment.key);
   if (!active('whatChanged')) {
     diff.select(commentSelection(comment, state.diffShown));
     return diff.revealComment(comment.key);
@@ -4068,6 +4088,8 @@ function openAt(found) {
     view.request = null;
     const side = comment.side === 'old' ? 'before' : 'after';
     const addresses = { before: comment.page, after: comment.page };
+    // a side that moved on from the address it was last asked for is asked for it again
+    if (SITE_SIDES.some((name) => view.addresses[name] === comment.page && (view.current[name] ?? comment.page) !== comment.page)) view.pick += 1;
     Object.assign(view, { addresses, current: { ...addresses }, title: null, shownSide: side });
     if (side === 'before') view.layout = 'single';
     return;
@@ -4317,7 +4339,8 @@ function showSite() {
     shownSide: view.shownSide,
     comments: siteMargin(),
     pinMode: view.pinMode,
-    canComment: active('reviews') && view.shown.server === null,
+    canComment: active('reviews'),
+    pick: view.pick,
     words: state.words,
   });
   sendPins();
@@ -4335,7 +4358,7 @@ function startSite(shown) {
   if (view.opened !== source) {
     view.opened = source;
     // a server's page has no file, and no Before
-    if (source === 'server') view.files = { before: null, after: null };
+    if (source === 'server') Object.assign(view, { files: { before: null, after: null }, selections: { before: null, after: null } });
     openAt(shown);
   } else if (origin !== null && origin !== view.origin) {
     view.addresses = { ...view.addresses, after: view.current.after ?? view.addresses.after };
@@ -4359,7 +4382,7 @@ function siteMargin() {
   const from = new Map(olderOnShown().map((comment) => [comment, commentFrom(comment)]));
   const older = [...from.keys()];
   const ordered = Object.fromEntries(
-    SITE_SIDES.map((side) => [side, marginOrder(commentsOnSide(items, { shown, previewSide: side, file: view.files[side], older }), view.pins[side])]),
+    SITE_SIDES.map((side) => [side, marginOrder(commentsOnSide(items, { shown, previewSide: side, place: shownPage(side), older }), view.pins[side])]),
   );
   const entries = keepEditor(ordered, state.editor?.place ?? null, sideBySide ? null : view.shownSide);
   const fromKeys = [...from].map(([comment, text]) => [comment.key, text]);
@@ -4390,9 +4413,9 @@ function sendPins() {
   const comments = active('reviews') ? (state.review?.comments ?? []) : [];
   const older = olderOnShown();
   for (const side of SITE_SIDES) {
-    const file = view.files[side];
-    if (file === null) continue;
-    const onSide = (items, earlier = []) => commentsOnSide(items, { shown, previewSide: side, file, older: earlier });
+    const place = shownPage(side);
+    if (place === null) continue;
+    const onSide = (items, earlier = []) => commentsOnSide(items, { shown, previewSide: side, place, older: earlier });
     const listed = onSide(comments, older);
     const editor = active('reviews') && state.editor !== null && onSide([state.editor.place]).length > 0 ? state.editor : null;
     const params = pinsParams(side, listed, { current: state.currentComment, editor });
@@ -4473,7 +4496,6 @@ function loadSiteAddress(address) {
   Object.assign(view, { addresses: { before: address, after: address }, current: { before: address, after: address }, title: null });
   view.pick += 1;
   showSite();
-  site.report();
 }
 
 // each working-tree change reloads the working side, After, at its current address and a new origin, or a server's page when the change is one

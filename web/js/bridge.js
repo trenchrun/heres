@@ -174,6 +174,18 @@ const SERVERS_ERROR = "The processes on this Mac couldn't be read.";
 const MOCK_MARK_RECT = { x: 40, y: 40, width: 600, height: 60 };
 const MOCK_HEADING = /<h1\b[^>]*>([\s\S]*?)<\/h1>/i;
 const MOCK_ELEMENT_LIMIT = 500;
+// the heading of every page a server builds
+const SERVER_HEADING = {
+  quote: 'Cover for every pet',
+  element: {
+    tag: 'h1',
+    index: 0,
+    id: null,
+    classes: 'page-title',
+    path: 'main > h1.page-title',
+    html: '<h1 class="page-title">Cover for every pet</h1>',
+  },
+};
 // the mock agent's replies, alternating over a Send Review's comments
 const AGENT_REPLIES = [
   { text: 'Done: changed as asked.', addressed: true },
@@ -856,8 +868,10 @@ function mockRoot(url) {
   return new TextDecoder().decode(Uint8Array.from(hex.match(/../g) ?? [], (byte) => parseInt(byte, 16)));
 }
 
-// the first h1 of the page a preview URL shows, read at the URL's version, as the live page's script describes an element; null without one
+// the first h1 of the page a preview URL shows, read at the URL's version, or a server page's fixed one, as the live page's script describes it; null
+// without one
 async function mockHeading(url, read) {
+  if (url.protocol.startsWith('http')) return SERVER_HEADING;
   const version = url.hostname.split('.r')[0];
   const path = addressPath(`${url.pathname}${url.search}`, mockRoot(url));
   const reply = await read('content', version.startsWith('w') ? { path } : { hash: version, path });

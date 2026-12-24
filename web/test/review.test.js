@@ -386,6 +386,13 @@ test('commentLabel names a page comment in the details pane by its file, what do
   );
 });
 
+test('commentLabel names a comment on a server\'s page by its page, after what the details pane shows it on', () => {
+  const pinned = comment({ file: undefined, page: '/quotes', side: 'new', quote: 'Get a quote', element: { path: 'h1', html: '<h1>' } });
+
+  assert.equal(commentLabel(pinned, { placement: 'margin', kind: 'uncommitted', located: { state: 'found' } }, plain), 'Page /quotes');
+  assert.equal(commentLabel(pinned, { placement: 'details', kind: 'commit' }, git), 'On this commit · Page /quotes');
+});
+
 const PARTS = [
   ['cells on a sheet', { file: 'budget.xlsx', sheet: 'Budget', range: 'B4:C6', side: 'new' }, 'Budget · B4:C6', 'Budget · B4:C6'],
   ['a sheet', { file: 'budget.xlsx', sheet: 'Budget', side: 'new' }, 'Budget', 'Budget'],

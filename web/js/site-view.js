@@ -278,7 +278,7 @@ export function createSiteView(root, handlers) {
     );
   }
 
-  // sends the frames when they changed, or always when `again`; a closed view sends none once
+  // sends the frames when they or the picked address changed, or always when `again`; a closed view sends none once
   function report(again = false) {
     if (shown === null) {
       if (reported !== CLOSED) onFrames(framesRequest({ sides: null, width: lastWidth }));
@@ -289,7 +289,7 @@ export function createSiteView(root, handlers) {
     const live = shown.state === 'shown';
     const covered = document.querySelector(':popover-open, dialog[open]') !== null;
     const params = live ? framesRequest({ ...shown, boxes: rectangles(), covered }) : framesRequest({ sides: null, width: lastWidth });
-    const key = JSON.stringify(params);
+    const key = JSON.stringify([params, shown.pick]);
     if (!again && key === reported) return;
     reported = key;
     onFrames(params);

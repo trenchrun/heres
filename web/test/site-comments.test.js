@@ -6,12 +6,14 @@ import {
   commentsOnSide,
   elementLines,
   htmlTags,
+  isOnLivePlace,
   keepEditor,
   marginOrder,
   pageCommentFields,
   pageSource,
   pinsParams,
   reportedSelection,
+  sidePage,
 } from '../js/site-comments.js';
 import { WORDS } from '../js/words.js';
 import { loadFixtures, recorded } from './helpers.js';
@@ -192,7 +194,7 @@ test('a page\'s source replaces invalid UTF-8, and an absent or too large file h
 const words = WORDS.plainWords;
 const pinned = { quote: 'Pinned text', element: element('h1', 0, { path: 'body > h1', html: '<h1>Our plans</h1>' }) };
 const fieldsOf = (overrides) =>
-  pageCommentFields({ previewSide: 'after', page: '/plans.html', file: 'plans.html', mark: pinned, source: null, words, ...overrides });
+  pageCommentFields({ previewSide: 'after', page: '/plans.html', place: { file: 'plans.html' }, mark: pinned, source: null, words, ...overrides });
 
 test('a page comment holds the page, the file and the side, old for Before and new for After', () => {
   assert.deepEqual(fieldsOf({ mark: null }), { fields: { page: '/plans.html', file: 'plans.html', side: 'new' } });
@@ -232,7 +234,29 @@ test('a mark has no lines without the file\'s source, or when no tag is its elem
 });
 
 test('an address that isn\'t in the version refuses comments', () => {
-  assert.deepEqual(fieldsOf({ file: null }), { refused: words.site.notInVersion });
+  assert.deepEqual(fieldsOf({ place: null }), { refused: words.site.notInVersion });
+});
+
+test('a side\'s page is the file it serves, or on a server its address without the fragment', () => {
+  assert.deepEqual(sidePage({ file: 'plans.html', address: '/plans.html#cats', live: false }), { file: 'plans.html' });
+  assert.deepEqual(sidePage({ file: null, address: '/quotes?pet=cat#price', live: true }), { page: '/quotes?pet=cat' });
+});
+
+test('a side\'s page is unknown for an address without a file in the version, and on a server before its first address', () => {
+  assert.equal(sidePage({ file: null, address: '/missing', live: false }), null);
+  assert.equal(sidePage({ file: null, address: null, live: true }), null);
+});
+
+const quotesPage = { page: '/quotes', place: { page: '/quotes' } };
+
+test('a comment on a server\'s page holds the page and the new side, without a file', () => {
+  assert.deepEqual(fieldsOf({ ...quotesPage, mark: null }), { fields: { page: '/quotes', side: 'new' } });
+});
+
+test('a mark on a server\'s page adds its quote and element, without a file or lines', () => {
+  assert.deepEqual(fieldsOf(quotesPage), {
+    fields: { page: '/quotes', side: 'new', quote: 'Pinned text', element: { path: 'body > h1', html: '<h1>Our plans</h1>' } },
+  });
 });
 
 const HASH = 'a'.repeat(40);
@@ -250,9 +274,9 @@ test('a side shows the comments on what\'s shown, on its file and its side', () 
     comment(6, { page: '/plans.html?tab=dogs' }),
   ];
 
-  assert.deepEqual(commentsOnSide(comments, { shown: shownCommit, previewSide: 'after', file: 'plans.html' }).map(({ key }) => key), [1, 6]);
-  assert.deepEqual(commentsOnSide(comments, { shown: shownCommit, previewSide: 'before', file: 'plans.html' }).map(({ key }) => key), [3]);
-  assert.deepEqual(commentsOnSide(comments, { shown: shownCommit, previewSide: 'after', file: null }), []);
+  assert.deepEqual(commentsOnSide(comments, { shown: shownCommit, previewSide: 'after', place: { file: 'plans.html' } }).map(({ key }) => key), [1, 6]);
+  assert.deepEqual(commentsOnSide(comments, { shown: shownCommit, previewSide: 'before', place: { file: 'plans.html' } }).map(({ key }) => key), [3]);
+  assert.deepEqual(commentsOnSide(comments, { shown: shownCommit, previewSide: 'after', place: null }), []);
 });
 
 test('After adds the older comments on pages of its file, whatever their side; Before shows none of them', () => {
@@ -262,9 +286,51 @@ test('After adds the older comments on pages of its file, whatever their side; B
     comment(3, { commit: 'c'.repeat(40), file: 'index.html', page: '/', quote: 'Welcome' }),
     comment(4, { commit: 'c'.repeat(40), page: undefined, quote: 'Our plans' }),
   ];
-  const onSide = (previewSide) => commentsOnSide([comment(5)], { shown: shownCommit, previewSide, file: 'plans.html', older }).map(({ key }) => key);
+  const onSide = (previewSide) => commentsOnSide([comment(5)], { shown: shownCommit, previewSide, place: { file: 'plans.html' }, older }).map(({ key }) => key);
 
   assert.deepEqual([onSide('after'), onSide('before')], [[5, 1, 2], []]);
+});
+
+const onServer = (key, fields = {}) => comment(key, { file: undefined, page: '/quotes', ...fields });
+
+test('a server\'s page shows the comments without a file on its address, whose query counts', () => {
+  const comments = [onServer(1), onServer(2, { page: '/quotes?pet=cat' }), onServer(3, { page: '/' }), comment(4, { page: '/quotes' })];
+  const onPage = (page) => commentsOnSide(comments, { shown: shownCommit, previewSide: 'after', place: { page } }).map(({ key }) => key);
+
+  assert.deepEqual([onPage('/quotes'), onPage('/quotes?pet=cat')], [[1], [2]]);
+});
+
+test('a server\'s page shows the older comments on its address too', () => {
+  const older = [
+    onServer(1, { commit: 'c'.repeat(40), quote: 'Get a quote' }),
+    onServer(2, { commit: 'c'.repeat(40), page: '/', quote: 'Welcome' }),
+    comment(3, { commit: 'c'.repeat(40), page: '/quotes', quote: 'Get a quote' }),
+  ];
+  const shown = commentsOnSide([onServer(4)], { shown: shownCommit, previewSide: 'after', place: { page: '/quotes' }, older });
+
+  assert.deepEqual(shown.map(({ key }) => key), [4, 1]);
+});
+
+test('a file\'s page leaves out the comments on a server\'s page at the same address', () => {
+  const comments = [comment(1), onServer(2, { page: '/plans.html' })];
+
+  assert.deepEqual(commentsOnSide(comments, { shown: shownCommit, previewSide: 'after', place: { file: 'plans.html' } }).map(({ key }) => key), [1]);
+});
+
+const unchanged = { newest: HASH, unchanged: true };
+
+test('a server shows the place of a comment on the working tree, and on the newest version while nothing changed since', () => {
+  const uncommitted = { commit: undefined, uncommitted: true };
+
+  assert.equal(isOnLivePlace(onServer(1), unchanged), true);
+  assert.equal(isOnLivePlace(onServer(1, uncommitted), { newest: HASH, unchanged: false }), true);
+  assert.equal(isOnLivePlace(onServer(1, { ...uncommitted, base: 'b'.repeat(40) }), { newest: HASH, unchanged: false }), true);
+});
+
+test('a server doesn\'t show the place of a comment on an older or changed version, or on a range between commits', () => {
+  assert.equal(isOnLivePlace(onServer(1, { commit: 'c'.repeat(40) }), unchanged), false);
+  assert.equal(isOnLivePlace(onServer(1), { newest: HASH, unchanged: false }), false);
+  assert.equal(isOnLivePlace(onServer(1, { base: 'b'.repeat(40) }), unchanged), false);
 });
 
 test('the margin puts page comments first, found ones by their pin\'s top, then those not found, ties in step order', () => {

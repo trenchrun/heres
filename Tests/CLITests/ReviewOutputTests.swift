@@ -79,6 +79,17 @@ import Testing
             + #""repo":"/tmp/one","review":"8F0C2D4E-1B2A-4C3D-9E8F-0A1B2C3D4E5F"}],"version":1}"#)
     }
 
+    @Test func aCommentOnAServersPagePrintsNoFile() throws {
+        let json = #"{"id":"8F0C2D4E-1B2A-4C3D-9E8F-0A1B2C3D4E5F","comments":[{"number":1,"uncommitted":true,"page":"/quotes?pet=cat","side":"new","#
+            + #""quote":"Get a quote","element":{"path":"main > h1","html":"<h1>"},"text":"Make this friendlier."}]}"#
+        let review = try JSONDecoder().decode(Review.self, from: Data(json.utf8))
+
+        #expect(try CLI.reviewsJSON([ReviewEntry(repo: "/tmp/one", review: reviewID, sentID: nil, comments: review.comments)]) ==
+            #"{"reviews":[{"comments":[{"element":{"html":"<h1>","path":"main > h1"},"number":1,"page":"/quotes?pet=cat","quote":"Get a quote","#
+            + #""side":"new","text":"Make this friendlier.","uncommitted":true}],"#
+            + #""repo":"/tmp/one","review":"8F0C2D4E-1B2A-4C3D-9E8F-0A1B2C3D4E5F"}],"version":1}"#)
+    }
+
     @Test func commentsInFileViewsPrintTheirPlacesAsCoded() throws {
         let entry = ReviewEntry(repo: "/tmp/one", review: reviewID, sentID: nil, comments: try partReview().comments)
 

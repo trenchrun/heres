@@ -645,7 +645,7 @@ private func noteImageParams(name: String) -> [String: JSONValue] {
     func anInvalidReviewNamesItsFieldUnderReview(kind: String) {
         let review = JSONValue.object(["id": .string(reviewID), "comments": .array([codedComment(1, file: .null)])])
 
-        #expect(throws: GitError.invalidRequest(field: "review.comments[0].file", reason: "is required for a comment")) {
+        #expect(throws: GitError.invalidRequest(field: "review.comments[0].file", reason: "is required for a comment without a page")) {
             try BridgeRequest.decode(kind: kind, params: ["review": review, "sent": .array([.number(1)]), "drafts": .number(0)])
         }
     }
