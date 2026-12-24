@@ -1,7 +1,7 @@
 import GitCore
 import WebKit
 
-/// One worktree's page in a repository's window: its git client, bridge, web view, website preview and watcher.
+/// One worktree's page in a repository's window: its git client, bridge, web view, website preview, site servers and watcher.
 @MainActor
 final class WorktreePage {
     /// The worktree's top level.
@@ -12,6 +12,7 @@ final class WorktreePage {
     let view: NSView
     private let bridge: Bridge
     private let preview: SitePreview
+    private let servers: ServerFinder
     private let watcher: RepoWatcher
     private let selections: SelectionStore
 
@@ -42,13 +43,16 @@ final class WorktreePage {
             subview.autoresizingMask = [.width, .height]
             view.addSubview(subview)
         }
-        watcher = RepoWatcher(
+        let watcher = RepoWatcher(
             root: repo.root, gitDirs: repo.gitDir == repo.commonDir ? [repo.gitDir] : [repo.gitDir, repo.commonDir],
             onRefsChange: { [weak bridge] in
                 bridge?.send(.refresh)
                 onRefsChange()
             },
             onWorkingTreeChange: { [weak bridge] in bridge?.send(.workingTree) })
+        self.watcher = watcher
+        servers = ServerFinder(client: client) { [weak watcher] in watcher?.otherWorktrees ?? [] }
+        bridge.servers = servers
     }
 
     /// The page's count of unsent comments: drafts, and a new comment's editor holding text.

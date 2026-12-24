@@ -11,7 +11,7 @@ public enum BridgeRequest: Sendable, Equatable {
     case removeWorktree(WorktreeTarget, agentSession: Bool), cleanUp(CleanupRequest)
     case switchBranch(SwitchRequest), createBranch(name: RefName, start: CommitHash), mode, setTool(String, on: Bool)
     case keptVersions, setKeptVersions(on: Bool), versionNotes(VersionNotesRequest)
-    case preview(PreviewRequest), previewCommand(PreviewCommand), chooseSiteFolder, previewPinMode(Bool), previewPins(PreviewPinsRequest)
+    case preview(PreviewRequest), previewCommand(PreviewCommand), chooseSiteFolder, previewPinMode(Bool), previewPins(PreviewPinsRequest), servers
     case screenshot(ScreenshotRequest), discardScreenshots([String]), copyScreenshots([String])
     case importPicture(Data), choosePicture, markPicture(path: String, rect: PictureRect)
     case getBack(GetBackRequest, label: String), undoGetBack(id: String), saveCopy(commit: CommitHash, file: RepoPath?, name: String), revealSaved(id: String)
@@ -206,6 +206,9 @@ public enum BridgeRequest: Sendable, Equatable {
         case "chooseSiteFolder":
             try params.rejectingUnknownKeys([])
             return .chooseSiteFolder
+        case "servers":
+            try params.rejectingUnknownKeys([])
+            return .servers
         case "previewPinMode":
             try params.rejectingUnknownKeys(["on"])
             return .previewPinMode(try params.bool("on"))

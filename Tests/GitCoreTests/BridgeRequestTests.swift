@@ -755,6 +755,14 @@ private func noteImageParams(name: String) -> [String: JSONValue] {
         #expect { try BridgeRequest.decode(kind: "activity", params: ["path": .string("/tmp")]) } throws: { invalidField($0) == "path" }
     }
 
+    @Test func serversDecodesWithoutParams() throws {
+        #expect(try BridgeRequest.decode(kind: "servers", params: [:]) == .servers)
+    }
+
+    @Test func serversRejectsAParamNamingIt() {
+        #expect { try BridgeRequest.decode(kind: "servers", params: ["port": .number(3000)]) } throws: { invalidField($0) == "port" }
+    }
+
     @Test func modeDecodesWithoutParams() throws {
         #expect(try BridgeRequest.decode(kind: "mode", params: [:]) == .mode)
     }

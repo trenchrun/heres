@@ -127,7 +127,7 @@ final class Recorder {
         case .prefs, .setPrefs, .copyText, .takeNavigation, .showWorktree, .setSelection, .sendSelection, .setReview, .sendReview, .takeReplies, .contextMenu,
              .revealInFinder, .link, .agentStatus, .takeAutoFetch, .mode, .setTool, .preview, .previewCommand, .chooseSiteFolder, .screenshot,
              .discardScreenshots, .copyScreenshots, .importPicture, .choosePicture, .markPicture, .previewPinMode, .previewPins, .revealSaved,
-             .keptVersions, .setKeptVersions:
+             .keptVersions, .setKeptVersions, .servers:
             throw ToolError(description: "\(kind) is answered by the bridge itself and isn't recorded.")
         case .activity:
             throw ToolError(description: "activity depends on when it's read and isn't recorded; the mock answers it from ?activity.")
