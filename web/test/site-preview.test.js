@@ -100,6 +100,16 @@ test('a preview URL is the side\'s host and the address', () => {
   assert.equal(previewURL({ hash: null }, '', '/', 12), 'heres-site://w12.r/');
 });
 
+for (const [address, url] of [
+  ['/quotes?pet=cat', `heres-picture://${sha1}/quotes?pet=cat`],
+  ['/quotes?pet=cat#top', `heres-picture://${sha1}/quotes?pet=cat`],
+  ['/#top', `heres-picture://${sha1}/`],
+]) {
+  test(`the preview URL of a version's picture of ${address} has its query, without a fragment`, () => {
+    assert.equal(previewURL({ pictures: sha1 }, null, address, 3), url);
+  });
+}
+
 for (const [path, root, address] of [
   ['index.html', '', '/'],
   ['about/index.html', '', '/about/'],
@@ -325,6 +335,14 @@ test('startAddress keeps the address shown with no page listed', () => {
   assert.equal(startAddress([], { current: '/b.html', lastViewed: '/c.html' }), '/b.html');
 });
 
+test('startAddress opens the first page with a picture, else the first page', () => {
+  const pages = ['/', '/about', '/pricing'].map((address) => ({ path: `app${address}/page.tsx`, address, reason: 'changed' }));
+  const start = (...pictures) => startAddress(pages, { current: null, lastViewed: null, pictures: pictures.map((address) => ({ address })) });
+
+  assert.equal(start('/contact', '/pricing/', '/about'), '/about');
+  assert.equal(start('/contact'), '/');
+});
+
 test('startAddress falls back to the last page viewed', () => {
   assert.equal(startAddress([], { current: null, lastViewed: '/c.html' }), '/c.html');
 });
@@ -416,6 +434,33 @@ test('a server\'s site shows After alone at the server\'s address, whatever the 
   }
 });
 
+test('a server\'s page beside an earlier version\'s pictures shows both sides, or one at a time', () => {
+  const sides = { before: { pictures: parent }, after: { origin: 'http://localhost:3000' } };
+  const addresses = { before: '/quotes#top', after: '/quotes#top' };
+  const shown = (fields) => frames({ sides, root: null, addresses, ...fields }).frames.map(({ side, url, visible }) => [side, url, visible]);
+  const before = `heres-picture://${parent}/quotes`;
+  const after = 'http://localhost:3000/quotes#top';
+
+  assert.deepEqual(shown({}), [['before', before, true], ['after', after, true]]);
+  assert.deepEqual(shown({ layout: 'single', shownSide: 'before' }), [['before', before, true], ['after', after, false]]);
+});
+
+test('a version\'s pictures show without a folder, alone or beside an earlier version\'s', () => {
+  const after = { pictures: sha1 };
+  const urls = (before) => frames({ sides: { before, after }, root: null }).frames.map(({ url }) => url);
+
+  assert.deepEqual(urls(null), [`heres-picture://${sha1}/`]);
+  assert.deepEqual(urls({ pictures: parent }), [`heres-picture://${parent}/`, `heres-picture://${sha1}/`]);
+});
+
+test('a side without a picture of its page stays loaded, not visible', () => {
+  const sides = { before: { pictures: parent }, after: { pictures: sha1 } };
+  const visible = (missing) => frames({ sides, root: null, missing }).frames.map((frame) => [frame.side, frame.visible]);
+
+  assert.deepEqual(visible(['before']), [['before', false], ['after', true]]);
+  assert.deepEqual(visible([]), [['before', true], ['after', true]]);
+});
+
 test('a box with no area reports its side as not visible, at least 1 px wide and high', () => {
   const request = frames({ boxes: { before: { x: 5, y: 6, width: 0, height: 0 }, after: null } });
 
@@ -495,6 +540,19 @@ for (const [current, marked] of [
 ]) {
   test(`pickerEntries without a root takes a server's ${current} as its page ${marked}`, () => {
     const pages = ['/', '/%40team', '/pricing'].map((address) => ({ path: `app${address}/page.tsx`, address, reason: 'changed' }));
+
+    assert.deepEqual(pickerEntries(pages, current, null).filter((entry) => entry.current).map(({ address }) => address), [marked]);
+  });
+}
+
+for (const [current, marked] of [
+  ['/search?q=cat', '/search?q=cat'],
+  ['/search?q=dog#top', '/search?q=dog'],
+  ['/search?q=bird', '/search'],
+  ['/claims?page=3', '/claims?page=3'],
+]) {
+  test(`pickerEntries without a root tells pages apart by their query, ${current} being ${marked}`, () => {
+    const pages = ['/search', '/search?q=cat', '/search?q=dog', '/claims?page=2'].map((address) => ({ path: null, address, reason: null }));
 
     assert.deepEqual(pickerEntries(pages, current, null).filter((entry) => entry.current).map(({ address }) => address), [marked]);
   });

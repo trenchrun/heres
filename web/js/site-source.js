@@ -87,10 +87,15 @@ export function siteSource({ choice, root, built, servers }) {
   return servers !== null && servers.length > 0 ? 'server' : 'none';
 }
 
-/** What the view shows of a site that was read: its files, a server's page, or why neither; `lookup` is the servers or an `error`, null while it runs. */
-export function siteState({ choice, root, built, lookup, live }) {
+/** What the view shows of a site that was read: its files, a server's page, `pictureSides`' pictures or why none; `lookup`: servers, `error` or null. */
+export function siteState({ choice, root, built, lookup, live, pictures = null }) {
   const source = siteSource({ choice, root, built, servers: lookup?.servers ?? null });
   if (source === 'files') return { state: root === null ? 'noSite' : 'files' };
+  const found = servedState({ source, choice, lookup, live });
+  return found.state !== 'server' && pictures?.state === 'pictures' ? { state: 'pictures', pictures: pictures.sides } : found;
+}
+
+function servedState({ source, choice, lookup, live }) {
   if (source === 'server' && !live) return { state: 'notLive' };
   if (lookup === null) return { state: 'findingServer' };
   if (lookup.error !== undefined) return { state: 'error', message: lookup.error };

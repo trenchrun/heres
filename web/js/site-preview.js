@@ -1,13 +1,15 @@
 /** The website preview's model: each side's version, its URLs and page addresses, where the site is, and the pages a selection affects. */
 
 import { sections } from './changes-scroll.js';
+import { pageKey } from './site-pictures.js';
 import { chosenRoot, offersServer, packagePath, serverKey } from './site-source.js';
 import { fill } from './words.js';
 
 export { chosenRoot };
 
 /** @typedef {import('./parse.js').Change} Change */
-/** @typedef {{ hash: string|null } | { origin: string }} Side   null hash: the working tree; origin: a server's */
+/** @typedef {{ hash: string|null } | { origin: string } | { pictures: string }} Side
+             null hash: the working tree; origin: a server's; pictures: the hash of the version whose pictures show */
 /** @typedef {{ before: Side|null, after: Side }} Sides */
 /** @typedef {'changed'|'new'|'removed'|'uses'} Reason */
 /** @typedef {{ path: string, address: string, reason: Reason }} Page   path: the repository path; address: as the preview loads it */
@@ -27,6 +29,7 @@ export const SITE_FOLDERS = ['', 'docs', 'public', 'site'];
 export const SITE_WIDTHS = { desktop: 1280, phone: 390 };
 
 const SCHEME = 'heres-site';
+const PICTURE_SCHEME = 'heres-picture';
 const INDEX = 'index.html';
 const PAGE = /\.html?$/i;
 // the most names a mentions request takes
@@ -51,6 +54,11 @@ export function previewSides(shown) {
   }
 }
 
+/** Whether a side shows a version's pictures. */
+export function isPicture(side) {
+  return side.pictures !== undefined;
+}
+
 /** The host of a side's site in a folder, at a working-tree generation; the format GitCore's SiteLocation parses. */
 export function siteHost(side, root, generation) {
   const version = side.hash ?? `w${generation}`;
@@ -58,9 +66,10 @@ export function siteHost(side, root, generation) {
   return `${version}.r${folder}`;
 }
 
-/** The URL a side loads an address at; a server's side takes no folder or generation. */
+/** The URL a side loads an address at; a server's side and a version's pictures take no folder or generation. */
 export function previewURL(side, root, address, generation) {
-  if (isServer(side)) return side.origin + address;
+  if (side.origin !== undefined) return side.origin + address;
+  if (isPicture(side)) return `${PICTURE_SCHEME}://${side.pictures}${address.split('#', 1)[0]}`;
   return `${SCHEME}://${siteHost(side, root, generation)}${address}`;
 }
 
@@ -157,9 +166,10 @@ export function affectedPages(changes, root, { first, second }) {
   return [...ordered(changed, root), ...ordered(uses, root)].map(({ path, reason }) => ({ path, address: pageAddress(path, root), reason }));
 }
 
-/** The address a selection opens at. */
-export function startAddress(pages, { current, lastViewed }) {
-  if (pages.length > 0) return pages[0].address;
+/** The address a selection opens at: of its changed pages, the first one with a picture in `pictures`, else the first. */
+export function startAddress(pages, { current, lastViewed, pictures = [] }) {
+  const pictured = new Set(pictures.map(({ address }) => pageKey(address)));
+  if (pages.length > 0) return (pages.find(({ address }) => pictured.has(pageKey(address))) ?? pages[0]).address;
   if (current !== null) return current;
   return typeof lastViewed === 'string' && lastViewed.startsWith('/') ? lastViewed : '/';
 }
@@ -174,10 +184,10 @@ export function previewLayout(value) {
   return value === 'single' ? 'single' : 'sideBySide';
 }
 
-/** The `preview` request's params: the sides' URLs, rectangles and visibility, and the width; none without sides or a site, none visible while covered. */
-export function framesRequest({ sides, root, addresses, generation, layout, shownSide, boxes, covered, width }) {
+/** The `preview` request's params: the sides' frames and the width; `missing` names the sides without their page's picture, loaded but not visible. */
+export function framesRequest({ sides, root, addresses, generation, layout, shownSide, boxes, covered, width, missing = [] }) {
   const siteWidth = SITE_WIDTHS[previewWidth(width)];
-  if (sides === null || (root === null && !isServer(sides.after))) return { frames: [], siteWidth };
+  if (sides === null || (root === null && sides.after.hash !== undefined)) return { frames: [], siteWidth };
   const single = previewLayout(layout) === 'single' && sides.before !== null;
   const shown = single ? shownSide : null;
   const names = sides.before === null ? ['after'] : ['before', 'after'];
@@ -192,7 +202,7 @@ export function framesRequest({ sides, root, addresses, generation, layout, show
       y,
       width: empty ? Math.max(box?.width ?? 0, 1) : box.width,
       height: empty ? Math.max(box?.height ?? 0, 1) : box.height,
-      visible: !covered && !empty && (shown === null || shown === side),
+      visible: !covered && !empty && !missing.includes(side) && (shown === null || shown === side),
     };
   });
   return { frames, siteWidth };
@@ -200,14 +210,8 @@ export function framesRequest({ sides, root, addresses, generation, layout, show
 
 /** The picker's entries: the affected pages, and the current address first when it names none of them; a null root matches a server's by address. */
 export function pickerEntries(pages, current, root) {
-  const served = root === null;
-  const shown = current === null ? null : (served ? servedPath(current) : addressPath(current, root));
-  const entries = pages.map((page) => ({
-    address: page.address,
-    label: addressLabel(page.address),
-    reason: page.reason,
-    current: shown !== null && (served ? servedPath(page.address) : page.path) === shown,
-  }));
+  const shown = current === null ? undefined : listedPage(pages, current, root);
+  const entries = pages.map((page) => ({ address: page.address, label: addressLabel(page.address), reason: page.reason, current: page === shown }));
   if (current === null || entries.some((entry) => entry.current)) return entries;
   return [{ address: current, label: addressLabel(current), reason: null, current: true }, ...entries];
 }
@@ -254,6 +258,17 @@ function missingServer(key) {
   return { kind: 'server', key, ...known };
 }
 
+// the listed page an address shows: a server's by its path and query, else by its path alone when the listed address has no query
+function listedPage(pages, current, root) {
+  if (root !== null) {
+    const path = addressPath(current, root);
+    return path === null ? undefined : pages.find((page) => page.path === path);
+  }
+  const query = (address) => address.split('#', 1)[0].split('?').slice(1).join('?');
+  const samePath = pages.filter(({ address }) => servedPath(address) === servedPath(current));
+  return samePath.find(({ address }) => query(address) === query(current)) ?? samePath.find(({ address }) => query(address) === '');
+}
+
 // an address's path decoded where it can be, without the trailing slash some servers add
 function servedPath(address) {
   const [path] = address.split(/[?#]/, 1);
@@ -277,10 +292,6 @@ function addressLabel(address) {
     decoded = path;
   }
   return decoded.slice(1) + rest;
-}
-
-function isServer(side) {
-  return side.origin !== undefined;
 }
 
 function indexPath(folder) {

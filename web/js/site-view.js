@@ -1,6 +1,7 @@
 /** The Website view: the picker of affected pages, the address, navigation, width, layout, comment and folder controls, a box per side, and the margin. */
 
-import { SITE_WIDTHS, framesRequest, pickerEntries, previewURL } from './site-preview.js';
+import { formatDate } from './format.js';
+import { SITE_WIDTHS, framesRequest, isPicture, pickerEntries, previewURL } from './site-preview.js';
 import { fill } from './words.js';
 
 const SIDES = ['before', 'after'];
@@ -25,6 +26,8 @@ export function createSiteView(root, handlers) {
   let drawn = null;
   // the folder menu's items last drawn, since drawing them again closes the open menu
   let drawnFolders = null;
+  // the picker's entries last drawn, for the same reason
+  let drawnPages = null;
   // each side's URL drawn, and its state from the last preview event for that URL
   const sideStates = { before: null, after: null };
 
@@ -44,10 +47,11 @@ export function createSiteView(root, handlers) {
   const shownSides = segmented(SIDES, (value) => onShownSide(value));
   const pin = element('button', 'site-pin');
   const comment = element('button', 'site-comment');
+  const showNowInstead = element('button', 'site-show-now');
   const folder = element('select', 'site-folder');
   const close = element('button', 'site-close', '×');
   const chrome = element('div', 'site-chrome');
-  chrome.append(picker, address, navigation, widths.node, layouts.node, shownSides.node, pin, comment, folder, close);
+  chrome.append(picker, address, navigation, widths.node, layouts.node, shownSides.node, pin, comment, showNowInstead, folder, close);
   const hint = element('div', 'site-hint');
   const sides = Object.fromEntries(SIDES.map((side) => [side, sideNode(side)]));
   const margin = element('div', 'site-margin');
@@ -56,8 +60,9 @@ export function createSiteView(root, handlers) {
   const missing = missingServer();
   const past = element('div', 'pane-message with-action');
   const pastText = element('div');
+  const pastPictures = element('div');
   const showNow = element('button');
-  past.append(pastText, showNow);
+  past.append(pastText, pastPictures, showNow);
   root.classList.add('site-view');
   root.replaceChildren(chrome, hint, message, missing.node, past, boxes);
 
@@ -71,9 +76,9 @@ export function createSiteView(root, handlers) {
   close.addEventListener('click', onClose);
   pin.addEventListener('click', onPin);
   comment.addEventListener('click', onComment);
-  showNow.addEventListener('click', onShowNow);
+  for (const button of [showNow, showNowInstead]) button.addEventListener('click', onShowNow);
   // the buttons take no focus, so the log keeps it
-  for (const button of [...commands, pin, comment, close, showNow, missing.copy, ...widths.buttons, ...layouts.buttons, ...shownSides.buttons]) {
+  for (const button of [...commands, pin, comment, close, showNow, showNowInstead, missing.copy, ...widths.buttons, ...layouts.buttons, ...shownSides.buttons]) {
     button.addEventListener('mousedown', (event) => event.preventDefault());
   }
 
@@ -91,7 +96,9 @@ export function createSiteView(root, handlers) {
     const label = element('div', 'site-side-label');
     const name = element('span');
     const server = element('span', 'site-side-server');
-    label.append(name, server);
+    const picture = element('span', 'site-side-picture');
+    const taken = element('span', 'site-side-taken');
+    label.append(name, server, picture, taken);
     const box = element('div', 'site-box');
     const url = element('div', 'site-box-url');
     const width = element('div', 'site-box-width');
@@ -100,7 +107,7 @@ export function createSiteView(root, handlers) {
     reload.addEventListener('click', () => onCommand('reload'));
     box.append(url, width, status, reload);
     node.append(label, box);
-    return { node, name, server, box, url, width, status, reload };
+    return { node, name, server, picture, taken, box, url, width, status, reload };
   }
 
   // the state without a running server: the servers launch.json names, its problem, and the sentence to copy for the agent
@@ -115,6 +122,7 @@ export function createSiteView(root, handlers) {
     const copy = element('button');
     const status = element('span', 'site-copy-status');
     status.setAttribute('role', 'status');
+    const pictures = element('div');
     // drawing the same texts again would drop a selection in them
     let shownKey = null;
     copy.addEventListener('click', async () => {
@@ -132,7 +140,7 @@ export function createSiteView(root, handlers) {
       }
     });
     ask.append(label, sentence, copy, status);
-    node.append(title, lines, problem, ask);
+    node.append(title, lines, problem, ask, pictures);
     return {
       node,
       copy,
@@ -143,7 +151,7 @@ export function createSiteView(root, handlers) {
           return;
         }
         const texts = shown.words.site;
-        const key = JSON.stringify([shown.servers, shown.problem, texts]);
+        const key = JSON.stringify([shown.servers, shown.problem, shown.takesPictures, texts]);
         if (key === shownKey) return;
         shownKey = key;
         title.textContent = texts.noServer;
@@ -154,6 +162,7 @@ export function createSiteView(root, handlers) {
         label.textContent = texts.askAgent;
         sentence.textContent = texts.startServer;
         copy.textContent = texts.copy;
+        pictures.textContent = picturesText(shown);
       },
     };
   }
@@ -170,12 +179,15 @@ export function createSiteView(root, handlers) {
     missing.show(state === 'noServer');
     past.hidden = state !== 'notLive';
     pastText.textContent = texts.notLive;
-    showNow.textContent = texts.showNow;
+    pastPictures.textContent = picturesText(shown);
+    showNow.textContent = showNowInstead.textContent = texts.showNow;
+    showNowInstead.hidden = !live || !shown.offersNow;
     for (const node of [picker, address, navigation, widths.node]) node.hidden = !live;
-    layouts.node.hidden = !live || shown.server !== null;
+    layouts.node.hidden = !live || (shown.server !== null && shown.sides.before === null);
     boxes.hidden = !live;
     for (const button of commands) button.title = texts[button.dataset.command];
     for (const button of commands) button.setAttribute('aria-label', button.title);
+    for (const button of commands) button.disabled = button.dataset.command === 'reload' && live && isPicture(shown.sides.after);
     close.title = texts.close;
     close.setAttribute('aria-label', texts.close);
     picker.setAttribute('aria-label', texts.page);
@@ -224,8 +236,7 @@ export function createSiteView(root, handlers) {
   function showPages() {
     const { sides: versions, root: folderPath, addresses, generation, pages, current, words } = shown;
     const texts = words.site;
-    const entries = pickerEntries(pages, current, folderPath);
-    picker.replaceChildren(...entries.map((entry) => new Option(pickerText(entry, texts), entry.address, false, entry.current)));
+    showPicker(pickerEntries(pages, current, folderPath), texts);
     address.textContent = current;
     address.title = shown.title === null ? current : `${shown.title}\n${current}`;
     const single = shown.layout === 'single' && versions.before !== null;
@@ -234,20 +245,55 @@ export function createSiteView(root, handlers) {
       const version = versions[side];
       node.node.hidden = (single && shown.shownSide !== side) || (shown.server !== null && version === null);
       node.name.textContent = texts[side];
-      node.server.textContent = shown.server === null ? '' : serverLabel(shown.server, texts);
+      node.server.textContent = version?.origin === undefined ? '' : serverLabel(shown.server, texts);
+      showTaken(node, shown.pictures[side]?.picture ?? null, texts);
       if (version === null) {
         sideStates[side] = null;
-        Object.assign(node.url, { textContent: texts.noBefore, title: '' });
+        Object.assign(node.url, { textContent: shown.lacksEarlier ? texts.noPicturesBefore : texts.noBefore, title: '' });
         node.width.textContent = '';
-        showStatus(node, null, texts);
+        if (shown.lacksEarlier) showMissing(node, null);
+        else showStatus(node, null, texts);
         continue;
       }
       const url = previewURL(version, folderPath, addresses[side], generation);
       if (sideStates[side]?.url !== url) sideStates[side] = { url, address: addresses[side], state: 'loading', message: null };
+      if (isMissing(side)) {
+        Object.assign(node.url, { textContent: texts.noPicture, title: url });
+        node.width.textContent = '';
+        showMissing(node, shown.pictures[side].failure);
+        continue;
+      }
       Object.assign(node.url, { textContent: url, title: url });
       node.width.textContent = fill(texts.boxWidth, { width: SITE_WIDTHS[shown.width] });
       showStatus(node, sideStates[side], texts);
     }
+  }
+
+  // whether a side shows a version's pictures and the version has none of the side's page
+  function isMissing(side) {
+    return shown.pictures?.[side]?.picture === null;
+  }
+
+  function showPicker(entries, texts) {
+    const key = JSON.stringify(entries);
+    if (drawnPages !== null && drawnPages.key === key && drawnPages.texts === texts) return;
+    drawnPages = { key, texts };
+    picker.replaceChildren(...entries.map((entry) => new Option(pickerText(entry, texts), entry.address, false, entry.current)));
+  }
+
+  function showTaken(node, picture, texts) {
+    node.picture.hidden = node.taken.hidden = picture === null;
+    if (picture === null) return;
+    const cut = picture.cut.includes(SITE_WIDTHS[shown.width]);
+    node.picture.textContent = texts.picture;
+    node.taken.textContent = node.taken.title = [formatDate(picture.takenAt, Date.now()), ...(cut ? [texts.pictureCut] : [])].join(' · ');
+  }
+
+  function showMissing(node, failure) {
+    node.box.dataset.state = 'missing';
+    node.status.textContent = failure ?? '';
+    node.status.hidden = failure === null;
+    node.reload.hidden = true;
   }
 
   function showStatus(node, side, texts) {
@@ -288,7 +334,8 @@ export function createSiteView(root, handlers) {
     lastWidth = shown.width;
     const live = shown.state === 'shown';
     const covered = document.querySelector(':popover-open, dialog[open]') !== null;
-    const params = live ? framesRequest({ ...shown, boxes: rectangles(), covered }) : framesRequest({ sides: null, width: lastWidth });
+    const missing = SIDES.filter(isMissing);
+    const params = live ? framesRequest({ ...shown, boxes: rectangles(), covered, missing }) : framesRequest({ sides: null, width: lastWidth });
     const key = JSON.stringify([params, shown.pick]);
     if (!again && key === reported) return;
     reported = key;
@@ -305,7 +352,7 @@ export function createSiteView(root, handlers) {
     setSideState(side, { state, message: text }) {
       if (sideStates[side] === null) return;
       sideStates[side] = { ...sideStates[side], state, message: text };
-      if (shown?.state === 'shown') showStatus(sides[side], sideStates[side], shown.words.site);
+      if (shown?.state === 'shown' && !isMissing(side)) showStatus(sides[side], sideStates[side], shown.words.site);
     },
     /** Closes the view, reporting no frames. */
     hide() {
@@ -326,12 +373,17 @@ export function createSiteView(root, handlers) {
   };
 }
 
+// when Heres takes pictures of a server's site, or where to have it take them
+function picturesText({ takesPictures, words }) {
+  return takesPictures ? words.site.picturesOn : words.site.picturesOff;
+}
+
 // the one text of a state, null for a state with controls of its own
 function messageText({ state, phase, message, chosen, problem, words }) {
   const texts = words.site;
   if (state === 'noServer' || state === 'notLive') return null;
   if (state === 'none') return texts.none;
-  if (state === 'loading') return phase === 'pages' ? texts.readingPages : texts.readingRoot;
+  if (state === 'loading') return { root: texts.readingRoot, pages: texts.readingPages, pictures: texts.readingPictures }[phase];
   if (state === 'findingServer') return texts.findingServer;
   if (state === 'error') return message;
   let looked = texts.looked;

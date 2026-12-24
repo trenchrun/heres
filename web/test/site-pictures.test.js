@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseFiles, parsePictures, pictureSides, picturedPages, viewedPages, wantedPages } from '../js/site-pictures.js';
+import { parseFiles, parsePictures, pictureAt, pictureSides, picturedPages, viewedPages, wantedPages } from '../js/site-pictures.js';
 import { pageFolders, routeAddresses } from '../js/site-routes.js';
 import { parseLog } from '../js/parse.js';
 import { loadFixtures, recorded } from './helpers.js';
@@ -147,6 +147,32 @@ test('picturedPages lists a page pictured on both sides once', () => {
   assert.deepEqual(picturedPages([], pictures('/', '/about'), pictures('/about')), [unchanged('/'), unchanged('/about')]);
 });
 
+test('picturedPages lists a page once whether or not a slash ends its path', () => {
+  const changed = [page('/pricing')];
+
+  assert.deepEqual(picturedPages(changed, pictures('/pricing/', '/about/'), pictures('/about')), [...changed, unchanged('/about/')]);
+});
+
 test('picturedPages keeps a changed page without a picture', () => {
   assert.deepEqual(picturedPages([page('/pricing')], [], []), [page('/pricing')]);
+});
+
+for (const [name, address, taken] of [
+  ['its address', '/about', '/about'],
+  ['its address with a fragment', '/about#team', '/about'],
+  ['the address a redirect ended at', '/pricing', '/pricing/'],
+  ['its query', '/search?q=cat', '/search?q=cat'],
+]) {
+  test(`pictureAt finds a page's picture by ${name}`, () => {
+    const kept = pictures('/', '/about', '/pricing/', '/search?q=dog', '/search?q=cat');
+
+    assert.deepEqual(pictureAt(address, kept, new Map([[address, 'It took too long.']])), { picture: kept.find((picture) => picture.address === taken), failure: null });
+  });
+}
+
+test('pictureAt gives why a page without a picture has none, when taking it failed', () => {
+  const failures = new Map([['/about', 'The page took too long to load.']]);
+
+  assert.deepEqual(pictureAt('/about/#team', pictures('/'), failures), { picture: null, failure: 'The page took too long to load.' });
+  assert.deepEqual(pictureAt('/contact', pictures('/'), failures), { picture: null, failure: null });
 });

@@ -5508,8 +5508,14 @@ body:has(.comment-editor .comment-input:not(:placeholder-shown)) .unit-change {
   max-width: 12rem;
 }
 
+.site-navigation button:disabled {
+  color: var(--fg-dim);
+  opacity: 0.5;
+}
+
 .site-pin,
-.site-comment {
+.site-comment,
+.site-show-now {
   flex: none;
   padding: 1px 8px;
   border: 1px solid var(--border);
@@ -5620,15 +5626,29 @@ body:has(.comment-editor .comment-input:not(:placeholder-shown)) .unit-change {
 
 .site-side-label {
   flex: none;
+  overflow: hidden;
   color: var(--fg-dim);
   font-size: 11px;
   font-weight: 600;
+  text-overflow: ellipsis;
   text-transform: uppercase;
+  white-space: nowrap;
 }
 
-.site-side-server {
+.site-side-server,
+.site-side-taken {
   margin-left: 6px;
   font-weight: 400;
+  text-transform: none;
+}
+
+/* the mark of a side that shows a picture taken earlier, not a page */
+.site-side-picture {
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: 7px;
+  background: var(--ref-changes-bg);
+  color: var(--ref-changes);
   text-transform: none;
 }
 
@@ -5654,6 +5674,10 @@ body:has(.comment-editor .comment-input:not(:placeholder-shown)) .unit-change {
   color: var(--fg);
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 11px;
+}
+
+.site-box[data-state='missing'] .site-box-url {
+  font: inherit;
 }
 
 .site-box[data-state='failed'] .site-box-status,

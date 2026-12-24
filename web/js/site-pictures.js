@@ -59,9 +59,27 @@ export function pictureSides({ live, sides, before, after }) {
 
 /** The picker's pages: the changed ones, then the others with a picture on either side, '/' first. */
 export function picturedPages(pages, before, after) {
-  const changed = new Set(pages.map(({ address }) => address));
-  const others = new Set([...before, ...after].map(({ address }) => address).filter((address) => !changed.has(address)));
-  return [...pages, ...[...others].sort().map((address) => ({ path: null, address, reason: null }))];
+  const changed = new Set(pages.map(({ address }) => pageKey(address)));
+  const others = new Map();
+  for (const { address } of [...before, ...after]) {
+    const key = pageKey(address);
+    if (!changed.has(key) && !others.has(key)) others.set(key, address);
+  }
+  return [...pages, ...[...others.values()].sort().map((address) => ({ path: null, address, reason: null }))];
+}
+
+/** A version's picture of the page at an address, and why it has none when taking it failed; `failures` are the messages by address. */
+export function pictureAt(address, pictures, failures) {
+  const key = pageKey(address);
+  const picture = pictures.find((candidate) => pageKey(candidate.address) === key) ?? null;
+  const failed = picture === null ? [...failures].find(([page]) => pageKey(page) === key) : undefined;
+  return { picture, failure: failed?.[1] ?? null };
+}
+
+/** What two addresses of one page share: a server may add or drop the slash that ends a path. */
+export function pageKey(address) {
+  const [path, ...query] = withoutFragment(address).split('?');
+  return [path.length > 1 && path.endsWith('/') ? path.slice(0, -1) : path, ...query].join('?');
 }
 
 // a stored list of addresses, with anything else as an empty one
@@ -71,12 +89,6 @@ function addressList(value) {
 
 function isAddress(value) {
   return typeof value === 'string' && value.startsWith('/');
-}
-
-// what two addresses of one page share: a server may add or drop the slash that ends a path
-function pageKey(address) {
-  const [path, ...query] = withoutFragment(address).split('?');
-  return [path.length > 1 && path.endsWith('/') ? path.slice(0, -1) : path, ...query].join('?');
 }
 
 function withoutFragment(address) {

@@ -86,6 +86,7 @@ import {
   entriesPaths,
   firstNames,
   folderMenu,
+  isPicture,
   offersPreview,
   pageAddress,
   parseEntries,
@@ -124,7 +125,7 @@ import {
   siteSource,
   siteState,
 } from './site-source.js';
-import { parseFiles, parsePictures, viewedPages, wantedPages } from './site-pictures.js';
+import { parseFiles, parsePictures, pictureAt, pictureSides, picturedPages, viewedPages, wantedPages } from './site-pictures.js';
 import { pageFolders, routeAddresses, routePages } from './site-routes.js';
 import { createSiteView } from './site-view.js';
 import { actionStates, autoFetchNotice, fetchNotice, getLatestNotice, pullBlocker, pullNotice, pullsAfterFetch, trackingState } from './sync.js';
@@ -215,6 +216,7 @@ const COMBINED = 'combined:';
 const SITE_CACHE_SIZE = 50;
 const NO_PACKAGE = { built: false, framework: null };
 const SITE_SIDES = ['before', 'after'];
+const NO_LOADS = { before: null, after: null };
 // how often the Website view looks for a server while none runs
 const SERVER_LOOKUP_MS = 2000;
 // how long after a reload for a change the server is looked up again, in case the change restarted it
@@ -590,12 +592,13 @@ const state = {
     shownSide: 'after',
     width: 'desktop',
     layout: 'sideBySide',
-    // the folder or server chosen for the repository; what the view shows, the source whose start page it opened and the server's origin it
-    // loads; the last lookup of the servers, by its reply or its `error`, and the one running; After's page, and its last reload for a change
-    // with the server's processes then, until a lookup due after it compares them
+    // the folder or server chosen for the repository; what the view shows, the source whose start page it opened, what each side of a server's
+    // site loads and the server's origin; the last lookup of the servers, by its reply or its `error`, and the one running; After's page, and
+    // its last reload for a change with the server's processes then, until a lookup due after it compares them
     choice: { kind: 'automatic' },
     shown: null,
     opened: null,
+    loads: NO_LOADS,
     origin: null,
     lookup: null,
     finding: null,
@@ -616,9 +619,9 @@ const state = {
     reveal: null,
     margin: null,
   },
-  // the pictures kept of each version read, and why each page's failed in this window, by version and address; the site's choice the running
-  // plan was made for, and why the last check stopped early
-  pictures: { kept: new Map(), failed: new Map(), choice: null, problem: null },
+  // the pictures kept of each version read, the versions being read for the view, and why each page's failed in this window, by version and
+  // address; the site's choice the running plan was made for, and why the last check stopped early
+  pictures: { kept: new Map(), reading: new Set(), failed: new Map(), choice: null, problem: null },
 };
 // each place's site read at a commit, by place and choice; the working tree's are read each time
 const siteCache = new Map();
@@ -1004,6 +1007,7 @@ function applyTools(modeTools) {
   if (!shown.websiteToggle) closeSite();
   showWebsiteToggle();
   if (isActive(before, 'sitePreview') !== active('sitePreview')) followSiteTool();
+  if (isActive(before, 'sitePictures') !== active('sitePictures')) showSite();
   timeline.setOpenFolders(shown.openFolders);
   followHeadToggle.hidden = !shown.laneGraphControls;
   search.hidden = !shown.laneGraphControls;
@@ -4053,6 +4057,7 @@ function closeSite() {
     request: null,
     shown: null,
     opened: null,
+    loads: NO_LOADS,
     origin: null,
     lookup: null,
     finding: null,
@@ -4126,15 +4131,15 @@ function openAt(found) {
   let start = asked === null ? null : askedAddress(asked, found);
   if (asked !== null && start === null) {
     const { notInFolder, notOnServer } = state.words.site;
-    showNotice(found.server === null ? fill(notInFolder, { file: asked, folder: found.root }) : fill(notOnServer, { file: asked }));
+    showNotice(found.root === null ? fill(notOnServer, { file: asked }) : fill(notInFolder, { file: asked, folder: found.root }));
   }
-  start ??= startAddress(found.pages, { current: view.current.after, lastViewed: view.lastPage });
+  start ??= startAddress(found.changed, { current: view.current.after, lastViewed: view.lastPage, pictures: found.pictured });
   Object.assign(view, { addresses: { before: start, after: start }, current: { before: start, after: start }, title: null, shownSide: 'after' });
 }
 
 // a file's address: a listed page's, else its path in the site's folder; null when neither tells it
-function askedAddress(file, { server, root, pages }) {
-  const folder = server === null ? root : state.site.read.root;
+function askedAddress(file, { root, pages }) {
+  const folder = root ?? state.site.read.root;
   return pages.find(({ path }) => path === file)?.address ?? (folder === null ? null : pageAddress(file, folder));
 }
 
@@ -4297,9 +4302,10 @@ async function lookUpServers(choice) {
   return { ...found, project: read === null ? null : { folder, ...read } };
 }
 
-// looks for a server again after a while when the view shows that none runs, resting while the page is hidden
+// looks for a server again after a while when the view shows that none runs, or pictures in its place, resting while the page is hidden
 function pollServers() {
-  if (state.site.shown?.state !== 'noServer') {
+  const { shown } = state.site;
+  if (shown?.state !== 'noServer' && shown?.awaitsServer !== true) {
     clearTimeout(serverTimer);
     serverTimer = null;
     return;
@@ -4385,7 +4391,40 @@ async function isStillNewest(hash) {
 async function loadPictures(hash) {
   const pictures = parsePictures(await bridge.request('sitePictures', { hash }));
   state.pictures.kept.set(hash, pictures);
+  showSite();
   return pictures;
+}
+
+// the versions whose pictures the Website view may show: its sides' while Version pictures is on, unless the site shows from files
+function pictureVersions() {
+  const { open, read, choice } = state.site;
+  if (!open || !takesPictures() || read?.state !== 'read') return [];
+  if (siteSource({ choice, root: read.root, built: read.project.built, servers: null }) === 'files') return [];
+  return Object.values(read.sides).map((side) => side?.hash ?? null).filter((hash) => hash !== null);
+}
+
+// reads a version's pictures for the view; one whose read fails keeps those it had, or shows as having none
+async function readPictures(hash) {
+  const { kept, reading } = state.pictures;
+  if (reading.has(hash)) return;
+  reading.add(hash);
+  try {
+    await loadPictures(hash);
+  } catch (error) {
+    kept.set(hash, kept.get(hash) ?? []);
+    showNotice(fill(state.words.site.picturesUnread, { error: error.message }), { failure: true });
+    showSite();
+  } finally {
+    reading.delete(hash);
+  }
+}
+
+// another window may have kept pictures while this worktree wasn't shown; the shown sides' stay until they are read again
+function rereadPictures() {
+  const { kept } = state.pictures;
+  const shown = pictureVersions();
+  for (const hash of [...kept.keys()]) if (!shown.includes(hash)) kept.delete(hash);
+  shown.forEach(readPictures);
 }
 
 async function pictureKept(hash, address) {
@@ -4396,6 +4435,7 @@ async function pictureKept(hash, address) {
   } catch {
     // read again when they are next needed
     kept.delete(hash);
+    showSite();
   }
 }
 
@@ -4403,23 +4443,54 @@ function pictureFailed(hash, address, message) {
   const { failed } = state.pictures;
   if (!failed.has(hash)) failed.set(hash, new Map());
   failed.get(hash).set(address, message);
+  showSite();
 }
 
-// what the Website view shows of the site read: its files, a server's page, or why neither
+// what the Website view shows of the site read: its files, a server's page, versions' pictures, or why none; `changed` are the changed pages, and
+// `pictured` the pictures of the sides that show them
 function siteShown() {
-  const { read, lookup, choice } = state.site;
+  const { read, lookup, choice, opened } = state.site;
   if (read?.state !== 'read') return { ...(read ?? { state: 'loading', phase: 'root' }), folders: [] };
   const { root, sizes, sides, project } = read;
   const { built } = project;
   const source = siteSource({ choice: { kind: 'automatic' }, root: detectRoot(sizes), built, servers: lookup?.servers ?? null });
   const servers = lookup?.servers ?? [];
   const common = { folders: folderMenu(sizes, choice, { servers, source }), servers, problem: lookup?.problem ?? null };
-  const { server = null, ...found } = siteState({ choice, root, built, lookup, live: isLive(read.shown, newestVersion()) });
-  if (found.state === 'files') return { ...common, state: 'shown', server, sides, root, pages: read.pages };
-  if (found.state !== 'server') return { ...common, ...found };
-  const { folder, framework } = lookup.project ?? project;
-  const pages = routePages(read.changes, folder, framework);
-  return { ...common, state: 'shown', server, sides: { before: null, after: { origin: server.origin } }, root: null, pages };
+  const live = isLive(read.shown, newestVersion());
+  const kept = Object.fromEntries(SITE_SIDES.map((side) => [side, takesPictures() ? (state.pictures.kept.get(sides[side]?.hash) ?? []) : []]));
+  const { server = null, pictures = null, ...found } = siteState({
+    choice, root, built, lookup, live, pictures: pictureSides({ live: false, sides, ...kept }),
+  });
+  if (found.state === 'files') return { ...common, state: 'shown', server, sides, root, pages: read.pages, changed: read.pages, pictured: [] };
+  // the start page depends on the pictures, which come at once
+  if (opened === null && pictureVersions().some((hash) => !state.pictures.kept.has(hash))) return { ...common, state: 'loading', phase: 'pictures' };
+  if (server === null && pictures === null) return { ...common, ...found };
+  const shownSides = pictures ?? pictureSides({ live: true, sides: { ...sides, after: { origin: server.origin } }, ...kept }).sides;
+  const [before, after] = SITE_SIDES.map((side) => (shownSides[side] !== null && isPicture(shownSides[side]) ? kept[side] : []));
+  const { folder, framework } = lookup?.project ?? project;
+  const changed = routePages(read.changes, folder, framework);
+  return {
+    ...common,
+    state: 'shown',
+    server,
+    sides: shownSides,
+    root: null,
+    pages: picturedPages(changed, before, after),
+    changed,
+    pictured: [...before, ...after],
+    lacksEarlier: sides.before !== null && shownSides.before === null,
+    offersNow: !live,
+    awaitsServer: server === null && live && lookup !== null && lookup.error === undefined,
+  };
+}
+
+// a picture side's picture of the page it's at, or why it has none; null for any other side
+function sidePicture(side) {
+  const { shown, current, addresses } = state.site;
+  const version = shown.sides?.[side] ?? null;
+  if (version === null || !isPicture(version)) return null;
+  const { kept, failed } = state.pictures;
+  return pictureAt(current[side] ?? addresses[side], kept.get(version.pictures), failed.get(version.pictures) ?? new Map());
 }
 
 function cacheSite(key, found) {
@@ -4433,11 +4504,14 @@ function showSite() {
   const view = state.site;
   showWebsiteLine();
   if (!view.open) return;
+  for (const hash of pictureVersions()) if (!state.pictures.kept.has(hash)) readPictures(hash);
   view.shown = siteShown();
   startSite(view.shown);
   pollServers();
   site.show({
     ...view.shown,
+    pictures: Object.fromEntries(SITE_SIDES.map((side) => [side, sidePicture(side)])),
+    takesPictures: takesPictures(),
     chosen: view.choice.kind === 'folder' ? view.choice.folder : null,
     addresses: view.addresses,
     generation: view.generation,
@@ -4455,26 +4529,32 @@ function showSite() {
   sendPins();
 }
 
-// opens the start page once per place, choice and source; a server's page that shows again, or at another address, stays where it was
+// opens the start page once per place, choice and source, a server's page and versions' pictures being one; a side of them that shows again, or
+// something else than before, shows the page After was at
 function startSite(shown) {
   const view = state.site;
   if (shown.state !== 'shown') {
-    Object.assign(view, { origin: null, reloaded: null });
+    Object.assign(view, { loads: NO_LOADS, origin: null, reloaded: null });
     return;
   }
-  const source = shown.server === null ? 'files' : 'server';
+  const source = shown.root === null ? 'server' : 'files';
   const origin = shown.server?.origin ?? null;
+  const loads = Object.fromEntries(SITE_SIDES.map((side) => [side, JSON.stringify(shown.sides[side])]));
   if (view.opened !== source) {
     view.opened = source;
-    // a server's page has no file, and no Before
+    // neither a server's page nor a picture has a file
     if (source === 'server') Object.assign(view, { files: { before: null, after: null }, selections: { before: null, after: null } });
     openAt(shown);
-  } else if (origin !== null && origin !== view.origin) {
-    view.addresses = { ...view.addresses, after: view.current.after ?? view.addresses.after };
+  } else if (source === 'server') {
+    const address = view.current.after ?? view.addresses.after;
+    for (const side of SITE_SIDES) {
+      if (loads[side] === view.loads[side]) continue;
+      Object.assign(view, { addresses: { ...view.addresses, [side]: address }, current: { ...view.current, [side]: address } });
+    }
   }
   // another server's page loads from it, with nothing to compare
   if (origin !== view.origin) view.reloaded = null;
-  view.origin = origin;
+  Object.assign(view, { loads, origin });
 }
 
 // each side's cards and editor in margin order while the window has a review, an editor, pin mode or a comment being made, else null; the same
@@ -4666,7 +4746,7 @@ function previewEvent({ side, state: sideState, address, title, message, file, u
   if (!view.open || !SITE_SIDES.includes(side)) return;
   site.setSideState(side, { state: sideState, message });
   if (side === 'after') view.page = pageAfter(view.page, { state: sideState, updatesItself: updatesItself === true }, Date.now());
-  if (sideState === 'failed' && view.shown?.server != null) findServers();
+  if (side === 'after' && sideState === 'failed' && view.shown?.server != null) findServers();
   if (sideState !== 'loaded' || typeof address !== 'string') return;
   view.current = { ...view.current, [side]: address };
   view.files = { ...view.files, [side]: typeof file === 'string' ? file : null };
@@ -4924,6 +5004,7 @@ bridge.onEvent((event) => {
     site.report();
     showAgain();
     findServers();
+    rereadPictures();
   }
   if (event.type === 'workingTree' && state.ready) {
     loadUncommitted();
