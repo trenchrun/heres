@@ -12,7 +12,8 @@ public enum BridgeRequest: Sendable, Equatable {
     case switchBranch(SwitchRequest), createBranch(name: RefName, start: CommitHash), mode, setTool(String, on: Bool)
     case keptVersions, setKeptVersions(on: Bool), versionNotes(VersionNotesRequest)
     case preview(PreviewRequest), previewCommand(PreviewCommand), chooseSiteFolder, previewPinMode(Bool), previewPins(PreviewPinsRequest), servers
-    case sitePictures(CommitHash), screenshot(ScreenshotRequest), discardScreenshots([String]), copyScreenshots([String])
+    case sitePictures(CommitHash), takeSitePicture(CommitHash, origin: ServerOrigin, address: String), keepSitePicture(id: String)
+    case screenshot(ScreenshotRequest), discardScreenshots([String]), copyScreenshots([String])
     case importPicture(Data), choosePicture, markPicture(path: String, rect: PictureRect)
     case getBack(GetBackRequest, label: String), undoGetBack(id: String), saveCopy(commit: CommitHash, file: RepoPath?, name: String), revealSaved(id: String)
     case pdf(at: CommitHash?, path: RepoPath), pdfPage(at: CommitHash?, path: RepoPath, page: Int, width: Int)
@@ -217,6 +218,12 @@ public enum BridgeRequest: Sendable, Equatable {
         case "sitePictures":
             try params.rejectingUnknownKeys(["hash"])
             return .sitePictures(try params.hash("hash"))
+        case "takeSitePicture":
+            try params.rejectingUnknownKeys(["hash", "origin", "address"])
+            return .takeSitePicture(try params.fullLengthHash("hash"), origin: try params.origin("origin"), address: try params.address("address"))
+        case "keepSitePicture":
+            try params.rejectingUnknownKeys(["id"])
+            return .keepSitePicture(id: try params.string("id"))
         case "previewPinMode":
             try params.rejectingUnknownKeys(["on"])
             return .previewPinMode(try params.bool("on"))
@@ -815,11 +822,27 @@ struct Params {
         let site = try prefixingFields { () throws(GitError) -> PreviewSite in
             raw.hasPrefix(prefix) ? .files(try SiteLocation(host: String(host))) : .server(try ServerOrigin(String(raw[..<host.endIndex])))
         }
+        try checkAddress(address, name)
+        return (site, address)
+    }
+
+    func origin(_ name: String) throws(GitError) -> ServerOrigin {
+        let raw = try string(name)
+        return try Self.naming(field(name)) { () throws(GitError) in try ServerOrigin(raw) }
+    }
+
+    /// A page's address on its site: a path from `/`, with its query and fragment.
+    func address(_ name: String) throws(GitError) -> String {
+        let address = try string(name)
+        try checkAddress(address, name)
+        return address
+    }
+
+    private func checkAddress(_ address: String, _ name: String) throws(GitError) {
         guard address.hasPrefix("/") else { throw .invalidRequest(field: field(name), reason: "expected an address starting with /") }
         guard address.count <= BridgeRequest.previewAddressLimit else {
             throw .invalidRequest(field: field(name), reason: "has an address over 4,096 characters")
         }
-        return (site, address)
     }
 
     func optionalObject(_ name: String) throws(GitError) -> [String: JSONValue]? {

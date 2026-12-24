@@ -288,6 +288,16 @@ final class SitePreview {
     }
 }
 
+extension PreviewPolicy.Target {
+    @MainActor init(_ action: WKNavigationAction) {
+        self = switch action.targetFrame?.isMainFrame {
+        case nil: .newWindow
+        case true?: .mainFrame
+        case false?: .childFrame
+        }
+    }
+}
+
 // a side's pin mode, pins, and the key of a pin to reveal once its page has loaded
 private struct SideMarks {
     var pinMode = false
@@ -373,11 +383,7 @@ private final class PreviewPane: NSObject, WKNavigationDelegate, WKUIDelegate, W
         _ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void
     ) {
         guard let url = navigationAction.request.url, !navigationAction.shouldPerformDownload else { return decisionHandler(.cancel) }
-        let target: PreviewPolicy.Target = switch navigationAction.targetFrame?.isMainFrame {
-        case nil: .newWindow
-        case true?: .mainFrame
-        case false?: .childFrame
-        }
+        let target = PreviewPolicy.Target(navigationAction)
         let allowed = decide(url, target: target, clicked: navigationAction.navigationType == .linkActivated)
         if allowed, target == .mainFrame {
             started = url

@@ -53,6 +53,7 @@ import {
   statusCount,
 } from './parse.js';
 import { addedPicture, editorDiscards, markBox, needsOutline, withMark, withOutline } from './pictures.js';
+import { pictureRunner } from './picture-run.js';
 import { createDropOverlay, createPictureMarker, pictureAlt } from './pictures-view.js';
 import { rangeSummary, rangeToggle } from './range.js';
 import {
@@ -123,7 +124,8 @@ import {
   siteSource,
   siteState,
 } from './site-source.js';
-import { routePages } from './site-routes.js';
+import { parseFiles, parsePictures, viewedPages, wantedPages } from './site-pictures.js';
+import { pageFolders, routeAddresses, routePages } from './site-routes.js';
 import { createSiteView } from './site-view.js';
 import { actionStates, autoFetchNotice, fetchNotice, getLatestNotice, pullBlocker, pullNotice, pullsAfterFetch, trackingState } from './sync.js';
 import { createSyncView } from './sync-view.js';
@@ -600,6 +602,8 @@ const state = {
     page: NO_PAGE,
     reloaded: null,
     lastPage: null,
+    // the last addresses viewed in the live preview, as stored
+    viewed: [],
     // each side's served file, latest selection, pins found and last pins sent; how many selections came, pin mode, whether a comment is
     // being made, the comment whose pin waits to be revealed, and the margin last drawn
     files: { before: null, after: null },
@@ -612,10 +616,15 @@ const state = {
     reveal: null,
     margin: null,
   },
+  // the pictures kept of each version read, and why each page's failed in this window, by version and address; the site's choice the running
+  // plan was made for, and why the last check stopped early
+  pictures: { kept: new Map(), failed: new Map(), choice: null, problem: null },
 };
 // each place's site read at a commit, by place and choice; the working tree's are read each time
 const siteCache = new Map();
 let siteReads = 0;
+// the site and changes of the last version whose pictures were planned
+let picturedSite = null;
 let serverTimer = null;
 let shareTimer;
 let statusTimer = null;
@@ -658,14 +667,7 @@ const fetchKept = latest(async () => parseKeptState(await bridge.request('keptVe
 const fetchMarks = latest(async () => parseMarks(await bridge.request('versionNoteMarks')));
 const sendSelection = latest((report) => bridge.request('setSelection', report));
 const shareReview = latest((params) => bridge.request('setReview', params));
-// the uncommitted changes against HEAD, or against the version Heres `kept`, which they're counted against
-const fetchUncommitted = latest(async (kept) => {
-  const reply = await bridge.request('uncommitted', kept === null ? {} : { base: kept.hash });
-  const parsed = parseUncommitted(reply);
-  const count = kept === null ? statusCount(reply) : parsed.changes.length;
-  const key = [kept?.hash ?? '', reply.head, reply.status, reply.diffIndex, reply.treeDiff ?? '', reply.keptUntracked ?? ''].join('\0');
-  return { ...parsed, count, kept, key };
-});
+const fetchUncommitted = latest(readUncommitted);
 // a range's combined changes: between its ends, or from its base to the working tree
 const fetchRange = latest(async ({ base, head }) => {
   if (head !== null) return { changes: parseChanges(await bridge.request('changes', { hash: head, parent: base })), key: `${base} ${head}` };
@@ -673,6 +675,23 @@ const fetchRange = latest(async ({ base, head }) => {
   return { ...parseUncommitted(reply), key: [reply.head, reply.status, reply.diffIndex, reply.treeDiff, reply.keptUntracked].join('\0') };
 });
 const fetchDiff = latest(diffOf);
+// one run at a time for the page, started by `checkPictures`
+const pictureRuns = pictureRunner({
+  request: (kind, params) => bridge.request(kind, params),
+  plan: planPictures,
+  isCurrent: isStillNewest,
+  onKept: pictureKept,
+  onFailed: pictureFailed,
+});
+
+// the uncommitted changes against HEAD, or against the version Heres `kept`, which they're counted against
+async function readUncommitted(kept) {
+  const reply = await bridge.request('uncommitted', kept === null ? {} : { base: kept.hash });
+  const parsed = parseUncommitted(reply);
+  const count = kept === null ? statusCount(reply) : parsed.changes.length;
+  const key = [kept?.hash ?? '', reply.head, reply.status, reply.diffIndex, reply.treeDiff ?? '', reply.keptUntracked ?? ''].join('\0');
+  return { ...parsed, count, kept, key };
+}
 
 // the diffs of changes in the working tree compare it with `parent`: HEAD, "empty" or a range's base
 // a file shown by its view, `kind` the kind whose view is on, loads its whole-file patch for a document, or its sides' content for an image
@@ -1023,6 +1042,7 @@ function applyTools(modeTools) {
     load();
   }
   applyOffered();
+  checkPictures();
 }
 
 // shows the log or, while it's chosen, the timeline in the log pane's place; true when that changed
@@ -1241,6 +1261,7 @@ async function load(full = null) {
   }
   finishAction(true);
   showSync();
+  checkPictures();
   if (state.target !== null) navigate();
   if (!state.autoFetchTaken) fetchOnOpen();
 }
@@ -1284,6 +1305,11 @@ function readVersions(reply) {
 function unsavedVersion() {
   if (!versionsShown() || state.refs === null) return null;
   return unsavedBase(state.versions, { folder: state.root, head: state.refs.head.hash, history: state.history });
+}
+
+// whether the loaded unsaved changes compare with the version they should
+function comparesWithNewest() {
+  return (unsavedVersion()?.hash ?? null) === (state.uncommitted?.kept?.hash ?? null);
 }
 
 // asks whether the repository keeps versions while Heres' versions is on, showing a recording failure as a notice until it clears
@@ -1335,7 +1361,7 @@ function showHistory(history) {
   Object.assign(state, { ...loaded, versions, scope: history.scope, loggedRange: history.range });
   state.worktrees = history.worktrees;
   // the folder's unsaved changes compare with its newest version on HEAD, which this load may have changed
-  if ((unsavedVersion()?.hash ?? null) !== (state.uncommitted?.kept?.hash ?? null)) loadUncommitted();
+  if (!comparesWithNewest()) loadUncommitted();
   showWorktrees(worktreeOptions(history.worktrees, state.root, state.words));
   showAgentStatus();
   showScopes(history.options);
@@ -3643,6 +3669,7 @@ async function loadUncommitted() {
   else if (state.view === 'uncommitted') showUncommitted();
   // whether the newest version is what a site's server shows changes with them
   showSite();
+  checkPictures();
 }
 
 // clears `listed` and `shown`, so the files pane selects the target's file and its diff shows afresh, taking the line target
@@ -4118,6 +4145,7 @@ function applySitePrefs(prefs) {
     width: previewWidth(prefs.global.previewWidth),
     layout: previewLayout(prefs.global.previewLayout),
     lastPage: prefs.window.sitePage ?? null,
+    viewed: prefs.window.sitePages ?? [],
   });
   if (JSON.stringify(choice) !== JSON.stringify(state.site.choice)) setSiteChoice(choice);
   else showSite();
@@ -4130,6 +4158,7 @@ function setSiteChoice(choice) {
   if (!active('sitePreview')) return;
   view.place = null;
   followSite();
+  checkPictures();
 }
 
 // what the window shows, as previewSides takes it
@@ -4283,8 +4312,7 @@ function pollServers() {
 }
 
 // the version the uncommitted changes are compared with, null without one, and whether they are loaded and there are none
-function newestVersion() {
-  const { uncommitted, uncommittedError } = state;
+function newestVersion({ uncommitted, uncommittedError } = state) {
   return { newest: uncommitted?.kept?.hash ?? uncommitted?.head ?? null, unchanged: uncommittedError === null && uncommitted?.changes.length === 0 };
 }
 
@@ -4294,6 +4322,87 @@ function showSiteNow() {
   if (!unchanged || newest === null) enterMode();
   else if (state.view === 'commit') showCommit(newest);
   else leaveView(newest);
+}
+
+// takes the pictures the newest version lacks; called when the uncommitted changes or the history load, and when the site's choice or the mode changes
+async function checkPictures() {
+  try {
+    await pictureRuns.check();
+    state.pictures.problem = null;
+  } catch (error) {
+    state.pictures.problem = error.message;
+  }
+}
+
+function takesPictures() {
+  return active('sitePreview') && active('sitePictures');
+}
+
+// the newest version's pages to take, whatever is selected and with the Website view closed too; null unless the files are the version's, both
+// loads agree on which that is, and its site shows from a server
+async function planPictures() {
+  const { choice, viewed } = state.site;
+  const { newest, unchanged } = newestVersion();
+  const loaded = state.refs !== null && state.uncommitted?.head === state.refs.head.hash && comparesWithNewest();
+  if (!takesPictures() || !loaded || !unchanged || newest === null || choice.kind === 'folder') return null;
+  const { root, project, changes } = await readPicturedSite(newest, choice);
+  if (siteSource({ choice, root, built: project.built, servers: null }) === 'files') return null;
+  const lookup = await lookUpServers(choice);
+  const { server = null } = siteState({ choice, root, built: project.built, lookup, live: true });
+  if (server === null) return null;
+  const { folder, framework } = lookup.project ?? project;
+  const folders = pageFolders(folder, framework);
+  const files = folders.length === 0 ? [] : parseFiles(await bridge.request('siteFiles', { hash: newest, folders }));
+  const pages = wantedPages({
+    changed: routePages(changes, folder, framework).filter(({ reason }) => reason !== 'removed').map(({ address }) => address),
+    viewed,
+    all: routeAddresses(files, folder, framework),
+    pictures: await loadPictures(newest),
+    tried: pictureRuns.tried(newest),
+  });
+  state.pictures.choice = choice;
+  return { hash: newest, origin: server.origin, pages };
+}
+
+// a version's site and its changes since its first parent, kept until another's are read
+async function readPicturedSite(hash, choice) {
+  const key = JSON.stringify([hash, choice]);
+  if (picturedSite?.key === key) return picturedSite;
+  const { parents } = state.byHash.get(hash) ?? parseCommit(await bridge.request('commit', { hash }));
+  const changes = parseChanges(await bridge.request('changes', { hash, parent: parents[0] ?? 'empty' }));
+  // without changes, the site's facts leave out the pages they affect
+  const { root, project } = await siteFacts(hash, choice, [], () => {});
+  picturedSite = { key, root, project, changes };
+  return picturedSite;
+}
+
+// whether a version is still the newest and the files are still its own, read anew; not once the tools or the site's choice changed
+async function isStillNewest(hash) {
+  const { newest, unchanged } = newestVersion({ uncommitted: await readUncommitted(unsavedVersion()), uncommittedError: null });
+  return takesPictures() && state.site.choice === state.pictures.choice && unchanged && newest === hash;
+}
+
+async function loadPictures(hash) {
+  const pictures = parsePictures(await bridge.request('sitePictures', { hash }));
+  state.pictures.kept.set(hash, pictures);
+  return pictures;
+}
+
+async function pictureKept(hash, address) {
+  const { kept, failed } = state.pictures;
+  failed.get(hash)?.delete(address);
+  try {
+    await loadPictures(hash);
+  } catch {
+    // read again when they are next needed
+    kept.delete(hash);
+  }
+}
+
+function pictureFailed(hash, address, message) {
+  const { failed } = state.pictures;
+  if (!failed.has(hash)) failed.set(hash, new Map());
+  failed.get(hash).set(address, message);
 }
 
 // what the Website view shows of the site read: its files, a server's page, or why neither
@@ -4551,7 +4660,7 @@ function reloadServerPage() {
 }
 
 // a side's state shows in its box; a loaded side's address is its current one, with the file served for it and no selection, and After's is the
-// last page viewed
+// last page viewed, among the last ones when it's live
 function previewEvent({ side, state: sideState, address, title, message, file, updatesItself }) {
   const view = state.site;
   if (!view.open || !SITE_SIDES.includes(side)) return;
@@ -4564,10 +4673,12 @@ function previewEvent({ side, state: sideState, address, title, message, file, u
   view.selections = { ...view.selections, [side]: null };
   if (side === 'after') view.title = title ?? null;
   showSite();
-  if (side === 'after' && address !== view.lastPage) {
-    view.lastPage = address;
-    saveSitePrefs({ window: { sitePage: address } }, 'pageNotSaved');
-  }
+  if (side !== 'after') return;
+  const viewed = view.shown.server == null ? view.viewed : viewedPages(view.viewed, address);
+  const moved = JSON.stringify(viewed) !== JSON.stringify(view.viewed);
+  if (address === view.lastPage && !moved) return;
+  Object.assign(view, { lastPage: address, viewed });
+  saveSitePrefs({ window: { sitePage: address, ...(moved && { sitePages: viewed }) } }, 'pageNotSaved');
 }
 
 async function sendFrames(params) {

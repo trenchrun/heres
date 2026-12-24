@@ -79,6 +79,10 @@ for (const [name, fields, expected] of [
   ['pages that differ by their query', { viewed: ['/search?q=cat', '/search?q=dog', '/search'] }, ['/', '/search?q=cat', '/search?q=dog', '/search']],
   ['one page for addresses that differ by their fragment', { changed: ['/about'], viewed: ['/about#team', '/pricing#dogs', '/pricing'] },
     ['/about', '/', '/pricing']],
+  ['one page for addresses that differ by the slash their path ends with',
+    { changed: ['/about'], viewed: ['/about/', '/search/?q=cat', '/search?q=cat'] }, ['/about', '/', '/search/?q=cat']],
+  ['no page whose picture a redirect filed with or without a last slash',
+    { changed: ['/about'], all: ['/pricing/'], pictures: pictures('/about/', '/pricing') }, ['/']],
   ['no viewed pages from a stored value that isn\'t a list', { viewed: '/about', all: ['/pricing'] }, ['/', '/pricing']],
 ]) {
   test(`wantedPages gives ${name}`, () => {

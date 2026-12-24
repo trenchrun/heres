@@ -1837,6 +1837,18 @@ test('mock previewState fails preview with invalidRequest for a state other than
   });
 });
 
+test('mock takeSitePicture holds the last page taken, without its fragment, until keepSitePicture keeps it', async () => {
+  const bridge = mockBridge('?mock=nextsite');
+  const take = (address) => bridge.request('takeSitePicture', { hash: 'a'.repeat(40), origin: 'http://localhost:3000', address });
+  const first = await take('/');
+  const second = await take('/pricing#dogs');
+
+  assert.equal(second.address, '/pricing');
+  await assert.rejects(bridge.request('keepSitePicture', { id: first.id }), { code: 'pictureGone' });
+  assert.deepEqual(await bridge.request('keepSitePicture', { id: second.id }), {});
+  await assert.rejects(bridge.request('keepSitePicture', { id: second.id }), { code: 'pictureGone' });
+});
+
 test('mock previewCommand answers {}', async () => {
   assert.deepEqual(await mockBridge('?mock=website').request('previewCommand', { command: 'back' }), {});
 });

@@ -113,6 +113,7 @@ const MODES_SAVE_ERROR =
   'You don’t have permission to save the file “modes.json” in the folder “io.github.trenchrun.heres”.';
 // ?modesError's unreadable modes file
 const MODES_ERROR = `Invalid tools.product.notes in ${SUPPORT}/modes.json: expected true or false.`;
+const SITE_PICTURE_GONE = "The page's picture is gone: Heres holds only the last one it took.";
 const PICTURE_KINDS = new Set(['importPicture', 'choosePicture', 'markPicture']);
 const SETTINGS_KINDS = new Set(['settings', 'setSettings', 'resetSettings']);
 const MODES_KINDS = new Set(['modes', 'setDefaultMode', 'setTools', 'resetTools', 'resetModes']);
@@ -275,6 +276,7 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay, connectD
   const screenshots = { taken: [], discarded: [] };
   globalThis.heres.screenshots = screenshots;
   const pictures = mockPictures(location, fetch, query, screenshots.taken);
+  const sitePictures = mockSitePictures();
   const agent = query.has('agent');
   const settings = mockSettings(location, fetch, query);
   const mode = mockMode(location, fetch, query);
@@ -376,6 +378,7 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay, connectD
       return { ok: true, data: { count: copied.length } };
     }
     if (PICTURE_KINDS.has(kind)) return pictures(kind, params);
+    if (kind === 'takeSitePicture' || kind === 'keepSitePicture') return sitePictures(kind, params);
     if (kind === 'changes' && downloaded?.has(`${params.hash} ${params.parent}`) === false) {
       return failure('contentsNotDownloaded', NOT_DOWNLOADED);
     }
@@ -555,6 +558,22 @@ function mockPictures(location, fetch, query, taken) {
     const written = take(`/mock/screenshots/picture-${given.size + 1}.png`);
     given.add(written);
     return { ok: true, data: { path: written, width, height, content } };
+  };
+}
+
+// takes every page asked for at its address, and holds the last one until it's kept; the recorded pictures stay as they were
+function mockSitePictures() {
+  let taken = 0;
+  let held = null;
+  return (kind, { address, id }) => {
+    if (kind === 'takeSitePicture') {
+      taken += 1;
+      held = `mock-picture-${taken}`;
+      return { ok: true, data: { id: held, address: address.split('#', 1)[0] } };
+    }
+    if (id !== held) return failure('pictureGone', SITE_PICTURE_GONE);
+    held = null;
+    return { ok: true, data: {} };
   };
 }
 

@@ -350,6 +350,42 @@ private func noteImageParams(name: String) -> [String: JSONValue] {
         #expect { try BridgeRequest.decode(kind: "sitePictures", params: params) } throws: { invalidField($0) == field }
     }
 
+    @Test func takeSitePictureDecodesAVersionAnOriginAndAnAddress() throws {
+        let params: [String: JSONValue] = ["hash": .string(hashA), "origin": .string("http://localhost:3000"), "address": .string("/plans?sort=price")]
+
+        #expect(try BridgeRequest.decode(kind: "takeSitePicture", params: params)
+            == .takeSitePicture(CommitHash(hashA), origin: ServerOrigin("http://localhost:3000"), address: "/plans?sort=price"))
+    }
+
+    @Test func takeSitePictureTakesAnAddressOf4096Characters() throws {
+        let address = "/" + String(repeating: "a", count: 4_095)
+        let params: [String: JSONValue] = ["hash": .string(hashA), "origin": .string("http://localhost:3000"), "address": .string(address)]
+
+        #expect(try BridgeRequest.decode(kind: "takeSitePicture", params: params)
+            == .takeSitePicture(CommitHash(hashA), origin: ServerOrigin("http://localhost:3000"), address: address))
+    }
+
+    @Test(arguments: [
+        (["hash": .null], "hash"), (["hash": .string("main")], "hash"), (["hash": .string("abc1234")], "hash"), (["origin": .null], "origin"),
+        (["origin": .string("https://staging.example.com")], "origin"), (["origin": .string("http://localhost:3000/plans")], "origin"),
+        (["origin": .string("heres-site://w1.r")], "origin"), (["address": .null], "address"), (["address": .string("plans")], "address"),
+        (["address": .string("/" + String(repeating: "a", count: 4_096))], "address"), (["width": .number(390)], "width"),
+    ] as [([String: JSONValue], String)])
+    func takeSitePictureRefusalsNameTheField(changes: [String: JSONValue], field: String) {
+        let params: [String: JSONValue] = ["hash": .string(hashA), "origin": .string("http://localhost:3000"), "address": .string("/")]
+
+        #expect { try BridgeRequest.decode(kind: "takeSitePicture", params: params.merging(changes) { $1 }) } throws: { invalidField($0) == field }
+    }
+
+    @Test func keepSitePictureDecodes() throws {
+        #expect(try BridgeRequest.decode(kind: "keepSitePicture", params: ["id": .string("A1")]) == .keepSitePicture(id: "A1"))
+    }
+
+    @Test(arguments: [([:], "id"), (["id": .number(1)], "id"), (["id": .string("A1"), "hash": .string(hashA)], "hash")] as [([String: JSONValue], String)])
+    func keepSitePictureRefusalsNameTheField(params: [String: JSONValue], field: String) {
+        #expect { try BridgeRequest.decode(kind: "keepSitePicture", params: params) } throws: { invalidField($0) == field }
+    }
+
     @Test func mentionsDecodeAtACommitUnderAFolder() throws {
         #expect(try BridgeRequest.decode(kind: "mentions", params: ["hash": hashA, "root": "docs", "names": ["styles.css", "logo.png"]])
             == .git(.mentions(at: CommitHash(hashA), root: RepoPath("docs"), names: ["styles.css", "logo.png"])))

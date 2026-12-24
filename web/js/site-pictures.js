@@ -32,11 +32,16 @@ export function parseFiles(reply) {
 
 /** The addresses to take of a version, changed ones first: at most 10 with the `pictures` it has, without those `tried`. */
 export function wantedPages({ changed, viewed, all, pictures, tried }) {
-  const changedFirst = new Set(changed.map(withoutFragment));
-  const skipped = new Set([...pictures.map(({ address }) => address), ...tried].map(withoutFragment));
-  const chosen = new Set(['/', ...changed, ...addressList(viewed), ...all].map(withoutFragment));
-  const wanted = [...chosen].filter((address) => !skipped.has(address)).slice(0, Math.max(PAGES_LIMIT - pictures.length, 0));
-  return [...wanted.filter((address) => changedFirst.has(address)), ...wanted.filter((address) => !changedFirst.has(address))];
+  const changedFirst = new Set(changed.map(pageKey));
+  const skipped = new Set([...pictures.map(({ address }) => address), ...tried].map(pageKey));
+  const chosen = new Map();
+  for (const address of ['/', ...changed, ...addressList(viewed), ...all]) {
+    const key = pageKey(address);
+    if (!skipped.has(key) && !chosen.has(key)) chosen.set(key, withoutFragment(address));
+  }
+  const wanted = [...chosen].slice(0, Math.max(PAGES_LIMIT - pictures.length, 0));
+  const isChanged = ([key]) => changedFirst.has(key);
+  return [...wanted.filter(isChanged), ...wanted.filter((page) => !isChanged(page))].map(([, address]) => address);
 }
 
 /** The last 10 addresses viewed, with one added first, without its fragment. */
@@ -66,6 +71,12 @@ function addressList(value) {
 
 function isAddress(value) {
   return typeof value === 'string' && value.startsWith('/');
+}
+
+// what two addresses of one page share: a server may add or drop the slash that ends a path
+function pageKey(address) {
+  const [path, ...query] = withoutFragment(address).split('?');
+  return [path.length > 1 && path.endsWith('/') ? path.slice(0, -1) : path, ...query].join('?');
 }
 
 function withoutFragment(address) {
