@@ -43,6 +43,7 @@ public enum ToolCatalog {
         Tool(id: "settingsView", region: .fileViews), Tool(id: "notebookView", region: .fileViews), Tool(id: "wordView", region: .fileViews),
         Tool(id: "pdfView", region: .fileViews), Tool(id: "slidesView", region: .fileViews), Tool(id: "shownText", region: .fileViews),
         Tool(id: "translationsView", region: .fileViews), Tool(id: "sitePreview", region: .fileViews),
+        Tool(id: "sitePictures", region: .fileViews),
         Tool(id: "uncommitted", region: .workingState), Tool(id: "unsaved", region: .workingState), Tool(id: "keptVersions", region: .workingState),
         Tool(id: "worktrees", region: .workingState), Tool(id: "drafts", region: .workingState), Tool(id: "ranges", region: .workingState),
         Tool(id: "status", region: .agent), Tool(id: "plainStatus", region: .agent), Tool(id: "notes", region: .agent),

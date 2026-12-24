@@ -37,6 +37,7 @@ export const TOOL_NAMES = {
   shownText: 'Shown text',
   translationsView: 'Translations view',
   sitePreview: 'Website preview',
+  sitePictures: 'Version pictures',
   workingState: 'Working state',
   uncommitted: 'Uncommitted',
   unsaved: 'Unsaved changes',

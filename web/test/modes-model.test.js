@@ -159,6 +159,7 @@ test('modeRows gives Engineering a heading per region, a choice row per choice r
     ['fileViews', 'switch', 'shownText', false],
     ['fileViews', 'switch', 'translationsView', false],
     ['fileViews', 'switch', 'sitePreview', false],
+    ['fileViews', 'switch', 'sitePictures', false],
     ['workingState', 'switch', 'uncommitted', true],
     ['workingState', 'switch', 'unsaved', false],
     ['workingState', 'switch', 'keptVersions', false],
@@ -245,6 +246,11 @@ test('modeRows heads File views after Changes and describes its switches', () =>
     ['Shown text', 'Code files as the text people see in them, such as messages, labels and buttons, with changes marked.'],
     ['Translations view', 'Translation files as their texts beside their keys, with changes marked.'],
     ['Website preview', "A site's pages before and after what's selected, or live from its server while it runs, in place of the changes."],
+    [
+      'Version pictures',
+      'Pictures of up to 10 pages of a site that needs a server, taken from it after each version, so earlier versions show too. '
+        + 'Works with Website preview on.',
+    ],
   ]);
 });
 

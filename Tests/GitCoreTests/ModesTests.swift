@@ -18,7 +18,8 @@ private func stored(_ url: URL) throws -> [String: JSONValue] {
 private let dataViews = ["tableView", "spreadsheetView", "settingsView", "notebookView"]
 private let documentViews = ["wordView", "pdfView", "slidesView"]
 private let softwareViews = ["shownText", "translationsView"]
-private let fileViews = ["renderedMarkdown", "readingView", "imageCompare", "svgCompare"] + dataViews + documentViews + softwareViews + ["sitePreview"]
+private let siteViews = ["sitePreview", "sitePictures"]
+private let fileViews = ["renderedMarkdown", "readingView", "imageCompare", "svgCompare"] + dataViews + documentViews + softwareViews + siteViews
 private let switches = fileViews + [
     "uncommitted", "unsaved", "keptVersions", "worktrees", "drafts", "ranges", "status", "plainStatus", "notes", "selection", "reviews", "screenshots",
     "taskCommits", "plainReplies", "versionNotes", "fetch", "pull", "getLatest", "switch", "newBranch", "cleanUp", "getBack", "saveCopy",
@@ -43,7 +44,7 @@ private let bothReviewSentences = "The user asks for replies in plain words, wit
         #expect(ToolCatalog.tools.map(\.region) == [
             .words, .words, .history, .history, .details, .details, .changes, .changes,
             .fileViews, .fileViews, .fileViews, .fileViews, .fileViews, .fileViews, .fileViews, .fileViews, .fileViews, .fileViews, .fileViews, .fileViews,
-            .fileViews, .fileViews,
+            .fileViews, .fileViews, .fileViews,
             .workingState, .workingState, .workingState, .workingState, .workingState, .workingState,
             .agent, .agent, .agent, .agent, .agent, .agent, .agent, .agent, .agent, .actions, .actions, .actions, .actions, .actions, .actions, .actions, .actions,
         ])
@@ -116,7 +117,7 @@ private let bothReviewSentences = "The user asks for replies in plain words, wit
         let views = ToolCatalog.tools.filter { $0.region == .fileViews }.map(\.id)
         let notebook = views.firstIndex(of: "notebookView")!
 
-        #expect(Array(views[(notebook + 1)...]) == documentViews + softwareViews + ["sitePreview"])
+        #expect(Array(views[(notebook + 1)...]) == documentViews + softwareViews + siteViews)
     }
 
     @Test func shownTextAndTheTranslationsViewFollowTheSlidesViewOnInProductOnly() {
@@ -125,6 +126,13 @@ private let bothReviewSentences = "The user asks for replies in plain words, wit
 
         #expect(Array(views[(slides + 1)...(slides + 2)]) == softwareViews)
         #expect(Mode.allCases.map { ToolCatalog.defaults($0).on.intersection(softwareViews) } == [[], Set(softwareViews)])
+    }
+
+    @Test func versionPicturesFollowTheWebsitePreviewOnInProductOnly() {
+        let views = ToolCatalog.tools.filter { $0.region == .fileViews }.map(\.id)
+
+        #expect(views.suffix(2) == ["sitePreview", "sitePictures"])
+        #expect(Mode.allCases.map { ToolCatalog.defaults($0).on.contains("sitePictures") } == [false, true])
     }
 
     @Test func theWordViewIsOnInProductOnly() {
@@ -491,8 +499,8 @@ private let bothReviewSentences = "The user asks for replies in plain words, wit
                 "on": .array(
                     [
                         "drafts", "getBack", "getLatest", "imageCompare", "keptVersions", "notebookView", "pdfView", "plainReplies", "plainStatus",
-                        "readingView", "renderedMarkdown", "reviews", "saveCopy", "screenshots", "settingsView", "shownText", "sitePreview", "slidesView",
-                        "spreadsheetView", "svgCompare", "tableView", "taskCommits", "translationsView", "unsaved", "versionNotes", "wordView",
+                        "readingView", "renderedMarkdown", "reviews", "saveCopy", "screenshots", "settingsView", "shownText", "sitePictures", "sitePreview",
+                        "slidesView", "spreadsheetView", "svgCompare", "tableView", "taskCommits", "translationsView", "unsaved", "versionNotes", "wordView",
                     ].map(JSONValue.string)
                 ),
                 "error": .null, "reviewInstructions": .string(bothReviewSentences),
