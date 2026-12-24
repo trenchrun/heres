@@ -86,6 +86,43 @@ enum PreviewGeometry {
     }
 }
 
+extension PreviewSite {
+    /// The site a URL belongs to; nil for one that is neither a version's page nor on a server on this Mac.
+    init?(_ url: URL) {
+        if url.scheme?.lowercased() == SiteLocation.scheme {
+            guard let location = try? SiteLocation(host: url.host?.lowercased() ?? "") else { return nil }
+            self = .files(location)
+        } else {
+            let text = url.absoluteString
+            guard let separator = text.range(of: "://") else { return nil }
+            let authority = text[separator.upperBound...].prefix { !"/?#".contains($0) }
+            guard let origin = try? ServerOrigin(String(text[..<authority.endIndex])) else { return nil }
+            self = .server(origin)
+        }
+    }
+
+    /// Whether a URL is in this site: the same version's files, or the server's port at any address of this Mac.
+    func holds(_ url: URL) -> Bool {
+        switch (self, PreviewSite(url)) {
+        case (.files(let own), .files(let other)?): own == other
+        case (.server(let own), .server(let other)?): own.port == other.port
+        default: false
+        }
+    }
+
+    /// The site of a side showing this one once it's at a page of its history: any version's files, or this server; nil for a page it doesn't go to.
+    func returning(to url: URL) -> PreviewSite? {
+        if case .files = self, case .files(let location)? = PreviewSite(url) { return .files(location) }
+        return holds(url) ? self : nil
+    }
+
+    /// Whether a side showing this site accepts a host's certificate from any issuer: a server's side does on this Mac.
+    func acceptsCertificate(of host: String) -> Bool {
+        guard case .server = self else { return false }
+        return (try? ServerOrigin("https://" + (host.contains(":") ? "[\(host)]" : host))) != nil
+    }
+}
+
 /// Which navigations a preview side allows, opens in the default browser, loads in the side in place of a new window, or cancels.
 enum PreviewPolicy {
     enum Target {
@@ -98,11 +135,11 @@ enum PreviewPolicy {
 
     private static let childFrameSchemes: Set = ["http", "https", "data", "blob"], emptyPages: Set = ["about:blank", "about:srcdoc"]
 
-    /// The decision for a navigation to `url`; `host` is the site host the side was last asked to load.
-    static func decide(_ url: URL, target: Target, clicked: Bool, host: String?) -> Decision {
+    /// The decision for a navigation to `url`; `site` is what the side was last asked to load, nil before the first load.
+    static func decide(_ url: URL, target: Target, clicked: Bool, site: PreviewSite?) -> Decision {
         let scheme = url.scheme?.lowercased() ?? ""
         let blank = url.absoluteString == "about:blank"
-        let ownSite = scheme == SiteLocation.scheme && host != nil && url.host?.lowercased() == host
+        let ownSite = site?.holds(url) ?? false
         switch target {
         case .mainFrame where ownSite || blank:
             return .allow
@@ -118,9 +155,9 @@ enum PreviewPolicy {
 
 /// What Reload loads in a side.
 enum PreviewReload {
-    /// The URL a side loading, or down after a failed load or a stop, loads anew: the last it started, committed or was asked for; nil to reload in place.
-    static func url(loading: Bool, down: Bool, started: URL?, committed: URL?, requested: URL?) -> URL? {
-        guard loading || down else { return nil }
+    /// The URL a side loading, down, or showing a form's answer (`posted`) loads anew, which doesn't send the form again; nil to reload in place.
+    static func url(loading: Bool, down: Bool, posted: Bool = false, started: URL?, committed: URL?, requested: URL?) -> URL? {
+        guard loading || down else { return posted ? committed : nil }
         return started ?? committed ?? requested
     }
 }
@@ -160,7 +197,9 @@ struct PinReport: Equatable {
 
 /// A message from the agent a preview page runs; anything but these shapes, within their limits, is ignored.
 enum PreviewMessage: Equatable {
-    case location(address: String, title: String?), scroll(CGPoint)
+    /// A page's address and title, and whether the server that built it updates it as files change.
+    case location(address: String, title: String?, updatesItself: Bool = false)
+    case scroll(CGPoint)
     /// The text the user selected, or nil once a reported selection is gone.
     case selection(PreviewMark?)
     case pin(PreviewMark), pins([PinReport]), pinClicked(key: Int?), pinModeEnded
@@ -214,7 +253,8 @@ enum PreviewMessage: Equatable {
             guard let address = body["address"] as? String, address.hasPrefix("/"), address.count <= BridgeRequest.previewAddressLimit else {
                 throw Malformed()
             }
-            return .location(address: address, title: (body["title"] as? String).map { String($0.prefix(Self.titleLimit)) })
+            let title = (body["title"] as? String).map { String($0.prefix(Self.titleLimit)) }
+            return .location(address: address, title: title, updatesItself: body["updatesItself"] as? Bool ?? false)
         case "scroll":
             return .scroll(CGPoint(x: try finite(body["x"]), y: try finite(body["y"])))
         case "selection":
@@ -316,6 +356,11 @@ struct ServedFiles {
     /// Whether a request is for a main page: its URL is its main document's, fragments aside, or it names no main document.
     static func isPage(_ url: URL, mainDocument: URL?) -> Bool {
         mainDocument.map { key($0) == key(url) } ?? true
+    }
+
+    /// Whether a request is answered: its main document is a site's page, or it names none. A server's page can't read versions' files.
+    static func serves(mainDocument: URL?) -> Bool {
+        mainDocument.map { $0.scheme?.lowercased() == SiteLocation.scheme } ?? true
     }
 
     private static func key(_ url: URL) -> String {

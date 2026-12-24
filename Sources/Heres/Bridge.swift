@@ -122,6 +122,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             [
                 "type": "preview", "side": event.side.rawValue, "state": event.state.rawValue, "address": event.address ?? NSNull(),
                 "title": event.title ?? NSNull(), "message": event.message ?? NSNull(), "file": event.file ?? NSNull(),
+                "updatesItself": event.updatesItself,
             ]
         case .previewMark(let side, let message):
             (message.markFields ?? [:]).merging(["type": "previewMark", "side": side.rawValue]) { $1 }

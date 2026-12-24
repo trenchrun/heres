@@ -1694,8 +1694,8 @@ test('mock preview answers {}, then loads each frame at its URL\'s path, query a
   assert.deepEqual([reply, events], [
     {},
     [
-      { type: 'preview', side: 'before', state: 'loaded', address: '/', title: null, message: null, file: 'index.html' },
-      { type: 'preview', side: 'after', state: 'loaded', address: '/plans.html?x=1#top', title: null, message: null, file: 'plans.html' },
+      { type: 'preview', side: 'before', state: 'loaded', address: '/', title: null, message: null, file: 'index.html', updatesItself: false },
+      { type: 'preview', side: 'after', state: 'loaded', address: '/plans.html?x=1#top', title: null, message: null, file: 'plans.html', updatesItself: false },
     ],
   ]);
 });
@@ -1707,7 +1707,7 @@ test('mock preview serves no file for a server\'s page', async () => {
   await bridge.request('preview', { frames: [after('http://localhost:3000/pricing?plan=cat')], siteWidth: 1280 });
 
   assert.deepEqual(await loaded, {
-    type: 'preview', side: 'after', state: 'loaded', address: '/pricing?plan=cat', title: null, message: null, file: null,
+    type: 'preview', side: 'after', state: 'loaded', address: '/pricing?plan=cat', title: null, message: null, file: null, updatesItself: true,
   });
 });
 

@@ -13,6 +13,11 @@ const MAX_PORT = 65_535;
 const FRAMEWORKS = [['next', 'next'], ['nuxt', 'nuxt'], ['astro', 'astro'], ['@sveltejs/kit', 'sveltekit']];
 const SETTLE_MS = 1000;
 
+/** @typedef {{ updatesItself: boolean, load: { started: number|null, finished: number|null } }} Page   its last load's times in ms */
+
+/** A server's page before its first load. */
+export const NO_PAGE = { updatesItself: false, load: { started: null, finished: null } };
+
 /** Reads a `servers` reply; throws naming what was expected. */
 export function parseServers({ servers, problem }) {
   if (!Array.isArray(servers)) throw malformed('a list of servers', servers);
@@ -128,6 +133,13 @@ export function reloadsPage({ updatesItself, changedAt, lastActivity, load }) {
   if (updatesItself || load.finished === null || lastActivity === null) return false;
   // git-ignored files are no activity, and what the server writes while it answers comes within the second
   return lastActivity >= Math.floor(load.started / 1000) && changedAt - load.finished > SETTLE_MS;
+}
+
+/** A server's page after a preview event of its side at `now`; a loaded event without a load is a new address in the same page. */
+export function pageAfter({ updatesItself, load }, event, now) {
+  const running = load.started !== null && load.finished === null;
+  if (event.state === 'loading') return { updatesItself, load: running ? load : { started: now, finished: null } };
+  return { updatesItself: event.updatesItself, load: running ? { ...load, finished: now } : load };
 }
 
 function parseServer(server) {

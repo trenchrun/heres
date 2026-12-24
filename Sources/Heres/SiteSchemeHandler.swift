@@ -21,8 +21,9 @@ final class SiteSchemeHandler: NSObject, WKURLSchemeHandler {
             return
         }
         let method = urlSchemeTask.request.httpMethod ?? "GET", address = PreviewAddress.of(url)
-        let isPage = ServedFiles.isPage(url, mainDocument: urlSchemeTask.request.mainDocumentURL)
-        let location = try? SiteLocation(host: url.host ?? "")
+        let mainDocument = urlSchemeTask.request.mainDocumentURL
+        let isPage = ServedFiles.isPage(url, mainDocument: mainDocument)
+        let location = ServedFiles.serves(mainDocument: mainDocument) ? try? SiteLocation(host: url.host ?? "") : nil
         let client = client
         Task {
             var result: Result<SiteFile, GitError>?

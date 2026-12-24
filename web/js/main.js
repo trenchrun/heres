@@ -98,13 +98,16 @@ import {
 } from './site-preview.js';
 import { commentMark, commentsOnSide, keepEditor, marginOrder, pageCommentFields, pageSource, pinsParams, reportedSelection } from './site-comments.js';
 import {
+  NO_PAGE,
   choicePrefs,
   isLive,
   packagePath,
+  pageAfter,
   parsePackage,
   parseServers,
   pickServer,
   projectFolder,
+  reloadsPage,
   siteChoice,
   siteSource,
   siteState,
@@ -201,6 +204,8 @@ const NO_PACKAGE = { built: false, framework: null };
 const SITE_SIDES = ['before', 'after'];
 // how often the Website view looks for a server while none runs
 const SERVER_LOOKUP_MS = 2000;
+// how long after a reload for a change the server is looked up again, in case the change restarted it
+const RESTART_MS = 3000;
 // a page comment's screenshot target, which the app clamps to the side's visible area
 const WHOLE_VIEW = { x: 0, y: 0, width: 100_000, height: 100_000 };
 const bridge = createBridge(window.location);
@@ -573,13 +578,16 @@ const state = {
     width: 'desktop',
     layout: 'sideBySide',
     // the folder or server chosen for the repository; what the view shows, the source whose start page it opened and the server's origin it
-    // loads; the last lookup of the servers, by its reply or its `error`, and the one running
+    // loads; the last lookup of the servers, by its reply or its `error`, and the one running; After's page, and its last reload for a change
+    // with the server's processes then, until a lookup due after it compares them
     choice: { kind: 'automatic' },
     shown: null,
     opened: null,
     origin: null,
     lookup: null,
     finding: null,
+    page: NO_PAGE,
+    reloaded: null,
     lastPage: null,
     // each side's served file, latest selection, pins found and last pins sent; how many selections came, pin mode, whether a comment is
     // being made, the comment whose pin waits to be revealed, and the margin last drawn
@@ -2518,12 +2526,16 @@ async function loadActivity() {
     } catch (error) {
       state.activity = null;
       if (state.activityFailure === null) {
-        state.activityFailure = `The folder's last change couldn't be read: ${error.message}`;
+        state.activityFailure = activityFailed(error);
         showNotice(state.activityFailure, { failure: true });
       }
     }
   }
   showAgentStatus();
+}
+
+function activityFailed(error) {
+  return `The folder's last change couldn't be read: ${error.message}`;
 }
 
 // the overview's rows show the worktrees' states; the toolbar's status and sentence re-render each minute while either shows, for their times
@@ -3997,6 +4009,8 @@ function closeSite() {
     origin: null,
     lookup: null,
     finding: null,
+    page: NO_PAGE,
+    reloaded: null,
     current: { before: null, after: null },
     title: null,
     files: { before: null, after: null },
@@ -4206,7 +4220,7 @@ async function findServers() {
     view.finding.again = true;
     return;
   }
-  const finding = { key, again: false };
+  const finding = { key, again: false, reloaded: view.reloaded?.due === true ? view.reloaded : null };
   view.finding = finding;
   let lookup;
   try {
@@ -4219,6 +4233,7 @@ async function findServers() {
   showSite();
   // a site that shows without its servers only lacks them in the menu
   if (lookup.error !== undefined && view.shown.state !== 'error') showNotice(lookup.error, { failure: true });
+  if (finding.reloaded !== null && finding.reloaded === view.reloaded) reloadRestarted();
   if (finding.again) findServers();
 }
 
@@ -4312,7 +4327,7 @@ function showSite() {
 function startSite(shown) {
   const view = state.site;
   if (shown.state !== 'shown') {
-    view.origin = null;
+    Object.assign(view, { origin: null, reloaded: null });
     return;
   }
   const source = shown.server === null ? 'files' : 'server';
@@ -4325,6 +4340,8 @@ function startSite(shown) {
   } else if (origin !== null && origin !== view.origin) {
     view.addresses = { ...view.addresses, after: view.current.after ?? view.addresses.after };
   }
+  // another server's page loads from it, with nothing to compare
+  if (origin !== view.origin) view.reloaded = null;
   view.origin = origin;
 }
 
@@ -4459,21 +4476,65 @@ function loadSiteAddress(address) {
   site.report();
 }
 
-// each working-tree change reloads the working side, After, at its current address and a new origin; Before stays as it is
+// each working-tree change reloads the working side, After, at its current address and a new origin, or a server's page when the change is one
+// it shows; Before stays as it is
 function reloadWorkingSite() {
   const view = state.site;
-  if (!view.open || view.shown?.state !== 'shown' || view.shown.sides.after.hash !== null) return;
+  if (!view.open || view.shown?.state !== 'shown') return;
+  if (view.shown.server !== null) {
+    reloadChangedPage(Date.now());
+    return;
+  }
+  if (view.shown.sides.after.hash !== null) return;
   view.generation += 1;
   view.addresses = { ...view.addresses, after: view.current.after ?? view.addresses.after };
   showSite();
 }
 
+// reloads a server's page for a change by the reload rule, and looks the server up again a while later
+async function reloadChangedPage(changedAt) {
+  const view = state.site;
+  if (view.page.updatesItself) return;
+  const { origin } = view.shown.server;
+  let lastActivity;
+  try {
+    lastActivity = parseActivity(await bridge.request('activity'));
+  } catch (error) {
+    showNotice(activityFailed(error), { failure: true });
+    return;
+  }
+  if (view.shown?.server?.origin !== origin || !reloadsPage({ ...view.page, changedAt, lastActivity })) return;
+  const reloaded = { instance: view.shown.server.instance, due: false };
+  view.reloaded = reloaded;
+  reloadServerPage();
+  setTimeout(() => {
+    if (view.reloaded !== reloaded) return;
+    reloaded.due = true;
+    findServers();
+  }, RESTART_MS);
+}
+
+// a server whose processes changed since the reload restarted after it, so its page is reloaded once more
+function reloadRestarted() {
+  const view = state.site;
+  const { instance } = view.reloaded;
+  view.reloaded = null;
+  if (view.shown.server != null && view.shown.server.instance !== instance) reloadServerPage();
+}
+
+function reloadServerPage() {
+  // marked before the app says so, so another change doesn't reload it meanwhile
+  state.site.page = pageAfter(state.site.page, { state: 'loading' }, Date.now());
+  sendPreviewCommand('reload');
+}
+
 // a side's state shows in its box; a loaded side's address is its current one, with the file served for it and no selection, and After's is the
 // last page viewed
-function previewEvent({ side, state: sideState, address, title, message, file }) {
+function previewEvent({ side, state: sideState, address, title, message, file, updatesItself }) {
   const view = state.site;
   if (!view.open || !SITE_SIDES.includes(side)) return;
   site.setSideState(side, { state: sideState, message });
+  if (side === 'after') view.page = pageAfter(view.page, { state: sideState, updatesItself: updatesItself === true }, Date.now());
   if (sideState === 'failed' && view.shown?.server != null) findServers();
   if (sideState !== 'loaded' || typeof address !== 'string') return;
   view.current = { ...view.current, [side]: address };

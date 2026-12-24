@@ -826,8 +826,10 @@ function mockPreview(query, read) {
       last.set(side, url);
       const { pathname, search, hash } = new URL(url);
       const address = `${pathname}${search}${hash}`;
-      const loaded = { state: 'loaded', address, title: null, message: null, file: mockFile(url, address) };
-      const failed = { state: stateName, address: null, title: null, message: stateName === 'failed' ? PREVIEW_FAILED : null, file: null };
+      // the set with a server is a Next.js site, whose pages update themselves
+      const loaded = { state: 'loaded', address, title: null, message: null, file: mockFile(url, address), updatesItself: url.startsWith('http') };
+      const message = stateName === 'failed' ? PREVIEW_FAILED : null;
+      const failed = { state: stateName, address: null, title: null, message, file: null, updatesItself: false };
       emit({ type: 'preview', side, ...(side === stateSide ? failed : loaded) });
       if (side === selectionSide && side !== stateSide) mark(side, 'selection', selected.join(':'));
     }

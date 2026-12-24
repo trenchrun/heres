@@ -246,15 +246,33 @@ function overlayOf(context) {
 test('the agent posts the location when the document loads', () => {
   const { posted, fire } = runAgent('/about/');
   fire('DOMContentLoaded');
-  assert.deepEqual(posted, [{ kind: 'location', address: '/about/', title: 'Page' }]);
+  assert.deepEqual(posted, [{ kind: 'location', address: '/about/', title: 'Page', updatesItself: false }]);
 });
+
+for (const [name, script, updatesItself, text = ''] of [
+  ['Vite\'s script', { type: 'module', src: '/@vite/client' }, true],
+  ['Vite\'s script under a base path', { type: 'module', src: '/_nuxt/@vite/client' }, true],
+  ['Vite\'s script at a full address', { src: 'http://localhost:5173/@vite/client?t=1' }, true],
+  ['Next.js\' script', { src: '/_next/static/chunks/main-app.js?v=1', async: '' }, true],
+  ['a script of its own', { src: '/js/site.js' }, false],
+  ['a script whose query mentions Vite\'s', { src: '/js/site.js?from=/@vite/client' }, false],
+  ['a script whose query mentions Next.js\'', { src: '/js/site.js?from=/_next/static/a.js' }, false],
+  ['SvelteKit\'s inline script of its dev server', {}, true, '__sveltekit_dev = { base: "" }; import("/@fs/kit/entry.js")'],
+  ['SvelteKit\'s inline script of a build', {}, false, '__sveltekit_1x7abc = { base: "" }; import("/_app/entry.js")'],
+]) {
+  test(`a page with ${name} ${updatesItself ? 'updates' : 'doesn\'t update'} itself`, () => {
+    const { posted, fire } = runAgent('/', h('body', {}, h('script', script, text)));
+    fire('DOMContentLoaded');
+    assert.equal(kinds(posted, 'location').at(-1).updatesItself, updatesItself);
+  });
+}
 
 test('a page restored from the back-forward cache posts its location again', () => {
   const { posted, fire, context } = runAgent('/missing');
   fire('DOMContentLoaded');
   context.location.pathname = '/about/';
   fire('pageshow', { persisted: true });
-  assert.deepEqual(posted.at(-1), { kind: 'location', address: '/about/', title: 'Page' });
+  assert.deepEqual(posted.at(-1), { kind: 'location', address: '/about/', title: 'Page', updatesItself: false });
   assert.equal(posted.length, 2);
 });
 

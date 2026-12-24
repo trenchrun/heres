@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  NO_PAGE,
   choicePrefs,
   isLive,
   packagePath,
@@ -8,6 +9,7 @@ import {
   parseServers,
   pickServer,
   projectFolder,
+  pageAfter,
   reloadsPage,
   serverKey,
   siteChoice,
@@ -261,5 +263,35 @@ for (const [name, fields, reloads] of [
 ]) {
   test(`${name} ${reloads ? 'reloads' : 'doesn\'t reload'} the page`, () => {
     assert.equal(reloadsPage({ updatesItself: false, load, ...fields }), reloads);
+  });
+}
+
+const loading = { state: 'loading', updatesItself: false };
+const loaded = { state: 'loaded', updatesItself: false };
+
+test('a page\'s load runs from its loading event to its loaded one', () => {
+  const started = pageAfter(NO_PAGE, loading, start);
+  assert.deepEqual(started, { updatesItself: false, load: { started: start, finished: null } });
+  assert.deepEqual(pageAfter(started, { ...loaded, updatesItself: true }, start + 400), {
+    updatesItself: true,
+    load: { started: start, finished: start + 400 },
+  });
+});
+
+test('a load asked for again while it runs keeps its start', () => {
+  const started = pageAfter(NO_PAGE, loading, start);
+  assert.deepEqual(pageAfter(started, loading, start + 50), started);
+});
+
+test('a new address in the same page is no load', () => {
+  const page = { updatesItself: false, load };
+  assert.deepEqual(pageAfter(page, loaded, start + 9_000), page);
+});
+
+for (const state of ['failed', 'stopped']) {
+  test(`a page that ${state} has finished loading and doesn't update itself, so a change reloads it`, () => {
+    const page = pageAfter({ updatesItself: true, load: { started: start, finished: null } }, { state, updatesItself: false }, start + 300);
+    assert.deepEqual(page, { updatesItself: false, load: { started: start, finished: start + 300 } });
+    assert.equal(reloadsPage({ ...page, changedAt: start + 5_000, lastActivity: 1_700_000_005 }), true);
   });
 }

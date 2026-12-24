@@ -309,9 +309,9 @@ public enum BridgeRequest: Sendable, Equatable {
                 throw .invalidRequest(field: item.field("side"), reason: "expected before or after")
             }
             if frames.contains(where: { $0.side == side }) { throw .invalidRequest(field: item.field("side"), reason: "is used by another frame") }
-            let (location, address) = try item.siteURL("url")
+            let (site, address) = try item.siteURL("url")
             frames.append(PreviewFrame(
-                side: side, location: location, address: address, x: try item.coordinate("x"), y: try item.coordinate("y"),
+                side: side, site: site, address: address, x: try item.coordinate("x"), y: try item.coordinate("y"),
                 width: try item.length("width"), height: try item.length("height"), visible: try item.bool("visible")
             ))
         }
@@ -488,18 +488,31 @@ public enum PreviewCommand: String, Sendable {
     case back, forward, reload
 }
 
+/// What a preview side shows: a version's files, or a server running on this Mac.
+public enum PreviewSite: Sendable, Hashable {
+    case files(SiteLocation), server(ServerOrigin)
+
+    /// The start of its pages' URLs, before their address.
+    public var origin: String {
+        switch self {
+        case .files(let location): SiteLocation.scheme + "://" + location.host
+        case .server(let origin): origin.description
+        }
+    }
+}
+
 /// A side to show: its site and address, its rectangle in CSS px of the page's viewport, and whether it shows.
 public struct PreviewFrame: Sendable, Equatable {
     public let side: PreviewSide
-    public let location: SiteLocation
+    public let site: PreviewSite
     /// The URL's path, query and fragment, as encoded in the URL.
     public let address: String
     public let x: Double, y: Double, width: Double, height: Double
     public let visible: Bool
 
-    public init(side: PreviewSide, location: SiteLocation, address: String, x: Double, y: Double, width: Double, height: Double, visible: Bool) {
+    public init(side: PreviewSide, site: PreviewSite, address: String, x: Double, y: Double, width: Double, height: Double, visible: Bool) {
         self.side = side
-        self.location = location
+        self.site = site
         self.address = address
         self.x = x
         self.y = y
@@ -509,7 +522,7 @@ public struct PreviewFrame: Sendable, Equatable {
     }
 
     public var url: URL {
-        URL(string: SiteLocation.scheme + "://" + location.host + address)!
+        URL(string: site.origin + address)!
     }
 }
 
@@ -784,17 +797,21 @@ struct Params {
         return number
     }
 
-    /// A `heres-site` URL's site and address, the address starting with `/` and at most 4,096 characters.
-    func siteURL(_ name: String) throws(GitError) -> (SiteLocation, String) {
+    /// A version's or a local server's URL as its site and address, the address starting with `/` and at most 4,096 characters.
+    func siteURL(_ name: String) throws(GitError) -> (PreviewSite, String) {
         let raw = try string(name), prefix = SiteLocation.scheme + "://"
-        guard raw.hasPrefix(prefix), URL(string: raw) != nil else { throw .invalidRequest(field: field(name), reason: "expected a \(prefix) URL") }
-        let rest = raw.dropFirst(prefix.count), host = rest.prefix { !"/?#".contains($0) }, address = String(rest.dropFirst(host.count))
-        let location = try prefixingFields { () throws(GitError) in try SiteLocation(host: String(host)) }
+        guard let separator = raw.range(of: "://"), URL(string: raw) != nil else {
+            throw .invalidRequest(field: field(name), reason: "expected a \(prefix), http:// or https:// URL")
+        }
+        let host = raw[separator.upperBound...].prefix { !"/?#".contains($0) }, address = String(raw[host.endIndex...])
+        let site = try prefixingFields { () throws(GitError) -> PreviewSite in
+            raw.hasPrefix(prefix) ? .files(try SiteLocation(host: String(host))) : .server(try ServerOrigin(String(raw[..<host.endIndex])))
+        }
         guard address.hasPrefix("/") else { throw .invalidRequest(field: field(name), reason: "expected an address starting with /") }
         guard address.count <= BridgeRequest.previewAddressLimit else {
             throw .invalidRequest(field: field(name), reason: "has an address over 4,096 characters")
         }
-        return (location, address)
+        return (site, address)
     }
 
     func optionalObject(_ name: String) throws(GitError) -> [String: JSONValue]? {
