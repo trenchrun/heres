@@ -7,10 +7,12 @@ import {
   parsePackage,
   parseServers,
   pickServer,
+  projectFolder,
   reloadsPage,
   serverKey,
   siteChoice,
   siteSource,
+  siteState,
 } from '../js/site-source.js';
 import { parseLog } from '../js/parse.js';
 import { loadFixtures, recorded } from './helpers.js';
@@ -99,6 +101,10 @@ test('a site\'s package.json is in its folder, and at the top level for public o
   assert.deepEqual(['', 'docs', 'public', 'web/app', null].map(packagePath), [
     'package.json', 'docs/package.json', 'package.json', 'web/app/package.json', 'package.json',
   ]);
+});
+
+test('a site\'s project is in its folder, and at the top level for public or without a site', () => {
+  assert.deepEqual(['', 'docs', 'public', null].map(projectFolder), ['', 'docs', '', '']);
 });
 
 for (const [name, content, expected] of [
@@ -193,6 +199,28 @@ test('pickServer takes nothing while no server runs here, one in another folder 
   assert.equal(pickServer(servers, { kind: 'server', key: 'name:otherWorktree' }), null);
   assert.equal(pickServer([], automatic), null);
 });
+
+const looked = (servers) => ({ servers, problem: null });
+
+for (const [name, fields, expected] of [
+  ['a plain site\'s files, while its servers are looked up', { root: '', lookup: null }, { state: 'files' }],
+  ['a plain site\'s files at an older version', { root: '', live: false }, { state: 'files' }],
+  ['a plain site\'s files when the lookup failed', { root: '', lookup: { error: 'No reply.' } }, { state: 'files' }],
+  ['no site in a chosen folder without one', { choice: { kind: 'folder', folder: 'docs' }, built: true }, { state: 'noSite' }],
+  ['the lookup of a built site', { built: true, lookup: null }, { state: 'findingServer' }],
+  ['a built site\'s server', { built: true }, { state: 'server', server: server() }],
+  ['that a server can\'t show an older version, before any lookup', { built: true, live: false, lookup: null }, { state: 'notLive' }],
+  ['that no server runs', { built: true, lookup: looked(notRunning) }, { state: 'noServer' }],
+  ['the lookup\'s failure for a built site', { built: true, lookup: { error: 'No reply.' } }, { state: 'error', message: 'No reply.' }],
+  ['the lookup before saying there is no site', { lookup: null }, { state: 'findingServer' }],
+  ['no site when nothing builds one and no server is known', { lookup: looked([]) }, { state: 'noSite' }],
+  ['the server found where nothing else tells of a site', {}, { state: 'server', server: server() }],
+  ['that the server found can\'t show an older version', { live: false }, { state: 'notLive' }],
+]) {
+  test(`the view shows ${name}`, () => {
+    assert.deepEqual(siteState({ choice: automatic, root: null, built: false, lookup: looked([server()]), live: true, ...fields }), expected);
+  });
+}
 
 const head = '3f786850e387550fdab836ed7e6dc881de23001e';
 const parent = 'a94a8fe5ccb19ba61c4c0873d391e987982fbbd3';

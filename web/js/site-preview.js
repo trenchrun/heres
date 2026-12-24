@@ -17,7 +17,8 @@ export { chosenRoot };
 /** @typedef {import('./site-source.js').Choice} Choice */
 /** @typedef {{ kind: 'automatic', folder: string|null, source: 'files'|'server'|'none', checked: boolean }
              | { kind: 'folder'|'other', folder: string|null, checked: boolean }
-             | { kind: 'server', key: string, name: string|null, origin: string, checked: boolean }} FolderItem   automatic's folder: the one detected */
+             | { kind: 'server', key: string, name: string|null, origin: string|null, checked: boolean }} FolderItem
+             automatic's folder: the one detected; a chosen server that isn't found has no origin when only its name is known */
 
 /** The folders Heres looks for a site in, in order, by their index.html; '' is the top level. */
 export const SITE_FOLDERS = ['', 'docs', 'public', 'site'];
@@ -197,14 +198,15 @@ export function framesRequest({ sides, root, addresses, generation, layout, show
   return { frames, siteWidth };
 }
 
-/** The picker's entries: the affected pages, and the current address first when it names none of them. */
+/** The picker's entries: the affected pages, and the current address first when it names none of them; a null root matches a server's by address. */
 export function pickerEntries(pages, current, root) {
-  const path = current === null ? null : addressPath(current, root);
-  const entries = pages.map(({ path: pagePath, address, reason }) => ({
-    address,
-    label: addressLabel(address),
-    reason,
-    current: path !== null && pagePath === path,
+  const served = root === null;
+  const shown = current === null ? null : (served ? servedPath(current) : addressPath(current, root));
+  const entries = pages.map((page) => ({
+    address: page.address,
+    label: addressLabel(page.address),
+    reason: page.reason,
+    current: shown !== null && (served ? servedPath(page.address) : page.path) === shown,
   }));
   if (current === null || entries.some((entry) => entry.current)) return entries;
   return [{ address: current, label: addressLabel(current), reason: null, current: true }, ...entries];
@@ -224,7 +226,7 @@ export function scrollLine(pages, words) {
   return others === 0 ? fill(words.site.line, { page }) : fill(words.site.lineMore, { page, count: others });
 }
 
-/** The folder menu: Automatic with what it gives, the folders found and the chosen one, the servers that can be chosen, and Other Folder…. */
+/** The folder menu: Automatic with what it gives, the folders found, the servers that can be chosen, the chosen one of either, and Other Folder…. */
 export function folderMenu(sizes, choice, { servers, source }) {
   const chosen = choice.kind === 'folder' ? choice.folder : null;
   const found = SITE_FOLDERS.filter((folder) => sizes.has(indexPath(folder)));
@@ -232,12 +234,35 @@ export function folderMenu(sizes, choice, { servers, source }) {
   return [
     { kind: 'automatic', folder: detectRoot(sizes), source, checked: choice.kind === 'automatic' },
     ...folders.map((folder) => ({ kind: 'folder', folder, checked: folder === chosen })),
-    ...servers.filter(offersServer).map((server) => {
-      const key = serverKey(server);
-      return { kind: 'server', key, name: server.name, origin: server.origin, checked: choice.kind === 'server' && choice.key === key };
-    }),
+    ...serverItems(servers, choice.kind === 'server' ? choice.key : null),
     { kind: 'other', folder: null, checked: false },
   ];
+}
+
+// a chosen server that can't be used stays listed, so the menu shows the choice
+function serverItems(servers, chosen) {
+  const items = servers
+    .filter((server) => offersServer(server) || serverKey(server) === chosen)
+    .map((server) => ({ kind: 'server', key: serverKey(server), name: server.name, origin: server.origin }));
+  if (chosen !== null && !items.some(({ key }) => key === chosen)) items.push(missingServer(chosen));
+  return items.map((item) => ({ ...item, checked: item.key === chosen }));
+}
+
+function missingServer(key) {
+  const value = key.slice(key.indexOf(':') + 1);
+  const known = key.startsWith('name:') ? { name: value, origin: null } : { name: null, origin: `http://localhost:${value}` };
+  return { kind: 'server', key, ...known };
+}
+
+// an address's path decoded where it can be, without the trailing slash some servers add
+function servedPath(address) {
+  const [path] = address.split(/[?#]/, 1);
+  const bare = path.length > 1 && path.endsWith('/') ? path.slice(0, -1) : path;
+  try {
+    return decodeURIComponent(bare);
+  } catch {
+    return bare;
+  }
 }
 
 // an address as the picker shows it: its path decoded where it can be, without the leading slash, then its query and fragment

@@ -5556,6 +5556,34 @@ body:has(.comment-editor .comment-input:not(:placeholder-shown)) .unit-change {
   white-space: pre-line;
 }
 
+/* the state without a running server: launch.json's servers and the sentence to copy for the agent */
+.site-missing-title {
+  color: var(--fg);
+}
+
+.site-servers {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.site-ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.site-ask q {
+  color: var(--fg);
+}
+
+.site-copy-status.error {
+  color: var(--error);
+}
+
 .site-sides {
   display: flex;
   flex: 1;
@@ -5596,6 +5624,12 @@ body:has(.comment-editor .comment-input:not(:placeholder-shown)) .unit-change {
   font-size: 11px;
   font-weight: 600;
   text-transform: uppercase;
+}
+
+.site-side-server {
+  margin-left: 6px;
+  font-weight: 400;
+  text-transform: none;
 }
 
 .site-box {

@@ -47,10 +47,16 @@ export function chosenRoot(value) {
   return value.split('/').every((segment) => segment !== '' && segment !== '.' && segment !== '..') ? value : null;
 }
 
+/** The folder of the project that builds the site in a folder, null for no site found. */
+export function projectFolder(root) {
+  // public's index.html is a template of the top level's project
+  return root === null || root === 'public' ? '' : root;
+}
+
 /** The path of the package.json that builds the site in a folder, null for no site found. */
 export function packagePath(root) {
-  // public's index.html is a template of the top level's project
-  return root === null || root === '' || root === 'public' ? 'package.json' : `${root}/package.json`;
+  const folder = projectFolder(root);
+  return folder === '' ? 'package.json' : `${folder}/package.json`;
 }
 
 /** Whether a package.json has a dev or build script, and its framework; text that isn't a JSON object has neither. */
@@ -74,6 +80,18 @@ export function siteSource({ choice, root, built, servers }) {
   if (choice.kind === 'server' || built) return 'server';
   if (root !== null) return 'files';
   return servers !== null && servers.length > 0 ? 'server' : 'none';
+}
+
+/** What the view shows of a site that was read: its files, a server's page, or why neither; `lookup` is the servers or an `error`, null while it runs. */
+export function siteState({ choice, root, built, lookup, live }) {
+  const source = siteSource({ choice, root, built, servers: lookup?.servers ?? null });
+  if (source === 'files') return { state: root === null ? 'noSite' : 'files' };
+  if (source === 'server' && !live) return { state: 'notLive' };
+  if (lookup === null) return { state: 'findingServer' };
+  if (lookup.error !== undefined) return { state: 'error', message: lookup.error };
+  if (source === 'none') return { state: 'noSite' };
+  const server = pickServer(lookup.servers, choice);
+  return server === null ? { state: 'noServer' } : { state: 'server', server };
 }
 
 /** The server to show, from the reply's servers in its order, named ones first; null when none can be used. */

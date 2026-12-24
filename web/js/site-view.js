@@ -13,14 +13,18 @@ const COMMANDS = [
 ];
 // the report of a closed view, which sends no frames until it opens
 const CLOSED = 'closed';
+const COPIED_MS = 1500;
 
 /** Draws the Website view in `root` and reports its frames as they change, none once closed; the callbacks run from its controls. */
-export function createSiteView(root, { onFrames, onAddress, onCommand, onWidth, onLayout, onShownSide, onPin, onComment, onFolder, onClose }) {
+export function createSiteView(root, handlers) {
+  const { onFrames, onAddress, onCommand, onWidth, onLayout, onShownSide, onPin, onComment, onFolder, onCopy, onShowNow, onClose } = handlers;
   let shown = null;
   let reported = CLOSED;
   let lastWidth = 'desktop';
   // what the margin last drew, which it draws again only when one of them changes
   let drawn = null;
+  // the folder menu's items last drawn, since drawing them again closes the open menu
+  let drawnFolders = null;
   // each side's URL drawn, and its state from the last preview event for that URL
   const sideStates = { before: null, after: null };
 
@@ -49,8 +53,13 @@ export function createSiteView(root, { onFrames, onAddress, onCommand, onWidth, 
   const margin = element('div', 'site-margin');
   const boxes = element('div', 'site-sides');
   boxes.append(sides.before.node, sides.after.node, margin);
+  const missing = missingServer();
+  const past = element('div', 'pane-message with-action');
+  const pastText = element('div');
+  const showNow = element('button');
+  past.append(pastText, showNow);
   root.classList.add('site-view');
-  root.replaceChildren(chrome, hint, message, boxes);
+  root.replaceChildren(chrome, hint, message, missing.node, past, boxes);
 
   picker.addEventListener('change', () => onAddress(picker.value));
   folder.addEventListener('change', () => {
@@ -62,8 +71,9 @@ export function createSiteView(root, { onFrames, onAddress, onCommand, onWidth, 
   close.addEventListener('click', onClose);
   pin.addEventListener('click', onPin);
   comment.addEventListener('click', onComment);
+  showNow.addEventListener('click', onShowNow);
   // the buttons take no focus, so the log keeps it
-  for (const button of [...commands, pin, comment, close, ...widths.buttons, ...layouts.buttons, ...shownSides.buttons]) {
+  for (const button of [...commands, pin, comment, close, showNow, missing.copy, ...widths.buttons, ...layouts.buttons, ...shownSides.buttons]) {
     button.addEventListener('mousedown', (event) => event.preventDefault());
   }
 
@@ -79,6 +89,9 @@ export function createSiteView(root, { onFrames, onAddress, onCommand, onWidth, 
     const node = element('div', 'site-side');
     node.dataset.side = side;
     const label = element('div', 'site-side-label');
+    const name = element('span');
+    const server = element('span', 'site-side-server');
+    label.append(name, server);
     const box = element('div', 'site-box');
     const url = element('div', 'site-box-url');
     const width = element('div', 'site-box-width');
@@ -87,7 +100,62 @@ export function createSiteView(root, { onFrames, onAddress, onCommand, onWidth, 
     reload.addEventListener('click', () => onCommand('reload'));
     box.append(url, width, status, reload);
     node.append(label, box);
-    return { node, label, box, url, width, status, reload };
+    return { node, name, server, box, url, width, status, reload };
+  }
+
+  // the state without a running server: the servers launch.json names, its problem, and the sentence to copy for the agent
+  function missingServer() {
+    const node = element('div', 'pane-message with-action site-missing');
+    const title = element('div', 'site-missing-title');
+    const lines = element('ul', 'site-servers');
+    const problem = element('div', 'site-problem');
+    const ask = element('div', 'site-ask');
+    const label = element('span');
+    const sentence = element('q');
+    const copy = element('button');
+    const status = element('span', 'site-copy-status');
+    status.setAttribute('role', 'status');
+    // drawing the same texts again would drop a selection in them
+    let shownKey = null;
+    copy.addEventListener('click', async () => {
+      const texts = shown.words.site;
+      try {
+        await onCopy(texts.startServer);
+        status.classList.remove('error');
+        status.textContent = texts.copied;
+        setTimeout(() => {
+          if (status.textContent === texts.copied) status.textContent = '';
+        }, COPIED_MS);
+      } catch (error) {
+        status.classList.add('error');
+        status.textContent = fill(texts.copyFailed, { error: error.message });
+      }
+    });
+    ask.append(label, sentence, copy, status);
+    node.append(title, lines, problem, ask);
+    return {
+      node,
+      copy,
+      show(on) {
+        node.hidden = !on;
+        if (!on) {
+          status.textContent = '';
+          return;
+        }
+        const texts = shown.words.site;
+        const key = JSON.stringify([shown.servers, shown.problem, texts]);
+        if (key === shownKey) return;
+        shownKey = key;
+        title.textContent = texts.noServer;
+        lines.replaceChildren(...shown.servers.map((server) => element('li', '', serverLine(server, texts))));
+        lines.hidden = shown.servers.length === 0;
+        problem.textContent = shown.problem ?? '';
+        problem.hidden = shown.problem === null;
+        label.textContent = texts.askAgent;
+        sentence.textContent = texts.startServer;
+        copy.textContent = texts.copy;
+      },
+    };
   }
 
   function render() {
@@ -95,10 +163,16 @@ export function createSiteView(root, { onFrames, onAddress, onCommand, onWidth, 
     const texts = words.site;
     root.setAttribute('aria-label', texts.view);
     const live = state === 'shown';
-    message.hidden = live;
+    const text = live ? null : messageText(shown);
+    message.hidden = text === null;
     message.classList.toggle('error', state === 'error');
-    message.textContent = live ? '' : messageText(shown);
-    for (const node of [picker, address, navigation, widths.node, layouts.node]) node.hidden = !live;
+    message.textContent = text ?? '';
+    missing.show(state === 'noServer');
+    past.hidden = state !== 'notLive';
+    pastText.textContent = texts.notLive;
+    showNow.textContent = texts.showNow;
+    for (const node of [picker, address, navigation, widths.node]) node.hidden = !live;
+    layouts.node.hidden = !live || shown.server !== null;
     boxes.hidden = !live;
     for (const button of commands) button.title = texts[button.dataset.command];
     for (const button of commands) button.setAttribute('aria-label', button.title);
@@ -107,7 +181,7 @@ export function createSiteView(root, { onFrames, onAddress, onCommand, onWidth, 
     picker.setAttribute('aria-label', texts.page);
     address.setAttribute('aria-label', texts.address);
     folder.setAttribute('aria-label', texts.folder);
-    folder.hidden = state !== 'shown' && state !== 'noSite';
+    folder.hidden = shown.folders.length === 0;
     if (!folder.hidden) showFolders(shown.folders, texts);
     widths.show(shown.width, texts, texts.width);
     layouts.show(shown.layout, texts, texts.layout);
@@ -116,6 +190,7 @@ export function createSiteView(root, { onFrames, onAddress, onCommand, onWidth, 
     shownSides.show(shown.shownSide, texts, texts.shownSide);
     showCommenting(live && shown.canComment, texts);
     if (live) showPages();
+    else for (const side of SIDES) sideStates[side] = null;
     showMargin(live ? shown.comments : null, single);
     report();
   }
@@ -156,9 +231,10 @@ export function createSiteView(root, { onFrames, onAddress, onCommand, onWidth, 
     const single = shown.layout === 'single' && versions.before !== null;
     for (const side of SIDES) {
       const node = sides[side];
-      node.node.hidden = single && shown.shownSide !== side;
-      node.label.textContent = texts[side];
       const version = versions[side];
+      node.node.hidden = (single && shown.shownSide !== side) || (shown.server !== null && version === null);
+      node.name.textContent = texts[side];
+      node.server.textContent = shown.server === null ? '' : serverLabel(shown.server, texts);
       if (version === null) {
         sideStates[side] = null;
         Object.assign(node.url, { textContent: texts.noBefore, title: '' });
@@ -185,15 +261,10 @@ export function createSiteView(root, { onFrames, onAddress, onCommand, onWidth, 
   }
 
   function showFolders(items, texts) {
-    const name = (path) => (path === '' ? texts.topLevel : path);
-    folder.replaceChildren(
-      ...items.map((item, index) => {
-        let text = texts.other;
-        if (item.kind === 'folder') text = name(item.folder);
-        if (item.kind === 'automatic') text = item.folder === null ? texts.automatic : fill(texts.automaticFound, { folder: name(item.folder) });
-        return new Option(text, String(index), false, item.checked);
-      }),
-    );
+    const key = JSON.stringify(items);
+    if (drawnFolders !== null && drawnFolders.key === key && drawnFolders.texts === texts) return;
+    drawnFolders = { key, texts };
+    folder.replaceChildren(...items.map((item, index) => new Option(folderText(item, texts), String(index), false, item.checked)));
   }
 
   // the boxes' rectangles in the page's viewport; a side's box that isn't drawn has none
@@ -225,7 +296,7 @@ export function createSiteView(root, { onFrames, onAddress, onCommand, onWidth, 
   }
 
   return {
-    /** Shows a state, `none`, `loading`, `noSite`, `error` with a `message`, or `shown` with the site, its margin's `comments` or null, and pin mode. */
+    /** Shows a state, `none`, `loading`, `findingServer`, `noServer`, `notLive`, `noSite`, `error` with a `message`, or `shown` with the site. */
     show(view) {
       shown = view;
       render();
@@ -255,15 +326,40 @@ export function createSiteView(root, { onFrames, onAddress, onCommand, onWidth, 
   };
 }
 
-function messageText({ state, phase, message, chosen, words }) {
+// the one text of a state, null for a state with controls of its own
+function messageText({ state, phase, message, chosen, problem, words }) {
   const texts = words.site;
+  if (state === 'noServer' || state === 'notLive') return null;
   if (state === 'none') return texts.none;
   if (state === 'loading') return phase === 'pages' ? texts.readingPages : texts.readingRoot;
+  if (state === 'findingServer') return texts.findingServer;
   if (state === 'error') return message;
   let looked = texts.looked;
   if (chosen === '') looked = texts.lookedTop;
   else if (chosen !== null) looked = fill(texts.lookedChosen, { folder: chosen });
-  return `${texts.noSite}\n${looked}`;
+  return [texts.noSite, looked, ...(problem === null ? [] : [problem])].join('\n');
+}
+
+function folderText(item, texts) {
+  const name = (path) => (path === '' ? texts.topLevel : path);
+  if (item.kind === 'other') return texts.other;
+  if (item.kind === 'folder') return name(item.folder);
+  if (item.kind === 'server') return serverLabel(item, texts);
+  if (item.source === 'server') return fill(texts.automaticFound, { folder: texts.runningSite });
+  return item.folder === null ? texts.automatic : fill(texts.automaticFound, { folder: name(item.folder) });
+}
+
+function serverLabel({ name, origin }, texts) {
+  if (origin === null) return name;
+  return name === null ? new URL(origin).host : fill(texts.serverLabel, { name, address: new URL(origin).host });
+}
+
+// why a server that launch.json names can't be used
+function serverLine({ name, origin, state, place }, texts) {
+  const address = new URL(origin).host;
+  if (state === 'otherWorktree') return fill(texts.serverOtherWorktree, { address, place });
+  if (state === 'elsewhere') return place === null ? fill(texts.serverElsewhereUnnamed, { address }) : fill(texts.serverElsewhere, { address, place });
+  return fill(texts.serverNotRunning, { server: name === null ? address : fill(texts.serverNamed, { name, address }) });
 }
 
 function pickerText({ label, reason }, texts) {

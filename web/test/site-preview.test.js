@@ -486,6 +486,26 @@ test('pickerEntries marks nothing current without an address', () => {
   assert.deepEqual(pickerEntries(listed, null, '').map(({ current }) => current), [false, false]);
 });
 
+for (const [current, marked] of [
+  ['/pricing', '/pricing'],
+  ['/pricing/', '/pricing'],
+  ['/pricing?plan=cat#top', '/pricing'],
+  ['/@team', '/%40team'],
+  ['/', '/'],
+]) {
+  test(`pickerEntries without a root takes a server's ${current} as its page ${marked}`, () => {
+    const pages = ['/', '/%40team', '/pricing'].map((address) => ({ path: `app${address}/page.tsx`, address, reason: 'changed' }));
+
+    assert.deepEqual(pickerEntries(pages, current, null).filter((entry) => entry.current).map(({ address }) => address), [marked]);
+  });
+}
+
+test('pickerEntries without a root puts a server\'s unlisted address first', () => {
+  const pages = [{ path: 'app/page.tsx', address: '/', reason: 'changed' }];
+
+  assert.deepEqual(pickerEntries(pages, '/claims/4', null).map(({ label, current }) => [label, current]), [['claims/4', true], ['/', false]]);
+});
+
 const automatic = { kind: 'automatic' };
 const folderChoice = (folder) => ({ kind: 'folder', folder });
 const files = { servers: [], source: 'files' };
@@ -538,6 +558,18 @@ test('folderMenu checks the chosen server alone', () => {
 
   assert.deepEqual(menu.filter(({ checked }) => checked).map(({ key }) => key), ['port:5173']);
 });
+
+for (const [name, key, item] of [
+  ['that isn\'t running', 'name:docs', { name: 'docs', origin: 'http://localhost:3001' }],
+  ['that launch.json no longer names', 'name:shop', { name: 'shop', origin: null }],
+  ['whose port nothing listens on', 'port:4000', { name: null, origin: 'http://localhost:4000' }],
+]) {
+  test(`folderMenu keeps a chosen server ${name}, checked`, () => {
+    const menu = folderMenu(new Map(), { kind: 'server', key }, { servers, source: 'server' });
+
+    assert.deepEqual(menu.filter(({ checked }) => checked), [{ kind: 'server', key, ...item, checked: true }]);
+  });
+}
 
 for (const [name, fields, offered] of [
   ['an .html page', { path: 'plans.html' }, true],

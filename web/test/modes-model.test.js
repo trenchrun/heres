@@ -244,7 +244,7 @@ test('modeRows heads File views after Changes and describes its switches', () =>
     ['Slides view', "PowerPoint decks as each slide's text, tables and pictures, with changes marked."],
     ['Shown text', 'Code files as the text people see in them, such as messages, labels and buttons, with changes marked.'],
     ['Translations view', 'Translation files as their texts beside their keys, with changes marked.'],
-    ['Website preview', "A site's pages before and after what's selected, from the folder holding its index.html, in place of the changes."],
+    ['Website preview', "A site's pages before and after what's selected, or live from its server while it runs, in place of the changes."],
   ]);
 });
 

@@ -81,7 +81,6 @@ import { CHECK_COMMENTS, messageComments, reviewMessage } from './review-message
 import { commentNode, createReviewBar } from './review-view.js';
 import {
   affectedPages,
-  chosenRoot,
   detectRoot,
   entriesPaths,
   firstNames,
@@ -98,7 +97,19 @@ import {
   startAddress,
 } from './site-preview.js';
 import { commentMark, commentsOnSide, keepEditor, marginOrder, pageCommentFields, pageSource, pinsParams, reportedSelection } from './site-comments.js';
-import { siteChoice } from './site-source.js';
+import {
+  choicePrefs,
+  isLive,
+  packagePath,
+  parsePackage,
+  parseServers,
+  pickServer,
+  projectFolder,
+  siteChoice,
+  siteSource,
+  siteState,
+} from './site-source.js';
+import { routePages } from './site-routes.js';
 import { createSiteView } from './site-view.js';
 import { actionStates, autoFetchNotice, fetchNotice, getLatestNotice, pullBlocker, pullNotice, pullsAfterFetch, trackingState } from './sync.js';
 import { createSyncView } from './sync-view.js';
@@ -186,7 +197,10 @@ const UNSAVED = 'unsaved:';
 const COMBINED = 'combined:';
 // the most places whose site reads are kept
 const SITE_CACHE_SIZE = 50;
+const NO_PACKAGE = { built: false, framework: null };
 const SITE_SIDES = ['before', 'after'];
+// how often the Website view looks for a server while none runs
+const SERVER_LOOKUP_MS = 2000;
 // a page comment's screenshot target, which the app clamps to the side's visible area
 const WHOLE_VIEW = { x: 0, y: 0, width: 100_000, height: 100_000 };
 const bridge = createBridge(window.location);
@@ -349,6 +363,8 @@ const site = createSiteView(document.querySelector('#site'), {
   onPin: () => setPinMode(!state.site.pinMode),
   onComment: commentOnSite,
   onFolder: chooseSiteFolder,
+  onCopy: (text) => bridge.request('copyText', { text }),
+  onShowNow: showSiteNow,
   onClose: closeSite,
 });
 const offerBar = createOfferBar(document.querySelector('#offer'), { onTurnOn: turnOnOffered, onDismiss: dismissOffer });
@@ -556,7 +572,14 @@ const state = {
     shownSide: 'after',
     width: 'desktop',
     layout: 'sideBySide',
-    chosen: null,
+    // the folder or server chosen for the repository; what the view shows, the source whose start page it opened and the server's origin it
+    // loads; the last lookup of the servers, by its reply or its `error`, and the one running
+    choice: { kind: 'automatic' },
+    shown: null,
+    opened: null,
+    origin: null,
+    lookup: null,
+    finding: null,
     lastPage: null,
     // each side's served file, latest selection, pins found and last pins sent; how many selections came, pin mode, whether a comment is
     // being made, the comment whose pin waits to be revealed, and the margin last drawn
@@ -571,9 +594,10 @@ const state = {
     margin: null,
   },
 };
-// each place's site read at a commit, by place and chosen folder; the working tree's are read each time
+// each place's site read at a commit, by place and choice; the working tree's are read each time
 const siteCache = new Map();
 let siteReads = 0;
+let serverTimer = null;
 let shareTimer;
 let statusTimer = null;
 let fileLoads = 0;
@@ -1856,7 +1880,7 @@ function refusedLate(shot) {
 // Comment and ⇧⌘K in the Website view comment on the latest selection on a side, else on the shown side's page
 function commentOnSite() {
   const view = state.site;
-  const shownSide = view.layout === 'single' && view.read?.sides?.before != null ? view.shownSide : 'after';
+  const shownSide = view.layout === 'single' && view.shown?.sides?.before != null ? view.shownSide : 'after';
   const { previewSide, mark } = commentMark(view.selections, shownSide);
   return siteComment(mark, previewSide);
 }
@@ -1887,9 +1911,9 @@ async function makeSiteComment(mark, previewSide) {
     showNotice(placed.refused);
     return;
   }
-  const file = view.read?.state === 'shown' ? view.files[previewSide] : null;
+  const file = view.shown?.state === 'shown' ? view.files[previewSide] : null;
   const page = view.current[previewSide]?.split('#', 1)[0] ?? null;
-  const read = mark === null || file === null ? { source: null, failure: '' } : await readPage(view.read.sides[previewSide], file);
+  const read = mark === null || file === null ? { source: null, failure: '' } : await readPage(view.shown.sides[previewSide], file);
   const result = pageCommentFields({ previewSide, page, file, mark, source: read.source, words: state.words });
   if (result.refused !== undefined) {
     showNotice(result.refused);
@@ -3585,6 +3609,8 @@ async function loadUncommitted() {
   if (state.uncommittedTarget !== null) showUncommittedTarget();
   else if (follows && active('uncommitted')) enterMode();
   else if (state.view === 'uncommitted') showUncommitted();
+  // whether the newest version is what a site's server shows changes with them
+  showSite();
 }
 
 // clears `listed` and `shown`, so the files pane selects the target's file and its diff shows afresh, taking the line target
@@ -3943,7 +3969,7 @@ function toggleSite() {
 function openSite(request = null) {
   const view = state.site;
   if (!active('sitePreview')) return;
-  view.request = request === null ? null : { ...request, place: scrollPlace() };
+  Object.assign(view, { request: request === null ? null : { ...request, place: scrollPlace() }, opened: null });
   if (!view.open) {
     view.open = true;
     view.generation += 1;
@@ -3951,10 +3977,11 @@ function openSite(request = null) {
     showWebsiteToggle();
     placeNotes();
   }
-  if (view.read?.state === 'shown') openAt(view.read);
-  else if (view.read?.state !== 'loading' && view.read?.state !== 'none') view.place = null;
+  const missing = view.read?.state === 'read' && view.read.root === null && view.shown?.state !== 'shown';
+  if (view.read?.state === 'error' || missing) view.place = null;
   showSite();
   followSite();
+  if (view.finding === null) findServers();
 }
 
 // its pages close, and its page comments go back to the panes; its reads go on while Website preview is on, for the one scroll's line
@@ -3965,6 +3992,11 @@ function closeSite() {
   Object.assign(view, {
     open: false,
     request: null,
+    shown: null,
+    opened: null,
+    origin: null,
+    lookup: null,
+    finding: null,
     current: { before: null, after: null },
     title: null,
     files: { before: null, after: null },
@@ -3974,6 +4006,7 @@ function closeSite() {
     reveal: null,
     margin: null,
   });
+  pollServers();
   panes.setWebsite(false);
   site.hide();
   showWebsiteToggle();
@@ -4027,28 +4060,40 @@ function openAt(found) {
   }
   if (comment === null) view.request = null;
   const asked = request?.path !== undefined && request.place === view.place ? request.path : null;
-  let start = asked === null ? null : pageAddress(asked, found.root);
-  if (asked !== null && start === null) showNotice(fill(state.words.site.notInFolder, { file: asked, folder: found.root }));
+  let start = asked === null ? null : askedAddress(asked, found);
+  if (asked !== null && start === null) {
+    const { notInFolder, notOnServer } = state.words.site;
+    showNotice(found.server === null ? fill(notInFolder, { file: asked, folder: found.root }) : fill(notOnServer, { file: asked }));
+  }
   start ??= startAddress(found.pages, { current: view.current.after, lastViewed: view.lastPage });
   Object.assign(view, { addresses: { before: start, after: start }, current: { before: start, after: start }, title: null, shownSide: 'after' });
 }
 
-// the stored width, layout, chosen folder and last page; a folder chosen in another page of the window reads the site again
+// a file's address: a listed page's, else its path in the site's folder; null when neither tells it
+function askedAddress(file, { server, root, pages }) {
+  const folder = server === null ? root : state.site.read.root;
+  return pages.find(({ path }) => path === file)?.address ?? (folder === null ? null : pageAddress(file, folder));
+}
+
+// the stored width, layout, chosen folder or server and last page; one chosen in another page of the window reads the site again
 function applySitePrefs(prefs) {
-  const chosen = chosenRoot(prefs.window.siteRoot);
-  const changed = chosen !== state.site.chosen;
+  const choice = siteChoice(prefs.window);
   Object.assign(state.site, {
     width: previewWidth(prefs.global.previewWidth),
     layout: previewLayout(prefs.global.previewLayout),
-    chosen,
     lastPage: prefs.window.sitePage ?? null,
   });
-  if (changed && active('sitePreview')) {
-    state.site.place = null;
-    followSite();
-  } else {
-    showSite();
-  }
+  if (JSON.stringify(choice) !== JSON.stringify(state.site.choice)) setSiteChoice(choice);
+  else showSite();
+}
+
+// the site is read again for the choice, and its servers looked up; a chosen folder keeps the last servers in the menu
+function setSiteChoice(choice) {
+  const view = state.site;
+  Object.assign(view, { choice, finding: null, lookup: choice.kind === 'folder' ? view.lookup : null });
+  if (!active('sitePreview')) return;
+  view.place = null;
+  followSite();
 }
 
 // what the window shows, as previewSides takes it
@@ -4076,6 +4121,10 @@ function followSite() {
   const changes = shownChanges();
   const error = shownError();
   view.place = place;
+  if (fresh) {
+    view.opened = null;
+    findServers();
+  }
   if ((state.view === 'commit' && state.report.commit === null) || error !== null || changes === null) {
     if (!fresh && changes === null && error === null) return;
     siteReads += 1;
@@ -4087,19 +4136,19 @@ function followSite() {
   }
   const key = JSON.stringify(changes);
   if (!fresh && key === view.changesKey) return;
-  const sides = previewSides(previewShown());
-  const keep = !fresh && view.read?.state === 'shown' && sides.after.hash === null;
+  const shown = previewShown();
+  const sides = previewSides(shown);
+  const keep = !fresh && view.read?.state === 'read' && sides.after.hash === null;
   view.changesKey = key;
-  readSite({ place, sides, changes, keep });
+  readSite({ place, shown, sides, changes, keep });
 }
 
-// reads where the After side's site is and the pages the changes affect, then the open view opens its start page unless `keep` keeps the
-// addresses
-async function readSite({ place, sides, changes, keep }) {
+// reads where the After side's site is, what builds it and the pages the changes affect; `keep` keeps the last read's site shown meanwhile
+async function readSite({ place, shown, sides, changes, keep }) {
   const read = ++siteReads;
   const view = state.site;
-  const { chosen } = view;
-  const cacheKey = JSON.stringify([place, chosen]);
+  const { choice } = view;
+  const cacheKey = JSON.stringify([place, choice]);
   const phase = (name) => {
     if (read !== siteReads || keep) return;
     view.read = { state: 'loading', phase: name };
@@ -4107,7 +4156,7 @@ async function readSite({ place, sides, changes, keep }) {
   };
   let found = siteCache.get(cacheKey);
   try {
-    found ??= await siteFacts(sides.after.hash, chosen, changes, phase);
+    found ??= await siteFacts(sides.after.hash, choice, changes, phase);
   } catch (error) {
     if (read !== siteReads) return;
     view.read = { state: 'error', message: error.message };
@@ -4116,30 +4165,115 @@ async function readSite({ place, sides, changes, keep }) {
   }
   if (sides.after.hash !== null) cacheSite(cacheKey, found);
   if (read !== siteReads) return;
-  if (found.root === null) {
-    view.read = { state: 'noSite', sizes: found.sizes };
-    showSite();
-    return;
-  }
-  view.read = { state: 'shown', sides, ...found };
-  if (!keep && view.open) openAt(found);
+  view.read = { state: 'read', shown, sides, changes, ...found };
   showSite();
 }
 
-// the site's folder at a version, null for the working tree, the sizes of the index.html files found, and the pages the changes affect
-async function siteFacts(hash, chosen, changes, phase) {
+// the site's folder at a version, null for the working tree, the sizes of the index.html and package.json files found, the project that builds
+// the site Automatic detects, and the pages the changes affect, none for a site that needs its server
+async function siteFacts(hash, choice, changes, phase) {
   const at = hash === null ? {} : { hash };
+  const chosen = choice.kind === 'folder' ? choice.folder : null;
   phase('root');
   const sizes = parseEntries(await bridge.request('entries', { ...at, paths: entriesPaths(chosen) }));
   const root = detectRoot(sizes, chosen);
-  if (root === null) return { root, sizes, pages: [] };
+  const detected = detectRoot(sizes);
+  const path = packagePath(detected);
+  const read = sizes.has(path) ? await readPackage(at, path) : null;
+  const project = { folder: projectFolder(detected), ...(read ?? NO_PACKAGE) };
+  if (root === null || siteSource({ choice, root, built: project.built, servers: null }) !== 'files') return { root, sizes, project, pages: [] };
   phase('pages');
   const mentions = async (names) =>
     names.length === 0 ? null : parseMentions(await bridge.request('mentions', { ...at, root: root === '' ? undefined : root, names }), hash);
   const names = firstNames(changes, root);
   const first = await mentions(names);
   const second = first === null ? null : await mentions(secondNames(first, names));
-  return { root, sizes, pages: affectedPages(changes, root, { first, second }) };
+  return { root, sizes, project, pages: affectedPages(changes, root, { first, second }) };
+}
+
+// a package.json's scripts and framework, at a commit or in the working tree; null without a file to read
+async function readPackage(at, path) {
+  const text = pageSource(await bridge.request('content', { ...at, path }));
+  return text === null ? null : parsePackage(text);
+}
+
+// looks up the worktree's servers while the view is open, unless a folder is chosen; one asked for while the same lookup runs follows it
+async function findServers() {
+  const view = state.site;
+  if (!view.open || view.choice.kind === 'folder') return;
+  const key = JSON.stringify([view.place, view.choice]);
+  if (view.finding?.key === key) {
+    view.finding.again = true;
+    return;
+  }
+  const finding = { key, again: false };
+  view.finding = finding;
+  let lookup;
+  try {
+    lookup = await lookUpServers(view.choice);
+  } catch (error) {
+    lookup = { error: fill(state.words.site.serversFailed, { error: error.message }) };
+  }
+  if (view.finding !== finding) return;
+  Object.assign(view, { finding: null, lookup });
+  showSite();
+  // a site that shows without its servers only lacks them in the menu
+  if (lookup.error !== undefined && view.shown.state !== 'error') showNotice(lookup.error, { failure: true });
+  if (finding.again) findServers();
+}
+
+// the servers, and the project in the folder where the picked one runs; null when that is the top level or has no package.json
+async function lookUpServers(choice) {
+  const found = parseServers(await bridge.request('servers'));
+  const server = pickServer(found.servers, choice);
+  const folder = server?.state === 'running' ? projectFolder(server.place) : '';
+  const read = folder === '' ? null : await readPackage({}, packagePath(folder));
+  return { ...found, project: read === null ? null : { folder, ...read } };
+}
+
+// looks for a server again after a while when the view shows that none runs, resting while the page is hidden
+function pollServers() {
+  if (state.site.shown?.state !== 'noServer') {
+    clearTimeout(serverTimer);
+    serverTimer = null;
+    return;
+  }
+  serverTimer ??= setTimeout(() => {
+    serverTimer = null;
+    if (document.hidden) pollServers();
+    else findServers();
+  }, SERVER_LOOKUP_MS);
+}
+
+// the version the uncommitted changes are compared with, null without one, and whether they are loaded and there are none
+function newestVersion() {
+  const { uncommitted, uncommittedError } = state;
+  return { newest: uncommitted?.kept?.hash ?? uncommitted?.head ?? null, unchanged: uncommittedError === null && uncommitted?.changes.length === 0 };
+}
+
+// Show the site now shows what the server runs: the uncommitted changes, or the newest version when nothing changed since
+function showSiteNow() {
+  const { newest, unchanged } = newestVersion();
+  if (!unchanged || newest === null) enterMode();
+  else if (state.view === 'commit') showCommit(newest);
+  else leaveView(newest);
+}
+
+// what the Website view shows of the site read: its files, a server's page, or why neither
+function siteShown() {
+  const { read, lookup, choice } = state.site;
+  if (read?.state !== 'read') return { ...(read ?? { state: 'loading', phase: 'root' }), folders: [] };
+  const { root, sizes, sides, project } = read;
+  const { built } = project;
+  const source = siteSource({ choice: { kind: 'automatic' }, root: detectRoot(sizes), built, servers: lookup?.servers ?? null });
+  const servers = lookup?.servers ?? [];
+  const common = { folders: folderMenu(sizes, choice, { servers, source }), servers, problem: lookup?.problem ?? null };
+  const { server = null, ...found } = siteState({ choice, root, built, lookup, live: isLive(read.shown, newestVersion()) });
+  if (found.state === 'files') return { ...common, state: 'shown', server, sides, root, pages: read.pages };
+  if (found.state !== 'server') return { ...common, ...found };
+  const { folder, framework } = lookup.project ?? project;
+  const pages = routePages(read.changes, folder, framework);
+  return { ...common, state: 'shown', server, sides: { before: null, after: { origin: server.origin } }, root: null, pages };
 }
 
 function cacheSite(key, found) {
@@ -4153,11 +4287,12 @@ function showSite() {
   const view = state.site;
   showWebsiteLine();
   if (!view.open) return;
-  const read = view.read ?? { state: 'loading', phase: 'root' };
+  view.shown = siteShown();
+  startSite(view.shown);
+  pollServers();
   site.show({
-    ...read,
-    chosen: view.chosen,
-    folders: read.sizes === undefined ? [] : folderMenu(read.sizes, siteChoice({ siteRoot: view.chosen }), { servers: [], source: 'files' }),
+    ...view.shown,
+    chosen: view.choice.kind === 'folder' ? view.choice.folder : null,
     addresses: view.addresses,
     generation: view.generation,
     current: view.current.after ?? view.current.before ?? view.addresses.after,
@@ -4167,10 +4302,30 @@ function showSite() {
     shownSide: view.shownSide,
     comments: siteMargin(),
     pinMode: view.pinMode,
-    canComment: active('reviews'),
+    canComment: active('reviews') && view.shown.server === null,
     words: state.words,
   });
   sendPins();
+}
+
+// opens the start page once per place, choice and source; a server's page that shows again, or at another address, stays where it was
+function startSite(shown) {
+  const view = state.site;
+  if (shown.state !== 'shown') {
+    view.origin = null;
+    return;
+  }
+  const source = shown.server === null ? 'files' : 'server';
+  const origin = shown.server?.origin ?? null;
+  if (view.opened !== source) {
+    view.opened = source;
+    // a server's page has no file, and no Before
+    if (source === 'server') view.files = { before: null, after: null };
+    openAt(shown);
+  } else if (origin !== null && origin !== view.origin) {
+    view.addresses = { ...view.addresses, after: view.current.after ?? view.addresses.after };
+  }
+  view.origin = origin;
 }
 
 // each side's cards and editor in margin order while the window has a review, an editor, pin mode or a comment being made, else null; the same
@@ -4183,7 +4338,7 @@ function siteMargin() {
   }
   const shown = shownPlace();
   const items = [...(state.review?.comments ?? []), ...(state.editor?.key === null ? [state.editor.place] : [])];
-  const sideBySide = view.layout !== 'single' || view.read?.sides?.before == null;
+  const sideBySide = view.layout !== 'single' || view.shown?.sides?.before == null;
   const from = new Map(olderOnShown().map((comment) => [comment, commentFrom(comment)]));
   const older = [...from.keys()];
   const ordered = Object.fromEntries(
@@ -4279,8 +4434,15 @@ function markOf({ quote, element, rect }) {
 // the one scroll's Website line names the pages the selection affects while Website preview is on
 function showWebsiteLine() {
   const { read } = state.site;
-  const text = active('sitePreview') && read?.state === 'shown' ? scrollLine(read.pages, state.words) : null;
+  const text = active('sitePreview') && read?.state === 'read' ? scrollLine(linePages(read), state.words) : null;
   scroll.setWebsite(text === null ? null : { text, onPreview: () => openSite() });
+}
+
+// a site that needs its server lists the pages its package.json tells, without a lookup, for what the server can show
+function linePages(read) {
+  const { root, project, changes, pages } = read;
+  if (siteSource({ choice: state.site.choice, root, built: project.built, servers: null }) !== 'server') return pages;
+  return isLive(read.shown, newestVersion()) ? routePages(changes, project.folder, project.framework) : [];
 }
 
 // whether a popover or dialog is open over the page
@@ -4300,7 +4462,7 @@ function loadSiteAddress(address) {
 // each working-tree change reloads the working side, After, at its current address and a new origin; Before stays as it is
 function reloadWorkingSite() {
   const view = state.site;
-  if (!view.open || view.read?.state !== 'shown' || view.read.sides.after.hash !== null) return;
+  if (!view.open || view.shown?.state !== 'shown' || view.shown.sides.after.hash !== null) return;
   view.generation += 1;
   view.addresses = { ...view.addresses, after: view.current.after ?? view.addresses.after };
   showSite();
@@ -4312,6 +4474,7 @@ function previewEvent({ side, state: sideState, address, title, message, file })
   const view = state.site;
   if (!view.open || !SITE_SIDES.includes(side)) return;
   site.setSideState(side, { state: sideState, message });
+  if (sideState === 'failed' && view.shown?.server != null) findServers();
   if (sideState !== 'loaded' || typeof address !== 'string') return;
   view.current = { ...view.current, [side]: address };
   view.files = { ...view.files, [side]: typeof file === 'string' ? file : null };
@@ -4340,23 +4503,24 @@ async function sendPreviewCommand(command) {
   }
 }
 
-// Automatic clears the chosen folder, a folder sets it, and Other Folder… asks the app for one; the site is read again in it
+// Automatic clears the choice, a folder or a server sets it, and Other Folder… asks the app for a folder
 async function chooseSiteFolder(item) {
-  let chosen = item.kind === 'folder' ? item.folder : null;
+  let choice = { kind: 'automatic' };
+  if (item.kind === 'folder') choice = { kind: 'folder', folder: item.folder };
+  if (item.kind === 'server') choice = { kind: 'server', key: item.key };
   if (item.kind === 'other') {
+    let folder;
     try {
-      ({ path: chosen } = await bridge.request('chooseSiteFolder'));
+      ({ path: folder } = await bridge.request('chooseSiteFolder'));
     } catch (error) {
       showNotice(fill(state.words.site.folderFailed, { error: error.message }), { failure: true });
       return;
     }
-    if (chosen === null) return;
+    if (folder === null) return;
+    choice = { kind: 'folder', folder };
   }
-  state.site.chosen = chosen;
-  saveSitePrefs({ window: { siteRoot: chosen } }, 'folderNotSaved');
-  if (!active('sitePreview')) return;
-  state.site.place = null;
-  followSite();
+  saveSitePrefs({ window: choicePrefs(choice) }, 'folderNotSaved');
+  setSiteChoice(choice);
 }
 
 async function saveSitePrefs(prefs, failure) {
@@ -4565,11 +4729,13 @@ bridge.onEvent((event) => {
   if (event.type === 'shown' && state.ready) {
     site.report();
     showAgain();
+    findServers();
   }
   if (event.type === 'workingTree' && state.ready) {
     loadUncommitted();
     refreshRange();
     reloadWorkingSite();
+    findServers();
   }
   if (event.type === 'preview') previewEvent(event);
   if (event.type === 'previewMark') previewMark(event);
