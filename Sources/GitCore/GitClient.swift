@@ -172,6 +172,8 @@ public struct GitClient: Sendable {
             return GitResponse(outputs: ["working": working])
         case .mentions(let commit, let root, let names):
             return GitResponse(outputs: ["files": try await git(.mentions(at: commit, root: root, names: names))])
+        case .siteFiles(let commit, let folders):
+            return GitResponse(outputs: ["files": try await git(.treePaths(commit, paths: folders))])
         case .versions:
             return GitResponse(outputs: ["versions": try await git(.versions)])
         }
@@ -209,6 +211,11 @@ public struct GitClient: Sendable {
     public func resolveCommit(_ revision: Revision) async throws(GitError) -> CommitHash? {
         let output = try await git(.resolveCommit(revision))
         return output.isEmpty ? nil : try Self.fullHash(output)
+    }
+
+    /// Returns the id of the tree a commit's files are in, the same for every commit with the same files.
+    public func tree(of commit: CommitHash) async throws(GitError) -> CommitHash {
+        try await withoutLazyFetch { () async throws(GitError) in try Self.fullHash(try await git(.tree(of: commit))) }
     }
 
     /// The repo's worktrees, as `worktree list` gives them.

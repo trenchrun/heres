@@ -40,6 +40,7 @@ private func readCommands() throws -> [GitCommand] {
         .treeEntry(hash, path: try RepoPath("a.txt")), .blob(other), .treeEntries(hash, paths: [try RepoPath("a.txt")]),
         .mentions(at: hash, root: nil, names: ["a.css"]), .mentions(at: nil, root: try RepoPath("docs"), names: ["a.css"]),
         .unignoredFiles([try RepoPath("a.txt")]), .ignoredPaths, .treePaths(hash), .treePaths(hash, path: try RepoPath("a.txt")),
+        .treePaths(hash, paths: [try RepoPath("app"), try RepoPath("pages")]), .tree(of: hash),
         .statusSnapshot(path: nil), .statusSnapshot(path: try RepoPath("a.txt")), .newestVersion(of: RepoKey(root: "/work/a")), .versions,
         .defaultBranch, .workingBlobs([try RepoPath("a.txt")]), .uncommittedStatus(of: try RepoPath("a.txt")),
     ] + (try uncommittedDiffCommands())
@@ -517,6 +518,17 @@ private func stashEntry() throws -> StashEntry {
         #expect(GitCommand.treePaths(try CommitHash(commitA), path: try RepoPath("-a.txt")).arguments == global + [
             "ls-tree", "-r", "-z", "--name-only", "--end-of-options", commitA, "--", "-a.txt",
         ])
+    }
+
+    @Test func treePathsListTheFilesAtOrUnderSeveralPathsAfterDoubleDash() throws {
+        let command = GitCommand.treePaths(try CommitHash(commitA), paths: [try RepoPath("app"), try RepoPath("-p")])
+        #expect(command.arguments == global + ["ls-tree", "-r", "-z", "--name-only", "--end-of-options", commitA, "--", "app", "-p"])
+    }
+
+    @Test func treeVerifiesTheCommitPeeledToItsTreeAfterEndOfOptions() throws {
+        let command = GitCommand.tree(of: try CommitHash(commitA))
+        #expect(command.arguments == global + ["rev-parse", "--verify", "--end-of-options", "\(commitA)^{tree}"])
+        #expect(command.allowedExitCodes == [0])
     }
 
     @Test func statusSnapshotListsTheWholeTreeOrOnePathWithUntrackedFilesAndWithoutSubmodules() throws {

@@ -905,6 +905,48 @@ import RepoBuilder
         #expect(outputs == ["working": "42\tindex.html\u{0}"])
     }
 
+    @Test func siteFilesListTheFilesUnderTheFoldersAtACommitWithoutAFolderItLacks() async throws {
+        let builder = try RepoBuilder()
+        defer { try? builder.remove() }
+        for path in ["app/page.tsx", "app/blog/[slug]/page.tsx", "app/über uns/page.tsx", "pages/index.js", "lib/db.ts", "app.ts"] {
+            try builder.write(path, "x\n")
+        }
+        let commit = try CommitHash(builder.commit("Add the pages"))
+        try builder.write("app/later/page.tsx", "x\n")
+        try builder.commit("Add a later page")
+        let client = try await GitClient.open(builder.root, runner: makeRunner(home: builder.directory))
+
+        let outputs = try await client.run(.siteFiles(at: commit, folders: try ["app", "src/app", "pages"].map(RepoPath.init))).outputs
+
+        #expect(outputs == ["files": [
+            "app/blog/[slug]/page.tsx", "app/page.tsx", "app/über uns/page.tsx", "pages/index.js",
+        ].map { $0 + "\u{0}" }.joined()])
+    }
+
+    @Test func commitsWithTheSameFilesFindTheSamePictures() async throws {
+        let builder = try RepoBuilder()
+        defer { try? builder.remove() }
+        try builder.write("index.html", "one\n")
+        let first = try CommitHash(builder.commit("One"))
+        let same = try CommitHash(builder.commit("The same files", allowEmpty: true))
+        try builder.write("index.html", "two\n")
+        let changed = try CommitHash(builder.commit("Two"))
+        let client = try await GitClient.open(builder.root, runner: makeRunner(home: builder.directory))
+        let folder = builder.directory.appendingPathComponent("site-pictures", isDirectory: true), commonDir = client.repo.commonDir
+        let picture = SitePicture(version: first, address: "/", takenAt: Date(timeIntervalSince1970: 5), cut: [])
+        try SitePictures.keep(picture, images: [1280: Data([1]), 390: Data([2])], tree: try await client.tree(of: first), commonDir: commonDir, in: folder)
+
+        #expect(try SitePictures.pictures(tree: try await client.tree(of: same), commonDir: commonDir, in: folder) == [picture])
+        #expect(try SitePictures.pictures(tree: try await client.tree(of: changed), commonDir: commonDir, in: folder) == [])
+    }
+
+    @Test func theTreeOfAnUnknownCommitFails() async throws {
+        let shared = try SharedRepo.require()
+        let unknown = try CommitHash(String(repeating: "d", count: 40))
+
+        await #expect(throws: GitError.self) { try await shared.client.tree(of: unknown) }
+    }
+
     @Test func mentionsAtACommitListTheFilesNamingAnyNameAsCommitAndPath() async throws {
         let (builder, commit) = try siteRepo()
         defer { try? builder.remove() }

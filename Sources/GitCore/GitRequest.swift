@@ -10,6 +10,8 @@ public enum GitRequest: Sendable, Hashable {
     case entries(at: CommitHash?, paths: [RepoPath])
     /// The files under a folder, nil for the top level, that contain any of the names, at a commit or in the working tree when `at` is nil.
     case mentions(at: CommitHash?, root: RepoPath?, names: [String])
+    /// The paths of the files under a few folders at a commit, without the folders it lacks.
+    case siteFiles(at: CommitHash, folders: [RepoPath])
     /// Every Heres version in the repository, newest first.
     case versions
 }

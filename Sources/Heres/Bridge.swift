@@ -44,6 +44,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     private var isClosed = false
     private let screenshotsFolder: URL
     private let versionNotesFolder: URL
+    private let sitePicturesFolder: URL
     private var screenshots = ScreenshotLedger()
     private var undoEntry: (id: String, undo: UndoGetBack)?
     private var savedFiles: [String: URL] = [:]
@@ -56,10 +57,12 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         defaults: UserDefaults = .standard,
         screenshotsFolder: URL = Screenshots.folder(besides: SelectionSnapshot.fileURL),
         versionNotesFolder: URL = VersionNotes.folder(besides: SelectionSnapshot.fileURL),
+        sitePicturesFolder: URL = SitePictures.folder(besides: SelectionSnapshot.fileURL),
         showWorktree: @escaping @MainActor (String, WorktreeOpen?) async -> BridgeReply, readWorktrees: @escaping @MainActor () -> Void
     ) {
         self.screenshotsFolder = screenshotsFolder
         self.versionNotesFolder = versionNotesFolder
+        self.sitePicturesFolder = sitePicturesFolder
         self.client = client
         self.pdfs = PDFReader(client: client)
         self.selections = selections
@@ -298,6 +301,13 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             }
         case .versionNotes(let request):
             return BridgeReply.versionNotes(request, commonDir: client.repo.commonDir, in: versionNotesFolder)
+        case .sitePictures(let hash):
+            do throws(GitError) {
+                let tree = try await client.tree(of: hash)
+                return .sitePictures(try SitePictures.pictures(tree: tree, commonDir: client.repo.commonDir, in: sitePicturesFolder))
+            } catch {
+                return BridgeReply(error)
+            }
         case .preview(let request):
             guard let preview else { return Self.windowClosed }
             preview.show(request)

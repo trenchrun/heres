@@ -319,6 +319,37 @@ private func noteImageParams(name: String) -> [String: JSONValue] {
             == .git(.entries(at: nil, paths: [RepoPath("index.html")])))
     }
 
+    @Test func siteFilesDecodeWithOneToFourFolders() throws {
+        let folders = ["app", "src/app", "pages", "src/pages"]
+
+        #expect(try BridgeRequest.decode(kind: "siteFiles", params: ["hash": hashA, "folders": ["app"]])
+            == .git(.siteFiles(at: CommitHash(hashA), folders: [RepoPath("app")])))
+        #expect(try BridgeRequest.decode(kind: "siteFiles", params: ["hash": hashA, "folders": folders])
+            == .git(.siteFiles(at: CommitHash(hashA), folders: try folders.map(RepoPath.init))))
+    }
+
+    @Test(arguments: [
+        ([:], "hash"), (["hash": .string("HEAD"), "folders": strings(["app"])], "hash"), (["hash": .string(hashA)], "folders"),
+        (["hash": .string(hashA), "folders": strings()], "folders"),
+        (["hash": .string(hashA), "folders": strings((1...5).map { "p\($0)" })], "folders"),
+        (["hash": .string(hashA), "folders": strings(["app", "../app"])], "folders[1]"),
+        (["hash": .string(hashA), "folders": strings(["/etc"])], "folders[0]"),
+        (["hash": .string(hashA), "folders": strings(["app"]), "paths": strings(["app"])], "paths"),
+    ] as [([String: JSONValue], String)])
+    func siteFilesRefusalsNameTheField(params: [String: JSONValue], field: String) {
+        #expect { try BridgeRequest.decode(kind: "siteFiles", params: params) } throws: { invalidField($0) == field }
+    }
+
+    @Test func sitePicturesDecode() throws {
+        #expect(try BridgeRequest.decode(kind: "sitePictures", params: ["hash": hashA]) == .sitePictures(CommitHash(hashA)))
+    }
+
+    @Test(arguments: [([:], "hash"), (["hash": .string("main")], "hash"), (["hash": .string(hashA), "address": .string("/")], "address")]
+        as [([String: JSONValue], String)])
+    func sitePicturesRefusalsNameTheField(params: [String: JSONValue], field: String) {
+        #expect { try BridgeRequest.decode(kind: "sitePictures", params: params) } throws: { invalidField($0) == field }
+    }
+
     @Test func mentionsDecodeAtACommitUnderAFolder() throws {
         #expect(try BridgeRequest.decode(kind: "mentions", params: ["hash": hashA, "root": "docs", "names": ["styles.css", "logo.png"]])
             == .git(.mentions(at: CommitHash(hashA), root: RepoPath("docs"), names: ["styles.css", "logo.png"])))

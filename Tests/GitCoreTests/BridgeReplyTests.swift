@@ -13,6 +13,19 @@ private let repo = URL(fileURLWithPath: "/tmp/repo")
         #expect(reply.json == .object(["ok": .bool(true), "data": .object(["log": .string("abc\u{0}"), "limit": .number(50_000)])]))
     }
 
+    @Test func sitePicturesReplyWithEachAddressItsTimeInSecondsAndItsCutWidths() throws {
+        let version = try CommitHash(hashA)
+        let reply = BridgeReply.sitePictures([
+            SitePicture(version: version, address: "/", takenAt: Date(timeIntervalSince1970: 1_766_160_000), cut: []),
+            SitePicture(version: version, address: "/about", takenAt: Date(timeIntervalSince1970: 1_766_160_004), cut: [390]),
+        ])
+
+        #expect(reply == .success(["pictures": .array([
+            .object(["address": .string("/"), "takenAt": .number(1_766_160_000), "cut": .array([])]),
+            .object(["address": .string("/about"), "takenAt": .number(1_766_160_004), "cut": .array([.number(390)])]),
+        ])]))
+    }
+
     @Test func aResponseWithoutALimitHasNoLimit() {
         let reply = BridgeReply.git(GitResponse(outputs: ["show": "x"]))
 

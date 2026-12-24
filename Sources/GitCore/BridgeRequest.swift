@@ -12,7 +12,7 @@ public enum BridgeRequest: Sendable, Equatable {
     case switchBranch(SwitchRequest), createBranch(name: RefName, start: CommitHash), mode, setTool(String, on: Bool)
     case keptVersions, setKeptVersions(on: Bool), versionNotes(VersionNotesRequest)
     case preview(PreviewRequest), previewCommand(PreviewCommand), chooseSiteFolder, previewPinMode(Bool), previewPins(PreviewPinsRequest), servers
-    case screenshot(ScreenshotRequest), discardScreenshots([String]), copyScreenshots([String])
+    case sitePictures(CommitHash), screenshot(ScreenshotRequest), discardScreenshots([String]), copyScreenshots([String])
     case importPicture(Data), choosePicture, markPicture(path: String, rect: PictureRect)
     case getBack(GetBackRequest, label: String), undoGetBack(id: String), saveCopy(commit: CommitHash, file: RepoPath?, name: String), revealSaved(id: String)
     case pdf(at: CommitHash?, path: RepoPath), pdfPage(at: CommitHash?, path: RepoPath, page: Int, width: Int)
@@ -33,6 +33,8 @@ public enum BridgeRequest: Sendable, Equatable {
     public static let cleanUpBranchesLimit = 1_000
     /// The most paths an `entries` request reads.
     public static let entriesPathsLimit = 8
+    /// The most folders a `siteFiles` request lists.
+    public static let siteFilesFoldersLimit = 4
     /// The most names a `mentions` request searches for.
     public static let mentionsNamesLimit = 100
     /// The most UTF-8 bytes a `mentions` name has.
@@ -96,7 +98,10 @@ public enum BridgeRequest: Sendable, Equatable {
             return .pdfPage(at: at, path: path, page: page, width: width)
         case "entries":
             try params.rejectingUnknownKeys(["hash", "paths"])
-            return .git(.entries(at: try params.isPresent("hash") ? params.hash("hash") : nil, paths: try params.paths("paths")))
+            return .git(.entries(at: try params.isPresent("hash") ? params.hash("hash") : nil, paths: try params.paths("paths", limit: entriesPathsLimit)))
+        case "siteFiles":
+            try params.rejectingUnknownKeys(["hash", "folders"])
+            return .git(.siteFiles(at: try params.hash("hash"), folders: try params.paths("folders", limit: siteFilesFoldersLimit)))
         case "mentions":
             try params.rejectingUnknownKeys(["hash", "root", "names"])
             return .git(.mentions(
@@ -209,6 +214,9 @@ public enum BridgeRequest: Sendable, Equatable {
         case "servers":
             try params.rejectingUnknownKeys([])
             return .servers
+        case "sitePictures":
+            try params.rejectingUnknownKeys(["hash"])
+            return .sitePictures(try params.hash("hash"))
         case "previewPinMode":
             try params.rejectingUnknownKeys(["on"])
             return .previewPinMode(try params.bool("on"))
@@ -707,10 +715,10 @@ struct Params {
         return hashes
     }
 
-    /// 1 to 8 repository paths, a bad one named by its index.
-    func paths(_ name: String) throws(GitError) -> [RepoPath] {
+    /// 1 to `limit` repository paths, a bad one named by its index.
+    func paths(_ name: String, limit: Int) throws(GitError) -> [RepoPath] {
         var paths: [RepoPath] = []
-        for (field, raw) in try strings(name, limit: BridgeRequest.entriesPathsLimit, of: "repository paths") {
+        for (field, raw) in try strings(name, limit: limit, of: "repository paths") {
             paths.append(try Self.naming(field) { () throws(GitError) in try RepoPath(raw) })
         }
         return paths
