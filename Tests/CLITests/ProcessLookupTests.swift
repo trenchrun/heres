@@ -68,4 +68,34 @@ private func table(_ entries: [Int32: ProcessEntry]) -> (Int32) -> ProcessEntry?
         #expect(!restarted)
         #expect(!afterExit)
     }
+
+    @Test func aListeningSocketIsFoundWithItsProcessAndFolderUntilItCloses() throws {
+        let descriptor = socket(AF_INET, SOCK_STREAM, 0)
+        try #require(descriptor >= 0)
+        var isOpen = true
+        defer { if isOpen { close(descriptor) } }
+        var address = sockaddr_in(), length = socklen_t(MemoryLayout<sockaddr_in>.size)
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_addr.s_addr = inet_addr("127.0.0.1")
+        try withUnsafeMutablePointer(to: &address) { pointer in
+            try pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { address in
+                try #require(bind(descriptor, address, length) == 0)
+                try #require(getsockname(descriptor, address, &length) == 0)
+            }
+        }
+        let port = Int(UInt16(bigEndian: address.sin_port)), own = getpid()
+
+        let bound = ProcessLookup.listeners().filter { $0.pid == own && $0.port == port }
+        try #require(listen(descriptor, 1) == 0)
+        let listening = ProcessLookup.listeners().filter { $0.pid == own && $0.port == port }
+        close(descriptor)
+        isOpen = false
+        let closed = ProcessLookup.listeners().filter { $0.pid == own && $0.port == port }
+
+        #expect(bound.isEmpty)
+        #expect(listening.count == 1)
+        #expect(listening.first?.started == ProcessLookup.entry(own)?.started)
+        #expect(listening.first?.folder.map(RepoKey.init) == RepoKey(root: FileManager.default.currentDirectoryPath))
+        #expect(closed.isEmpty)
+    }
 }

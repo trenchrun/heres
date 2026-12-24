@@ -16,7 +16,7 @@ private func text(_ response: SiteResponse) -> String {
 
 private func frame(x: Double, y: Double, width: Double, height: Double) -> PreviewFrame {
     PreviewFrame(
-        side: .after, location: SiteLocation(version: .workingTree(generation: 0), root: nil), address: "/", x: x, y: y, width: width, height: height,
+        side: .after, site: .files(SiteLocation(version: .workingTree(generation: 0), root: nil)), address: "/", x: x, y: y, width: width, height: height,
         visible: true
     )
 }
@@ -203,12 +203,91 @@ private func encoded(_ fields: [String: Any]) throws -> String {
             ("about:srcdoc", .mainFrame, false, .cancel),
             ("data:text/html,hi", .mainFrame, true, .cancel),
         ] as [(String, PreviewPolicy.Target, Bool, PreviewPolicy.Decision)])
-        func navigationsAreDecidedByTargetSchemeHostAndClick(link: String, target: PreviewPolicy.Target, clicked: Bool, decision: PreviewPolicy.Decision) {
-            #expect(PreviewPolicy.decide(url(link), target: target, clicked: clicked, host: host) == decision)
+        func navigationsAreDecidedByTargetSchemeHostAndClick(
+            link: String, target: PreviewPolicy.Target, clicked: Bool, decision: PreviewPolicy.Decision
+        ) throws {
+            let site = PreviewSite.files(try SiteLocation(host: host))
+
+            #expect(PreviewPolicy.decide(url(link), target: target, clicked: clicked, site: site) == decision)
         }
 
-        @Test func aSideNotYetAskedToLoadAllowsNoSite() {
-            #expect(PreviewPolicy.decide(url("heres-site://\(host)/"), target: .mainFrame, clicked: false, host: nil) == .cancel)
+        @Test(arguments: [
+            ("http://localhost:3000/quote?pet=cat", PreviewPolicy.Target.mainFrame, false, PreviewPolicy.Decision.allow),
+            ("http://127.0.0.1:3000/", .mainFrame, false, .allow),
+            ("http://[::1]:3000/", .mainFrame, true, .allow),
+            ("http://shop.localhost:3000/", .mainFrame, false, .allow),
+            ("https://localhost:3000/", .mainFrame, false, .allow),
+            ("about:blank", .mainFrame, false, .allow),
+            ("http://localhost:3001/", .mainFrame, true, .openExternally),
+            ("http://localhost:3001/", .mainFrame, false, .cancel),
+            ("http://localhost/", .mainFrame, false, .cancel),
+            ("https://example.com:3000/", .mainFrame, true, .openExternally),
+            ("https://example.com:3000/", .mainFrame, false, .cancel),
+            ("http://localhost.example.com:3000/", .mainFrame, false, .cancel),
+            ("mailto:hi@example.com", .mainFrame, true, .openExternally),
+            ("heres-site://\(host)/", .mainFrame, true, .cancel),
+            ("heres://open?path=/tmp/repo", .mainFrame, true, .cancel),
+            ("file:///etc/passwd", .mainFrame, true, .cancel),
+            ("http://127.0.0.1:3000/quote", .newWindow, true, .loadInSide),
+            ("http://localhost:3000/quote", .newWindow, false, .cancel),
+            ("https://example.com/", .newWindow, true, .openExternally),
+            ("https://example.com/", .newWindow, false, .cancel),
+            ("heres-site://\(host)/", .newWindow, true, .cancel),
+            ("http://localhost:3000/embed", .childFrame, false, .allow),
+            ("https://www.youtube.com/embed/x", .childFrame, false, .allow),
+            ("about:srcdoc", .childFrame, false, .allow),
+            ("heres-site://\(host)/frame.html", .childFrame, false, .cancel),
+            ("mailto:hi@example.com", .childFrame, false, .cancel),
+        ] as [(String, PreviewPolicy.Target, Bool, PreviewPolicy.Decision)])
+        func aServersSideKeepsToItsPortOnThisMac(
+            link: String, target: PreviewPolicy.Target, clicked: Bool, decision: PreviewPolicy.Decision
+        ) throws {
+            let site = PreviewSite.server(try ServerOrigin("http://localhost:3000"))
+
+            #expect(PreviewPolicy.decide(url(link), target: target, clicked: clicked, site: site) == decision)
+        }
+
+        @Test(arguments: ["heres-site://\(host)/", "http://localhost:3000/"])
+        func aSideNotYetAskedToLoadAllowsNoSite(link: String) {
+            #expect(PreviewPolicy.decide(url(link), target: .mainFrame, clicked: false, site: nil) == .cancel)
+        }
+    }
+
+    @Suite struct Sites {
+        private let files = "heres-site://\(host)", server = "http://localhost:3000"
+
+        private func site(_ string: String) throws -> PreviewSite {
+            try #require(PreviewSite(url(string)))
+        }
+
+        @Test func aURLsSiteIsItsVersionsFilesOrItsServer() throws {
+            #expect(try PreviewSite(url("\(files)/a.html?x#y")) == .files(SiteLocation(host: host)))
+            #expect(try PreviewSite(url("https://[::1]:8443/a?x#y")) == .server(ServerOrigin("https://[::1]:8443")))
+        }
+
+        @Test(arguments: ["about:blank", "https://example.com/", "http://ada@localhost:3000/", "heres-site://main.r/", "heres://app/index.html"])
+        func anotherURLHasNoSite(link: String) {
+            #expect(PreviewSite(url(link)) == nil)
+        }
+
+        @Test func aFilesSideGoesBackToAnyVersionsPage() throws {
+            #expect(try site(files).returning(to: url("heres-site://\(otherHost)/")) == site("heres-site://\(otherHost)"))
+            #expect(try site(files).returning(to: url("\(server)/")) == nil)
+        }
+
+        @Test func aServersSideGoesBackToItsOwnPagesOnly() throws {
+            #expect(try site(server).returning(to: url("http://127.0.0.1:3000/quote")) == site(server))
+            #expect(try site(server).returning(to: url("http://localhost:3001/")) == nil)
+            #expect(try site(server).returning(to: url("\(files)/")) == nil)
+            #expect(try site(server).returning(to: url("about:blank")) == nil)
+        }
+
+        @Test(arguments: [
+            ("localhost", true), ("shop.localhost", true), ("127.0.0.1", true), ("::1", true), ("example.com", false), ("192.168.1.4", false),
+        ])
+        func aServersSideAcceptsTheCertificatesOfThisMacOnly(name: String, accepted: Bool) throws {
+            #expect(try site("https://localhost:3000").acceptsCertificate(of: name) == accepted)
+            #expect(try !site(files).acceptsCertificate(of: name))
         }
     }
 
@@ -249,6 +328,11 @@ private func encoded(_ fields: [String: Any]) throws -> String {
 
         @Test func aLocationWithoutATitleIsTaken() {
             #expect(PreviewMessage(["kind": "location", "address": "/"]) == .location(address: "/", title: nil))
+        }
+
+        @Test(arguments: [(true, true), (false, false), ("true", false), (7, false)] as [(any Sendable, Bool)])
+        func aLocationTellsWhetherItsPageUpdatesItself(value: any Sendable, updates: Bool) {
+            #expect(PreviewMessage(["kind": "location", "address": "/", "updatesItself": value]) == .location(address: "/", title: nil, updatesItself: updates))
         }
 
         @Test func aScrollIsTaken() {
@@ -409,6 +493,13 @@ private func encoded(_ fields: [String: Any]) throws -> String {
             #expect(!ServedFiles.isPage(url("\(site)/css/site.css"), mainDocument: url("\(site)/about/")))
         }
 
+        @Test func onlyRequestsOfASitesOwnPagesAreServed() {
+            #expect(ServedFiles.serves(mainDocument: url("\(site)/about/")))
+            #expect(ServedFiles.serves(mainDocument: nil))
+            #expect(!ServedFiles.serves(mainDocument: url("http://localhost:3000/")))
+            #expect(!ServedFiles.serves(mainDocument: url("about:blank")))
+        }
+
         @Test func aServedFileGivesItsPath() throws {
             let docs = try RepoPath("docs")
 
@@ -546,6 +637,10 @@ private func encoded(_ fields: [String: Any]) throws -> String {
         @Test func aSideThatStartedNoPageReloadsItsLastCommittedElseTheRequestedOne() {
             #expect(PreviewReload.url(loading: true, down: false, started: nil, committed: committed, requested: requested) == committed)
             #expect(PreviewReload.url(loading: true, down: false, started: nil, committed: nil, requested: requested) == requested)
+        }
+
+        @Test func aFormsAnswerLoadsAnewSoTheFormIsntSentAgain() {
+            #expect(PreviewReload.url(loading: false, down: false, posted: true, started: started, committed: committed, requested: requested) == committed)
         }
 
         @Test func aLoadedSideReloadsInPlace() {

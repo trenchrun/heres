@@ -1,0 +1,962 @@
+{
+  "name" : "nextsite",
+  "requests" : [
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "08f53b96288ca1752f4745afb0291169beef4686"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "08f53b96288ca1752f4745afb0291169beef4686 blob 175\n",
+          "small" : "08f53b96288ca1752f4745afb0291169beef4686 blob 175\n{\n  \"version\": \"0.0.1\",\n  \"configurations\": [\n    {\n      \"name\": \"web\",\n      \"runtimeExecutable\": \"npm\",\n      \"runtimeArgs\": [\"run\", \"dev\"],\n      \"port\": 3000\n    }\n  ]\n}\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "2cc54e7d6e29c37f5dfee3e60123cfde09fc2088",
+          "cd506f4b04f0ae4f19cb72324fbc4caee6921afa"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "2cc54e7d6e29c37f5dfee3e60123cfde09fc2088 blob 455\ncd506f4b04f0ae4f19cb72324fbc4caee6921afa blob 501\n",
+          "small" : "2cc54e7d6e29c37f5dfee3e60123cfde09fc2088 blob 455\nimport Link from \"next/link\";\nimport type { ReactNode } from \"react\";\nimport \"./globals.css\";\n\nexport const metadata = { title: \"Pawsure pet insurance\" };\n\nexport default function RootLayout({ children }: { children: ReactNode }) {\n  return (\n    <html lang=\"en\">\n      <body>\n        <nav>\n          <Link href=\"/\">Home</Link>\n          <Link href=\"/pricing\">Pricing</Link>\n        </nav>\n        <main>{children}</main>\n      </body>\n    </html>\n  );\n}\n\ncd506f4b04f0ae4f19cb72324fbc4caee6921afa blob 501\nimport Link from \"next/link\";\nimport type { ReactNode } from \"react\";\nimport \"./globals.css\";\n\nexport const metadata = { title: \"Pawsure pet insurance\" };\n\nexport default function RootLayout({ children }: { children: ReactNode }) {\n  return (\n    <html lang=\"en\">\n      <body>\n        <nav>\n          <Link href=\"/\">Home</Link>\n          <Link href=\"/pricing\">Pricing</Link>\n          <Link href=\"/about\">About us</Link>\n        </nav>\n        <main>{children}</main>\n      </body>\n    </html>\n  );\n}\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "2cc54e7d6e29c37f5dfee3e60123cfde09fc2088"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "2cc54e7d6e29c37f5dfee3e60123cfde09fc2088 blob 455\n",
+          "small" : "2cc54e7d6e29c37f5dfee3e60123cfde09fc2088 blob 455\nimport Link from \"next/link\";\nimport type { ReactNode } from \"react\";\nimport \"./globals.css\";\n\nexport const metadata = { title: \"Pawsure pet insurance\" };\n\nexport default function RootLayout({ children }: { children: ReactNode }) {\n  return (\n    <html lang=\"en\">\n      <body>\n        <nav>\n          <Link href=\"/\">Home</Link>\n          <Link href=\"/pricing\">Pricing</Link>\n        </nav>\n        <main>{children}</main>\n      </body>\n    </html>\n  );\n}\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "57ff9714926eb02873238e2067dda8c785019e8d"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "57ff9714926eb02873238e2067dda8c785019e8d blob 21\n",
+          "small" : "57ff9714926eb02873238e2067dda8c785019e8d blob 21\nnode_modules/\n.next/\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "5fb208e1655f7aa9c74a4a781ba77f4f1854579c"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "5fb208e1655f7aa9c74a4a781ba77f4f1854579c blob 154\n",
+          "small" : "5fb208e1655f7aa9c74a4a781ba77f4f1854579c blob 154\nexport default function About() {\n  return (\n    <section>\n      <h1>About us</h1>\n      <p>We are twelve people and nine pets.</p>\n    </section>\n  );\n}\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "665275a6548f65e8620273ddce06f444ca027df9"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "665275a6548f65e8620273ddce06f444ca027df9 blob 316\n",
+          "small" : "665275a6548f65e8620273ddce06f444ca027df9 blob 316\nbody { font-family: system-ui, sans-serif; margin: 0; color: #222; }\nnav { display: flex; gap: 1rem; padding: 1rem 2rem; background: #f4f1ea; }\nmain { padding: 2rem; }\n.hero h1 { font-size: 2.5rem; }\n.button { display: inline-block; padding: 0.75rem 1.5rem; border-radius: 999px; background: #2f6f4f; color: #fff; }\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "84c9fc7800df26c06da9fc0a1dcd4f613145fe1f"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "84c9fc7800df26c06da9fc0a1dcd4f613145fe1f blob 231\n",
+          "small" : "84c9fc7800df26c06da9fc0a1dcd4f613145fe1f blob 231\nexport default async function Claim({ params }: { params: Promise<{ id: string }> }) {\n  const { id } = await params;\n  return (\n    <section>\n      <h1>Claim {id}</h1>\n      <p>We answer within two days.</p>\n    </section>\n  );\n}\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "ac0e08e0b8053014c490d124f5e04841682efde6"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "ac0e08e0b8053014c490d124f5e04841682efde6 blob 240\n",
+          "small" : "ac0e08e0b8053014c490d124f5e04841682efde6 blob 240\n{\n  \"name\": \"pawsure-site\",\n  \"private\": true,\n  \"scripts\": {\n    \"dev\": \"next dev\",\n    \"build\": \"next build\",\n    \"start\": \"next start\"\n  },\n  \"dependencies\": {\n    \"next\": \"16.0.0\",\n    \"react\": \"19.2.0\",\n    \"react-dom\": \"19.2.0\"\n  }\n}\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "bf9ff8ff32f800bab8bec2924a4da16b9a048885",
+          "d8b1366406016585d77e5711c3537e3da0cebb9a"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "bf9ff8ff32f800bab8bec2924a4da16b9a048885 blob 209\nd8b1366406016585d77e5711c3537e3da0cebb9a blob 241\n",
+          "small" : "bf9ff8ff32f800bab8bec2924a4da16b9a048885 blob 209\nexport default function Pricing() {\n  return (\n    <section>\n      <h1>Plans</h1>\n      <ul className=\"plans\">\n        <li>Cats: from $12</li>\n        <li>Dogs: from $18</li>\n      </ul>\n    </section>\n  );\n}\n\nd8b1366406016585d77e5711c3537e3da0cebb9a blob 241\nexport default function Pricing() {\n  return (\n    <section>\n      <h1>One price per pet, no surprises</h1>\n      <ul className=\"plans\">\n        <li>Cats: $14 a month</li>\n        <li>Dogs: $18 a month</li>\n      </ul>\n    </section>\n  );\n}\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "bf9ff8ff32f800bab8bec2924a4da16b9a048885"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "bf9ff8ff32f800bab8bec2924a4da16b9a048885 blob 209\n",
+          "small" : "bf9ff8ff32f800bab8bec2924a4da16b9a048885 blob 209\nexport default function Pricing() {\n  return (\n    <section>\n      <h1>Plans</h1>\n      <ul className=\"plans\">\n        <li>Cats: from $12</li>\n        <li>Dogs: from $18</li>\n      </ul>\n    </section>\n  );\n}\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "blobs",
+      "params" : {
+        "ids" : [
+          "c7820d12e62ddb5361e9985f2032025176495ae1"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "check" : "c7820d12e62ddb5361e9985f2032025176495ae1 blob 303\n",
+          "small" : "c7820d12e62ddb5361e9985f2032025176495ae1 blob 303\nimport Link from \"next/link\";\n\nexport default function Home() {\n  return (\n    <section className=\"hero\">\n      <h1>Pet insurance made simple</h1>\n      <p>Cover for cats and dogs, from their first vet visit.</p>\n      <Link className=\"button\" href=\"/pricing\">See the plans</Link>\n    </section>\n  );\n}\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "changes",
+      "params" : {
+        "hash" : "9443c66d1b945df33c429a7add455dc59923cce4",
+        "parent" : "empty"
+      },
+      "reply" : {
+        "data" : {
+          "diffTree" : ":000000 100644 0000000000000000000000000000000000000000 08f53b96288ca1752f4745afb0291169beef4686 A\u0000.claude/launch.json\u0000:000000 100644 0000000000000000000000000000000000000000 57ff9714926eb02873238e2067dda8c785019e8d A\u0000.gitignore\u0000:000000 100644 0000000000000000000000000000000000000000 665275a6548f65e8620273ddce06f444ca027df9 A\u0000app/globals.css\u0000:000000 100644 0000000000000000000000000000000000000000 2cc54e7d6e29c37f5dfee3e60123cfde09fc2088 A\u0000app/layout.tsx\u0000:000000 100644 0000000000000000000000000000000000000000 c7820d12e62ddb5361e9985f2032025176495ae1 A\u0000app/page.tsx\u0000:000000 100644 0000000000000000000000000000000000000000 bf9ff8ff32f800bab8bec2924a4da16b9a048885 A\u0000app/pricing/page.tsx\u0000:000000 100644 0000000000000000000000000000000000000000 ac0e08e0b8053014c490d124f5e04841682efde6 A\u0000package.json\u000011\t0\t.claude/launch.json\u00002\t0\t.gitignore\u00005\t0\tapp/globals.css\u000019\t0\tapp/layout.tsx\u000011\t0\tapp/page.tsx\u000011\t0\tapp/pricing/page.tsx\u000014\t0\tpackage.json\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "changes",
+      "params" : {
+        "hash" : "bc4d07a7494afc21683b6395b48a84fa00968a51",
+        "parent" : "9443c66d1b945df33c429a7add455dc59923cce4"
+      },
+      "reply" : {
+        "data" : {
+          "diffTree" : ":000000 100644 0000000000000000000000000000000000000000 5fb208e1655f7aa9c74a4a781ba77f4f1854579c A\u0000app/(info)/about/page.tsx\u0000:100644 100644 2cc54e7d6e29c37f5dfee3e60123cfde09fc2088 cd506f4b04f0ae4f19cb72324fbc4caee6921afa M\u0000app/layout.tsx\u00008\t0\tapp/(info)/about/page.tsx\u00001\t0\tapp/layout.tsx\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "changes",
+      "params" : {
+        "hash" : "e91380fe38c6936845310bcb61df7de99f37423c",
+        "parent" : "bc4d07a7494afc21683b6395b48a84fa00968a51"
+      },
+      "reply" : {
+        "data" : {
+          "diffTree" : ":000000 100644 0000000000000000000000000000000000000000 84c9fc7800df26c06da9fc0a1dcd4f613145fe1f A\u0000app/claims/[id]/page.tsx\u0000:100644 100644 bf9ff8ff32f800bab8bec2924a4da16b9a048885 d8b1366406016585d77e5711c3537e3da0cebb9a M\u0000app/pricing/page.tsx\u00009\t0\tapp/claims/[id]/page.tsx\u00003\t3\tapp/pricing/page.tsx\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "commit",
+      "params" : {
+        "hash" : "9443c66d1b945df33c429a7add455dc59923cce4"
+      },
+      "reply" : {
+        "data" : {
+          "show" : "9443c66d1b945df33c429a7add455dc59923cce4\u0000\u0000Jordan Lee\u0000you@example.com\u00001700000060\u0000Test Committer\u0000committer@example.com\u00001700000060\u0000Start the site\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "commit",
+      "params" : {
+        "hash" : "bc4d07a7494afc21683b6395b48a84fa00968a51"
+      },
+      "reply" : {
+        "data" : {
+          "show" : "bc4d07a7494afc21683b6395b48a84fa00968a51\u00009443c66d1b945df33c429a7add455dc59923cce4\u0000Jordan Lee\u0000you@example.com\u00001700000120\u0000Test Committer\u0000committer@example.com\u00001700000120\u0000Add an about page\n\nCo-Authored-By: Claude Sonnet 5 <noreply@anthropic.com>\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "commit",
+      "params" : {
+        "hash" : "e91380fe38c6936845310bcb61df7de99f37423c"
+      },
+      "reply" : {
+        "data" : {
+          "show" : "e91380fe38c6936845310bcb61df7de99f37423c\u0000bc4d07a7494afc21683b6395b48a84fa00968a51\u0000Jordan Lee\u0000you@example.com\u00001700000180\u0000Test Committer\u0000committer@example.com\u00001700000180\u0000Clearer prices\n\nCo-Authored-By: Claude Sonnet 5 <noreply@anthropic.com>\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "content",
+      "params" : {
+        "hash" : "9443c66d1b945df33c429a7add455dc59923cce4",
+        "path" : "package.json"
+      },
+      "reply" : {
+        "data" : {
+          "content" : "ewogICJuYW1lIjogInBhd3N1cmUtc2l0ZSIsCiAgInByaXZhdGUiOiB0cnVlLAogICJzY3JpcHRzIjogewogICAgImRldiI6ICJuZXh0IGRldiIsCiAgICAiYnVpbGQiOiAibmV4dCBidWlsZCIsCiAgICAic3RhcnQiOiAibmV4dCBzdGFydCIKICB9LAogICJkZXBlbmRlbmNpZXMiOiB7CiAgICAibmV4dCI6ICIxNi4wLjAiLAogICAgInJlYWN0IjogIjE5LjIuMCIsCiAgICAicmVhY3QtZG9tIjogIjE5LjIuMCIKICB9Cn0K",
+          "entry" : "100644 blob ac0e08e0b8053014c490d124f5e04841682efde6 240\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "content",
+      "params" : {
+        "hash" : "bc4d07a7494afc21683b6395b48a84fa00968a51",
+        "path" : "package.json"
+      },
+      "reply" : {
+        "data" : {
+          "content" : "ewogICJuYW1lIjogInBhd3N1cmUtc2l0ZSIsCiAgInByaXZhdGUiOiB0cnVlLAogICJzY3JpcHRzIjogewogICAgImRldiI6ICJuZXh0IGRldiIsCiAgICAiYnVpbGQiOiAibmV4dCBidWlsZCIsCiAgICAic3RhcnQiOiAibmV4dCBzdGFydCIKICB9LAogICJkZXBlbmRlbmNpZXMiOiB7CiAgICAibmV4dCI6ICIxNi4wLjAiLAogICAgInJlYWN0IjogIjE5LjIuMCIsCiAgICAicmVhY3QtZG9tIjogIjE5LjIuMCIKICB9Cn0K",
+          "entry" : "100644 blob ac0e08e0b8053014c490d124f5e04841682efde6 240\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "content",
+      "params" : {
+        "hash" : "e91380fe38c6936845310bcb61df7de99f37423c",
+        "path" : "package.json"
+      },
+      "reply" : {
+        "data" : {
+          "content" : "ewogICJuYW1lIjogInBhd3N1cmUtc2l0ZSIsCiAgInByaXZhdGUiOiB0cnVlLAogICJzY3JpcHRzIjogewogICAgImRldiI6ICJuZXh0IGRldiIsCiAgICAiYnVpbGQiOiAibmV4dCBidWlsZCIsCiAgICAic3RhcnQiOiAibmV4dCBzdGFydCIKICB9LAogICJkZXBlbmRlbmNpZXMiOiB7CiAgICAibmV4dCI6ICIxNi4wLjAiLAogICAgInJlYWN0IjogIjE5LjIuMCIsCiAgICAicmVhY3QtZG9tIjogIjE5LjIuMCIKICB9Cn0K",
+          "entry" : "100644 blob ac0e08e0b8053014c490d124f5e04841682efde6 240\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "content",
+      "params" : {
+        "path" : "package.json"
+      },
+      "reply" : {
+        "data" : {
+          "content" : "ewogICJuYW1lIjogInBhd3N1cmUtc2l0ZSIsCiAgInByaXZhdGUiOiB0cnVlLAogICJzY3JpcHRzIjogewogICAgImRldiI6ICJuZXh0IGRldiIsCiAgICAiYnVpbGQiOiAibmV4dCBidWlsZCIsCiAgICAic3RhcnQiOiAibmV4dCBzdGFydCIKICB9LAogICJkZXBlbmRlbmNpZXMiOiB7CiAgICAibmV4dCI6ICIxNi4wLjAiLAogICAgInJlYWN0IjogIjE5LjIuMCIsCiAgICAicmVhY3QtZG9tIjogIjE5LjIuMCIKICB9Cn0K",
+          "working" : "240\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "entries",
+      "params" : {
+        "hash" : "9443c66d1b945df33c429a7add455dc59923cce4",
+        "paths" : [
+          "index.html",
+          "docs/index.html",
+          "public/index.html",
+          "site/index.html",
+          "package.json",
+          "docs/package.json",
+          "site/package.json"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "entries" : "100644 blob ac0e08e0b8053014c490d124f5e04841682efde6 240\tpackage.json\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "entries",
+      "params" : {
+        "hash" : "bc4d07a7494afc21683b6395b48a84fa00968a51",
+        "paths" : [
+          "index.html",
+          "docs/index.html",
+          "public/index.html",
+          "site/index.html",
+          "package.json",
+          "docs/package.json",
+          "site/package.json"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "entries" : "100644 blob ac0e08e0b8053014c490d124f5e04841682efde6 240\tpackage.json\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "entries",
+      "params" : {
+        "hash" : "e91380fe38c6936845310bcb61df7de99f37423c",
+        "paths" : [
+          "index.html",
+          "docs/index.html",
+          "public/index.html",
+          "site/index.html",
+          "package.json",
+          "docs/package.json",
+          "site/package.json"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "entries" : "100644 blob ac0e08e0b8053014c490d124f5e04841682efde6 240\tpackage.json\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "entries",
+      "params" : {
+        "paths" : [
+          "index.html",
+          "docs/index.html",
+          "public/index.html",
+          "site/index.html",
+          "package.json",
+          "docs/package.json",
+          "site/package.json"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "working" : "240\tpackage.json\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "full" : true,
+        "hash" : "9443c66d1b945df33c429a7add455dc59923cce4",
+        "parent" : "empty",
+        "path" : ".claude/launch.json"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/.claude/launch.json b/.claude/launch.json\nnew file mode 100644\nindex 0000000..08f53b9\n--- /dev/null\n+++ b/.claude/launch.json\n@@ -0,0 +1,11 @@\n+{\n+  \"version\": \"0.0.1\",\n+  \"configurations\": [\n+    {\n+      \"name\": \"web\",\n+      \"runtimeExecutable\": \"npm\",\n+      \"runtimeArgs\": [\"run\", \"dev\"],\n+      \"port\": 3000\n+    }\n+  ]\n+}\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "full" : true,
+        "hash" : "9443c66d1b945df33c429a7add455dc59923cce4",
+        "parent" : "empty",
+        "path" : "app/layout.tsx"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/app/layout.tsx b/app/layout.tsx\nnew file mode 100644\nindex 0000000..2cc54e7\n--- /dev/null\n+++ b/app/layout.tsx\n@@ -0,0 +1,19 @@\n+import Link from \"next/link\";\n+import type { ReactNode } from \"react\";\n+import \"./globals.css\";\n+\n+export const metadata = { title: \"Pawsure pet insurance\" };\n+\n+export default function RootLayout({ children }: { children: ReactNode }) {\n+  return (\n+    <html lang=\"en\">\n+      <body>\n+        <nav>\n+          <Link href=\"/\">Home</Link>\n+          <Link href=\"/pricing\">Pricing</Link>\n+        </nav>\n+        <main>{children}</main>\n+      </body>\n+    </html>\n+  );\n+}\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "full" : true,
+        "hash" : "9443c66d1b945df33c429a7add455dc59923cce4",
+        "parent" : "empty",
+        "path" : "app/page.tsx"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/app/page.tsx b/app/page.tsx\nnew file mode 100644\nindex 0000000..c7820d1\n--- /dev/null\n+++ b/app/page.tsx\n@@ -0,0 +1,11 @@\n+import Link from \"next/link\";\n+\n+export default function Home() {\n+  return (\n+    <section className=\"hero\">\n+      <h1>Pet insurance made simple</h1>\n+      <p>Cover for cats and dogs, from their first vet visit.</p>\n+      <Link className=\"button\" href=\"/pricing\">See the plans</Link>\n+    </section>\n+  );\n+}\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "full" : true,
+        "hash" : "9443c66d1b945df33c429a7add455dc59923cce4",
+        "parent" : "empty",
+        "path" : "app/pricing/page.tsx"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/app/pricing/page.tsx b/app/pricing/page.tsx\nnew file mode 100644\nindex 0000000..bf9ff8f\n--- /dev/null\n+++ b/app/pricing/page.tsx\n@@ -0,0 +1,11 @@\n+export default function Pricing() {\n+  return (\n+    <section>\n+      <h1>Plans</h1>\n+      <ul className=\"plans\">\n+        <li>Cats: from $12</li>\n+        <li>Dogs: from $18</li>\n+      </ul>\n+    </section>\n+  );\n+}\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "full" : true,
+        "hash" : "9443c66d1b945df33c429a7add455dc59923cce4",
+        "parent" : "empty",
+        "path" : "package.json"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/package.json b/package.json\nnew file mode 100644\nindex 0000000..ac0e08e\n--- /dev/null\n+++ b/package.json\n@@ -0,0 +1,14 @@\n+{\n+  \"name\": \"pawsure-site\",\n+  \"private\": true,\n+  \"scripts\": {\n+    \"dev\": \"next dev\",\n+    \"build\": \"next build\",\n+    \"start\": \"next start\"\n+  },\n+  \"dependencies\": {\n+    \"next\": \"16.0.0\",\n+    \"react\": \"19.2.0\",\n+    \"react-dom\": \"19.2.0\"\n+  }\n+}\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "full" : true,
+        "hash" : "bc4d07a7494afc21683b6395b48a84fa00968a51",
+        "parent" : "9443c66d1b945df33c429a7add455dc59923cce4",
+        "path" : "app/(info)/about/page.tsx"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/app/(info)/about/page.tsx b/app/(info)/about/page.tsx\nnew file mode 100644\nindex 0000000..5fb208e\n--- /dev/null\n+++ b/app/(info)/about/page.tsx\n@@ -0,0 +1,8 @@\n+export default function About() {\n+  return (\n+    <section>\n+      <h1>About us</h1>\n+      <p>We are twelve people and nine pets.</p>\n+    </section>\n+  );\n+}\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "full" : true,
+        "hash" : "bc4d07a7494afc21683b6395b48a84fa00968a51",
+        "parent" : "9443c66d1b945df33c429a7add455dc59923cce4",
+        "path" : "app/layout.tsx"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/app/layout.tsx b/app/layout.tsx\nindex 2cc54e7..cd506f4 100644\n--- a/app/layout.tsx\n+++ b/app/layout.tsx\n@@ -1,19 +1,20 @@\n import Link from \"next/link\";\n import type { ReactNode } from \"react\";\n import \"./globals.css\";\n \n export const metadata = { title: \"Pawsure pet insurance\" };\n \n export default function RootLayout({ children }: { children: ReactNode }) {\n   return (\n     <html lang=\"en\">\n       <body>\n         <nav>\n           <Link href=\"/\">Home</Link>\n           <Link href=\"/pricing\">Pricing</Link>\n+          <Link href=\"/about\">About us</Link>\n         </nav>\n         <main>{children}</main>\n       </body>\n     </html>\n   );\n }\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "full" : true,
+        "hash" : "e91380fe38c6936845310bcb61df7de99f37423c",
+        "parent" : "bc4d07a7494afc21683b6395b48a84fa00968a51",
+        "path" : "app/claims/[id]/page.tsx"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/app/claims/[id]/page.tsx b/app/claims/[id]/page.tsx\nnew file mode 100644\nindex 0000000..84c9fc7\n--- /dev/null\n+++ b/app/claims/[id]/page.tsx\n@@ -0,0 +1,9 @@\n+export default async function Claim({ params }: { params: Promise<{ id: string }> }) {\n+  const { id } = await params;\n+  return (\n+    <section>\n+      <h1>Claim {id}</h1>\n+      <p>We answer within two days.</p>\n+    </section>\n+  );\n+}\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "full" : true,
+        "hash" : "e91380fe38c6936845310bcb61df7de99f37423c",
+        "parent" : "bc4d07a7494afc21683b6395b48a84fa00968a51",
+        "path" : "app/pricing/page.tsx"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/app/pricing/page.tsx b/app/pricing/page.tsx\nindex bf9ff8f..d8b1366 100644\n--- a/app/pricing/page.tsx\n+++ b/app/pricing/page.tsx\n@@ -1,11 +1,11 @@\n export default function Pricing() {\n   return (\n     <section>\n-      <h1>Plans</h1>\n+      <h1>One price per pet, no surprises</h1>\n       <ul className=\"plans\">\n-        <li>Cats: from $12</li>\n-        <li>Dogs: from $18</li>\n+        <li>Cats: $14 a month</li>\n+        <li>Dogs: $18 a month</li>\n       </ul>\n     </section>\n   );\n }\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "9443c66d1b945df33c429a7add455dc59923cce4",
+        "parent" : "empty",
+        "path" : ".claude/launch.json"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/.claude/launch.json b/.claude/launch.json\nnew file mode 100644\nindex 0000000..08f53b9\n--- /dev/null\n+++ b/.claude/launch.json\n@@ -0,0 +1,11 @@\n+{\n+  \"version\": \"0.0.1\",\n+  \"configurations\": [\n+    {\n+      \"name\": \"web\",\n+      \"runtimeExecutable\": \"npm\",\n+      \"runtimeArgs\": [\"run\", \"dev\"],\n+      \"port\": 3000\n+    }\n+  ]\n+}\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "9443c66d1b945df33c429a7add455dc59923cce4",
+        "parent" : "empty",
+        "path" : ".gitignore"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/.gitignore b/.gitignore\nnew file mode 100644\nindex 0000000..57ff971\n--- /dev/null\n+++ b/.gitignore\n@@ -0,0 +1,2 @@\n+node_modules/\n+.next/\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "9443c66d1b945df33c429a7add455dc59923cce4",
+        "parent" : "empty",
+        "path" : "app/globals.css"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/app/globals.css b/app/globals.css\nnew file mode 100644\nindex 0000000..665275a\n--- /dev/null\n+++ b/app/globals.css\n@@ -0,0 +1,5 @@\n+body { font-family: system-ui, sans-serif; margin: 0; color: #222; }\n+nav { display: flex; gap: 1rem; padding: 1rem 2rem; background: #f4f1ea; }\n+main { padding: 2rem; }\n+.hero h1 { font-size: 2.5rem; }\n+.button { display: inline-block; padding: 0.75rem 1.5rem; border-radius: 999px; background: #2f6f4f; color: #fff; }\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "9443c66d1b945df33c429a7add455dc59923cce4",
+        "parent" : "empty",
+        "path" : "app/layout.tsx"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/app/layout.tsx b/app/layout.tsx\nnew file mode 100644\nindex 0000000..2cc54e7\n--- /dev/null\n+++ b/app/layout.tsx\n@@ -0,0 +1,19 @@\n+import Link from \"next/link\";\n+import type { ReactNode } from \"react\";\n+import \"./globals.css\";\n+\n+export const metadata = { title: \"Pawsure pet insurance\" };\n+\n+export default function RootLayout({ children }: { children: ReactNode }) {\n+  return (\n+    <html lang=\"en\">\n+      <body>\n+        <nav>\n+          <Link href=\"/\">Home</Link>\n+          <Link href=\"/pricing\">Pricing</Link>\n+        </nav>\n+        <main>{children}</main>\n+      </body>\n+    </html>\n+  );\n+}\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "9443c66d1b945df33c429a7add455dc59923cce4",
+        "parent" : "empty",
+        "path" : "app/page.tsx"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/app/page.tsx b/app/page.tsx\nnew file mode 100644\nindex 0000000..c7820d1\n--- /dev/null\n+++ b/app/page.tsx\n@@ -0,0 +1,11 @@\n+import Link from \"next/link\";\n+\n+export default function Home() {\n+  return (\n+    <section className=\"hero\">\n+      <h1>Pet insurance made simple</h1>\n+      <p>Cover for cats and dogs, from their first vet visit.</p>\n+      <Link className=\"button\" href=\"/pricing\">See the plans</Link>\n+    </section>\n+  );\n+}\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "9443c66d1b945df33c429a7add455dc59923cce4",
+        "parent" : "empty",
+        "path" : "app/pricing/page.tsx"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/app/pricing/page.tsx b/app/pricing/page.tsx\nnew file mode 100644\nindex 0000000..bf9ff8f\n--- /dev/null\n+++ b/app/pricing/page.tsx\n@@ -0,0 +1,11 @@\n+export default function Pricing() {\n+  return (\n+    <section>\n+      <h1>Plans</h1>\n+      <ul className=\"plans\">\n+        <li>Cats: from $12</li>\n+        <li>Dogs: from $18</li>\n+      </ul>\n+    </section>\n+  );\n+}\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "9443c66d1b945df33c429a7add455dc59923cce4",
+        "parent" : "empty",
+        "path" : "package.json"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/package.json b/package.json\nnew file mode 100644\nindex 0000000..ac0e08e\n--- /dev/null\n+++ b/package.json\n@@ -0,0 +1,14 @@\n+{\n+  \"name\": \"pawsure-site\",\n+  \"private\": true,\n+  \"scripts\": {\n+    \"dev\": \"next dev\",\n+    \"build\": \"next build\",\n+    \"start\": \"next start\"\n+  },\n+  \"dependencies\": {\n+    \"next\": \"16.0.0\",\n+    \"react\": \"19.2.0\",\n+    \"react-dom\": \"19.2.0\"\n+  }\n+}\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "bc4d07a7494afc21683b6395b48a84fa00968a51",
+        "parent" : "9443c66d1b945df33c429a7add455dc59923cce4",
+        "path" : "app/(info)/about/page.tsx"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/app/(info)/about/page.tsx b/app/(info)/about/page.tsx\nnew file mode 100644\nindex 0000000..5fb208e\n--- /dev/null\n+++ b/app/(info)/about/page.tsx\n@@ -0,0 +1,8 @@\n+export default function About() {\n+  return (\n+    <section>\n+      <h1>About us</h1>\n+      <p>We are twelve people and nine pets.</p>\n+    </section>\n+  );\n+}\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "bc4d07a7494afc21683b6395b48a84fa00968a51",
+        "parent" : "9443c66d1b945df33c429a7add455dc59923cce4",
+        "path" : "app/layout.tsx"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/app/layout.tsx b/app/layout.tsx\nindex 2cc54e7..cd506f4 100644\n--- a/app/layout.tsx\n+++ b/app/layout.tsx\n@@ -11,6 +11,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {\n         <nav>\n           <Link href=\"/\">Home</Link>\n           <Link href=\"/pricing\">Pricing</Link>\n+          <Link href=\"/about\">About us</Link>\n         </nav>\n         <main>{children}</main>\n       </body>\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "e91380fe38c6936845310bcb61df7de99f37423c",
+        "parent" : "bc4d07a7494afc21683b6395b48a84fa00968a51",
+        "path" : "app/claims/[id]/page.tsx"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/app/claims/[id]/page.tsx b/app/claims/[id]/page.tsx\nnew file mode 100644\nindex 0000000..84c9fc7\n--- /dev/null\n+++ b/app/claims/[id]/page.tsx\n@@ -0,0 +1,9 @@\n+export default async function Claim({ params }: { params: Promise<{ id: string }> }) {\n+  const { id } = await params;\n+  return (\n+    <section>\n+      <h1>Claim {id}</h1>\n+      <p>We answer within two days.</p>\n+    </section>\n+  );\n+}\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "fileDiff",
+      "params" : {
+        "hash" : "e91380fe38c6936845310bcb61df7de99f37423c",
+        "parent" : "bc4d07a7494afc21683b6395b48a84fa00968a51",
+        "path" : "app/pricing/page.tsx"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/app/pricing/page.tsx b/app/pricing/page.tsx\nindex bf9ff8f..d8b1366 100644\n--- a/app/pricing/page.tsx\n+++ b/app/pricing/page.tsx\n@@ -1,10 +1,10 @@\n export default function Pricing() {\n   return (\n     <section>\n-      <h1>Plans</h1>\n+      <h1>One price per pet, no surprises</h1>\n       <ul className=\"plans\">\n-        <li>Cats: from $12</li>\n-        <li>Dogs: from $18</li>\n+        <li>Cats: $14 a month</li>\n+        <li>Dogs: $18 a month</li>\n       </ul>\n     </section>\n   );\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "log",
+      "params" : {
+        "scope" : "all"
+      },
+      "reply" : {
+        "data" : {
+          "limit" : 50000,
+          "log" : "e91380fe38c6936845310bcb61df7de99f37423c\u0000bc4d07a7494afc21683b6395b48a84fa00968a51\u0000Jordan Lee\u0000you@example.com\u00001700000180\u0000Clearer prices\u0000Claude Sonnet 5 <noreply@anthropic.com>\u0000bc4d07a7494afc21683b6395b48a84fa00968a51\u00009443c66d1b945df33c429a7add455dc59923cce4\u0000Jordan Lee\u0000you@example.com\u00001700000120\u0000Add an about page\u0000Claude Sonnet 5 <noreply@anthropic.com>\u00009443c66d1b945df33c429a7add455dc59923cce4\u0000\u0000Jordan Lee\u0000you@example.com\u00001700000060\u0000Start the site\u0000\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "mentions",
+      "params" : {
+        "hash" : "9443c66d1b945df33c429a7add455dc59923cce4",
+        "names" : [
+          ".gitignore",
+          "globals.css",
+          "launch.json",
+          "layout.tsx",
+          "package.json",
+          "page.tsx"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "files" : "9443c66d1b945df33c429a7add455dc59923cce4:app/layout.tsx\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "mentions",
+      "params" : {
+        "hash" : "bc4d07a7494afc21683b6395b48a84fa00968a51",
+        "names" : [
+          "layout.tsx",
+          "page.tsx"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "files" : ""
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "mentions",
+      "params" : {
+        "hash" : "e91380fe38c6936845310bcb61df7de99f37423c",
+        "names" : [
+          "page.tsx"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "files" : ""
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "mentions",
+      "params" : {
+        "names" : [
+          "page.tsx"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "files" : ""
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "refs",
+      "params" : {
+
+      },
+      "reply" : {
+        "data" : {
+          "agentPatterns" : "",
+          "forEachRef" : "e91380fe38c6936845310bcb61df7de99f37423c\u0000\u0000refs/heads/main\u0000\u0000*\n",
+          "head" : "e91380fe38c6936845310bcb61df7de99f37423c\n",
+          "remotes" : "",
+          "upstreams" : "refs/heads/main\u0000\n",
+          "userEmail" : "you@example.com\u0000",
+          "worktrees" : "worktree /fixtures/nextsite\u0000HEAD e91380fe38c6936845310bcb61df7de99f37423c\u0000branch refs/heads/main\u0000\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "repoInfo",
+      "params" : {
+
+      },
+      "reply" : {
+        "data" : {
+          "hasCommits" : true,
+          "history" : "git",
+          "isShallow" : false,
+          "name" : "repo",
+          "objectFormat" : "sha1",
+          "root" : "/fixtures/nextsite"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "tracks",
+      "params" : {
+
+      },
+      "reply" : {
+        "data" : {
+          "tracks" : "refs/heads/main\u0000\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "uncommitted",
+      "params" : {
+
+      },
+      "reply" : {
+        "data" : {
+          "diffIndex" : ":100644 100644 c7820d12e62ddb5361e9985f2032025176495ae1 0000000000000000000000000000000000000000 M\u0000app/page.tsx\u00001\t1\tapp/page.tsx\u0000",
+          "head" : "e91380fe38c6936845310bcb61df7de99f37423c\n",
+          "status" : "1 .M N... 100644 100644 100644 c7820d12e62ddb5361e9985f2032025176495ae1 c7820d12e62ddb5361e9985f2032025176495ae1 app/page.tsx\u0000? app/contact/page.tsx\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "uncommittedDiff",
+      "params" : {
+        "full" : true,
+        "parent" : "e91380fe38c6936845310bcb61df7de99f37423c",
+        "path" : "app/page.tsx"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/app/page.tsx b/app/page.tsx\nindex c7820d1..3ed2bed 100644\n--- a/app/page.tsx\n+++ b/app/page.tsx\n@@ -1,11 +1,11 @@\n import Link from \"next/link\";\n \n export default function Home() {\n   return (\n     <section className=\"hero\">\n-      <h1>Pet insurance made simple</h1>\n+      <h1>Care for every paw, at every age</h1>\n       <p>Cover for cats and dogs, from their first vet visit.</p>\n       <Link className=\"button\" href=\"/pricing\">See the plans</Link>\n     </section>\n   );\n }\n",
+          "working" : "310\nimport Link from \"next/link\";\n\nexport default function Home() {\n  return (\n    <section className=\"hero\">\n      <h1>Care for every paw, at every age</h1>\n      <p>Cover for cats and dogs, from their first vet visit.</p>\n      <Link className=\"button\" href=\"/pricing\">See the plans</Link>\n    </section>\n  );\n}\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "uncommittedDiff",
+      "params" : {
+        "parent" : "e91380fe38c6936845310bcb61df7de99f37423c",
+        "path" : "app/page.tsx"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/app/page.tsx b/app/page.tsx\nindex c7820d1..3ed2bed 100644\n--- a/app/page.tsx\n+++ b/app/page.tsx\n@@ -3,7 +3,7 @@ import Link from \"next/link\";\n export default function Home() {\n   return (\n     <section className=\"hero\">\n-      <h1>Pet insurance made simple</h1>\n+      <h1>Care for every paw, at every age</h1>\n       <p>Cover for cats and dogs, from their first vet visit.</p>\n       <Link className=\"button\" href=\"/pricing\">See the plans</Link>\n     </section>\n",
+          "working" : "310\nimport Link from \"next/link\";\n\nexport default function Home() {\n  return (\n    <section className=\"hero\">\n      <h1>Care for every paw, at every age</h1>\n      <p>Cover for cats and dogs, from their first vet visit.</p>\n      <Link className=\"button\" href=\"/pricing\">See the plans</Link>\n    </section>\n  );\n}\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "untrackedDiff",
+      "params" : {
+        "path" : "app/contact/page.tsx"
+      },
+      "reply" : {
+        "data" : {
+          "diff" : "diff --git a/app/contact/page.tsx b/app/contact/page.tsx\nnew file mode 100644\nindex 0000000..2d760b4\n--- /dev/null\n+++ b/app/contact/page.tsx\n@@ -0,0 +1,8 @@\n+export default function Contact() {\n+  return (\n+    <section>\n+      <h1>Contact us</h1>\n+      <p>Write to help@pawsure.example, day or night.</p>\n+    </section>\n+  );\n+}\n",
+          "working" : "167\nexport default function Contact() {\n  return (\n    <section>\n      <h1>Contact us</h1>\n      <p>Write to help@pawsure.example, day or night.</p>\n    </section>\n  );\n}\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "versions",
+      "params" : {
+
+      },
+      "reply" : {
+        "data" : {
+          "versions" : ""
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "worktrees",
+      "params" : {
+        "full" : false
+      },
+      "reply" : {
+        "data" : {
+          "overview" : {
+            "base" : {
+              "commit" : "e91380fe38c6936845310bcb61df7de99f37423c",
+              "name" : "main",
+              "ref" : "refs/heads/main"
+            },
+            "commonDir" : "/fixtures/nextsite/.git",
+            "worktrees" : [
+              {
+                "branch" : "refs/heads/main",
+                "comparison" : null,
+                "description" : null,
+                "error" : null,
+                "head" : "e91380fe38c6936845310bcb61df7de99f37423c",
+                "hints" : [
+
+                ],
+                "lastActivity" : null,
+                "locked" : null,
+                "main" : true,
+                "overlaps" : [
+
+                ],
+                "path" : "/fixtures/nextsite",
+                "prunable" : false,
+                "uncommitted" : 2,
+                "upstreamGone" : false
+              }
+            ]
+          }
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "worktrees",
+      "params" : {
+        "full" : true
+      },
+      "reply" : {
+        "data" : {
+          "overview" : {
+            "base" : {
+              "commit" : "e91380fe38c6936845310bcb61df7de99f37423c",
+              "name" : "main",
+              "ref" : "refs/heads/main"
+            },
+            "commonDir" : "/fixtures/nextsite/.git",
+            "worktrees" : [
+              {
+                "branch" : "refs/heads/main",
+                "comparison" : {
+                  "ahead" : 0,
+                  "behind" : 0,
+                  "files" : 2,
+                  "mergeBase" : "e91380fe38c6936845310bcb61df7de99f37423c",
+                  "merged" : {
+                    "by" : "ancestry"
+                  },
+                  "paths" : [
+                    "app/contact/page.tsx",
+                    "app/page.tsx"
+                  ]
+                },
+                "description" : null,
+                "error" : null,
+                "head" : "e91380fe38c6936845310bcb61df7de99f37423c",
+                "hints" : [
+
+                ],
+                "lastActivity" : 1700003600,
+                "locked" : null,
+                "main" : true,
+                "overlaps" : [
+
+                ],
+                "path" : "/fixtures/nextsite",
+                "prunable" : false,
+                "uncommitted" : 2,
+                "upstreamGone" : false
+              }
+            ]
+          }
+        },
+        "ok" : true
+      }
+    }
+  ],
+  "version" : 1
+}

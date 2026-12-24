@@ -155,10 +155,37 @@ const MINUTE_MS = 60_000;
 // ?previewState=<side>:failed's message
 const PREVIEW_FAILED = "The page couldn't load";
 const PREVIEW_STATES = new Set(['failed', 'stopped']);
+// the servers ?server=<state> finds: "web", as the nextsite set's launch.json names it, and one found by its folder
+const WEB_SERVER = { name: 'web', origin: 'http://localhost:3000', state: 'running', place: '', html: true, instance: '4100:1700000000000000' };
+const TAKEN_SERVER = { ...WEB_SERVER, state: 'elsewhere', place: 'vet-directory', html: null };
+const FOUND_SERVER = { ...WEB_SERVER, name: null, origin: 'http://localhost:3001', instance: '4200:1700000000000000' };
+const SERVERS = {
+  running: [WEB_SERVER],
+  none: [{ ...WEB_SERVER, state: 'notRunning', place: null, html: null, instance: null }],
+  otherWorktree: [{ ...TAKEN_SERVER, state: 'otherWorktree', place: 'new-quote-form' }],
+  elsewhere: [TAKEN_SERVER],
+  moved: [TAKEN_SERVER, FOUND_SERVER],
+  problem: [],
+};
+// LaunchFile's problem with an address on another machine, and ?server=failed's failure
+const LAUNCH_PROBLEM = "“web” in .claude/launch.json isn't on this Mac: https://staging.example.com";
+const SERVERS_ERROR = "The processes on this Mac couldn't be read.";
 // what the mock preview pins and selects: the page's first h1, at a fixed rectangle in CSS px
 const MOCK_MARK_RECT = { x: 40, y: 40, width: 600, height: 60 };
 const MOCK_HEADING = /<h1\b[^>]*>([\s\S]*?)<\/h1>/i;
 const MOCK_ELEMENT_LIMIT = 500;
+// the heading of every page a server builds
+const SERVER_HEADING = {
+  quote: 'Cover for every pet',
+  element: {
+    tag: 'h1',
+    index: 0,
+    id: null,
+    classes: 'page-title',
+    path: 'main > h1.page-title',
+    html: '<h1 class="page-title">Cover for every pet</h1>',
+  },
+};
 // the mock agent's replies, alternating over a Send Review's comments
 const AGENT_REPLIES = [
   { text: 'Done: changed as asked.', addressed: true },
@@ -328,6 +355,7 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay, connectD
     }
     if (kind === 'versions' && !keepsVersions && !(await isHistory())) return { ok: true, data: { versions: '' } };
     if (kind === 'preview' || kind === 'previewPinMode' || kind === 'previewPins') return preview(kind, params);
+    if (kind === 'servers') return mockServers(query.get('server') ?? (set === 'nextsite' ? 'running' : null));
     if (kind === 'previewCommand') return { ok: true, data: {} };
     if (kind === 'chooseSiteFolder') return { ok: true, data: { path: query.get('siteFolder') } };
     if (kind === 'screenshot') {
@@ -810,8 +838,10 @@ function mockPreview(query, read) {
       last.set(side, url);
       const { pathname, search, hash } = new URL(url);
       const address = `${pathname}${search}${hash}`;
-      const loaded = { state: 'loaded', address, title: null, message: null, file: addressPath(address, mockRoot(new URL(url))) };
-      const failed = { state: stateName, address: null, title: null, message: stateName === 'failed' ? PREVIEW_FAILED : null, file: null };
+      // the set with a server is a Next.js site, whose pages update themselves
+      const loaded = { state: 'loaded', address, title: null, message: null, file: mockFile(url, address), updatesItself: url.startsWith('http') };
+      const message = stateName === 'failed' ? PREVIEW_FAILED : null;
+      const failed = { state: stateName, address: null, title: null, message, file: null, updatesItself: false };
       emit({ type: 'preview', side, ...(side === stateSide ? failed : loaded) });
       if (side === selectionSide && side !== stateSide) mark(side, 'selection', selected.join(':'));
     }
@@ -820,13 +850,28 @@ function mockPreview(query, read) {
 }
 
 // the site's folder a preview URL's host names, hex-encoded after its version
+// a server's page is built by the server, from no one file
+function mockFile(url, address) {
+  return url.startsWith('http') ? null : addressPath(address, mockRoot(new URL(url)));
+}
+
+function mockServers(state) {
+  if (state === 'failed') return failure('serversFailed', SERVERS_ERROR);
+  if (state !== null && !Object.hasOwn(SERVERS, state)) {
+    return failure('invalidRequest', `Invalid server: expected ${Object.keys(SERVERS).join(', ')} or failed.`);
+  }
+  return { ok: true, data: { servers: structuredClone(SERVERS[state] ?? []), problem: state === 'problem' ? LAUNCH_PROBLEM : null } };
+}
+
 function mockRoot(url) {
   const hex = url.hostname.split('.r')[1] ?? '';
   return new TextDecoder().decode(Uint8Array.from(hex.match(/../g) ?? [], (byte) => parseInt(byte, 16)));
 }
 
-// the first h1 of the page a preview URL shows, read at the URL's version, as the live page's script describes an element; null without one
+// the first h1 of the page a preview URL shows, read at the URL's version, or a server page's fixed one, as the live page's script describes it; null
+// without one
 async function mockHeading(url, read) {
+  if (url.protocol.startsWith('http')) return SERVER_HEADING;
   const version = url.hostname.split('.r')[0];
   const path = addressPath(`${url.pathname}${url.search}`, mockRoot(url));
   const reply = await read('content', version.startsWith('w') ? { path } : { hash: version, path });

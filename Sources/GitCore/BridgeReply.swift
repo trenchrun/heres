@@ -153,6 +153,20 @@ public enum BridgeReply: Sendable, Equatable {
         }
     }
 
+    /// The `servers` reply: `{ servers: [{ name, origin, state, place, html, instance }], problem }`, with null for what isn't known.
+    public static func servers(_ servers: [(server: SiteServer, html: Bool?)], problem: String?) -> BridgeReply {
+        func text(_ value: String?) -> JSONValue { value.map(JSONValue.string) ?? .null }
+        return .success([
+            "servers": .array(servers.map { server, html in
+                .object([
+                    "name": text(server.name), "origin": .string(server.origin.description), "state": .string(server.state.rawValue),
+                    "place": text(server.place), "html": html.map(JSONValue.bool) ?? .null, "instance": text(server.instance),
+                ])
+            }),
+            "problem": text(problem),
+        ])
+    }
+
     /// The keys a navigation and a coded note give what they are on: each present field, and `uncommitted` only when true.
     static func place(commit: CommitHash?, uncommitted: Bool, base: CommitHash?, file: RepoPath?, lines: LineRange?) -> [String: JSONValue] {
         var data: [String: JSONValue] = [:]

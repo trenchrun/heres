@@ -645,7 +645,7 @@ private func noteImageParams(name: String) -> [String: JSONValue] {
     func anInvalidReviewNamesItsFieldUnderReview(kind: String) {
         let review = JSONValue.object(["id": .string(reviewID), "comments": .array([codedComment(1, file: .null)])])
 
-        #expect(throws: GitError.invalidRequest(field: "review.comments[0].file", reason: "is required for a comment")) {
+        #expect(throws: GitError.invalidRequest(field: "review.comments[0].file", reason: "is required for a comment without a page")) {
             try BridgeRequest.decode(kind: kind, params: ["review": review, "sent": .array([.number(1)]), "drafts": .number(0)])
         }
     }
@@ -753,6 +753,14 @@ private func noteImageParams(name: String) -> [String: JSONValue] {
 
     @Test func activityRejectsAParamNamingIt() {
         #expect { try BridgeRequest.decode(kind: "activity", params: ["path": .string("/tmp")]) } throws: { invalidField($0) == "path" }
+    }
+
+    @Test func serversDecodesWithoutParams() throws {
+        #expect(try BridgeRequest.decode(kind: "servers", params: [:]) == .servers)
+    }
+
+    @Test func serversRejectsAParamNamingIt() {
+        #expect { try BridgeRequest.decode(kind: "servers", params: ["port": .number(3000)]) } throws: { invalidField($0) == "port" }
     }
 
     @Test func modeDecodesWithoutParams() throws {
@@ -867,14 +875,32 @@ private func noteImageParams(name: String) -> [String: JSONValue] {
 
         #expect(request == .preview(PreviewRequest(frames: [
             PreviewFrame(
-                side: .before, location: SiteLocation(version: .commit(try CommitHash(hashA)), root: nil), address: "/plans.html?x=1#top",
+                side: .before, site: .files(SiteLocation(version: .commit(try CommitHash(hashA)), root: nil)), address: "/plans.html?x=1#top",
                 x: 0, y: 40.5, width: 300, height: 200, visible: false
             ),
             PreviewFrame(
-                side: .after, location: SiteLocation(version: .workingTree(generation: 3), root: try RepoPath("docs")), address: "/a%20b/",
+                side: .after, site: .files(SiteLocation(version: .workingTree(generation: 3), root: try RepoPath("docs"))), address: "/a%20b/",
                 x: 300, y: 40.5, width: 300, height: 200, visible: true
             ),
         ], siteWidth: 1280)))
+    }
+
+    @Test(arguments: [
+        ("http://localhost:3000/quote?pet=cat#form", "http://localhost:3000", "/quote?pet=cat#form"),
+        ("https://127.0.0.1:8443/", "https://127.0.0.1:8443", "/"),
+        ("http://[::1]:5173/a%20b", "http://[::1]:5173", "/a%20b"),
+        ("http://shop.localhost/cart", "http://shop.localhost:80", "/cart"),
+        ("https://localhost/", "https://localhost:443", "/"),
+    ])
+    func previewDecodesAFrameOfAServerOnThisMac(url: String, origin: String, address: String) throws {
+        let request = try BridgeRequest.decode(
+            kind: "preview", params: ["frames": .array([previewFrame(side: "after", url: url)]), "siteWidth": .number(1280)]
+        )
+
+        guard case .preview(let decoded) = request, let frame = decoded.frames.first else { Issue.record("expected a frame"); return }
+        #expect(frame.site == .server(try ServerOrigin(origin)))
+        #expect(frame.address == address)
+        #expect(frame.url.absoluteString == url)
     }
 
     @Test func previewWithoutFramesDecodes() throws {
@@ -905,6 +931,13 @@ private func noteImageParams(name: String) -> [String: JSONValue] {
         (["frames": .array([previewFrame(side: "left")]), "siteWidth": .number(1280)], "frames[0].side"),
         (["frames": .array([previewFrame(url: "https://w0.r/")]), "siteWidth": .number(1280)], "frames[0].url"),
         (["frames": .array([previewFrame(url: "heres://app/index.html")]), "siteWidth": .number(1280)], "frames[0].url"),
+        (["frames": .array([previewFrame(url: "http://192.168.1.4:3000/")]), "siteWidth": .number(1280)], "frames[0].url"),
+        (["frames": .array([previewFrame(url: "http://localhost.example.com:3000/")]), "siteWidth": .number(1280)], "frames[0].url"),
+        (["frames": .array([previewFrame(url: "http://ada@localhost:3000/")]), "siteWidth": .number(1280)], "frames[0].url"),
+        (["frames": .array([previewFrame(url: "http://localhost:0/")]), "siteWidth": .number(1280)], "frames[0].url"),
+        (["frames": .array([previewFrame(url: "ftp://localhost:3000/")]), "siteWidth": .number(1280)], "frames[0].url"),
+        (["frames": .array([previewFrame(url: "http://localhost:3000")]), "siteWidth": .number(1280)], "frames[0].url"),
+        (["frames": .array([previewFrame(url: "http://localhost:3000/" + String(repeating: "a", count: 4_096))]), "siteWidth": .number(1280)], "frames[0].url"),
         (["frames": .array([previewFrame(url: "heres-site://main.r/")]), "siteWidth": .number(1280)], "frames[0].url"),
         (["frames": .array([previewFrame(url: "heres-site://w0.r2e2e/")]), "siteWidth": .number(1280)], "frames[0].url"),
         (["frames": .array([previewFrame(url: "heres-site://w0.r")]), "siteWidth": .number(1280)], "frames[0].url"),

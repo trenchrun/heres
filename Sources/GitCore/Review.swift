@@ -152,7 +152,7 @@ public struct ReviewComment: Sendable, Encodable, Equatable {
     public static let maxCellId = 64
 
     public let number: Int
-    /// Where the comment is: always on a file, and on lines when it quotes diff lines or, on a page comment, at its element's tag.
+    /// Where the comment is: on a file, but for a page a server built, and on lines when it quotes diff lines or, on a page, at its element's tag.
     public let anchor: NoteAnchor
     public let diffLines: [SelectionReport.Line]
     public let text: String
@@ -170,14 +170,14 @@ public struct ReviewComment: Sendable, Encodable, Equatable {
     /// Where the comment is in a file view, on `side`.
     public let part: ReviewPart?
 
-    /// Validates a number from 1, a file, 1 to `SelectionReport.maxLines` quoted lines with lines, the text with `Note.checkText`, and what the user saw.
+    /// Validates a number from 1, a file or a page, 1 to `SelectionReport.maxLines` quoted lines with lines, the text, and what the user saw.
     public init(
         number: Int, anchor: NoteAnchor, diffLines: [SelectionReport.Line], text: String, reply: ReviewReply?, quote: String? = nil,
         side: LineRange.Side? = nil, page: String? = nil, element: ReviewElement? = nil, screenshot: String? = nil, picture: ReviewPicture? = nil,
         part: ReviewPart? = nil
     ) throws(GitError) {
         if number < 1 { throw .invalidRequest(field: "number", reason: "expected 1 or more") }
-        if anchor.file == nil { throw .invalidRequest(field: "file", reason: "is required for a comment") }
+        if anchor.file == nil, page == nil { throw .invalidRequest(field: "file", reason: "is required for a comment without a page") }
         if anchor.lines == nil, !diffLines.isEmpty { throw .invalidRequest(field: "diffLines", reason: "requires lines") }
         // a page comment's lines are its element's tag, found in the file rather than quoted from the diff
         if anchor.lines != nil, diffLines.isEmpty, page == nil { throw .invalidRequest(field: "diffLines", reason: "is required with lines") }

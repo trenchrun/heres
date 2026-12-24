@@ -27,6 +27,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
 
     weak var webView: WKWebView?
     weak var preview: SitePreview?
+    weak var servers: ServerFinder?
     private let client: GitClient
     private let pdfs: PDFReader
     private let selections: SelectionStore
@@ -121,6 +122,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             [
                 "type": "preview", "side": event.side.rawValue, "state": event.state.rawValue, "address": event.address ?? NSNull(),
                 "title": event.title ?? NSNull(), "message": event.message ?? NSNull(), "file": event.file ?? NSNull(),
+                "updatesItself": event.updatesItself,
             ]
         case .previewMark(let side, let message):
             (message.markFields ?? [:]).merging(["type": "previewMark", "side": side.rawValue]) { $1 }
@@ -306,6 +308,9 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             return .success([:])
         case .chooseSiteFolder:
             return await chooseSiteFolder()
+        case .servers:
+            guard let servers else { return Self.windowClosed }
+            return await servers.reply()
         case .previewPinMode(let on):
             guard let preview else { return Self.windowClosed }
             preview.setPinMode(on)

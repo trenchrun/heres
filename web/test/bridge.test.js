@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { createBridge, latest } from '../js/bridge.js';
 import { parseLog } from '../js/parse.js';
+import { parseServers } from '../js/site-source.js';
 import { parseClaudeStatus, parseSetupReply } from '../js/setup-model.js';
 import { loadFixtures, recorded, recordedDiff } from './helpers.js';
 
@@ -1693,10 +1694,55 @@ test('mock preview answers {}, then loads each frame at its URL\'s path, query a
   assert.deepEqual([reply, events], [
     {},
     [
-      { type: 'preview', side: 'before', state: 'loaded', address: '/', title: null, message: null, file: 'index.html' },
-      { type: 'preview', side: 'after', state: 'loaded', address: '/plans.html?x=1#top', title: null, message: null, file: 'plans.html' },
+      { type: 'preview', side: 'before', state: 'loaded', address: '/', title: null, message: null, file: 'index.html', updatesItself: false },
+      { type: 'preview', side: 'after', state: 'loaded', address: '/plans.html?x=1#top', title: null, message: null, file: 'plans.html', updatesItself: false },
     ],
   ]);
+});
+
+test('mock preview serves no file for a server\'s page', async () => {
+  const bridge = mockBridge('?mock=nextsite');
+  const loaded = nextEvent(bridge, 'preview');
+
+  await bridge.request('preview', { frames: [after('http://localhost:3000/pricing?plan=cat')], siteWidth: 1280 });
+
+  assert.deepEqual(await loaded, {
+    type: 'preview', side: 'after', state: 'loaded', address: '/pricing?plan=cat', title: null, message: null, file: null, updatesItself: true,
+  });
+});
+
+const mockServers = async (search) => parseServers(await mockBridge(search).request('servers'));
+
+test('mock servers finds the nextsite set\'s server running and none for another set', async () => {
+  assert.deepEqual(await mockServers('?mock=nextsite'), await mockServers('?mock=nextsite&server=running'));
+  assert.deepEqual(await mockServers('?mock=website'), { servers: [], problem: null });
+});
+
+for (const [name, states] of [
+  ['running', [['web', 'http://localhost:3000', 'running', '', true]]],
+  ['none', [['web', 'http://localhost:3000', 'notRunning', null, null]]],
+  ['otherWorktree', [['web', 'http://localhost:3000', 'otherWorktree', 'new-quote-form', null]]],
+  ['elsewhere', [['web', 'http://localhost:3000', 'elsewhere', 'vet-directory', null]]],
+  ['moved', [['web', 'http://localhost:3000', 'elsewhere', 'vet-directory', null], [null, 'http://localhost:3001', 'running', '', true]]],
+]) {
+  test(`mock server=${name} sets what the lookup finds, in any set`, async () => {
+    const { servers, problem } = await mockServers(`?mock=website&server=${name}`);
+
+    assert.deepEqual([servers.map((server) => [server.name, server.origin, server.state, server.place, server.html]), problem], [states, null]);
+  });
+}
+
+test('mock server=problem names no server and says what launch.json has wrong', async () => {
+  assert.deepEqual(await mockServers('?mock=nextsite&server=problem'), {
+    servers: [], problem: '“web” in .claude/launch.json isn\'t on this Mac: https://staging.example.com',
+  });
+});
+
+test('mock server=failed fails the lookup, and an unknown value names those expected', async () => {
+  await assert.rejects(mockServers('?mock=nextsite&server=failed'), { code: 'serversFailed', message: 'The processes on this Mac couldn\'t be read.' });
+  await assert.rejects(mockServers('?mock=nextsite&server=stopped'), {
+    code: 'invalidRequest', message: 'Invalid server: expected running, none, otherWorktree, elsewhere, moved, problem or failed.',
+  });
 });
 
 test('mock preview names the file in the site\'s folder its URL\'s host names', async () => {

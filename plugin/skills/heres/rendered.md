@@ -4,7 +4,7 @@ Besides diff lines and files, the user comments on what they see in Heres' rende
 
 - `quote`: the text the user selected, or the pinned element's text, as it reads, whitespace runs as one space. A quote ending in "…" was cut: match the words before it.
 - `side`: the version the user saw. `new` is the version after the change. `old` is the version before it: the text a change removed, or the website's Before page.
-- `page`: the website address the comment was made on, its path and query, such as `/about/?tab=team`; `file` is the HTML file that serves it. A comment with `page` but no `quote` or `element` is on the whole page.
+- `page`: the website address the comment was made on, its path and query, such as `/about/?tab=team`; `file` is the HTML file that serves it, absent on a page the project's server built. A comment with `page` but no `quote` or `element` is on the whole page.
 - `element`: the pinned element, or the one holding the selected text, with `path`, a CSS selector, and `html`, the start of its HTML, cut with "…". `html` is absent in the compact form, as `diffLines` is.
 - `screenshot`: the absolute path of a PNG of what the user saw, cropped around the passage or the element, with its pin drawn.
 - `picture`: a picture the user added, such as a screenshot from their phone or the Simulator: `path`, a PNG in Heres' screenshots folder, and `rect`, the area they marked, `{x, y, width, height}` in its pixels, outlined in red on the picture. Absent without a mark.
@@ -17,6 +17,7 @@ Besides diff lines and files, the user comments on what they see in Heres' rende
 - Look on the comment's `side`. Text on `old` is gone from the version after the change: find it in the version before it, and where it stood.
 - `lines` and `diffLines` locate the passage when present. On a page comment, `lines` are the lines of the element's tag in `file`, when Heres found it, without `diffLines`. The file may have changed since the comment: trust the quote's words over the numbers.
 - Without `lines`, find an element by its `html`, the id and classes in its `path`, or its `quote`. A site's script may have made it, so it may not be in the HTML file.
+- With `page` but no `file`, the project's server built the page: search the project for the quote's words, or the element's classes and id, starting from the route's file, such as `app/quotes/page.tsx` for `/quotes`. Don't expect its HTML in one file: components, layouts and data make it.
 
 ## Acting on it
 

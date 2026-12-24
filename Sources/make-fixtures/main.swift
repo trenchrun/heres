@@ -14,7 +14,8 @@ let usage = """
                website.json, the book repo into book.json, its note set into book-notes.json, the data repo into
                data.json, its note set into data-notes.json, the office repo into office.json, its note set into
                office-notes.json, the app repo with its kept notes into app.json, its note set into app-notes.json, the
-               folder without git, read through its history, into folder.json, and the mock picture into picture.json.
+               Next.js site's repo into nextsite.json, the folder without git, read through its history, into folder.json,
+               and the mock picture into picture.json.
            make-fixtures --from <repo> [--commits <n>] [--name <name>]
                Records a repo's refs, log and newest n commits (default 200) into web/dev-fixtures/<name>.json,
                named after the repo's folder by default.
@@ -127,7 +128,7 @@ final class Recorder {
         case .prefs, .setPrefs, .copyText, .takeNavigation, .showWorktree, .setSelection, .sendSelection, .setReview, .sendReview, .takeReplies, .contextMenu,
              .revealInFinder, .link, .agentStatus, .takeAutoFetch, .mode, .setTool, .preview, .previewCommand, .chooseSiteFolder, .screenshot,
              .discardScreenshots, .copyScreenshots, .importPicture, .choosePicture, .markPicture, .previewPinMode, .previewPins, .revealSaved,
-             .keptVersions, .setKeptVersions:
+             .keptVersions, .setKeptVersions, .servers:
             throw ToolError(description: "\(kind) is answered by the bridge itself and isn't recorded.")
         case .activity:
             throw ToolError(description: "activity depends on when it's read and isn't recorded; the mock answers it from ?activity.")
@@ -507,8 +508,11 @@ func recordWebsite() async throws {
     print("Wrote \(file.path)")
 }
 
-/// The paths the preview's `entries` request reads to find a version's site: the index page of each folder it looks in.
-let siteIndexPaths = ["index.html", "docs/index.html", "public/index.html", "site/index.html"]
+/// The paths the preview's `entries` request reads to find a version's site, as `entriesPaths` in `web/js/site-preview.js` lists them:
+/// the index page of each folder it looks in, then the `package.json` files a site can be built by.
+let siteEntryPaths = [
+    "index.html", "docs/index.html", "public/index.html", "site/index.html", "package.json", "docs/package.json", "site/package.json",
+]
 
 /// Records the site reads the preview makes for a commit's changes against each parent, with the site at the top level.
 @MainActor
@@ -530,11 +534,11 @@ func recordUncommittedSiteReads(with recorder: Recorder) async throws {
     try await recordSiteReads(at: nil, changed: changed, with: recorder)
 }
 
-/// Records `entries` of the site folders' index pages at a version, then the `mentions` of the changed files' names and of the files naming them.
+/// Records `entries` of the site's paths at a version, then the `mentions` of the changed files' names and of the files naming them.
 @MainActor
 func recordSiteReads(at hash: String?, changed: [String], with recorder: Recorder) async throws {
     let version: [String: JSONValue] = hash.map { ["hash": .string($0)] } ?? [:]
-    try await recorder.record("entries", version.merging(["paths": .array(siteIndexPaths.map(JSONValue.string))]) { $1 })
+    try await recorder.record("entries", version.merging(["paths": .array(siteEntryPaths.map(JSONValue.string))]) { $1 })
     let first = siteNames(changed, excluding: [])
     guard !first.isEmpty else { return }
     let data = try await recorder.record("mentions", version.merging(["names": .array(first.map(JSONValue.string))]) { $1 })
@@ -645,6 +649,39 @@ func recordData() async throws {
         return commit.hash
     }), to: notesFile)
     print("Wrote \(notesFile.path)")
+}
+
+/// Records the Next.js site repo's history and uncommitted changes, with the preview's site reads and `package.json`'s contents, into the committed fixtures.
+@MainActor
+func recordNextSite() async throws {
+    let repo = try NextSiteRepo.make()
+    defer { try? repo.remove() }
+    let client = try await isolatedClient(repo)
+    let root = URL(fileURLWithPath: client.repo.root)
+    let recorder = Recorder(client: client, name: "nextsite", paths: [root.path: "/fixtures/nextsite", root.deletingLastPathComponent().path: "/fixtures"])
+    let package = JSONValue.string("package.json")
+
+    try await recorder.record("repoInfo")
+    try await recorder.record("refs")
+    try await recorder.record("tracks")
+    for full in [false, true] { try await recorder.record("worktrees", ["full": .bool(full)]) }
+    for commit in try commits(try await recorder.record("log", ["scope": .string("all")])) {
+        try await recordCommit(commit, with: recorder)
+        try await recordSiteReads(of: commit, with: recorder)
+        try await recorder.record("content", ["hash": .string(commit.hash), "path": package])
+    }
+    try await recordUncommitted(with: recorder)
+    try await recordUncommittedSiteReads(with: recorder)
+    try await recorder.record("content", ["path": package])
+    // an empty listing, which Product mode's timeline reads
+    try await recorder.record("versions")
+
+    guard recorder.failures.isEmpty else {
+        throw ToolError(description: "Requests failed on the Next.js site repo:\n" + recorder.failures.joined(separator: "\n"))
+    }
+    let file = webRoot.appendingPathComponent("test/fixtures/nextsite.json")
+    try recorder.write(to: file)
+    print("Wrote \(file.path)")
 }
 
 /// Records the office repo's history and uncommitted changes, with its Word documents' and decks' contents, into the committed fixtures.
@@ -1077,6 +1114,7 @@ do {
         try await recordData()
         try await recordOffice()
         try await recordApp()
+        try await recordNextSite()
         try await recordFolder()
         try recordSettings()
         try recordModes()

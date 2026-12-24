@@ -16,6 +16,8 @@ struct PreviewEvent: Equatable {
     let message: String?
     /// The repository path of the file served for the loaded page, nil when none was.
     var file: String? = nil
+    /// Whether the loaded page's server updates it as files change.
+    var updatesItself = false
 }
 
 /// A worktree page's website preview: two web views over the page, which follow each other.
@@ -69,7 +71,7 @@ final class SitePreview {
                 pane.isVisible = false
                 if pane.requested != nil {
                     pane.requested = nil
-                    pane.host = nil
+                    pane.site = nil
                     pane.webView.load(URLRequest(url: Self.blank))
                 }
                 continue
@@ -92,23 +94,26 @@ final class SitePreview {
             switch command {
             case .back, .forward:
                 let list = webView.backForwardList
-                guard let item = command == .back ? list.backItem : list.forwardItem, item.url.scheme == SiteLocation.scheme else { continue }
-                // the side's host is that of the URL it's asked to load, before the load starts
-                pane.host = item.url.host?.lowercased()
+                guard let item = command == .back ? list.backItem : list.forwardItem, let site = pane.site?.returning(to: item.url) else { continue }
+                // the side's site is that of the URL it's asked to load, before the load starts
+                pane.site = site
                 pane.isDown = false
                 pane.isLoadingPage = true
+                pane.isAwaited = true
                 sync.requested(side, address: PreviewAddress.of(item.url))
                 webView.go(to: item)
                 onEvent(PreviewEvent(side: side, state: .loading, address: PreviewAddress.of(item.url), title: nil, message: nil))
             case .reload:
                 let reloaded = PreviewReload.url(
-                    loading: webView.isLoading, down: pane.isDown, started: pane.started, committed: pane.lastURL, requested: pane.requested
+                    loading: webView.isLoading, down: pane.isDown, posted: pane.isPosted, started: pane.started, committed: pane.lastURL,
+                    requested: pane.requested
                 )
                 if let url = reloaded {
                     load(url, in: pane)
                 } else if let url = webView.url {
                     pane.isDown = false
                     pane.isLoadingPage = true
+                    pane.isAwaited = true
                     webView.reload()
                     onEvent(PreviewEvent(side: side, state: .loading, address: PreviewAddress.of(url), title: nil, message: nil))
                 }
@@ -190,9 +195,10 @@ final class SitePreview {
     private func load(_ url: URL, in pane: PreviewPane) {
         renewIfLoading(pane)
         let address = PreviewAddress.of(url)
-        pane.host = url.host?.lowercased()
+        pane.site = PreviewSite(url)
         pane.isDown = false
         pane.isLoadingPage = true
+        pane.isAwaited = true
         sync.requested(pane.side, address: address)
         pane.webView.load(URLRequest(url: url))
         onEvent(PreviewEvent(side: pane.side, state: .loading, address: address, title: nil, message: nil))
@@ -234,11 +240,12 @@ final class SitePreview {
     fileprivate func received(_ message: PreviewMessage, from pane: PreviewPane) {
         let side = pane.side
         switch message {
-        case .location(let address, let title):
+        case .location(let address, let title, let updatesItself):
             let file = handler?.served.file(committed: pane.lastURL, shown: pane.webView.url)
-            onEvent(PreviewEvent(side: side, state: .loaded, address: address, title: title, message: nil, file: file))
+            onEvent(PreviewEvent(side: side, state: .loaded, address: address, title: title, message: nil, file: file, updatesItself: updatesItself))
+            // only versions' files have another side to follow
             if let follow = sync.reported(side, address: address), framed.contains(side.other), let other = panes[side.other],
-               let host = other.host, let url = URL(string: SiteLocation.scheme + "://" + host + follow) {
+               case .files? = pane.site, case .files? = other.site, let url = other.site.flatMap({ URL(string: $0.origin + follow) }) {
                 load(url, in: other)
             }
             // a same-document navigation finishes without didFinish
@@ -254,12 +261,18 @@ final class SitePreview {
     }
 
     fileprivate func finished(_ pane: PreviewPane) {
-        guard let url = pane.webView.url, url.scheme == SiteLocation.scheme, let host = url.host else { return }
+        guard let url = pane.webView.url, let site = PreviewSite(url), pane.site?.returning(to: url) != nil else { return }
         pane.isLoadingPage = false
-        if let point = sync.loaded(pane.side, address: PreviewAddress.of(url), host: host.lowercased()) { scroll(pane.side, to: point) }
+        if let point = sync.loaded(pane.side, address: PreviewAddress.of(url), host: site.origin) { scroll(pane.side, to: point) }
         sendPinMode(pane.side)
         sendPins(pane.side)
         sendReveal(pane.side)
+    }
+
+    // a server's page tells each load, a clicked link's too, so what the server writes while it answers doesn't reload it
+    fileprivate func committed(_ pane: PreviewPane) {
+        guard let url = pane.webView.url, case .server? = pane.site, pane.site?.holds(url) == true else { return }
+        onEvent(PreviewEvent(side: pane.side, state: .loading, address: PreviewAddress.of(url), title: nil, message: nil))
     }
 
     fileprivate func failed(_ pane: PreviewPane, message: String) {
@@ -302,14 +315,19 @@ private final class PreviewPane: NSObject, WKNavigationDelegate, WKUIDelegate, W
     private let configuration: WKWebViewConfiguration
     var webView: WKWebView
     weak var owner: SitePreview?
-    // the URL and pick the last request loaded, the site host the side was last asked to load, the last page it started and the last committed
+    // the URL and pick the last request loaded, the site the side was last asked to load, the last page it started and the last committed
     var requested: URL?
     var pick = 0
-    var host: String?
+    var site: PreviewSite?
     var started: URL?
     var lastURL: URL?
     // whether a navigation started and hasn't finished, failed or stopped
     var isLoadingPage = false
+    // whether a load asked for by the page, told as loading, hasn't reached a page or failed yet
+    var isAwaited = false
+    // whether the page answered a form, and whether the navigation last allowed sends one
+    private(set) var isPosted = false
+    private var isPosting = false
     // whether the request shows the side, and whether its load failed or its process stopped, which the page's box then says under it
     var isVisible = false {
         didSet { webView.isHidden = !isVisible || isDown }
@@ -364,6 +382,7 @@ private final class PreviewPane: NSObject, WKNavigationDelegate, WKUIDelegate, W
         if allowed, target == .mainFrame {
             started = url
             isLoadingPage = true
+            isPosting = navigationAction.request.httpMethod == "POST"
         }
         decisionHandler(allowed ? .allow : .cancel)
     }
@@ -383,8 +402,20 @@ private final class PreviewPane: NSObject, WKNavigationDelegate, WKUIDelegate, W
         return nil
     }
 
+    func webView(
+        _ webView: WKWebView, respondTo challenge: URLAuthenticationChallenge
+    ) async -> (URLSession.AuthChallengeDisposition, URLCredential?) {
+        guard let trust = challenge.protectionSpace.serverTrust, site?.acceptsCertificate(of: challenge.protectionSpace.host) == true else {
+            return (.performDefaultHandling, nil)
+        }
+        return (.useCredential, URLCredential(trust: trust))
+    }
+
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         lastURL = webView.url
+        isAwaited = false
+        isPosted = isPosting
+        owner?.committed(self)
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
@@ -405,7 +436,7 @@ private final class PreviewPane: NSObject, WKNavigationDelegate, WKUIDelegate, W
 
     // whether to allow a navigation; a link opened in the default browser or in this side is cancelled here
     private func decide(_ url: URL, target: PreviewPolicy.Target, clicked: Bool) -> Bool {
-        switch PreviewPolicy.decide(url, target: target, clicked: clicked, host: host) {
+        switch PreviewPolicy.decide(url, target: target, clicked: clicked, site: site) {
         case .allow: return true
         case .cancel: return false
         case .openExternally:
@@ -419,9 +450,14 @@ private final class PreviewPane: NSObject, WKNavigationDelegate, WKUIDelegate, W
 
     private func fail(_ error: any Error) {
         let error = error as NSError
-        let cancelled = (error.domain == NSURLErrorDomain && error.code == NSURLErrorCancelled)
-            || (error.domain == "WebKitErrorDomain" && error.code == Self.policyCancelled)
-        if !cancelled { owner?.failed(self, message: error.localizedDescription) }
+        let refused = error.domain == "WebKitErrorDomain" && error.code == Self.policyCancelled
+        if refused, isAwaited, case .server? = site {
+            isAwaited = false
+            owner?.failed(self, message: "This address leads to a file or to another site, which the preview doesn't show.")
+        } else if !refused, !(error.domain == NSURLErrorDomain && error.code == NSURLErrorCancelled) {
+            isAwaited = false
+            owner?.failed(self, message: error.localizedDescription)
+        }
     }
 }
 

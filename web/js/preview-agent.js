@@ -11,6 +11,10 @@
   const ELLIPSIS = '…';
   const TAG = /^[a-z][a-z0-9-]*$/;
   const SKIPPED = new Set(['script', 'style']);
+  // the paths of the scripts with which Vite, at any base path, and Next.js update a page as files change
+  const UPDATING_SCRIPT = /^(?:https?:\/\/[^/?#]+)?(?:\/_next\/|(?:\/[^?#]*)?\/@vite\/client(?:[?#]|$))/;
+  // what SvelteKit's dev server names in the inline script that loads Vite's
+  const SVELTEKIT_DEV = '__sveltekit_dev';
   const POINTER_EVENTS = ['pointerdown', 'pointerup', 'pointermove', 'mousedown', 'mouseup', 'click', 'auxclick', 'dblclick', 'contextmenu'];
   const HOST_STYLE =
     'all: initial !important; display: block !important; position: absolute !important; left: 0 !important; top: 0 !important; ' +
@@ -44,7 +48,14 @@
 
   function postLocation() {
     reported = address();
-    handler.postMessage({ kind: 'location', address: reported, title: document.title });
+    handler.postMessage({ kind: 'location', address: reported, title: document.title, updatesItself: updatesItself() });
+  }
+
+  function updatesItself() {
+    return Array.from(document.getElementsByTagName('script')).some((script) => {
+      const src = script.getAttribute('src');
+      return src === null ? script.textContent.includes(SVELTEKIT_DEV) : UPDATING_SCRIPT.test(src);
+    });
   }
 
   document.addEventListener('DOMContentLoaded', postLocation);

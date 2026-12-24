@@ -130,14 +130,19 @@ for (const [address, root, path] of [
   });
 }
 
-test('entriesPaths asks for each folder\'s index.html, then a chosen folder\'s outside them', () => {
+test('entriesPaths asks for each folder\'s index.html, then a chosen folder\'s outside them, then the projects\' package.json files', () => {
   const four = ['index.html', 'docs/index.html', 'public/index.html', 'site/index.html'];
+  const packages = ['package.json', 'docs/package.json', 'site/package.json'];
 
-  assert.deepEqual(entriesPaths(null), four);
-  assert.deepEqual(entriesPaths('docs'), four);
-  assert.deepEqual(entriesPaths(''), four);
-  assert.deepEqual(entriesPaths('website'), [...four, 'website/index.html']);
+  assert.deepEqual(entriesPaths(null), [...four, ...packages]);
+  assert.deepEqual(entriesPaths('docs'), [...four, ...packages]);
+  assert.deepEqual(entriesPaths(''), [...four, ...packages]);
+  assert.deepEqual(entriesPaths('website'), [...four, 'website/index.html', ...packages]);
   assert.deepEqual(SITE_FOLDERS, ['', 'docs', 'public', 'site']);
+});
+
+test('entriesPaths stays within the 8 paths an entries request takes', () => {
+  assert.equal(entriesPaths('website').length, 8);
 });
 
 test('parseEntries reads the website set\'s entries at a commit', () => {
@@ -399,6 +404,18 @@ test('a closed view, or one without a site, reports no frames', () => {
   assert.deepEqual(frames({ root: null }), { frames: [], siteWidth: 1280 });
 });
 
+test('a server\'s site shows After alone at the server\'s address, whatever the layout, without a folder', () => {
+  const sides = { before: null, after: { origin: 'http://localhost:3000' } };
+  const addresses = { before: '/', after: '/quotes?pet=cat#top' };
+  const boxes = { before: null, after: rect(0, 810) };
+  const url = 'http://localhost:3000/quotes?pet=cat#top';
+  const expected = [{ side: 'after', url, x: 0, y: 40, width: 810, height: 300, visible: true }];
+
+  for (const layout of ['sideBySide', 'single']) {
+    assert.deepEqual(frames({ sides, root: null, layout, shownSide: 'before', addresses, boxes }).frames, expected);
+  }
+});
+
 test('a box with no area reports its side as not visible, at least 1 px wide and high', () => {
   const request = frames({ boxes: { before: { x: 5, y: 6, width: 0, height: 0 }, after: null } });
 
@@ -469,16 +486,40 @@ test('pickerEntries marks nothing current without an address', () => {
   assert.deepEqual(pickerEntries(listed, null, '').map(({ current }) => current), [false, false]);
 });
 
+for (const [current, marked] of [
+  ['/pricing', '/pricing'],
+  ['/pricing/', '/pricing'],
+  ['/pricing?plan=cat#top', '/pricing'],
+  ['/@team', '/%40team'],
+  ['/', '/'],
+]) {
+  test(`pickerEntries without a root takes a server's ${current} as its page ${marked}`, () => {
+    const pages = ['/', '/%40team', '/pricing'].map((address) => ({ path: `app${address}/page.tsx`, address, reason: 'changed' }));
+
+    assert.deepEqual(pickerEntries(pages, current, null).filter((entry) => entry.current).map(({ address }) => address), [marked]);
+  });
+}
+
+test('pickerEntries without a root puts a server\'s unlisted address first', () => {
+  const pages = [{ path: 'app/page.tsx', address: '/', reason: 'changed' }];
+
+  assert.deepEqual(pickerEntries(pages, '/claims/4', null).map(({ label, current }) => [label, current]), [['claims/4', true], ['/', false]]);
+});
+
+const automatic = { kind: 'automatic' };
+const folderChoice = (folder) => ({ kind: 'folder', folder });
+const files = { servers: [], source: 'files' };
+
 test('folderMenu with no folder found offers Automatic and Other Folder…', () => {
-  assert.deepEqual(folderMenu(new Map(), null), [
-    { kind: 'automatic', folder: null, checked: true },
+  assert.deepEqual(folderMenu(new Map(), automatic, { servers: [], source: 'none' }), [
+    { kind: 'automatic', folder: null, source: 'none', checked: true },
     { kind: 'other', folder: null, checked: false },
   ]);
 });
 
 test('folderMenu lists the folders found, Automatic naming the one it picks', () => {
-  assert.deepEqual(folderMenu(new Map([['docs/index.html', 1], ['index.html', 2]]), 'docs'), [
-    { kind: 'automatic', folder: '', checked: false },
+  assert.deepEqual(folderMenu(new Map([['docs/index.html', 1], ['index.html', 2]]), folderChoice('docs'), files), [
+    { kind: 'automatic', folder: '', source: 'files', checked: false },
     { kind: 'folder', folder: '', checked: false },
     { kind: 'folder', folder: 'docs', checked: true },
     { kind: 'other', folder: null, checked: false },
@@ -486,13 +527,49 @@ test('folderMenu lists the folders found, Automatic naming the one it picks', ()
 });
 
 test('folderMenu lists a chosen folder that wasn\'t found after the found ones', () => {
-  assert.deepEqual(folderMenu(new Map([['docs/index.html', 1]]), 'website'), [
-    { kind: 'automatic', folder: 'docs', checked: false },
+  assert.deepEqual(folderMenu(new Map([['docs/index.html', 1]]), folderChoice('website'), files), [
+    { kind: 'automatic', folder: 'docs', source: 'files', checked: false },
     { kind: 'folder', folder: 'docs', checked: false },
     { kind: 'folder', folder: 'website', checked: true },
     { kind: 'other', folder: null, checked: false },
   ]);
 });
+
+const siteServer = (name, port, state) => ({ name, origin: `http://localhost:${port}`, state, place: null, html: null, instance: null });
+const servers = [
+  siteServer('web', 3000, 'elsewhere'),
+  siteServer('docs', 3001, 'notRunning'),
+  siteServer('admin', 3002, 'otherWorktree'),
+  siteServer(null, 5173, 'running'),
+];
+
+test('folderMenu lists the servers running here or in another folder after the folders, Automatic saying it shows one', () => {
+  assert.deepEqual(folderMenu(new Map([['index.html', 1]]), automatic, { servers, source: 'server' }), [
+    { kind: 'automatic', folder: '', source: 'server', checked: true },
+    { kind: 'folder', folder: '', checked: false },
+    { kind: 'server', key: 'name:web', name: 'web', origin: 'http://localhost:3000', checked: false },
+    { kind: 'server', key: 'port:5173', name: null, origin: 'http://localhost:5173', checked: false },
+    { kind: 'other', folder: null, checked: false },
+  ]);
+});
+
+test('folderMenu checks the chosen server alone', () => {
+  const menu = folderMenu(new Map([['index.html', 1]]), { kind: 'server', key: 'port:5173' }, { servers, source: 'files' });
+
+  assert.deepEqual(menu.filter(({ checked }) => checked).map(({ key }) => key), ['port:5173']);
+});
+
+for (const [name, key, item] of [
+  ['that isn\'t running', 'name:docs', { name: 'docs', origin: 'http://localhost:3001' }],
+  ['that launch.json no longer names', 'name:shop', { name: 'shop', origin: null }],
+  ['whose port nothing listens on', 'port:4000', { name: null, origin: 'http://localhost:4000' }],
+]) {
+  test(`folderMenu keeps a chosen server ${name}, checked`, () => {
+    const menu = folderMenu(new Map(), { kind: 'server', key }, { servers, source: 'server' });
+
+    assert.deepEqual(menu.filter(({ checked }) => checked), [{ kind: 'server', key, ...item, checked: true }]);
+  });
+}
 
 for (const [name, fields, offered] of [
   ['an .html page', { path: 'plans.html' }, true],
