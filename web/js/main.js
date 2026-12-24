@@ -98,6 +98,7 @@ import {
   startAddress,
 } from './site-preview.js';
 import { commentMark, commentsOnSide, keepEditor, marginOrder, pageCommentFields, pageSource, pinsParams, reportedSelection } from './site-comments.js';
+import { siteChoice } from './site-source.js';
 import { createSiteView } from './site-view.js';
 import { actionStates, autoFetchNotice, fetchNotice, getLatestNotice, pullBlocker, pullNotice, pullsAfterFetch, trackingState } from './sync.js';
 import { createSyncView } from './sync-view.js';
@@ -4156,7 +4157,7 @@ function showSite() {
   site.show({
     ...read,
     chosen: view.chosen,
-    folders: read.sizes === undefined ? [] : folderMenu(read.sizes, view.chosen),
+    folders: read.sizes === undefined ? [] : folderMenu(read.sizes, siteChoice({ siteRoot: view.chosen }), { servers: [], source: 'files' }),
     addresses: view.addresses,
     generation: view.generation,
     current: view.current.after ?? view.current.before ?? view.addresses.after,

@@ -1,17 +1,23 @@
 /** The website preview's model: each side's version, its URLs and page addresses, where the site is, and the pages a selection affects. */
 
 import { sections } from './changes-scroll.js';
+import { chosenRoot, offersServer, packagePath, serverKey } from './site-source.js';
 import { fill } from './words.js';
 
+export { chosenRoot };
+
 /** @typedef {import('./parse.js').Change} Change */
-/** @typedef {{ hash: string|null }} Side   null hash: the working tree */
+/** @typedef {{ hash: string|null } | { origin: string }} Side   null hash: the working tree; origin: a server's */
 /** @typedef {{ before: Side|null, after: Side }} Sides */
 /** @typedef {'changed'|'new'|'removed'|'uses'} Reason */
 /** @typedef {{ path: string, address: string, reason: Reason }} Page   path: the repository path; address: as the preview loads it */
 /** @typedef {{ x: number, y: number, width: number, height: number }} Box   CSS px of the page's viewport */
 /** @typedef {{ side: 'before'|'after', url: string, x: number, y: number, width: number, height: number, visible: boolean }} Frame */
 /** @typedef {{ address: string, label: string, reason: Reason|null, current: boolean }} PickerEntry   label: '/' for the folder's index.html */
-/** @typedef {{ kind: 'automatic'|'folder'|'other', folder: string|null, checked: boolean }} FolderItem   automatic's folder: the one detected */
+/** @typedef {import('./site-source.js').Choice} Choice */
+/** @typedef {{ kind: 'automatic', folder: string|null, source: 'files'|'server'|'none', checked: boolean }
+             | { kind: 'folder'|'other', folder: string|null, checked: boolean }
+             | { kind: 'server', key: string, name: string|null, origin: string, checked: boolean }} FolderItem   automatic's folder: the one detected */
 
 /** The folders Heres looks for a site in, in order, by their index.html; '' is the top level. */
 export const SITE_FOLDERS = ['', 'docs', 'public', 'site'];
@@ -51,8 +57,9 @@ export function siteHost(side, root, generation) {
   return `${version}.r${folder}`;
 }
 
-/** The URL a side loads an address at. */
+/** The URL a side loads an address at; a server's side takes no folder or generation. */
 export function previewURL(side, root, address, generation) {
+  if (isServer(side)) return side.origin + address;
   return `${SCHEME}://${siteHost(side, root, generation)}${address}`;
 }
 
@@ -79,10 +86,11 @@ export function addressPath(address, root) {
   return root === '' ? inside : `${root}/${inside}`;
 }
 
-/** The `entries` request's paths: each folder's index.html, then the chosen folder's when it isn't among them. */
+/** The `entries` request's paths: each folder's index.html, the chosen folder's when it isn't among them, then the folders' package.json files. */
 export function entriesPaths(chosen) {
   const folders = chosen === null || SITE_FOLDERS.includes(chosen) ? SITE_FOLDERS : [...SITE_FOLDERS, chosen];
-  return folders.map(indexPath);
+  // a chosen folder shows from its files, whatever its package.json has, and the request takes 8 paths
+  return [...folders.map(indexPath), ...new Set(SITE_FOLDERS.map(packagePath))];
 }
 
 /** Reads an `entries` reply, at a commit or in the working tree, into sizes by path; throws naming what was expected. */
@@ -165,17 +173,10 @@ export function previewLayout(value) {
   return value === 'single' ? 'single' : 'sideBySide';
 }
 
-/** The repository's chosen folder from `prefs.window.siteRoot`: a relative folder path, '' for the top level, or null for automatic. */
-export function chosenRoot(value) {
-  if (value === '') return '';
-  if (typeof value !== 'string' || value.includes('\0')) return null;
-  return value.split('/').every((segment) => segment !== '' && segment !== '.' && segment !== '..') ? value : null;
-}
-
-/** The `preview` request's params: the sides' URLs, rectangles and visibility, and the width; none without sides or a folder, none visible while covered. */
+/** The `preview` request's params: the sides' URLs, rectangles and visibility, and the width; none without sides or a site, none visible while covered. */
 export function framesRequest({ sides, root, addresses, generation, layout, shownSide, boxes, covered, width }) {
   const siteWidth = SITE_WIDTHS[previewWidth(width)];
-  if (sides === null || root === null) return { frames: [], siteWidth };
+  if (sides === null || (root === null && !isServer(sides.after))) return { frames: [], siteWidth };
   const single = previewLayout(layout) === 'single' && sides.before !== null;
   const shown = single ? shownSide : null;
   const names = sides.before === null ? ['after'] : ['before', 'after'];
@@ -223,13 +224,18 @@ export function scrollLine(pages, words) {
   return others === 0 ? fill(words.site.line, { page }) : fill(words.site.lineMore, { page, count: others });
 }
 
-/** The folder menu: Automatic with the folder it detects, each folder found, the chosen one when it wasn't found, and Other Folder…. */
-export function folderMenu(sizes, chosen) {
+/** The folder menu: Automatic with what it gives, the folders found and the chosen one, the servers that can be chosen, and Other Folder…. */
+export function folderMenu(sizes, choice, { servers, source }) {
+  const chosen = choice.kind === 'folder' ? choice.folder : null;
   const found = SITE_FOLDERS.filter((folder) => sizes.has(indexPath(folder)));
   const folders = chosen === null || found.includes(chosen) ? found : [...found, chosen];
   return [
-    { kind: 'automatic', folder: detectRoot(sizes), checked: chosen === null },
+    { kind: 'automatic', folder: detectRoot(sizes), source, checked: choice.kind === 'automatic' },
     ...folders.map((folder) => ({ kind: 'folder', folder, checked: folder === chosen })),
+    ...servers.filter(offersServer).map((server) => {
+      const key = serverKey(server);
+      return { kind: 'server', key, name: server.name, origin: server.origin, checked: choice.kind === 'server' && choice.key === key };
+    }),
     { kind: 'other', folder: null, checked: false },
   ];
 }
@@ -246,6 +252,10 @@ function addressLabel(address) {
     decoded = path;
   }
   return decoded.slice(1) + rest;
+}
+
+function isServer(side) {
+  return side.origin !== undefined;
 }
 
 function indexPath(folder) {
