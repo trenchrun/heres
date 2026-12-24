@@ -33,7 +33,8 @@ final class WorktreePage {
         webView = WebView.make(webRoot: Bundle.main.resourceURL!.appendingPathComponent("web", isDirectory: true), page: "index.html", handler: bridge)
         bridge.webView = webView
         preview = SitePreview(
-            client: client, page: webView, onEvent: { [weak bridge] event in bridge?.send(.preview(event)) },
+            client: client, pictures: PictureSchemeHandler(client: client, folder: SitePictures.folder(besides: SelectionSnapshot.fileURL)), page: webView,
+            onEvent: { [weak bridge] event in bridge?.send(.preview(event)) },
             onMark: { [weak bridge] side, message in bridge?.send(.previewMark(side, message)) }
         )
         bridge.preview = preview

@@ -104,6 +104,7 @@ import {
   isOnLivePlace,
   keepEditor,
   marginOrder,
+  offersPin,
   pageCommentFields,
   pageSource,
   pinsParams,
@@ -217,6 +218,7 @@ const SITE_CACHE_SIZE = 50;
 const NO_PACKAGE = { built: false, framework: null };
 const SITE_SIDES = ['before', 'after'];
 const NO_LOADS = { before: null, after: null };
+const NO_PINS = new Map();
 // how often the Website view looks for a server while none runs
 const SERVER_LOOKUP_MS = 2000;
 // how long after a reload for a change the server is looked up again, in case the change restarted it
@@ -1968,16 +1970,23 @@ async function makeSiteComment(mark, previewSide) {
     showNotice(result.refused);
     return;
   }
-  const shot = await takeScreenshot(previewSide, mark?.rect ?? WHOLE_VIEW);
+  // a version without the page's picture shows nothing to take
+  const shot = sidePicture(previewSide)?.picture === null ? { fields: {}, failure: '' } : await takeScreenshot(previewSide, mark?.rect ?? WHOLE_VIEW);
   if (refusedLate(shot)) return;
   openEditor({ ...placed.fields, ...result.fields, ...shot.fields }, [read.failure, shot.failure].filter((text) => text !== '').join(' '));
 }
 
-// a side's page as its comments know it; a server's site has no Before
+// a side's page as its comments know it
 function shownPage(side) {
   const { shown, files, current } = state.site;
-  const live = shown?.server != null;
-  return live && side === 'before' ? null : sidePage({ file: files[side], address: current[side], live });
+  const version = shown?.sides?.[side] ?? null;
+  return version === null ? null : sidePage({ file: files[side], address: current[side], live: version.origin !== undefined, picture: isPicture(version) });
+}
+
+// whether a side shows a version's pictures, which have no elements to find pins on
+function showsPicture(side) {
+  const version = state.site.shown?.sides?.[side] ?? null;
+  return version !== null && isPicture(version);
 }
 
 // a side's page source, at its commit or in the working tree, or null with the notice that its lines can't be named
@@ -2260,10 +2269,11 @@ function goToComment(key) {
 }
 
 // makes a comment current and shows its place as showNote does, its card revealed once it shows; true when that needs a navigation's loads
-// with Website preview on, a page comment opens the Website view at its page once its place shows, unless its site's server doesn't show that place
+// with Website preview on, a page comment opens the Website view at its page once its place shows, unless neither its site's server nor pictures
+// show that place
 function showComment(key) {
   const comment = state.review.comments.find((candidate) => candidate.key === key);
-  const live = comment.file != null || isOnLivePlace(comment, newestVersion());
+  const live = comment.file != null || isOnLivePlace(comment, newestVersion(), takesPictures() ? state.pictures.kept : undefined);
   const onPage = comment.page != null && active('sitePreview') && live;
   // closed first, so the card is revealed where it shows then
   if ((comment.file != null || comment.page != null) && !onPage) closeSite();
@@ -4487,8 +4497,8 @@ function siteShown() {
 // a picture side's picture of the page it's at, or why it has none; null for any other side
 function sidePicture(side) {
   const { shown, current, addresses } = state.site;
-  const version = shown.sides?.[side] ?? null;
-  if (version === null || !isPicture(version)) return null;
+  if (!showsPicture(side)) return null;
+  const version = shown.sides[side];
   const { kept, failed } = state.pictures;
   return pictureAt(current[side] ?? addresses[side], kept.get(version.pictures), failed.get(version.pictures) ?? new Map());
 }
@@ -4507,6 +4517,10 @@ function showSite() {
   for (const hash of pictureVersions()) if (!state.pictures.kept.has(hash)) readPictures(hash);
   view.shown = siteShown();
   startSite(view.shown);
+  if (view.pinMode && view.shown.state === 'shown' && !offersPin(view.shown.sides)) {
+    setPinMode(false);
+    return;
+  }
   pollServers();
   site.show({
     ...view.shown,
@@ -4570,9 +4584,8 @@ function siteMargin() {
   const sideBySide = view.layout !== 'single' || view.shown?.sides?.before == null;
   const from = new Map(olderOnShown().map((comment) => [comment, commentFrom(comment)]));
   const older = [...from.keys()];
-  const ordered = Object.fromEntries(
-    SITE_SIDES.map((side) => [side, marginOrder(commentsOnSide(items, { shown, previewSide: side, place: shownPage(side), older }), view.pins[side])]),
-  );
+  const onSide = (side) => commentsOnSide(items, { shown, previewSide: side, place: shownPage(side), older });
+  const ordered = Object.fromEntries(SITE_SIDES.map((side) => [side, marginOrder(onSide(side), showsPicture(side) ? NO_PINS : view.pins[side])]));
   const entries = keepEditor(ordered, state.editor?.place ?? null, sideBySide ? null : view.shownSide);
   const fromKeys = [...from].map(([comment, text]) => [comment.key, text]);
   const key = JSON.stringify({ entries, fromKeys, sideBySide, current: state.currentComment });
@@ -4594,7 +4607,7 @@ function siteMargin() {
   return comments;
 }
 
-// each loaded side's pins, sent when they change; a comment to reveal goes with its side's pins once that side's page shows it
+// each loaded side's pins, sent when they change, and none for a picture; a comment to reveal goes with its side's pins once that side's page shows it
 function sendPins() {
   const view = state.site;
   if (!view.open) return;
@@ -4612,6 +4625,10 @@ function sendPins() {
     if (view.reveal !== null && listed.some((comment) => comment.key === view.reveal)) {
       reveal = params.pins.some((pin) => pin.key === view.reveal) ? view.reveal : null;
       view.reveal = null;
+    }
+    if (showsPicture(side)) {
+      view.pinsSent[side] = null;
+      continue;
     }
     const key = JSON.stringify(params);
     if (key === view.pinsSent[side] && reveal === null) continue;

@@ -970,6 +970,19 @@ private func noteImageParams(name: String) -> [String: JSONValue] {
         #expect(frame.url.absoluteString == url)
     }
 
+    @Test func previewDecodesAFrameOfAVersionsPictures() throws {
+        let url = "heres-picture://\(hashA)/quotes?pet=cat"
+
+        let request = try BridgeRequest.decode(
+            kind: "preview", params: ["frames": .array([previewFrame(side: "before", url: url)]), "siteWidth": .number(1280)]
+        )
+
+        guard case .preview(let decoded) = request, let frame = decoded.frames.first else { Issue.record("expected a frame"); return }
+        #expect(frame.site == .pictures(try CommitHash(hashA)))
+        #expect(frame.address == "/quotes?pet=cat")
+        #expect(frame.url.absoluteString == url)
+    }
+
     @Test func previewWithoutFramesDecodes() throws {
         #expect(try BridgeRequest.decode(kind: "preview", params: ["frames": .array([]), "siteWidth": .number(390)])
             == .preview(PreviewRequest(frames: [], siteWidth: 390)))
@@ -1010,6 +1023,9 @@ private func noteImageParams(name: String) -> [String: JSONValue] {
         (["frames": .array([previewFrame(url: "heres-site://w0.r")]), "siteWidth": .number(1280)], "frames[0].url"),
         (["frames": .array([previewFrame(url: "heres-site://w0.r?a")]), "siteWidth": .number(1280)], "frames[0].url"),
         (["frames": .array([previewFrame(url: "heres-site://w0.r/" + String(repeating: "a", count: 4_096))]), "siteWidth": .number(1280)], "frames[0].url"),
+        (["frames": .array([previewFrame(url: "heres-picture://aaaaaaa/")]), "siteWidth": .number(1280)], "frames[0].url"),
+        (["frames": .array([previewFrame(url: "heres-picture://\(hashA).r/")]), "siteWidth": .number(1280)], "frames[0].url"),
+        (["frames": .array([previewFrame(url: "heres-picture://\(hashA)")]), "siteWidth": .number(1280)], "frames[0].url"),
         (["frames": .array([previewFrame(x: -1)]), "siteWidth": .number(1280)], "frames[0].x"),
         (["frames": .array([previewFrame(y: .infinity)]), "siteWidth": .number(1280)], "frames[0].y"),
         (["frames": .array([previewFrame(width: 0)]), "siteWidth": .number(1280)], "frames[0].width"),

@@ -33,6 +33,7 @@ final class SitePreview {
     private weak var page: WKWebView?
     private let onEvent: @MainActor (PreviewEvent) -> Void
     private let onMark: @MainActor (PreviewSide, PreviewMessage) -> Void
+    private let pictures: PictureSchemeHandler
     private var handler: SiteSchemeHandler?
     private var panes: [PreviewSide: PreviewPane] = [:]
     private var marks: [PreviewSide: SideMarks] = [.before: SideMarks(), .after: SideMarks()]
@@ -44,10 +45,11 @@ final class SitePreview {
 
     /// Builds the preview of a page; `onEvent` gets the sides' states, and `onMark` what the user marks on a side and the pins it finds.
     init(
-        client: GitClient, page: WKWebView, onEvent: @escaping @MainActor (PreviewEvent) -> Void,
+        client: GitClient, pictures: PictureSchemeHandler, page: WKWebView, onEvent: @escaping @MainActor (PreviewEvent) -> Void,
         onMark: @escaping @MainActor (PreviewSide, PreviewMessage) -> Void
     ) {
         self.client = client
+        self.pictures = pictures
         self.page = page
         self.onEvent = onEvent
         self.onMark = onMark
@@ -79,8 +81,13 @@ final class SitePreview {
             let rectangle = PreviewGeometry.rectangle(of: frame, pageZoom: pageZoom)
             pane.webView.frame = rectangle
             pane.webView.pageZoom = PreviewGeometry.zoom(width: rectangle.width, siteWidth: request.siteWidth)
+            let appears = frame.visible && !pane.isVisible
             pane.isVisible = frame.visible
-            guard frame.url != pane.requested || request.pick != pane.pick else { continue }
+            guard frame.url != pane.requested || request.pick != pane.pick else {
+                // the page shows a side once its picture is kept, which may be after the side loaded its address
+                if appears, case .pictures? = pane.site, !pane.hasPicture { load(pane.started ?? frame.url, in: pane) }
+                continue
+            }
             pane.requested = frame.url
             pane.pick = request.pick
             load(frame.url, in: pane)
@@ -93,6 +100,7 @@ final class SitePreview {
             let webView = pane.webView
             switch command {
             case .back, .forward:
+                if pane.site?.isLed(by: site(beside: side)) == true { continue }
                 let list = webView.backForwardList
                 guard let item = command == .back ? list.backItem : list.forwardItem, let site = pane.site?.returning(to: item.url) else { continue }
                 // the side's site is that of the URL it's asked to load, before the load starts
@@ -104,6 +112,8 @@ final class SitePreview {
                 webView.go(to: item)
                 onEvent(PreviewEvent(side: side, state: .loading, address: PreviewAddress.of(item.url), title: nil, message: nil))
             case .reload:
+                // a kept picture stays as it was taken
+                if pane.hasPicture, !pane.isDown { continue }
                 let reloaded = PreviewReload.url(
                     loading: webView.isLoading, down: pane.isDown, posted: pane.isPosted, started: pane.started, committed: pane.lastURL,
                     requested: pane.requested
@@ -121,7 +131,7 @@ final class SitePreview {
         }
     }
 
-    /// Turns pin mode on in the framed sides, or off in both.
+    /// Turns pin mode on in the framed sides whose pages take pins, or off in both.
     func setPinMode(_ on: Bool) {
         for side in PreviewSide.allCases {
             marks[side]?.pinMode = on && framed.contains(side)
@@ -170,6 +180,7 @@ final class SitePreview {
             let configuration = WKWebViewConfiguration()
             configuration.websiteDataStore = store
             configuration.setURLSchemeHandler(handler, forURLScheme: SiteLocation.scheme)
+            configuration.setURLSchemeHandler(pictures, forURLScheme: PreviewSite.pictureScheme)
             let script = WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: Self.world)
             configuration.userContentController.addUserScript(script)
             let pane = PreviewPane(side: side, configuration: configuration, owner: self)
@@ -196,6 +207,8 @@ final class SitePreview {
         renewIfLoading(pane)
         let address = PreviewAddress.of(url)
         pane.site = PreviewSite(url)
+        pane.started = url
+        pane.hasPicture = false
         pane.isDown = false
         pane.isLoadingPage = true
         pane.isAwaited = true
@@ -208,11 +221,21 @@ final class SitePreview {
         call("scrollTo(x, y)", ["x": Double(point.x), "y": Double(point.y)], in: side)
     }
 
+    // the site of the other side, while it's framed
+    private func site(beside side: PreviewSide) -> PreviewSite? {
+        framed.contains(side.other) ? panes[side.other]?.site : nil
+    }
+
+    private func takesPins(_ side: PreviewSide) -> Bool {
+        panes[side]?.site?.takesPins == true
+    }
+
     private func sendPinMode(_ side: PreviewSide) {
-        call("setPinMode(on)", ["on": marks[side]?.pinMode ?? false], in: side)
+        call("setPinMode(on)", ["on": marks[side]?.pinMode == true && takesPins(side)], in: side)
     }
 
     private func sendPins(_ side: PreviewSide) {
+        guard takesPins(side) else { return }
         call("showPins(pins)", ["pins": (marks[side]?.pins ?? []).map(Self.argument)], in: side)
     }
 
@@ -243,11 +266,11 @@ final class SitePreview {
         case .location(let address, let title, let updatesItself):
             let file = handler?.served.file(committed: pane.lastURL, shown: pane.webView.url)
             onEvent(PreviewEvent(side: side, state: .loaded, address: address, title: title, message: nil, file: file, updatesItself: updatesItself))
-            // only versions' files have another side to follow
-            if let follow = sync.reported(side, address: address), framed.contains(side.other), let other = panes[side.other],
-               case .files? = pane.site, case .files? = other.site, let url = other.site.flatMap({ URL(string: $0.origin + follow) }) {
-                load(url, in: other)
+            let other = site(beside: side)
+            let followed = sync.reported(side, address: address) { address in
+                pane.site.flatMap { other?.address(following: $0, to: address) }
             }
+            if let followed, let other, let url = URL(string: other.origin + followed), let pane = panes[side.other] { load(url, in: pane) }
             // a same-document navigation finishes without didFinish
             if !pane.webView.isLoading { finished(pane) }
         case .scroll(let point):
@@ -271,6 +294,7 @@ final class SitePreview {
 
     // a server's page tells each load, a clicked link's too, so what the server writes while it answers doesn't reload it
     fileprivate func committed(_ pane: PreviewPane) {
+        pane.hasPicture = pane.webView.url.map(pictures.hasPicture(at:)) ?? false
         guard let url = pane.webView.url, case .server? = pane.site, pane.site?.holds(url) == true else { return }
         onEvent(PreviewEvent(side: pane.side, state: .loading, address: PreviewAddress.of(url), title: nil, message: nil))
     }
@@ -345,6 +369,8 @@ private final class PreviewPane: NSObject, WKNavigationDelegate, WKUIDelegate, W
     var isDown = false {
         didSet { webView.isHidden = !isVisible || isDown }
     }
+    // whether the page the side shows is a kept picture, false while it loads
+    var hasPicture = false
 
     init(side: PreviewSide, configuration: WKWebViewConfiguration, owner: SitePreview) {
         self.side = side
@@ -387,6 +413,7 @@ private final class PreviewPane: NSObject, WKNavigationDelegate, WKUIDelegate, W
         let allowed = decide(url, target: target, clicked: navigationAction.navigationType == .linkActivated)
         if allowed, target == .mainFrame {
             started = url
+            hasPicture = false
             isLoadingPage = true
             isPosting = navigationAction.request.httpMethod == "POST"
         }

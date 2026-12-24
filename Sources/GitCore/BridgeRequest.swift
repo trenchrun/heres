@@ -503,15 +503,25 @@ public enum PreviewCommand: String, Sendable {
     case back, forward, reload
 }
 
-/// What a preview side shows: a version's files, or a server running on this Mac.
+/// What a preview side shows: a version's files, a server running on this Mac, or a version's pictures.
 public enum PreviewSite: Sendable, Hashable {
-    case files(SiteLocation), server(ServerOrigin)
+    case files(SiteLocation), server(ServerOrigin), pictures(CommitHash)
+
+    /// The scheme of pictures' URLs, whose host is their version's full hash.
+    public static let pictureScheme = "heres-picture"
+
+    /// The pictures a host names; throws `invalidRequest` naming `url` for anything but a full commit hash.
+    public init(pictureHost host: String) throws(GitError) {
+        guard [40, 64].contains(host.utf8.count), let hash = try? CommitHash(host) else { throw OpenTarget.fullHash("url") }
+        self = .pictures(hash)
+    }
 
     /// The start of its pages' URLs, before their address.
     public var origin: String {
         switch self {
         case .files(let location): SiteLocation.scheme + "://" + location.host
         case .server(let origin): origin.description
+        case .pictures(let version): Self.pictureScheme + "://" + version.value
         }
     }
 }
@@ -812,15 +822,20 @@ struct Params {
         return number
     }
 
-    /// A version's or a local server's URL as its site and address, the address starting with `/` and at most 4,096 characters.
+    /// A preview site's URL as the site and the address, which starts with `/` and has at most 4,096 characters.
     func siteURL(_ name: String) throws(GitError) -> (PreviewSite, String) {
-        let raw = try string(name), prefix = SiteLocation.scheme + "://"
+        let raw = try string(name)
         guard let separator = raw.range(of: "://"), URL(string: raw) != nil else {
-            throw .invalidRequest(field: field(name), reason: "expected a \(prefix), http:// or https:// URL")
+            let reason = "expected a \(SiteLocation.scheme)://, \(PreviewSite.pictureScheme)://, http:// or https:// URL"
+            throw .invalidRequest(field: field(name), reason: reason)
         }
         let host = raw[separator.upperBound...].prefix { !"/?#".contains($0) }, address = String(raw[host.endIndex...])
         let site = try prefixingFields { () throws(GitError) -> PreviewSite in
-            raw.hasPrefix(prefix) ? .files(try SiteLocation(host: String(host))) : .server(try ServerOrigin(String(raw[..<host.endIndex])))
+            switch raw[..<separator.lowerBound] {
+            case SiteLocation.scheme: .files(try SiteLocation(host: String(host)))
+            case PreviewSite.pictureScheme: try PreviewSite(pictureHost: String(host))
+            default: .server(try ServerOrigin(String(raw[..<host.endIndex])))
+            }
         }
         try checkAddress(address, name)
         return (site, address)

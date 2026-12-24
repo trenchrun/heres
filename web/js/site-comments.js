@@ -3,6 +3,8 @@
 import { notesOn } from './notes.js';
 import { contentOf } from './image-compare.js';
 import { cutText, MAX_ELEMENT_FIELD, quoteText, stepOrder } from './review.js';
+import { pageKey } from './site-pictures.js';
+import { isPicture } from './site-preview.js';
 import { isLive } from './site-source.js';
 
 /** @typedef {{ type: 'start' | 'end', name: string, attributes: { [name: string]: string }, line: number, lastLine: number, selfClosing: boolean }} Tag */
@@ -11,7 +13,7 @@ import { isLive } from './site-source.js';
 /** @typedef {{ quote: string | null, element: Element }} Mark   a selection on a side, or a pinned element */
 /** @typedef {{ quote: string, element: Element, rect: { x: number, y: number, width: number, height: number }, order: number }} Selection
              order: higher for a later report */
-/** @typedef {{ file: string } | { page: string }} SidePage   the served file, or a server page's address */
+/** @typedef {{ file: string } | { page: string }} SidePage   the served file, or the address of a server's page or a picture */
 
 const SIDES = { before: 'old', after: 'new' };
 const ELLIPSIS = '…';
@@ -111,9 +113,9 @@ export function pageSource(reply) {
   return content.state === 'present' ? utf8.decode(content.bytes) : null;
 }
 
-/** What identifies a side's page for its comments: the served file, or a server page's address without its fragment; null while neither is known. */
-export function sidePage({ file, address, live }) {
-  if (live) return address === null ? null : { page: address.split('#', 1)[0] };
+/** What identifies a side's page for its comments: the served file, or a live page's or picture's address without its fragment; null while unknown. */
+export function sidePage({ file, address, live, picture = false }) {
+  if (live || picture) return address === null ? null : { page: address.split('#', 1)[0] };
   return file === null ? null : { file };
 }
 
@@ -152,15 +154,20 @@ export function reportedSelection(previous, { quote, element, rect }, order) {
 export function commentsOnSide(comments, { shown, previewSide, place, older = [] }) {
   if (place === null) return [];
   const served = place.file === undefined;
-  const onPage = ({ page, file }) => page != null && (served ? file == null && page === place.page : file === place.file);
+  const onPage = ({ page, file }) => page != null && (served ? file == null && pageKey(page) === pageKey(place.page) : file === place.file);
   const own = notesOn(comments, shown).filter((comment) => onPage(comment) && comment.side === SIDES[previewSide]);
   return previewSide === 'after' ? [...own, ...older.filter(onPage)] : own;
 }
 
-/** Whether a site's server shows the place a comment is on, given the newest version and whether nothing changed since. */
-export function isOnLivePlace({ commit, uncommitted, base }, version) {
-  if (uncommitted === true) return true;
+/** Whether a server or pictures show the place a comment is on, from the newest version, whether nothing changed since, and pictures by version. */
+export function isOnLivePlace({ commit, uncommitted, base }, version, pictures = new Map()) {
+  if (uncommitted === true || (pictures.get(commit) ?? []).length > 0) return true;
   return base == null && isLive({ view: 'commit', commit }, version);
+}
+
+/** Whether Pin is offered: a side shows a page, live or from files, whose elements can be pinned. */
+export function offersPin({ before, after }) {
+  return [before, after].some((side) => side !== null && !isPicture(side));
 }
 
 /** Entries with an open editor's page comment kept in sight: last on its side once it shows another page; on `shownSide` in One at a time, else null. */

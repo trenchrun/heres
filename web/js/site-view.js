@@ -2,6 +2,7 @@
 
 import { formatDate } from './format.js';
 import { SITE_WIDTHS, framesRequest, isPicture, pickerEntries, previewURL } from './site-preview.js';
+import { offersPin } from './site-comments.js';
 import { fill } from './words.js';
 
 const SIDES = ['before', 'after'];
@@ -208,10 +209,12 @@ export function createSiteView(root, handlers) {
   }
 
   function showCommenting(on, texts) {
-    pin.hidden = comment.hidden = !on;
-    hint.hidden = !on || !shown.pinMode;
+    const pins = on && offersPin(shown.sides);
+    comment.hidden = !on;
+    pin.hidden = !pins;
+    hint.hidden = !pins || !shown.pinMode;
     Object.assign(pin, { textContent: texts.pin, title: texts.pinTitle });
-    pin.setAttribute('aria-pressed', String(on && shown.pinMode));
+    pin.setAttribute('aria-pressed', String(pins && shown.pinMode));
     Object.assign(comment, { textContent: texts.comment, title: texts.commentTitle });
     hint.textContent = texts.pinHint;
   }

@@ -6,6 +6,9 @@ import Testing
 private let host = "w4.r"
 private let otherHost = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.r"
 
+private let version = String(repeating: "c", count: 40)
+private let otherVersion = String(repeating: "d", count: 40)
+
 private func url(_ string: String) -> URL {
     URL(string: string)!
 }
@@ -123,6 +126,61 @@ private func encoded(_ fields: [String: Any]) throws -> String {
         }
     }
 
+    @Suite struct Pictures {
+        private func kept(_ address: String) throws -> (SitePicture, [Int: Data]) {
+            let picture = SitePicture(version: try CommitHash(version), address: address, takenAt: Date(timeIntervalSince1970: 1_700_000_000), cut: [])
+            return (picture, [1280: Data("wide".utf8), 390: Data("narrow".utf8)])
+        }
+
+        @Test func aPicturesPageHoldsBothWidthsImages() throws {
+            let response = SiteResponse.picture(try kept("/pricing"), address: "/pricing")
+
+            #expect(response.status == 200)
+            #expect(response.headers["Content-Type"] == "text/html; charset=utf-8")
+            #expect(response.headers["Content-Length"] == String(response.body.count))
+            #expect(text(response).contains("src=\"data:image/jpeg;base64,d2lkZQ==\""))
+            #expect(text(response).contains("src=\"data:image/jpeg;base64,bmFycm93\""))
+        }
+
+        @Test func aPicturesPageAllowsOnlyItsOwnImagesAndStyle() throws {
+            let response = SiteResponse.picture(try kept("/"), address: "/")
+
+            #expect(response.headers["Content-Security-Policy"] == "default-src 'none'; img-src data:; style-src 'unsafe-inline'")
+            #expect(!text(response).contains("<script"))
+        }
+
+        @Test func aPicturesPageNamesItsAddressEscaped() throws {
+            let response = SiteResponse.picture(try kept("/%3Cb%3E?a=%22&b"), address: "/%3Cb%3E?a=%22&b")
+
+            #expect(text(response).contains("<title>Picture of /&lt;b&gt;?a=&quot;&amp;b</title>"))
+            #expect(text(response).contains("alt=\"Picture of /&lt;b&gt;?a=&quot;&amp;b\""))
+            #expect(!text(response).contains("<b>"))
+        }
+
+        @Test func aPageWithoutAPictureAnswers404SayingSo() {
+            let response = SiteResponse.picture(nil, address: "/%3Cb%3E")
+
+            #expect(response.status == 404)
+            #expect(response.headers["Content-Type"] == "text/html; charset=utf-8")
+            #expect(text(response).contains("Heres has no picture of /&lt;b&gt; in this version."))
+        }
+
+        @Test(arguments: [
+            ("/pricing", ["/pricing", "/pricing/"]), ("/pricing/?plan=cat#top", ["/pricing/?plan=cat", "/pricing?plan=cat"]), ("/", ["/"]), ("", ["/"]),
+            ("/?q=a", ["/?q=a"]), ("/a%20b", ["/a%20b", "/a%20b/"]),
+        ])
+        func aPagesPictureIsFoundWithOrWithoutItsPathsLastSlash(address: String, addresses: [String]) {
+            #expect(PictureRequest.addresses(of: url("heres-picture://\(version)\(address)")) == addresses)
+        }
+
+        @Test func picturesAreServedToTheirOwnPagesOnly() {
+            #expect(PictureRequest.isServed(to: url("heres-picture://\(version)/")))
+            #expect(!PictureRequest.isServed(to: url("http://localhost:3000/")))
+            #expect(!PictureRequest.isServed(to: url("heres-site://\(host)/")))
+            #expect(!PictureRequest.isServed(to: nil))
+        }
+    }
+
     @Suite struct Ledger {
         private let task = ObjectIdentifier(NSObject())
 
@@ -202,6 +260,7 @@ private func encoded(_ fields: [String: Any]) throws -> String {
             ("blob:heres-site://\(host)/0b1c", .childFrame, false, .allow),
             ("about:srcdoc", .mainFrame, false, .cancel),
             ("data:text/html,hi", .mainFrame, true, .cancel),
+            ("heres-picture://\(version)/plans.html", .mainFrame, false, .cancel),
         ] as [(String, PreviewPolicy.Target, Bool, PreviewPolicy.Decision)])
         func navigationsAreDecidedByTargetSchemeHostAndClick(
             link: String, target: PreviewPolicy.Target, clicked: Bool, decision: PreviewPolicy.Decision
@@ -233,6 +292,8 @@ private func encoded(_ fields: [String: Any]) throws -> String {
             ("https://example.com/", .newWindow, true, .openExternally),
             ("https://example.com/", .newWindow, false, .cancel),
             ("heres-site://\(host)/", .newWindow, true, .cancel),
+            ("heres-picture://\(version)/", .mainFrame, true, .cancel),
+            ("heres-picture://\(version)/", .childFrame, false, .cancel),
             ("http://localhost:3000/embed", .childFrame, false, .allow),
             ("https://www.youtube.com/embed/x", .childFrame, false, .allow),
             ("about:srcdoc", .childFrame, false, .allow),
@@ -247,6 +308,25 @@ private func encoded(_ fields: [String: Any]) throws -> String {
             #expect(PreviewPolicy.decide(url(link), target: target, clicked: clicked, site: site) == decision)
         }
 
+        @Test(arguments: [
+            ("heres-picture://\(version)/plans?a=1", PreviewPolicy.Target.mainFrame, false, PreviewPolicy.Decision.allow),
+            ("about:blank", .mainFrame, false, .allow),
+            ("heres-picture://\(otherVersion)/plans", .mainFrame, false, .cancel),
+            ("http://localhost:3000/plans", .mainFrame, true, .cancel),
+            ("https://example.com/", .mainFrame, true, .cancel),
+            ("heres-site://\(host)/plans.html", .mainFrame, true, .cancel),
+            ("https://example.com/", .newWindow, true, .cancel),
+            ("heres-picture://\(version)/plans", .newWindow, true, .cancel),
+            ("https://example.com/", .childFrame, false, .cancel),
+        ] as [(String, PreviewPolicy.Target, Bool, PreviewPolicy.Decision)])
+        func aPicturesSideKeepsToItsVersionsPictures(
+            link: String, target: PreviewPolicy.Target, clicked: Bool, decision: PreviewPolicy.Decision
+        ) throws {
+            let site = PreviewSite.pictures(try CommitHash(version))
+
+            #expect(PreviewPolicy.decide(url(link), target: target, clicked: clicked, site: site) == decision)
+        }
+
         @Test(arguments: ["heres-site://\(host)/", "http://localhost:3000/"])
         func aSideNotYetAskedToLoadAllowsNoSite(link: String) {
             #expect(PreviewPolicy.decide(url(link), target: .mainFrame, clicked: false, site: nil) == .cancel)
@@ -254,7 +334,7 @@ private func encoded(_ fields: [String: Any]) throws -> String {
     }
 
     @Suite struct Sites {
-        private let files = "heres-site://\(host)", server = "http://localhost:3000"
+        private let files = "heres-site://\(host)", server = "http://localhost:3000", pictures = "heres-picture://\(version)"
 
         private func site(_ string: String) throws -> PreviewSite {
             try #require(PreviewSite(url(string)))
@@ -263,9 +343,12 @@ private func encoded(_ fields: [String: Any]) throws -> String {
         @Test func aURLsSiteIsItsVersionsFilesOrItsServer() throws {
             #expect(try PreviewSite(url("\(files)/a.html?x#y")) == .files(SiteLocation(host: host)))
             #expect(try PreviewSite(url("https://[::1]:8443/a?x#y")) == .server(ServerOrigin("https://[::1]:8443")))
+            #expect(try PreviewSite(url("\(pictures)/a?x")) == .pictures(CommitHash(version)))
         }
 
-        @Test(arguments: ["about:blank", "https://example.com/", "http://ada@localhost:3000/", "heres-site://main.r/", "heres://app/index.html"])
+        @Test(arguments: [
+            "about:blank", "https://example.com/", "http://ada@localhost:3000/", "heres-site://main.r/", "heres://app/index.html", "heres-picture://cccc/",
+        ])
         func anotherURLHasNoSite(link: String) {
             #expect(PreviewSite(url(link)) == nil)
         }
@@ -282,12 +365,41 @@ private func encoded(_ fields: [String: Any]) throws -> String {
             #expect(try site(server).returning(to: url("about:blank")) == nil)
         }
 
+        @Test func aPicturesSideGoesBackToAnyVersionsPictures() throws {
+            #expect(try site(pictures).returning(to: url("heres-picture://\(otherVersion)/a")) == site("heres-picture://\(otherVersion)"))
+            #expect(try site(pictures).returning(to: url("\(server)/")) == nil)
+            #expect(try site(server).returning(to: url("\(pictures)/")) == nil)
+            #expect(try site(files).returning(to: url("\(pictures)/")) == nil)
+        }
+
+        @Test func filesFollowFilesAndPicturesFollowPicturesOrTheLivePage() throws {
+            let files = try site(files), pictures = try site(pictures), server = try site(server)
+
+            #expect(files.address(following: files, to: "/a?b#c") == "/a?b#c")
+            #expect(pictures.address(following: pictures, to: "/a?b") == "/a?b")
+            #expect(pictures.address(following: server, to: "/a?b#c") == "/a?b")
+            #expect(server.address(following: pictures, to: "/a") == nil)
+            #expect(files.address(following: server, to: "/a") == nil)
+            #expect(server.address(following: files, to: "/a") == nil)
+        }
+
+        @Test func onlyPicturesBesideTheLivePageLeaveBackAndForwardToIt() throws {
+            let files = try site(files), pictures = try site(pictures), server = try site(server)
+
+            #expect(pictures.isLed(by: server))
+            #expect(!pictures.isLed(by: pictures))
+            #expect(!pictures.isLed(by: nil))
+            #expect(!server.isLed(by: pictures))
+            #expect(!files.isLed(by: files))
+        }
+
         @Test(arguments: [
             ("localhost", true), ("shop.localhost", true), ("127.0.0.1", true), ("::1", true), ("example.com", false), ("192.168.1.4", false),
         ])
         func aServersSideAcceptsTheCertificatesOfThisMacOnly(name: String, accepted: Bool) throws {
             #expect(try site("https://localhost:3000").acceptsCertificate(of: name) == accepted)
             #expect(try !site(files).acceptsCertificate(of: name))
+            #expect(try !site(pictures).acceptsCertificate(of: name))
         }
     }
 
@@ -567,6 +679,24 @@ private func encoded(_ fields: [String: Any]) throws -> String {
 
             let follow = sync.reported(.after, address: "/")
             #expect(follow == "/")
+        }
+
+        @Test func anAddressTheOtherSideAlreadyShowsWithoutItsFragmentIsntFollowed() {
+            var sync = PreviewSync()
+            _ = sync.reported(.before, address: "/about")
+
+            let follow = sync.reported(.after, address: "/about#team") { String($0.prefix { $0 != "#" }) }
+            #expect(follow == nil)
+        }
+
+        @Test func aSideThatDoesntFollowKeepsTakingScrolls() {
+            var sync = PreviewSync()
+            _ = sync.loaded(.after, address: "/", host: host)
+
+            let follow = sync.reported(.before, address: "/about") { _ in nil }
+            #expect(follow == nil)
+            let applied = sync.scrolled(.before, to: CGPoint(x: 0, y: 300))
+            #expect(applied == CGPoint(x: 0, y: 300))
         }
 
         @Test func aScrollGoesToTheOtherSideOnceItsLoaded() {
