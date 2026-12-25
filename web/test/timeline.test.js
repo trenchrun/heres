@@ -4,7 +4,7 @@ import { logAgents, parseAgentPatterns } from '../js/agents.js';
 import { parseVersions } from '../js/kept-versions.js';
 import { changesOf, refLabels } from '../js/labels.js';
 import { parseLog, parseOriginHead, parseRefs, parseUserEmail, parseWorktrees, statusCount } from '../js/parse.js';
-import { cardDetails, combinedName, layoutTimeline, mainBranch, whoMadeIt } from '../js/timeline.js';
+import { cardDetails, combinedName, layoutTimeline, mainBranch, trackNote, whoMadeIt } from '../js/timeline.js';
 import { WORDS } from '../js/words.js';
 import { loadFixtures, recorded } from './helpers.js';
 
@@ -1089,4 +1089,20 @@ test('a folder\'s history without changes since its only version shows that vers
     [timeline.tracks.map(({ name }) => name), timeline.cards.map(({ kind, hash, row }) => ({ kind, hash, row }))],
     [['HEAD'], [{ kind: 'kept', hash: first.hash, row: 0 }]],
   );
+});
+
+test('an online track\'s note says what it is in the window\'s words, naming Get Latest only while that tool is on, and other tracks have none', () => {
+  const online = { kind: 'online', ref: 'refs/remotes/origin/main' };
+  const draft = { kind: 'onlineDraft', ref: 'refs/remotes/origin/claude/gallery-page-b306uy' };
+
+  assert.deepEqual(
+    [trackNote(online, { getLatest: true }, plain), trackNote(online, { getLatest: false }, plain), trackNote(draft, { getLatest: true }, plain)],
+    [
+      "Versions in the online copy that aren't in this folder yet. Get Latest brings them in.",
+      "Versions in the online copy that aren't in this folder yet.",
+      "A draft in the online copy, origin/claude/gallery-page-b306uy. It isn't in a folder on this Mac.",
+    ],
+  );
+  assert.match(trackNote(online, { getLatest: false }, git), /origin\/main/);
+  assert.equal(trackNote({ kind: 'draft', ref: 'refs/heads/feature' }, { getLatest: true }, plain), null);
 });

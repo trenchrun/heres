@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { logAgents, parseAgentPatterns } from '../js/agents.js';
-import { draftTips, onlineDrafts, onlineMain, placeText, versionPlace } from '../js/draft-status.js';
+import { checkedDrafts, draftTips, onlineDrafts, onlineMain, placeText, versionPlace } from '../js/draft-status.js';
 import { parseLog, parseOriginHead, parseRefs, parseUpstreams, parseUserEmail, parseWorktrees } from '../js/parse.js';
 import { layoutTimeline, mainBranch } from '../js/timeline.js';
 import { WORDS } from '../js/words.js';
@@ -141,6 +141,38 @@ test('onlineDrafts gives the 12 whose newest version is the newest, newest first
   const refs = [branch('main', 'B', true), ...names.map((name) => remote(`origin/${name}`, name))];
 
   assert.deepEqual(onlineDrafts(refs, commits, { B: [] }).map(({ hash }) => hash), ['d12', ...names.slice(0, 11)]);
+});
+
+const checkRefs = [branch('main', 'B', true), remote('origin/ahead', 'H1'), remote('origin/gallery', 'G2'), remote('origin/squashed', 'S1')];
+const checkCommits = history('G2 G1', 'H1 B', 'G1 B', 'S1 B', 'B');
+const lastCheck = { asked: { bases: ['B'], tips: ['H1', 'G1', 'S1'] }, combined: { B: ['S1'] } };
+const checked = (asked, options = {}) => {
+  const { drafts, ...rest } = checkedDrafts({ asked, last: lastCheck, refs: checkRefs, commits: checkCommits, shown: new Set(), ...options });
+  return { drafts: drafts.map(({ short }) => short), ...rest };
+};
+
+test('checkedDrafts lays out the online drafts the check found in no main branch, leaving out the ones it didn\'t cover', () => {
+  assert.deepEqual(checked(lastCheck.asked), { drafts: ['origin/ahead'], tips: ['H1', 'G1', 'S1'], combined: { B: ['S1'] } });
+});
+
+test('while a check with other drafts runs, the online drafts shown stay at their new versions, and the last answers hold', () => {
+  const asked = { bases: ['B'], tips: ['G2', 'H1', 'S1'] };
+
+  assert.deepEqual(checked(asked, { shown: new Set(['refs/remotes/origin/gallery']) }), {
+    drafts: ['origin/gallery'], tips: ['H1', 'G1', 'S1'], combined: { B: ['S1'] },
+  });
+});
+
+test('while a check with other main branches runs, the online drafts shown stay without an answer about where they are', () => {
+  const asked = { bases: ['B', 'O1'], tips: lastCheck.asked.tips };
+
+  assert.deepEqual(checked(asked, { shown: new Set(['refs/remotes/origin/ahead']) }), { drafts: ['origin/ahead'], tips: [], combined: null });
+});
+
+test('checkedDrafts knows nothing before the first answer, or with nothing to ask', () => {
+  const nothing = { drafts: [], tips: [], combined: null };
+
+  assert.deepEqual([checked(lastCheck.asked, { last: null }), checked(null)], [nothing, nothing]);
 });
 
 // L1 isn't online; O1 is new online; F2 and F1 are a local draft's, G1 an online one's; Q1 was combined online by a squash

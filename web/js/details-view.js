@@ -232,7 +232,7 @@ export function createDetailsView(
     return content;
   }
 
-  function cardCommit(commit, { labels, agents, userEmail, main }) {
+  function cardCommit(commit, { labels, agents, userEmail, main, status }) {
     const texts = words.card;
     const { who, identities, when, description, replies, names, tags } = cardDetails({ commit, agents, labels, userEmail, main }, words);
     const content = element('div', 'details-content');
@@ -245,6 +245,7 @@ export function createDetailsView(
       made.append(line);
     }
     meta.append(element('dt', '', texts.who), made, element('dt', '', texts.when), element('dd', '', when));
+    if (status !== null) meta.append(element('dt', '', texts.status), element('dd', '', status));
     content.append(meta);
     if (description !== '') content.append(element('div', 'details-body', description));
     if (replies.length > 0) {
@@ -380,10 +381,10 @@ export function createDetailsView(
     showError(text) {
       showMessage(text, true);
     },
-    /** Shows a commit's details with its labels and agents; `isLoaded` tells which parents the log can select, `userEmail` and `main` serve a card. */
-    setCommit(commit, { labels = [], agents = [], isLoaded = () => false, userEmail = null, main = null } = {}) {
-      redraw = () => this.setCommit(commit, { labels, agents, isLoaded, userEmail, main });
-      show(layout === 'card' ? cardCommit(commit, { labels, agents, userEmail, main }) : paneCommit(commit, { labels, agents, isLoaded }));
+    /** Shows a commit's details with its labels and agents; `isLoaded` tells which parents the log can select, the other fields serve a card. */
+    setCommit(commit, { labels = [], agents = [], isLoaded = () => false, userEmail = null, main = null, status = null } = {}) {
+      redraw = () => this.setCommit(commit, { labels, agents, isLoaded, userEmail, main, status });
+      show(layout === 'card' ? cardCommit(commit, { labels, agents, userEmail, main, status }) : paneCommit(commit, { labels, agents, isLoaded }));
     },
     /** Shows a Heres version's details; `compared` is what it compares with, null for the empty tree, and `isLoaded` tells whether it's selectable. */
     setVersion(version, { compared, isLoaded = () => false }) {

@@ -43,6 +43,18 @@ export function onlineDrafts(refs, commits, combined) {
   return newestFirst(commits.filter(({ hash }) => drafts.has(hash))).flatMap(({ hash }) => drafts.get(hash)).slice(0, ONLINE_DRAFTS_LIMIT);
 }
 
+/** What the last check tells of the drafts: the online ones to lay out, those in `shown` while another check runs, and `versionPlace`'s fields. */
+export function checkedDrafts({ asked, last, refs, commits, shown }) {
+  if (asked === null || last === null) return { drafts: [], tips: [], combined: null };
+  const { bases, tips } = last.asked;
+  const answered = JSON.stringify(asked) === JSON.stringify(last.asked);
+  const stays = ({ name, hash }) => (answered ? tips.includes(hash) : shown.has(name));
+  const drafts = onlineDrafts(refs.filter((ref) => ref.kind !== 'remote' || stays(ref)), commits, last.combined);
+  // an answer is about a main branch's version, so it no longer tells once one moved
+  const holds = JSON.stringify(asked.bases) === JSON.stringify(bases);
+  return { drafts, tips: holds ? tips : [], combined: holds ? last.combined : null };
+}
+
 /** Where a version is, or null when that isn't known; `tips` and `combined` are the `combinedDrafts` params' and reply's, `combined` null without a reply. */
 export function versionPlace({ hash, timeline, commits, main, online, tips, combined }) {
   const isIn = (heads) => isReached(commits, heads, hash);

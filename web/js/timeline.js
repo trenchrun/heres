@@ -74,6 +74,15 @@ export function cardDetails({ commit, agents, labels, userEmail, main }, words) 
   };
 }
 
+/** What an online track holds, in a sentence for its header's tooltip, naming Get Latest while `getLatest`; null for the other tracks. */
+export function trackNote({ kind, ref }, { getLatest }, words) {
+  const texts = words.timeline;
+  const branch = ref?.replace(/^refs\/remotes\//, '');
+  if (kind === 'onlineDraft') return fill(texts.onlineDraftNote, { branch });
+  if (kind !== 'online') return null;
+  return [fill(texts.onlineNote, { branch }), ...(getLatest ? [texts.onlineGetLatest] : [])].join(' ');
+}
+
 /** The draft a merge subject names: Merge branch '<b>', Merge remote-tracking branch '<r>/<b>' or Merge pull request #<n> from <owner>/<b>; else null. */
 export function combinedName(subject) {
   for (const pattern of COMBINED_SUBJECTS) {

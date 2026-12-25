@@ -273,6 +273,7 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay, connectD
   const reviewError = query.has('reviewError');
   const worktreeError = query.has('worktreeError');
   const worktreesError = query.has('worktreesError');
+  const combinedError = query.has('combinedError');
   const menuChoice = query.get('menu');
   const screenshotError = query.has('screenshotError');
   const versionNoteImageError = query.has('versionNoteImageError');
@@ -416,6 +417,7 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay, connectD
     }
     if (kind === 'commitReplies') return { ok: true, data: { log: query.has('commitReplies') ? replyCommit(params.code, now()) : '' } };
     if (kind === 'showWorktree' && worktreeError) return failure('invalidRequest', WORKTREE_ERROR);
+    if (kind === 'combinedDrafts' && combinedError) return failure('timeout', TIMEOUT);
     if (kind === 'worktrees' && worktreesError) return failure('gitFailed', WORKTREES_ERROR);
     if (kind === 'setPrefs') prefs.merge(params);
     // kept for review in the console

@@ -2,6 +2,7 @@
 
 import { agentTitle } from './agents.js';
 import { formatDate } from './format.js';
+import { trackNote } from './timeline.js';
 import { WORDS, fill } from './words.js';
 
 const CARD_HEIGHT = 42;
@@ -43,7 +44,7 @@ export function createTimelineView(root, handlers = {}) {
   let now = Date.now();
   let hosted = null;
   let statuses = new Map();
-  let openFolders = false;
+  let headerTools = { openFolders: false, getLatest: false };
   let marks = new Map();
   // the hosting row, kept in the page through a redraw so an editor in it keeps its text and focus
   let kept = null;
@@ -356,7 +357,8 @@ export function createTimelineView(root, handlers = {}) {
     const opens = opensFolder(track);
     label.classList.toggle('opens', opens);
     label.replaceChildren(track.name);
-    label.title = [track.name, ...(status === undefined ? [] : [status.text]), ...(opens ? [words.timeline.openFolder] : [])].join('\n');
+    const note = trackNote(track, headerTools, words);
+    label.title = [track.name, note, status?.text, opens ? words.timeline.openFolder : null].filter((line) => line != null).join('\n');
     if (status === undefined) return;
     const sentence = element('span', 'agent-status', status.text);
     sentence.dataset.state = status.state;
@@ -370,7 +372,7 @@ export function createTimelineView(root, handlers = {}) {
 
   // another folder's track opens it from its header while that's on
   function opensFolder(track) {
-    return openFolders && track.worktree !== null && track.worktree !== data.root;
+    return headerTools.openFolders && track.worktree !== null && track.worktree !== data.root;
   }
 
   function fillCard(node, card, row) {
@@ -504,10 +506,11 @@ export function createTimelineView(root, handlers = {}) {
     showError(text, retry) {
       showMessage(text, retry);
     },
-    /** Shows a laid-out timeline; keeps the selected card at its place when it's still there, else selects the folder's version or the first card. */
-    setData(layout, { truncated, limit, emptyText, root: own }) {
+    /** Shows a laid-out timeline with the selected card in place, else the folder's version or the first; `keepsTop` stays at the top while that shows it. */
+    setData(layout, { truncated, limit, emptyText, root: own, keepsTop = false }) {
       loading = false;
       const offset = data === null ? null : selectedOffset();
+      const atTop = keepsTop && scroller.scrollTop === 0;
       const previous = selectedKey;
       const keys = new Map(layout.cards.map((card, row) => [keyOf(card), row]));
       const trackIndex = new Map(layout.tracks.map((track, index) => [track.id, index]));
@@ -533,7 +536,8 @@ export function createTimelineView(root, handlers = {}) {
       updateMessage();
       const row = rowOf(selectedKey);
       if (stays) {
-        if (offset !== null) scroller.scrollTop = data.tops[row] - offset;
+        const fits = atTop && cardTop(row) + CARD_HEIGHT <= scroller.clientHeight;
+        if (offset !== null) scroller.scrollTop = fits ? 0 : data.tops[row] - offset;
       } else if (row === undefined) {
         scroller.scrollTop = 0;
       } else {
@@ -565,9 +569,9 @@ export function createTimelineView(root, handlers = {}) {
         if (meta !== null) fillMark(meta, card);
       }
     },
-    /** Makes the headers of tracks with a folder open it on click, calling `onOpenFolder` with its path; false makes them plain. */
-    setOpenFolders(enabled) {
-      openFolders = enabled;
+    /** Sets the tools the headers follow: `openFolders` makes a folder's open it on click through `onOpenFolder`, `getLatest` names it in tooltips. */
+    setHeaderTools({ openFolders, getLatest }) {
+      headerTools = { openFolders, getLatest };
       refillHeaders();
     },
     /** Selects a card by its key and scrolls it into view, or clears the selection for null; returns false when no selectable card has the key. */

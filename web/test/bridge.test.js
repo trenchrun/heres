@@ -827,6 +827,13 @@ test('mock commitReplies finds no commit without ?commitReplies', async () => {
   assert.deepEqual(await mockBridge().request('commitReplies', { code: 'a1b2', since: 1700000000 }), { log: '' });
 });
 
+test('mock combinedDrafts replays the recorded check, and fails with ?combinedError', async () => {
+  const { params, reply } = website.requests.find((request) => request.kind === 'combinedDrafts');
+
+  assert.deepEqual(await mockBridge('?mock=website').request('combinedDrafts', params), reply.data);
+  await assert.rejects(mockBridge('?mock=website&combinedError').request('combinedDrafts', params), /Git took too long and was stopped\./);
+});
+
 const STATUS_NOW = Date.parse('2026-12-03T14:30:00Z');
 const ago = (minutes) => new Date(STATUS_NOW - minutes * 60_000).toISOString().replace('.000Z', 'Z');
 const mockSession = (worktree, state, sinceAgo, atAgo = sinceAgo, task = null) => ({ worktree, state, since: ago(sinceAgo), at: ago(atAgo), task });
