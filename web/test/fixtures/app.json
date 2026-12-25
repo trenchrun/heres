@@ -2,6 +2,18 @@
   "name" : "app",
   "requests" : [
     {
+      "kind" : "aheadBehind",
+      "params" : {
+        "upstream" : "refs/remotes/origin/main"
+      },
+      "reply" : {
+        "data" : {
+          "counts" : "2\t0\n"
+        },
+        "ok" : true
+      }
+    },
+    {
       "kind" : "blobs",
       "params" : {
         "ids" : [
@@ -539,6 +551,27 @@
       "reply" : {
         "data" : {
           "show" : "b903a46762774cb2c2881d66f751ad3c225a48ba\u00002a2e190900b6f085c3e0be9f1f9ed445ad2a842c\u0000Jordan Lee\u0000you@example.com\u00001700000300\u0000Test Committer\u0000committer@example.com\u00001700000300\u0000Refactor the price calculation\n\nCo-Authored-By: Claude Sonnet 5 <noreply@anthropic.com>\n\n"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "entries",
+      "params" : {
+        "hash" : "b903a46762774cb2c2881d66f751ad3c225a48ba",
+        "paths" : [
+          "index.html",
+          "docs/index.html",
+          "public/index.html",
+          "site/index.html",
+          "package.json",
+          "docs/package.json",
+          "site/package.json"
+        ]
+      },
+      "reply" : {
+        "data" : {
+          "entries" : ""
         },
         "ok" : true
       }
@@ -1303,10 +1336,10 @@
       "reply" : {
         "data" : {
           "agentPatterns" : "",
-          "forEachRef" : "b903a46762774cb2c2881d66f751ad3c225a48ba\u0000\u0000refs/heads/main\u0000\u0000*\n",
+          "forEachRef" : "b903a46762774cb2c2881d66f751ad3c225a48ba\u0000\u0000refs/heads/main\u0000\u0000*\nb3b32825e91b3969f364d5a2a665bc51a44853eb\u0000\u0000refs/remotes/origin/main\u0000\u0000 \n",
           "head" : "b903a46762774cb2c2881d66f751ad3c225a48ba\n",
-          "remotes" : "",
-          "upstreams" : "refs/heads/main\u0000\n",
+          "remotes" : "origin\n",
+          "upstreams" : "refs/heads/main\u0000refs/remotes/origin/main\n",
           "userEmail" : "you@example.com\u0000",
           "worktrees" : "worktree /fixtures/app\u0000HEAD b903a46762774cb2c2881d66f751ad3c225a48ba\u0000branch refs/heads/main\u0000\u0000"
         },
@@ -1337,7 +1370,7 @@
       },
       "reply" : {
         "data" : {
-          "tracks" : "refs/heads/main\u0000\n"
+          "tracks" : "refs/heads/main\u0000ahead 2\n"
         },
         "ok" : true
       }

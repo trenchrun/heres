@@ -251,6 +251,105 @@ import RepoBuilder
     }
 }
 
+@Suite(Drafts.Scope()) struct CombinedDraftsTests {
+    @Test func aBaseHoldsTheDraftsItMergedOrSquashedInTheOrderAsked() async throws {
+        let drafts = try Drafts.require()
+
+        let combined = try await drafts.client.combinedDrafts(
+            bases: [drafts.main], tips: [drafts.squashed, drafts.unmerged, drafts.merged, drafts.unrelated, drafts.editedAfterSquash]
+        )
+
+        #expect(combined == [drafts.main: [drafts.squashed, drafts.merged]])
+    }
+
+    @Test func eachBaseListsItsOwnDrafts() async throws {
+        let drafts = try Drafts.require()
+
+        let combined = try await drafts.client.combinedDrafts(
+            bases: [drafts.main, drafts.online],
+            tips: [drafts.merged, drafts.squashed, drafts.unmerged, drafts.squashedOnline, drafts.unrelated, drafts.editedAfterSquash]
+        )
+
+        #expect(combined == [drafts.main: [drafts.merged, drafts.squashed], drafts.online: [drafts.merged, drafts.squashedOnline]])
+    }
+
+    @Test func aBaseThatHoldsNoneHasAnEmptyList() async throws {
+        let drafts = try Drafts.require()
+
+        #expect(try await drafts.client.combinedDrafts(bases: [drafts.online], tips: [drafts.unmerged]) == [drafts.online: []])
+    }
+
+    @Test func aTipTheRepositoryLacksFailsTheWholeRequest() async throws {
+        let drafts = try Drafts.require()
+        let missing = try CommitHash(String(repeating: "d", count: 40))
+
+        await #expect(throws: GitError.self) { try await drafts.client.combinedDrafts(bases: [drafts.main], tips: [drafts.merged, missing]) }
+    }
+
+    @Test func theBridgeRepliesWithTheTipsByBase() async throws {
+        let drafts = try Drafts.require()
+
+        let reply = await BridgeReply.combinedDrafts(bases: [drafts.main, drafts.online], tips: [drafts.squashed, drafts.unmerged], on: drafts.client)
+
+        #expect(reply == .success(["combined": .object([
+            drafts.main.value: .array([.string(drafts.squashed.value)]), drafts.online.value: .array([]),
+        ])]))
+    }
+}
+
+private struct Drafts: Sendable {
+    @TaskLocal static var current: Drafts?
+
+    let client: GitClient
+    let main: CommitHash, online: CommitHash
+    let merged: CommitHash, squashed: CommitHash, squashedOnline: CommitHash, unmerged: CommitHash, unrelated: CommitHash, editedAfterSquash: CommitHash
+
+    static func require() throws -> Drafts {
+        try #require(current, "CombinedDraftsTests needs the Drafts.Scope trait")
+    }
+
+    struct Scope: SuiteTrait, TestScoping {
+        func provideScope(for test: Test, testCase: Test.Case?, performing function: @Sendable () async throws -> Void) async throws {
+            let repo = try RepoBuilder()
+            defer { try? repo.remove() }
+            let drafts = try await Drafts.build(repo)
+            try await Drafts.$current.withValue(drafts) { try await function() }
+        }
+    }
+
+    // main and online part after they both have the merged draft
+    private static func build(_ repo: RepoBuilder) async throws -> Drafts {
+        try repo.write("a.txt", "a\n")
+        try repo.commit("Initial commit")
+        let merged = try commitOnBranch(repo, "merged", file: "merged.txt")
+        try repo.merge(["merged"], message: "Merge merged")
+        try repo.branch("online")
+
+        let squashed = try commitOnBranch(repo, "squashed", file: "squashed.txt")
+        try repo.squashMerge("squashed", message: "Squash squashed")
+        try commitOnBranch(repo, "edited", file: "edited.txt")
+        try repo.squashMerge("edited", message: "Squash edited")
+        try repo.checkout("edited")
+        try repo.write("edited.txt", "edited again\n")
+        let editedAfterSquash = try CommitHash(try repo.commit("Edit it again"))
+        try repo.checkout("main")
+        let unmerged = try commitOnBranch(repo, "unmerged", file: "unmerged.txt")
+        try repo.write("later.txt", "later\n")
+        let main = try CommitHash(try repo.commit("Later work"))
+
+        try repo.checkout("online")
+        let squashedOnline = try commitOnBranch(repo, "squashed-online", file: "online.txt", from: "online")
+        let online = try CommitHash(try repo.squashMerge("squashed-online", message: "Squash squashed-online"))
+        try repo.checkoutOrphan("unrelated")
+        try repo.write("unrelated.txt", "unrelated\n")
+        let unrelated = try CommitHash(try repo.commit("Unrelated work"))
+        return Drafts(
+            client: try await open(repo), main: main, online: online, merged: merged, squashed: squashed, squashedOnline: squashedOnline,
+            unmerged: unmerged, unrelated: unrelated, editedAfterSquash: editedAfterSquash
+        )
+    }
+}
+
 private struct Scenario: Sendable {
     @TaskLocal static var current: Scenario?
 

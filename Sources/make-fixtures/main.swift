@@ -120,6 +120,8 @@ final class Recorder {
             reply = recordingPaths(inData: await BridgeReply.worktrees(full: full, on: client))
         case .cleanupCandidates:
             reply = recordingPaths(inData: await BridgeReply.cleanupCandidates(on: client))
+        case .combinedDrafts(let bases, let tips):
+            reply = await BridgeReply.combinedDrafts(bases: bases, tips: tips, on: client)
         case .git(.commitReplies):
             throw ToolError(description: "\(kind) names a review's random code and isn't recorded.")
         case .git(let gitRequest):
@@ -311,6 +313,16 @@ func commits(_ data: [String: JSONValue]?) throws -> [(hash: String, parents: [S
     }
 }
 
+/// Reads each commit's author time in seconds, by hash, from `log` data.
+func commitTimes(_ data: [String: JSONValue]?) throws -> [String: Int] {
+    guard case .string(let output) = data?["log"] else { throw ToolError(description: "The log reply has no log output.") }
+    let fields = output.split(separator: "\0", omittingEmptySubsequences: false)
+    return try Dictionary(uniqueKeysWithValues: stride(from: 0, to: fields.count - 6, by: 7).map { at in
+        guard let time = Int(fields[at + 4]) else { throw ToolError(description: "Unexpected author time in the log: \(fields[at + 4])") }
+        return (String(fields[at]), time)
+    })
+}
+
 /// Records a commit's details, its changes against each parent, and the diff and blobs of each change.
 @MainActor
 func recordCommit(_ commit: (hash: String, parents: [String], subject: String), with recorder: Recorder) async throws {
@@ -492,12 +504,13 @@ func recordWebsite() async throws {
     try await recorder.record("tracks")
     for full in [false, true] { try await recorder.record("worktrees", ["full": .bool(full)]) }
     try await recorder.record("cleanupCandidates")
-    let detachedHead = JSONValue.string(try repo.revParse("worktrees/quiet-river/HEAD"))
-    let log = try await recorder.record("log", ["scope": .string("all"), "heads": .array([detachedHead])])
+    let detachedHead = try repo.revParse("worktrees/quiet-river/HEAD")
+    let log = try await recorder.record("log", ["scope": .string("all"), "heads": .array([.string(detachedHead)])])
     for commit in try commits(log) {
         try await recordCommit(commit, with: recorder)
         try await recordSiteReads(of: commit, with: recorder)
     }
+    try await recordDraftStatus(log: log, detachedHeads: [detachedHead], with: recorder)
     try await recordUncommitted(with: recorder)
     try await recordUncommittedSiteReads(with: recorder)
     try await recorder.record("versions")
@@ -521,6 +534,38 @@ func recordWebsite() async throws {
 let siteEntryPaths = [
     "index.html", "docs/index.html", "public/index.html", "site/index.html", "package.json", "docs/package.json", "site/package.json",
 ]
+
+/// Records what the drafts' status reads: which tips that neither `main` nor `origin/main` reaches, newest first, each of them holds,
+/// and the site's `entries` at `main`.
+@MainActor
+func recordDraftStatus(log: [String: JSONValue]?, detachedHeads: [String] = [], with recorder: Recorder) async throws {
+    guard case .string(let refs) = try await recorder.record("refs")?["forEachRef"] else {
+        throw ToolError(description: "The refs reply has no forEachRef output.")
+    }
+    var branches: [String: String] = [:]
+    for line in refs.split(separator: "\n") {
+        let fields = line.split(separator: "\0", omittingEmptySubsequences: false).map(String.init)
+        guard fields.count == 5 else { throw ToolError(description: "Unexpected for-each-ref line: \(line)") }
+        if ["refs/heads/", "refs/remotes/"].contains(where: fields[2].hasPrefix) { branches[fields[2]] = fields[0] }
+    }
+    guard let main = branches["refs/heads/main"], let onlineMain = branches["refs/remotes/origin/main"] else {
+        throw ToolError(description: "The refs reply lacks main or origin/main.")
+    }
+    let commits = try commits(log), times = try commitTimes(log)
+    let parents = Dictionary(uniqueKeysWithValues: commits.map { ($0.hash, $0.parents) })
+    var reached: Set<String> = [], pending = [main, onlineMain]
+    while let hash = pending.popLast() {
+        if reached.insert(hash).inserted { pending += parents[hash] ?? [] }
+    }
+    let tips = Set(branches.values).union(detachedHeads).subtracting(reached).sorted { (times[$0] ?? 0, $0) > (times[$1] ?? 0, $1) }
+    if !tips.isEmpty {
+        let newest = tips.prefix(BridgeRequest.combinedTipsLimit)
+        try await recorder.record("combinedDrafts", [
+            "bases": .array([.string(main), .string(onlineMain)]), "tips": .array(newest.map(JSONValue.string)),
+        ])
+    }
+    try await recorder.record("entries", ["hash": .string(main), "paths": .array(siteEntryPaths.map(JSONValue.string))])
+}
 
 /// Records the site reads the preview makes for a commit's changes against each parent, with the site at the top level.
 @MainActor
@@ -782,11 +827,13 @@ func recordApp() async throws {
 
     try await recorder.record("repoInfo")
     try await recorder.record("refs")
+    try await recorder.record("aheadBehind", ["upstream": .string("refs/remotes/origin/main")])
     try await recorder.record("tracks")
     for full in [false, true] { try await recorder.record("worktrees", ["full": .bool(full)]) }
     let log = try await recorder.record("log", ["scope": .string("all")])
     let all = try commits(log)
     for commit in all { try await recordCommit(commit, with: recorder) }
+    try await recordDraftStatus(log: log, with: recorder)
     try await recordUncommitted(with: recorder)
     // an empty listing, which Product mode's timeline reads
     try await recorder.record("versions")
