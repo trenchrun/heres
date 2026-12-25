@@ -113,6 +113,11 @@ public enum BridgeRequest: Sendable, Equatable {
         case "versions":
             try params.rejectingUnknownKeys([])
             return .git(.versions)
+        case "commitReplies":
+            try params.rejectingUnknownKeys(["code", "since"])
+            let code = try params.reviewCode("code"), since = try params.integer("since")
+            guard since >= 0 else { throw .invalidRequest(field: "since", reason: "expected 0 or more") }
+            return .git(.commitReplies(code: code, since: since))
         case "aheadBehind": return .git(.aheadBehind(try params.ref("upstream")))
         case "tracks": return .git(.tracks(params.isPresent("branch") ? try params.localBranch("branch") : nil))
         case "uncommitted": return .git(.uncommitted(base: try params.isPresent("base") ? params.hash("base") : nil))
@@ -629,6 +634,11 @@ struct Params {
     func hash(_ name: String) throws(GitError) -> CommitHash {
         let raw = try string(name)
         return try Self.naming(field(name)) { () throws(GitError) in try CommitHash(raw) }
+    }
+
+    func reviewCode(_ name: String) throws(GitError) -> ReviewCode {
+        let raw = try string(name)
+        return try Self.naming(field(name)) { () throws(GitError) in try ReviewCode(raw) }
     }
 
     func folder(_ name: String) throws(GitError) -> String {

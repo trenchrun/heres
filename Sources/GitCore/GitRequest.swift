@@ -14,6 +14,8 @@ public enum GitRequest: Sendable, Hashable {
     case siteFiles(at: CommitHash, folders: [RepoPath])
     /// Every Heres version in the repository, newest first.
     case versions
+    /// The commits on any branch or HEAD, committed since a Unix time in seconds, whose messages hold a review's reply lines.
+    case commitReplies(code: ReviewCode, since: Int)
 }
 
 /// How much of a file a patch holds around its changes.

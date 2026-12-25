@@ -26,6 +26,21 @@ import GitCore
         }
     }
 
+    @Test(arguments: ["1f3a", "0000", "abcd"])
+    func reviewCodeAcceptsFourLowercaseHexCharacters(raw: String) throws {
+        #expect(try ReviewCode(raw).value == raw)
+    }
+
+    @Test(arguments: ["", "1f3", "1f3a0", "1F3A", "1f3g", "1f3 ", ".*.*", "１f3a"])
+    func reviewCodeRejectsAnythingElseNamingTheField(raw: String) {
+        #expect {
+            try ReviewCode(raw)
+        } throws: { error in
+            guard case GitError.invalidRequest(field: "code", reason: _) = error else { return false }
+            return true
+        }
+    }
+
     @Test(arguments: ["refs/heads/main", "refs/heads/feature/a", "refs/remotes/origin/main", "refs/tags/v1.0", "refs/heads/-x"])
     func refNameAcceptsRefsUnderHeadsRemotesAndTags(raw: String) throws {
         #expect(try RefName(raw).value == raw)

@@ -120,6 +120,8 @@ final class Recorder {
             reply = recordingPaths(inData: await BridgeReply.worktrees(full: full, on: client))
         case .cleanupCandidates:
             reply = recordingPaths(inData: await BridgeReply.cleanupCandidates(on: client))
+        case .git(.commitReplies):
+            throw ToolError(description: "\(kind) names a review's random code and isn't recorded.")
         case .git(let gitRequest):
             reply = await BridgeReply.run(gitRequest, on: client)
         case .pdf, .pdfPage:
