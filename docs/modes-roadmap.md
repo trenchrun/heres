@@ -247,7 +247,7 @@ A step is **To do** until its plan is written, **Planned** from then until every
 | 6.3 | [`dropped-screenshots`](../feature-plans/dropped-screenshots/summary.md) | Screenshots the user drops onto comments, with a rectangle marked | Done ([#47](https://github.com/trenchrun/heres/pull/47)) |
 | 7.1 | [`server-previews`](../feature-plans/server-previews/summary.md) | Live previews from running servers, and comments on them | Done ([#48](https://github.com/trenchrun/heres/pull/48)) |
 | 7.2 | [`site-screenshots`](../feature-plans/site-screenshots/summary.md) | Pictures of each version's pages, for sites that need a server | Planned |
-| 8 | `draft-status` | Draft status in plain words, only in a draft or part of your site, the setup message for cloud sessions, and replies from cloud sessions by commit trailer | To do |
+| 8 | [`draft-status`](../feature-plans/draft-status/summary.md) | Draft status in plain words, only in a draft or part of your site, the setup message for cloud sessions, and replies from cloud sessions by commit trailer | Planned |
 | 9 | `mailbox-relay` | The mailbox relay, which carries comments to cloud sessions and later serves Heres Mobile | To do |
 | 10 | `start-preview` | Start Preview, from `launch.json` | To do |
 | 11 | `quick-look` | Quick Look for the other file types, once [Open](#open) settles how its views fit | To do |
