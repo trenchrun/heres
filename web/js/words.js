@@ -605,6 +605,8 @@ export const WORDS = {
     drafts: {
       branch: '{name}',
       detached: '{name} (detached)',
+      online: '{name}',
+      cloud: '{name}',
       unknown: 'Uncommitted changes unknown',
       versions: { one: '{count} commit not merged', other: '{count} commits not merged' },
       combined: 'Merged',
@@ -615,6 +617,7 @@ export const WORDS = {
       you: 'You',
       heres: 'Heres',
       combined: 'Merged {name}',
+      online: 'New on {name}',
       range: 'Commits in the range',
       combining: 'Merge',
       current: 'HEAD',
@@ -622,6 +625,13 @@ export const WORDS = {
       hide: 'Hide its commits',
       pinned: 'Not on the timeline: only a tag or a remote branch reaches this commit.',
       openFolder: 'Click to switch to its worktree',
+    },
+    place: {
+      draft: 'Only on this branch, not merged into {base}',
+      draftSite: 'Only on this branch, not merged into {base}',
+      notOnline: 'Merged into {main}, not pushed yet',
+      online: 'In {base}',
+      onlineSite: 'In {base}',
     },
     keptVersions: {
       mark: 'Kept by Heres',
@@ -1460,6 +1470,8 @@ export const WORDS = {
     drafts: {
       branch: 'Draft: {name}',
       detached: 'Draft: {name}',
+      online: 'Online draft: {name}',
+      cloud: 'Draft from Claude (cloud): {name}',
       unknown: 'Unsaved changes unknown',
       versions: { one: '{count} version not combined yet', other: '{count} versions not combined yet' },
       combined: 'Combined',
@@ -1470,6 +1482,7 @@ export const WORDS = {
       you: 'You',
       heres: 'Heres',
       combined: 'Combined {name}',
+      online: 'New online',
       range: 'Versions in the range',
       combining: 'Combined',
       current: 'Current',
@@ -1477,6 +1490,13 @@ export const WORDS = {
       hide: 'Hide its versions',
       pinned: 'Not on the timeline: only a tag or a draft in the online copy reaches this version.',
       openFolder: "Click to open this draft's folder",
+    },
+    place: {
+      draft: 'Only in this draft, not part of the main version yet',
+      draftSite: 'Only in this draft, not part of your site yet',
+      notOnline: 'Not online yet',
+      online: 'Part of the main version online',
+      onlineSite: 'Part of your site',
     },
     keptVersions: {
       mark: 'Kept by Heres',

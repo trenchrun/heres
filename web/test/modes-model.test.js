@@ -165,6 +165,8 @@ test('modeRows gives Engineering a heading per region, a choice row per choice r
     ['workingState', 'switch', 'keptVersions', false],
     ['workingState', 'switch', 'worktrees', true],
     ['workingState', 'switch', 'drafts', false],
+    ['workingState', 'switch', 'onlineDrafts', false],
+    ['workingState', 'switch', 'draftStatus', false],
     ['workingState', 'switch', 'ranges', true],
     ['agent', 'switch', 'status', true],
     ['agent', 'switch', 'plainStatus', false],
@@ -256,7 +258,7 @@ test('modeRows heads File views after Changes and describes its switches', () =>
 
 test('modeRows describes the new switches', () => {
   const rows = modeRows(parseModesReply(reply()), 'engineering');
-  const described = ['unsaved', 'drafts', 'plainStatus', 'getLatest', 'taskCommits', 'plainReplies']
+  const described = ['unsaved', 'drafts', 'onlineDrafts', 'draftStatus', 'plainStatus', 'getLatest', 'taskCommits', 'plainReplies']
     .map((id) => rows.find((row) => row.id === id))
     .map((row) => [row.label, row.description]);
 
@@ -266,6 +268,12 @@ test('modeRows describes the new switches', () => {
       "The changes not saved as a version yet, as the first card of each folder's track in the timeline. With the lane graph, use Uncommitted.",
     ],
     ['Drafts', "The drafts switcher in the toolbar, for the folder and each draft's folder, where agents work."],
+    [
+      'Online drafts',
+      "Drafts and new versions in the online copy, such as those of Claude's cloud sessions, on the timeline after a fetch. "
+        + 'The 12 with the newest versions show.',
+    ],
+    ['Draft status', "On a version's card, whether it's only in a draft, not online yet, or part of your site."],
     ['Plain status', 'Your agent\'s status as a sentence in the toolbar, such as “Claude is working on Website”.'],
     ['Get latest', 'The Get latest button and Repository ▸ Get Latest: Fetch, then Pull.'],
     [

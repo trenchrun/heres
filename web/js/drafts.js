@@ -8,6 +8,10 @@ import { WORDS, fill } from './words.js';
 /** @typedef {{ path: string, title: string, current: boolean, openable: boolean, changes: string, versions: string|null, activity: string|null,
                combined: boolean, missing: boolean, status: { state: string, text: string }|null }} DraftRow */
 
+const CLOUD = 'claude/';
+// the random ending of a cloud session's branch, told from a word by its digit
+const CLOUD_ENDING = /-(?=[a-z]*\d)[a-z\d]{6}$/;
+
 /** A draft's words: a branch's last `/` part or a folder's name, a leading `worktree-` dropped, `-` and `_` as spaces; the name itself if nothing is left. */
 export function draftWords(name) {
   const words = name.split('/').at(-1).replace(/^worktree-/, '').replace(/[-_\s]+/g, ' ').trim();
@@ -22,6 +26,18 @@ export function draftName({ branch, folder }, words) {
     return fill(words.drafts.branch, { name: plain ? draftWords(short) : short });
   }
   return fill(words.drafts.detached, { name: plain ? draftWords(folder) : folder });
+}
+
+/** An online draft's name: plain "Draft from Claude (cloud): gallery page" or "Online draft: spring sale"; in git terms its remote branch's short name. */
+export function onlineDraftName({ ref, byClaude }, words) {
+  const short = ref.replace(/^refs\/remotes\//, '');
+  if (words !== WORDS.plainWords) return fill(words.drafts.online, { name: short });
+  const branch = short.slice(short.indexOf('/') + 1);
+  if (!branch.startsWith(CLOUD)) return fill(words.drafts.online, { name: draftWords(branch) });
+  const named = branch.split('/').at(-1).replace(CLOUD_ENDING, '');
+  // an ending with nothing but separators before it is the whole name
+  const name = draftWords(/[^-_\s]/.test(named) ? named : branch);
+  return fill(byClaude ? words.drafts.cloud : words.drafts.online, { name });
 }
 
 /** Where a folder is, for a sentence: the main worktree's folder name, else `draftName` of its draft. */

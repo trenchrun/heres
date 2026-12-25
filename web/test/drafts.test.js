@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { draftName, draftRows, draftWords, folderPlace } from '../js/drafts.js';
+import { draftName, draftRows, draftWords, folderPlace, onlineDraftName } from '../js/drafts.js';
 import { WORDS } from '../js/words.js';
 import { loadFixtures, recorded } from './helpers.js';
 
@@ -44,6 +44,53 @@ test('draftName names a detached folder\'s draft by the folder, marked detached 
 
 test('draftName prefers the branch to the folder', () => {
   assert.equal(draftName({ branch: 'refs/heads/spring-sale', folder: 'sale' }, plain), 'Draft: spring sale');
+});
+
+const online = (branch, byClaude = false, words = plain) => onlineDraftName({ ref: `refs/remotes/origin/${branch}`, byClaude }, words);
+
+test('onlineDraftName names a cloud session\'s branch as Claude\'s, without its random ending, and by the remote branch in git terms', () => {
+  assert.deepEqual(
+    [online('claude/gallery-page-b306uy', true), online('claude/gallery-page-b306uy', true, git)],
+    ['Draft from Claude (cloud): gallery page', 'origin/claude/gallery-page-b306uy'],
+  );
+});
+
+test('onlineDraftName names any other remote branch an online draft', () => {
+  assert.deepEqual([online('spring-sale'), online('spring-sale', false, git)], ['Online draft: spring sale', 'origin/spring-sale']);
+});
+
+test('onlineDraftName needs both the claude/ branch and a version by Claude to name a draft Claude\'s', () => {
+  assert.deepEqual([online('claude/gallery-page-b306uy'), online('spring-sale', true)], ['Online draft: gallery page', 'Online draft: spring sale']);
+});
+
+test('onlineDraftName keeps a last word of letters alone', () => {
+  assert.deepEqual(
+    [online('claude/new-footer', true), online('claude/gallery-page-qwerty', true)],
+    ['Draft from Claude (cloud): new footer', 'Draft from Claude (cloud): gallery page qwerty'],
+  );
+});
+
+test('onlineDraftName keeps an ending that isn\'t 6 lowercase letters and digits, or isn\'t on a claude/ branch', () => {
+  assert.deepEqual(
+    [online('claude/plans-2026', true), online('claude/plans-B306UY', true), online('spring-sale-b306uy')],
+    ['Draft from Claude (cloud): plans 2026', 'Draft from Claude (cloud): plans B306UY', 'Online draft: spring sale b306uy'],
+  );
+});
+
+test('onlineDraftName keeps the ending when nothing else would be left', () => {
+  assert.deepEqual(
+    [online('claude/-b306uy', true), online('claude/b306uy', true)],
+    ['Draft from Claude (cloud): b306uy', 'Draft from Claude (cloud): b306uy'],
+  );
+});
+
+test('onlineDraftName leaves out a remote other than origin', () => {
+  const draft = { ref: 'refs/remotes/upstream/claude/gallery-page-b306uy', byClaude: true };
+
+  assert.deepEqual(
+    [onlineDraftName(draft, plain), onlineDraftName(draft, git)],
+    ['Draft from Claude (cloud): gallery page', 'upstream/claude/gallery-page-b306uy'],
+  );
 });
 
 test('folderPlace names the main worktree by its folder in both vocabularies', () => {

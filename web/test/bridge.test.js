@@ -411,9 +411,9 @@ test('mock off removes the switches it names from the mode\'s reply', async () =
   assert.deepEqual(reply, {
     ...recorded(modes, 'mode', { mode: 'product' }),
     on: [
-      'drafts', 'getBack', 'getLatest', 'imageCompare', 'keptVersions', 'notebookView', 'pdfView', 'plainReplies', 'readingView', 'renderedMarkdown', 'reviews',
-      'saveCopy', 'screenshots', 'settingsView', 'shownText', 'sitePictures', 'sitePreview', 'slidesView', 'spreadsheetView', 'svgCompare', 'tableView',
-      'taskCommits', 'translationsView', 'unsaved', 'versionNotes', 'wordView',
+      'draftStatus', 'drafts', 'getBack', 'getLatest', 'imageCompare', 'keptVersions', 'notebookView', 'onlineDrafts', 'pdfView', 'plainReplies', 'readingView',
+      'renderedMarkdown', 'reviews', 'saveCopy', 'screenshots', 'settingsView', 'shownText', 'sitePictures', 'sitePreview', 'slidesView', 'spreadsheetView',
+      'svgCompare', 'tableView', 'taskCommits', 'translationsView', 'unsaved', 'versionNotes', 'wordView',
     ],
   });
 });
@@ -436,9 +436,9 @@ test('mock on turns on the switches it names in the mode\'s reply', async () => 
   const reply = await mockBridge('?mock&mode=product&on=worktrees,status').request('mode');
 
   assert.deepEqual(reply.on.toSorted(), [
-    'drafts', 'getBack', 'getLatest', 'imageCompare', 'keptVersions', 'notebookView', 'notes', 'pdfView', 'plainReplies', 'plainStatus', 'readingView',
-    'renderedMarkdown', 'reviews', 'saveCopy', 'screenshots', 'settingsView', 'shownText', 'sitePictures', 'sitePreview', 'slidesView', 'spreadsheetView',
-    'status', 'svgCompare', 'tableView', 'taskCommits', 'translationsView', 'unsaved', 'versionNotes', 'wordView', 'worktrees',
+    'draftStatus', 'drafts', 'getBack', 'getLatest', 'imageCompare', 'keptVersions', 'notebookView', 'notes', 'onlineDrafts', 'pdfView', 'plainReplies',
+    'plainStatus', 'readingView', 'renderedMarkdown', 'reviews', 'saveCopy', 'screenshots', 'settingsView', 'shownText', 'sitePictures', 'sitePreview',
+    'slidesView', 'spreadsheetView', 'status', 'svgCompare', 'tableView', 'taskCommits', 'translationsView', 'unsaved', 'versionNotes', 'wordView', 'worktrees',
   ]);
 });
 
@@ -455,9 +455,9 @@ test('mock on applies after off', async () => {
   const reply = await mockBridge('?mock&mode=product&off=notes,plainStatus&on=notes').request('mode');
 
   assert.deepEqual(reply.on.toSorted(), [
-    'drafts', 'getBack', 'getLatest', 'imageCompare', 'keptVersions', 'notebookView', 'notes', 'pdfView', 'plainReplies', 'readingView', 'renderedMarkdown',
-    'reviews', 'saveCopy', 'screenshots', 'settingsView', 'shownText', 'sitePictures', 'sitePreview', 'slidesView', 'spreadsheetView', 'svgCompare',
-    'tableView', 'taskCommits', 'translationsView', 'unsaved', 'versionNotes', 'wordView',
+    'draftStatus', 'drafts', 'getBack', 'getLatest', 'imageCompare', 'keptVersions', 'notebookView', 'notes', 'onlineDrafts', 'pdfView', 'plainReplies',
+    'readingView', 'renderedMarkdown', 'reviews', 'saveCopy', 'screenshots', 'settingsView', 'shownText', 'sitePictures', 'sitePreview', 'slidesView',
+    'spreadsheetView', 'svgCompare', 'tableView', 'taskCommits', 'translationsView', 'unsaved', 'versionNotes', 'wordView',
   ]);
 });
 
@@ -480,9 +480,9 @@ test('mock setTool on answers {}, then sends modeChanged with the tool on in the
   assert.deepEqual([reply, (await bridge.request('mode')).on.toSorted()], [
     {},
     [
-      'drafts', 'getBack', 'getLatest', 'imageCompare', 'keptVersions', 'notebookView', 'pdfView', 'plainReplies', 'plainStatus', 'ranges', 'readingView',
-      'renderedMarkdown', 'reviews', 'saveCopy', 'screenshots', 'settingsView', 'shownText', 'sitePictures', 'sitePreview', 'slidesView', 'spreadsheetView',
-      'svgCompare', 'tableView', 'taskCommits', 'translationsView', 'unsaved', 'versionNotes', 'wordView',
+      'draftStatus', 'drafts', 'getBack', 'getLatest', 'imageCompare', 'keptVersions', 'notebookView', 'onlineDrafts', 'pdfView', 'plainReplies', 'plainStatus',
+      'ranges', 'readingView', 'renderedMarkdown', 'reviews', 'saveCopy', 'screenshots', 'settingsView', 'shownText', 'sitePictures', 'sitePreview',
+      'slidesView', 'spreadsheetView', 'svgCompare', 'tableView', 'taskCommits', 'translationsView', 'unsaved', 'versionNotes', 'wordView',
     ],
   ]);
 });
@@ -497,9 +497,9 @@ test('mock setTool off answers {}, then sends modeChanged with the tool off in t
   assert.deepEqual([reply, (await bridge.request('mode')).on.toSorted()], [
     {},
     [
-      'drafts', 'getBack', 'getLatest', 'imageCompare', 'keptVersions', 'notebookView', 'notes', 'pdfView', 'plainReplies', 'plainStatus', 'ranges',
-      'readingView', 'reviews', 'saveCopy', 'screenshots', 'settingsView', 'shownText', 'sitePictures', 'sitePreview', 'slidesView', 'spreadsheetView',
-      'svgCompare', 'tableView', 'taskCommits', 'translationsView', 'unsaved', 'versionNotes', 'wordView',
+      'draftStatus', 'drafts', 'getBack', 'getLatest', 'imageCompare', 'keptVersions', 'notebookView', 'notes', 'onlineDrafts', 'pdfView', 'plainReplies',
+      'plainStatus', 'ranges', 'readingView', 'reviews', 'saveCopy', 'screenshots', 'settingsView', 'shownText', 'sitePictures', 'sitePreview', 'slidesView',
+      'spreadsheetView', 'svgCompare', 'tableView', 'taskCommits', 'translationsView', 'unsaved', 'versionNotes', 'wordView',
     ],
   ]);
 });

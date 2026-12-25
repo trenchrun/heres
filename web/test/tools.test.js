@@ -19,8 +19,8 @@ const product = parseModeReply(productReply);
 const everySwitch = {
   ...engineering,
   on: new Set([
-    ...engineering.on, 'plainStatus', 'drafts', 'getLatest', 'taskCommits', 'plainReplies', 'versionNotes', 'sitePreview', 'sitePictures', 'getBack',
-    'saveCopy', 'keptVersions',
+    ...engineering.on, 'plainStatus', 'drafts', 'onlineDrafts', 'draftStatus', 'getLatest', 'taskCommits', 'plainReplies', 'versionNotes', 'sitePreview',
+    'sitePictures', 'getBack', 'saveCopy', 'keptVersions',
   ]),
 };
 const without = (...off) => ({ ...everySwitch, on: new Set([...everySwitch.on].filter((tool) => !off.includes(tool))) });
@@ -68,9 +68,9 @@ test('parseModeReply reads the fixture\'s Product reply', () => {
     own: true,
     choices: { changes: 'whatChanged', details: 'timelineCard', history: 'timeline', words: 'plainWords' },
     on: new Set([
-      'drafts', 'getBack', 'getLatest', 'imageCompare', 'keptVersions', 'notebookView', 'notes', 'pdfView', 'plainReplies', 'plainStatus', 'readingView',
-      'renderedMarkdown', 'reviews', 'saveCopy', 'screenshots', 'settingsView', 'shownText', 'sitePictures', 'sitePreview', 'slidesView', 'spreadsheetView',
-      'svgCompare', 'tableView', 'taskCommits', 'translationsView', 'unsaved', 'versionNotes', 'wordView',
+      'draftStatus', 'drafts', 'getBack', 'getLatest', 'imageCompare', 'keptVersions', 'notebookView', 'notes', 'onlineDrafts', 'pdfView', 'plainReplies',
+      'plainStatus', 'readingView', 'renderedMarkdown', 'reviews', 'saveCopy', 'screenshots', 'settingsView', 'shownText', 'sitePictures', 'sitePreview',
+      'slidesView', 'spreadsheetView', 'svgCompare', 'tableView', 'taskCommits', 'translationsView', 'unsaved', 'versionNotes', 'wordView',
     ]),
     error: null,
     messageInstructions: 'The user asks for replies in plain words, without code, file names or git terms. '
@@ -112,9 +112,13 @@ for (const [id, history, active] of [
   ['unsaved', 'laneGraph', false],
   ['timelineCard', 'timeline', true],
   ['timelineCard', 'laneGraph', false],
+  ['onlineDrafts', 'timeline', true],
+  ['onlineDrafts', 'laneGraph', false],
+  ['draftStatus', 'timeline', true],
+  ['draftStatus', 'laneGraph', false],
 ]) {
   test(`isActive counts ${id} ${active ? 'with' : 'only with the timeline, not with'} the ${history === 'timeline' ? 'timeline' : 'lane graph'}`, () => {
-    const tools = { ...engineering, choices: { ...engineering.choices, history, details: 'timelineCard' }, on: new Set(['unsaved']) };
+    const tools = { ...engineering, choices: { ...engineering.choices, history, details: 'timelineCard' }, on: new Set(['unsaved', 'onlineDrafts', 'draftStatus']) };
 
     assert.equal(isActive(tools, id), active);
   });
@@ -445,7 +449,9 @@ test('the unsaved card\'s Keep Versions of This Folder… shows only while Heres
   assert.deepEqual([titles(activeItems(menu, everySwitch)), titles(activeItems(menu, without('keptVersions')))], [['Keep Versions of This Folder…'], []]);
 });
 
-const FOLDER_HIDDEN = ['laneGraph', 'fetch', 'pull', 'getLatest', 'switch', 'newBranch', 'cleanUp', 'worktrees', 'drafts', 'ranges'];
+const FOLDER_HIDDEN = [
+  'laneGraph', 'fetch', 'pull', 'getLatest', 'switch', 'newBranch', 'cleanUp', 'worktrees', 'drafts', 'onlineDrafts', 'draftStatus', 'ranges',
+];
 
 for (const tool of FOLDER_HIDDEN) {
   test(`a folder's history hides ${tool}`, () => {

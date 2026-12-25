@@ -44,6 +44,8 @@ export const TOOL_NAMES = {
   keptVersions: 'Heres\' versions',
   worktrees: 'Worktrees',
   drafts: 'Drafts',
+  onlineDrafts: 'Online drafts',
+  draftStatus: 'Draft status',
   ranges: 'Ranges',
   agent: 'Agent',
   status: 'Status',
@@ -108,9 +110,11 @@ const COMMAND_TOOLS = {
   previousComment: ['reviews'],
 };
 // the tools that take effect only while the timeline is chosen
-const TIMELINE_ONLY = new Set(['unsaved', 'timelineCard']);
+const TIMELINE_ONLY = new Set(['unsaved', 'timelineCard', 'onlineDrafts', 'draftStatus']);
 // the tools that need branches, remotes or worktrees, which a folder's history doesn't have
-const FOLDER_HIDDEN = new Set(['laneGraph', 'fetch', 'pull', 'getLatest', 'switch', 'newBranch', 'cleanUp', 'worktrees', 'drafts', 'ranges']);
+const FOLDER_HIDDEN = new Set([
+  'laneGraph', 'fetch', 'pull', 'getLatest', 'switch', 'newBranch', 'cleanUp', 'worktrees', 'drafts', 'onlineDrafts', 'draftStatus', 'ranges',
+]);
 
 /** Checks the `mode` reply; throws naming the first field that isn't as expected. */
 export function parseModeReply(data) {
@@ -142,7 +146,7 @@ export function windowTools(tools, history) {
   return { ...tools, choices: { ...tools.choices, history: 'timeline' }, on, folder: true };
 }
 
-/** Whether a switch is on or a choice tool is chosen; Unsaved changes and Timeline card count only while the timeline is chosen. */
+/** Whether a switch is on or a choice tool is chosen; the tools that need the timeline count only while it's chosen. */
 export function isActive(tools, id) {
   if (TIMELINE_ONLY.has(id) && tools.choices.history !== 'timeline') return false;
   return tools.on.has(id) || Object.values(tools.choices).includes(id);

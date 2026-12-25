@@ -49,6 +49,7 @@ function layout(commits, options = {}, words = git) {
       range: options.range ?? false,
       target: options.target ?? null,
       versions: options.versions ?? [],
+      ...(options.online && { online: options.online }),
     },
     words,
   );
@@ -385,6 +386,187 @@ test('a detached HEAD without a main branch is the main track, named HEAD in git
   const timeline = layout(commits, { refs: [], head: { hash: 'B', ref: null }, worktrees: [worktree(ROOT, 'B', { detached: true })] });
 
   assert.deepEqual([placed(timeline), timeline.tracks[0].name, timeline.tracks[0].worktree], [['B@0', 'A@0'], 'HEAD', null]);
+});
+
+const claude = [{ name: 'Claude', role: 'author', identity: 'Claude <noreply@anthropic.com>' }];
+// the online copy's main branch at `hash`, with the online drafts to lay out
+const onlineAt = (hash, drafts = [], shown = true) => ({ main: { ref: 'refs/remotes/origin/main', hash }, drafts, shown });
+
+test('the versions only the online main branch has are the New online track, from the main track\'s newest version', () => {
+  const commits = history('O2 O1', 'O1 B', 'B A', 'A');
+  const refs = [branch('main', 'B', true), remote('origin/main', 'O2')];
+  const timeline = layout(commits, { refs, online: onlineAt('O2') }, plain);
+
+  assert.deepEqual(placed(timeline), ['O2@1', 'O1@1', 'B@0', 'A@0']);
+  assert.deepEqual(timeline.tracks[1], {
+    id: 'online',
+    kind: 'online',
+    name: 'New online',
+    ref: 'refs/remotes/origin/main',
+    worktree: null,
+    column: 1,
+    rows: [0, 2],
+    start: 'B',
+    combinedBy: null,
+  });
+  assert.equal(layout(commits, { refs, online: onlineAt('O2') }).tracks[1].name, 'New on origin/main');
+});
+
+test('an online main branch with nothing new, behind or level, has no track', () => {
+  const commits = history('B A', 'A');
+
+  for (const hash of ['A', 'B']) {
+    assert.deepEqual(layout(commits, { online: onlineAt(hash) }), layout(commits));
+  }
+});
+
+test('a cloud draft from the online main branch\'s newest version claims only its own versions', () => {
+  const commits = history('G2 G1', 'G1 O2', 'O2 O1', 'O1 B', 'B A', 'A');
+  const gallery = remote('origin/claude/gallery-page-b306uy', 'G2');
+  const agents = commits.map(({ hash }) => (hash === 'G1' ? claude : []));
+  const timeline = layout(commits, { agents, refs: [branch('main', 'B', true), remote('origin/main', 'O2'), gallery], online: onlineAt('O2', [gallery]) }, plain);
+
+  assert.deepEqual(placed(timeline), ['G2@1', 'G1@1', 'O2@2', 'O1@2', 'B@0', 'A@0']);
+  assert.deepEqual(timeline.tracks[1], {
+    id: 'online:refs/remotes/origin/claude/gallery-page-b306uy',
+    kind: 'onlineDraft',
+    name: 'Draft from Claude (cloud): gallery page',
+    ref: 'refs/remotes/origin/claude/gallery-page-b306uy',
+    worktree: null,
+    column: 1,
+    rows: [0, 2],
+    start: 'O2',
+    combinedBy: null,
+  });
+});
+
+test('a claude/ branch is Claude\'s draft only by the versions its own track claims', () => {
+  const commits = history('G1 O1', 'O1 B', 'B');
+  const gallery = remote('origin/claude/gallery-page-b306uy', 'G1');
+  const agents = commits.map(({ hash }) => (hash === 'O1' ? claude : []));
+
+  assert.equal(layout(commits, { agents, refs: [branch('main', 'B', true)], online: onlineAt('O1', [gallery]) }, plain).tracks[1].name, 'Online draft: gallery page');
+});
+
+test('a cloud draft from an older online version starts at that version\'s card', () => {
+  const commits = history('G1 O1', 'O2 O1', 'O1 B', 'B');
+  const gallery = remote('origin/claude/gallery', 'G1');
+  const timeline = layout(commits, { refs: [branch('main', 'B', true)], online: onlineAt('O2', [gallery]) });
+
+  assert.deepEqual(trackSpans(timeline).slice(1), [
+    { id: 'online:refs/remotes/origin/claude/gallery', column: 1, rows: [0, 2], start: 'O1' },
+    { id: 'online', column: 2, rows: [1, 3], start: 'B' },
+  ]);
+});
+
+test('a remote branch ahead of its local draft is a track of its own, from the local draft\'s card', () => {
+  const commits = history('F3 F2', 'F2 F1', 'F1 B', 'B A', 'A');
+  const sale = remote('origin/spring-sale', 'F3');
+  const timeline = layout(commits, { refs: [branch('main', 'B', true), branch('spring-sale', 'F2'), sale], online: onlineAt('B', [sale]) }, plain);
+
+  assert.deepEqual(placed(timeline), ['F3@1', 'F2@2', 'F1@2', 'B@0', 'A@0']);
+  assert.deepEqual(timeline.tracks.slice(1).map(({ name, start }) => ({ name, start })), [
+    { name: 'Online draft: spring sale', start: 'F2' },
+    { name: 'Draft: spring sale', start: 'B' },
+  ]);
+});
+
+test('an online draft whose versions are all claimed has no track and no name on a card', () => {
+  const commits = history('F2 F1', 'F1 B', 'B A', 'A');
+  const refs = [branch('main', 'B', true), branch('spring-sale', 'F2')];
+  const drafts = [remote('origin/spring-sale', 'F2'), remote('origin/older-sale', 'F1'), remote('origin/unloaded', 'Z')];
+
+  assert.deepEqual(layout(commits, { refs, online: onlineAt('B', drafts) }), layout(commits, { refs }));
+});
+
+test('of stacked online drafts the first given claims the versions they share', () => {
+  const commits = history('G2 G1', 'G1 B', 'B');
+  const [newer, older] = [remote('origin/newer', 'G2'), remote('origin/older', 'G1')];
+  const ids = (drafts) => layout(commits, { refs: [branch('main', 'B', true)], online: onlineAt('B', drafts) }).tracks.slice(1).map(({ id, start }) => [id, start]);
+
+  assert.deepEqual(
+    [ids([newer, older]), ids([older, newer])],
+    [
+      [['online:refs/remotes/origin/newer', 'B']],
+      [['online:refs/remotes/origin/newer', 'G1'], ['online:refs/remotes/origin/older', 'B']],
+    ],
+  );
+});
+
+test('a main branch that diverged from the online one keeps its versions, and New online starts where they part', () => {
+  const commits = history('L1 B', 'O1 B', 'B A', 'A');
+  const timeline = layout(commits, { refs: [branch('main', 'L1', true)], online: onlineAt('O1') });
+
+  assert.deepEqual(placed(timeline), ['L1@0', 'O1@1', 'B@0', 'A@0']);
+  assert.equal(timeline.tracks[1].start, 'B');
+});
+
+test('a merge on the online main branch folds its combined draft into its card, and expands beside the New online track', () => {
+  const commits = withSubjects(history('M O1 F2', 'F2 F1', 'F1 B', 'O1 B', 'B A', 'A'), { M: 'Merge pull request #5 from ana/new-footer' });
+  const online = onlineAt('M');
+  const folded = layout(commits, { refs: [branch('main', 'B', true)], online }, plain);
+  const expanded = layout(commits, { refs: [branch('main', 'B', true)], online, expanded: new Set(['M']) });
+
+  assert.deepEqual([placed(folded), cardOf(folded, 'M').summary, cardOf(folded, 'M').combines], [
+    ['M@1', 'O1@1', 'B@0', 'A@0'],
+    'Combined Draft: new footer',
+    { name: 'new footer', count: 2, expanded: false },
+  ]);
+  assert.deepEqual(placed(expanded), ['M@1', 'F2@2', 'F1@2', 'O1@1', 'B@0', 'A@0']);
+  assert.deepEqual(expanded.tracks.slice(1).map(({ id, start, combinedBy }) => ({ id, start, combinedBy })), [
+    { id: 'online', start: 'B', combinedBy: null },
+    { id: 'combined:M', start: 'B', combinedBy: 'M' },
+  ]);
+});
+
+test('a draft combined by the main track\'s merge stays there when the online main branch combined it too', () => {
+  const commits = history('L1 B F1', 'O1 B F1', 'F1 A', 'B A', 'A');
+  const timeline = layout(commits, { refs: [branch('main', 'L1', true)], online: onlineAt('O1') });
+
+  assert.deepEqual([cardOf(timeline, 'L1').combines.count, cardOf(timeline, 'O1').combines.count], [1, 0]);
+});
+
+test('hidden, the online main branch still claims its versions, and a draft from one starts from the nearest shown version', () => {
+  const commits = history('F1 O2', 'G1 O2', 'O2 O1', 'O1 B', 'B A', 'A');
+  const refs = [branch('main', 'B', true), branch('feature', 'F1')];
+  const timeline = layout(commits, { refs, online: onlineAt('O2', [remote('origin/gallery', 'G1')], false) });
+
+  assert.deepEqual(placed(timeline), ['F1@1', 'B@0', 'A@0']);
+  assert.deepEqual(trackSpans(timeline).slice(1), [{ id: 'draft:refs/heads/feature', column: 1, rows: [0, 1], start: 'B' }]);
+});
+
+test('hidden, a draft combined online shows neither its versions nor its merge, even when expanded', () => {
+  const commits = history('F3 F1', 'M B F1', 'F1 A', 'B A', 'A');
+  const refs = [branch('main', 'B', true), branch('feature', 'F3')];
+  const timeline = layout(commits, { refs, online: onlineAt('M', [], false), expanded: new Set(['M']) });
+
+  assert.deepEqual([placed(timeline), timeline.tracks[1].start], [['F3@1', 'B@0', 'A@0'], 'A']);
+});
+
+test('hidden, a draft at an online version is an empty track from the nearest shown version for a worktree, else no name', () => {
+  const commits = history('O1 B', 'B A', 'A');
+  const refs = [branch('main', 'B', true), branch('idea', 'O1'), branch('worktree-new-idea', 'O1')];
+  const worktrees = [worktree(ROOT, 'B', { branch: 'refs/heads/main' }), worktree('/repo/new-idea', 'O1', { branch: 'refs/heads/worktree-new-idea' })];
+  const timeline = layout(commits, { refs, worktrees, online: onlineAt('O1', [], false) });
+
+  assert.deepEqual(trackSpans(timeline).slice(1), [{ id: 'draft:refs/heads/worktree-new-idea', column: 1, rows: [0, 0], start: 'B' }]);
+  assert.deepEqual(cardOf(timeline, 'B').names, []);
+});
+
+test('hidden, a target only the online main branch has is a pinned card at the top', () => {
+  const timeline = layout(history('O1 B', 'B'), { refs: [branch('main', 'B', true)], online: onlineAt('O1', [], false), target: 'O1' });
+
+  assert.deepEqual(placed(timeline), ['pinned:O1@0', 'B@0']);
+});
+
+test('a range is laid out the same with an online copy', () => {
+  const commits = history('G1 O1', 'O1 B', 'B');
+  const refs = [branch('main', 'B', true)];
+
+  assert.deepEqual(
+    layout(commits, { refs, range: true, online: onlineAt('O1', [remote('origin/gallery', 'G1')]) }),
+    layout(commits, { refs, range: true }),
+  );
 });
 
 const FOLDER_ID = '7e3872bc71392013';
