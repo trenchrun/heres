@@ -15,6 +15,7 @@
             "words" : "gitTerms"
           },
           "error" : null,
+          "messageInstructions" : null,
           "mode" : "engineering",
           "on" : [
             "cleanUp",
@@ -30,8 +31,7 @@
             "uncommitted",
             "worktrees"
           ],
-          "own" : false,
-          "reviewInstructions" : null
+          "own" : false
         },
         "ok" : true
       }
@@ -50,6 +50,7 @@
             "words" : "plainWords"
           },
           "error" : null,
+          "messageInstructions" : "The user asks for replies in plain words, without code, file names or git terms. The user asks you to commit the changes.",
           "mode" : "product",
           "on" : [
             "drafts",
@@ -81,8 +82,7 @@
             "versionNotes",
             "wordView"
           ],
-          "own" : true,
-          "reviewInstructions" : "The user asks for replies in plain words, without code, file names or git terms. The user asks you to commit once every comment has its reply."
+          "own" : true
         },
         "ok" : true
       }

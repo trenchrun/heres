@@ -196,7 +196,7 @@ const NO_NOTES = 'There are no notes from your agent.';
 const NO_COMMENTS = 'There are no comments in your review.';
 const NO_ROWS = { positions: [], column: null };
 // the tools before the mode is read: none is active
-const NO_TOOLS = { mode: 'engineering', own: false, choices: {}, on: new Set(), error: null, reviewInstructions: null };
+const NO_TOOLS = { mode: 'engineering', own: false, choices: {}, on: new Set(), error: null, messageInstructions: null };
 // the most bytes of a picture's file, 20 MiB as in the app, and the app's refusals of a picture whose messages show as they are
 const MAX_PICTURE_BYTES = 20 * 1024 * 1024;
 const PICTURE_REFUSALS = new Set(['pictureUnreadable', 'pictureTooLarge', 'pictureFailed']);
@@ -2381,7 +2381,7 @@ async function copyMessage() {
       showReview();
     }
     const subjects = new Map([...state.byHash].map(([hash, commit]) => [hash, commit.subject]));
-    const message = reviewMessage(copy.comments, { instructions: state.tools.reviewInstructions, subjects });
+    const message = reviewMessage(copy.comments, { review: copy.review.id, instructions: state.tools.messageInstructions, subjects });
     try {
       await bridge.request('copyText', { text: message.text });
     } catch (error) {

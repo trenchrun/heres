@@ -1,20 +1,25 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { addedPicture, withMark, withOutline } from '../js/pictures.js';
+import { newReplies } from '../js/reply-lines.js';
 import { messageComments, reviewMessage } from '../js/review-message.js';
 
 const A = 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678';
 const B = 'b2c3d4e5f60718293a4b5c6d7e8f901234567890';
 const OPENING = 'The user wrote these review comments in Heres, their Git client. Make the change each one asks for, then say by number what you did.';
 const PLAIN = 'The user asks for replies in plain words, without code, file names or git terms.';
+const ID = '1F3A9C2E-5B7D-4E8F-9A1B-2C3D4E5F6071';
+const replyRequest = (example, number) => 'When a commit makes the change a comment asks for, add a line for that comment at the end of its message, '
+  + `before your usual trailers and without a blank line between them: \`Heres-Reply: ${example} <what you changed, in one plain sentence>\`, `
+  + `where ${number} is the comment's number.`;
 
 const comment = (fields) => ({ key: 1, number: 1, commit: A, file: 'app.js', text: 'Fix it.', reply: null, ...fields });
 const picture = (name) => addedPicture({ path: `/s/${name}.png`, width: 554, height: 1200 });
 const marked = (name) => withOutline(withMark(picture(name), { x: 10, y: 20, width: 100, height: 40 }), `/s/${name}-marked.png`);
 const review = (...comments) => ({ id: 'r1', comments, nextKey: comments.length + 1 });
-const message = (comments, options = {}) => reviewMessage(comments, { instructions: null, subjects: new Map(), ...options });
-// the message's comment blocks, without the opening and the closing
-const blocks = (comments, options) => message(comments, options).text.split('\n\n').slice(1);
+const message = (comments, options = {}) => reviewMessage(comments, { review: ID, instructions: null, subjects: new Map(), ...options });
+// the message's comment blocks and its closing, without the opening and the request for reply lines
+const blocks = (comments, options) => message(comments, options).text.split('\n\n').slice(2);
 
 test('messageComments numbers the drafts after the sent comments and takes them', () => {
   const sent = comment({ key: 1, number: 2 });
@@ -122,7 +127,38 @@ test('reviewMessage opens with the request, then the instructions after a space'
 });
 
 test('reviewMessage opens with the request alone without instructions', () => {
-  assert.equal(message([comment()]).text, `${OPENING}\n\n**1.** \`app.js\`, in commit \`a1b2c3d\`\n> Fix it.`);
+  assert.equal(message([comment()]).text, `${OPENING}\n\n${replyRequest('1f3a-1', 1)}\n\n**1.** \`app.js\`, in commit \`a1b2c3d\`\n> Fix it.`);
+});
+
+for (const [name, instructions] of [['with', PLAIN], ['without', null]]) {
+  test(`reviewMessage ${name} instructions asks for reply lines in a paragraph of its own, before the comments`, () => {
+    const parts = message([comment()], { instructions }).text.split('\n\n');
+
+    assert.equal(parts[1], replyRequest('1f3a-1', 1));
+  });
+}
+
+test('reviewMessage after a numbered copy asks for reply lines with the review\'s code and the first number it gave', () => {
+  const sent = comment({ key: 1, number: 2, reply: { text: 'Done.', addressed: true } });
+  const copy = messageComments({ ...review(sent, comment({ key: 2, number: null }), comment({ key: 3, number: null })), id: ID }, null);
+
+  assert.equal(message(copy.comments, { review: copy.review.id }).text.split('\n\n')[1], replyRequest('1f3a-3', 3));
+});
+
+test('reviewMessage after a repeated copy asks for reply lines with the first number still without a reply', () => {
+  const replied = comment({ key: 1, number: 1, reply: { text: 'Done.', addressed: true } });
+  const copy = messageComments({ ...review(replied, comment({ key: 2, number: 3 }), comment({ key: 3, number: 2 })), id: ID }, null);
+
+  assert.equal(message(copy.comments, { review: copy.review.id }).text.split('\n\n')[1], replyRequest('1f3a-2', 2));
+});
+
+test('newReplies reads the line reviewMessage asks for as a reply to its comment', () => {
+  const [, asked] = message([comment({ number: 3 })]).text.split('\n\n');
+  const line = asked.match(/`(.+)`/)[1].replace(/<.+>/, 'Made the heading friendlier');
+
+  const { batches } = newReplies({ id: ID }, [{ hash: A, time: 1, message: `Friendlier heading\n\n${line}\nCo-Authored-By: Claude` }], []);
+
+  assert.deepEqual(batches, [{ review: ID, replies: [{ comment: 3, text: 'Made the heading friendlier', addressed: true }] }]);
 });
 
 test('reviewMessage keeps a comment\'s diff lines in a diff block, each after its kind\'s character', () => {
@@ -177,7 +213,7 @@ test('reviewMessage counts the screenshots in message order and closes several w
   const { text, attachments } = message(comments);
 
   const parts = text.split('\n\n');
-  assert.deepEqual([parts[1].split('\n')[1], parts[3].split('\n')[1]], ['Screenshot 1', 'Screenshot 2']);
+  assert.deepEqual([parts[2].split('\n')[1], parts[4].split('\n')[1]], ['Screenshot 1', 'Screenshot 2']);
   assert.equal(parts.at(-1), 'Screenshots 1 to 2 follow as attachments, in that order.');
   assert.deepEqual(attachments, ['/s/a.png', '/s/b.png']);
 });
@@ -198,7 +234,7 @@ test('reviewMessage names a comment\'s picture after its screenshot, counted wit
 
   const { text, attachments } = message(comments);
 
-  assert.deepEqual(text.split('\n\n')[2].split('\n').slice(1), [
+  assert.deepEqual(text.split('\n\n')[3].split('\n').slice(1), [
     'Screenshot 2',
     'Picture 3, added by the user, the area they mean outlined in red',
     '> Fix it.',
@@ -247,6 +283,8 @@ test('reviewMessage builds the step\'s example: a page comment and a line commen
 
   assert.equal(text, [
     `${OPENING} ${PLAIN}`,
+    '',
+    replyRequest('1f3a-3', 3),
     '',
     '**3.** `pricing.html`, lines 40–42, in commit `a1b2c3d` (“New pricing page”)',
     'Page: `/pricing`',

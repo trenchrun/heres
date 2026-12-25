@@ -1,5 +1,6 @@
 /** Decisions for Copy as message: which comments a copy takes, and the Markdown message an agent's chat box gets for them. */
 
+import { reviewCode } from './reply-lines.js';
 import { holdsWork, numberDrafts, sendRefusal } from './review.js';
 
 /** The sentence that makes an MCP agent read the review, as `read_reviews`' description names it. */
@@ -25,8 +26,8 @@ export function messageComments(review, editor) {
   return { review, comments: unreplied, numbered: false };
 }
 
-/** The message for `comments`: { text, attachments, noun }, the attached files in the order the text names them, and what they are. */
-export function reviewMessage(comments, { instructions, subjects }) {
+/** The message for `comments` of the review with id `review`: { text, attachments, noun }, the files in the order the text names them, and their kind. */
+export function reviewMessage(comments, { review, instructions, subjects }) {
   const attachments = [];
   const kinds = new Set();
   const attach = (kind, path) => {
@@ -50,11 +51,17 @@ export function reviewMessage(comments, { instructions, subjects }) {
     lines.push(...comment.text.split('\n').map((line) => `> ${line}`));
     return lines.join('\n');
   });
-  const parts = [instructions == null ? OPENING : `${OPENING} ${instructions}`, ...blocks];
+  const parts = [instructions == null ? OPENING : `${OPENING} ${instructions}`, replyRequest(review, comments[0].number), ...blocks];
   const noun = kinds.size > 1 ? 'images' : ([...kinds][0] ?? null);
   if (attachments.length === 1) parts.push(`${ONE[noun]} 1 follows as an attachment.`);
   if (attachments.length > 1) parts.push(`${SEVERAL[noun]} 1 to ${attachments.length} follow as attachments, in that order.`);
   return { text: parts.join('\n\n'), attachments, noun };
+}
+
+function replyRequest(review, number) {
+  return 'When a commit makes the change a comment asks for, add a line for that comment at the end of its message, '
+    + 'before your usual trailers and without a blank line between them: '
+    + `\`Heres-Reply: ${reviewCode(review)}-${number} <what you changed, in one plain sentence>\`, where ${number} is the comment's number.`;
 }
 
 function heading(comment, subjects) {

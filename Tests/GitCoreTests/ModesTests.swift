@@ -33,8 +33,8 @@ private let productOff: Set = [
     "uncommitted", "worktrees", "ranges", "status", "selection", "fetch", "pull", "switch", "newBranch", "cleanUp",
 ]
 private let productChoices: [ToolRegion: String] = [.words: "plainWords", .history: "timeline", .details: "timelineCard", .changes: "whatChanged"]
-private let bothReviewSentences = "The user asks for replies in plain words, without code, file names or git terms. "
-    + "The user asks you to commit once every comment has its reply."
+private let bothMessageSentences = "The user asks for replies in plain words, without code, file names or git terms. "
+    + "The user asks you to commit the changes."
 
 @Suite struct ToolCatalogTests {
     @Test func theToolsAreTheCatalogsInDisplayOrder() {
@@ -503,7 +503,7 @@ private let bothReviewSentences = "The user asks for replies in plain words, wit
                         "slidesView", "spreadsheetView", "svgCompare", "tableView", "taskCommits", "translationsView", "unsaved", "versionNotes", "wordView",
                     ].map(JSONValue.string)
                 ),
-                "error": .null, "reviewInstructions": .string(bothReviewSentences),
+                "error": .null, "messageInstructions": .string(bothMessageSentences),
             ])
         }
     }
@@ -516,7 +516,7 @@ private let bothReviewSentences = "The user asks for replies in plain words, wit
             #expect(reply["own"] == .bool(false))
             #expect(reply["on"] == .array(engineeringOn.sorted().map(JSONValue.string)))
             #expect(reply["error"] == .null)
-            #expect(reply["reviewInstructions"] == .null)
+            #expect(reply["messageInstructions"] == .null)
         }
     }
 
@@ -524,7 +524,7 @@ private let bothReviewSentences = "The user asks for replies in plain words, wit
         try withModesFile(#"{"version":1,"defaultMode":"product","tools":{"product":{"taskCommits":false}}}"#) { url in
             let reply = try ModeSettings.read(from: url).windowReply(commonDir: "/a/.git")
 
-            #expect(reply["reviewInstructions"] == .string("The user asks for replies in plain words, without code, file names or git terms."))
+            #expect(reply["messageInstructions"] == .string("The user asks for replies in plain words, without code, file names or git terms."))
         }
     }
 
@@ -537,7 +537,7 @@ private let bothReviewSentences = "The user asks for replies in plain words, wit
                 "words": .string("gitTerms"), "history": .string("laneGraph"), "details": .string("commitPane"), "changes": .string("lineDiff"),
             ]),
             "on": .array(engineeringOn.sorted().map(JSONValue.string)), "error": .string("modes.json couldn't be read"),
-            "reviewInstructions": .null,
+            "messageInstructions": .null,
         ])
     }
 

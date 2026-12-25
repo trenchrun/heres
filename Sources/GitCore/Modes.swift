@@ -310,7 +310,7 @@ extension ModeSettings {
             "mode": .string(mode.rawValue), "own": .bool(own),
             "choices": .object(Dictionary(uniqueKeysWithValues: tools.choices.map { ($0.key.rawValue, JSONValue.string($0.value)) })),
             "on": .array(tools.on.sorted().map(JSONValue.string)), "error": error.map(JSONValue.string) ?? .null,
-            "reviewInstructions": tools.reviewInstructions.map(JSONValue.string) ?? .null,
+            "messageInstructions": tools.messageInstructions.map(JSONValue.string) ?? .null,
         ]
     }
 }
