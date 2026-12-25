@@ -34,6 +34,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     private let agentStatus: AgentStatusStore
     private let modes: ModeStore
     private let keeper: VersionKeeper
+    private let pictureTaker: SitePictureTaker
     private let defaults: UserDefaults
     private let showWorktree: @MainActor (String, WorktreeOpen?) async -> BridgeReply
     private let readWorktrees: @MainActor () -> Void
@@ -44,7 +45,11 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     private var isClosed = false
     private let screenshotsFolder: URL
     private let versionNotesFolder: URL
+    private let sitePicturesFolder: URL
     private var screenshots = ScreenshotLedger()
+    private var pictureHold = PictureHold()
+    private var pictureTake: Task<Result<TakenPicture?, PictureFailure>, Never>?
+    private var filesChangedAt: ContinuousClock.Instant?
     private var undoEntry: (id: String, undo: UndoGetBack)?
     private var savedFiles: [String: URL] = [:]
     /// The page's count of unsent comments, as its latest `setReview` or `sendReview` gave it.
@@ -52,20 +57,23 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
 
     /// Builds the bridge of a client's page; `fetchOnOpen` is its one `takeAutoFetch` answer, and the closures switch and re-read the window's worktrees.
     init(
-        client: GitClient, selections: SelectionStore, agentStatus: AgentStatusStore, modes: ModeStore, keeper: VersionKeeper, fetchOnOpen: Bool,
-        defaults: UserDefaults = .standard,
+        client: GitClient, selections: SelectionStore, agentStatus: AgentStatusStore, modes: ModeStore, keeper: VersionKeeper,
+        pictureTaker: SitePictureTaker, fetchOnOpen: Bool, defaults: UserDefaults = .standard,
         screenshotsFolder: URL = Screenshots.folder(besides: SelectionSnapshot.fileURL),
         versionNotesFolder: URL = VersionNotes.folder(besides: SelectionSnapshot.fileURL),
+        sitePicturesFolder: URL = SitePictures.folder(besides: SelectionSnapshot.fileURL),
         showWorktree: @escaping @MainActor (String, WorktreeOpen?) async -> BridgeReply, readWorktrees: @escaping @MainActor () -> Void
     ) {
         self.screenshotsFolder = screenshotsFolder
         self.versionNotesFolder = versionNotesFolder
+        self.sitePicturesFolder = sitePicturesFolder
         self.client = client
         self.pdfs = PDFReader(client: client)
         self.selections = selections
         self.agentStatus = agentStatus
         self.modes = modes
         self.keeper = keeper
+        self.pictureTaker = pictureTaker
         self.fetchOnOpen = fetchOnOpen
         self.defaults = defaults
         self.showWorktree = showWorktree
@@ -85,7 +93,20 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         }
         Task {
             replyHandler(Self.foundationObject(await reply(to: request).json), nil)
+            wakePage()
         }
+    }
+
+    // macOS suspends a page that can't be seen, which a call into it keeps from stopping before it handles the reply
+    private func wakePage() {
+        guard let webView, webView.window?.occlusionState.contains(.visible) != true else { return }
+        webView.callAsyncJavaScript("", arguments: [:], in: nil, in: .page, completionHandler: nil)
+    }
+
+    /// Tells the page that the worktree's files changed, and notes when, for a picture's take to wait until they are still.
+    func filesChanged() {
+        filesChangedAt = .now
+        send(.workingTree)
     }
 
     /// Sends the page an event; the page drops events that arrive before it has loaded.
@@ -148,12 +169,14 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         send(.replies)
     }
 
-    /// Stops storing the page's selection reports and reviews, deletes its screenshots, and drops its Undo and saved files, once the page has closed.
+    /// Stops storing the page's reports and reviews, deletes its screenshots, ends its picture's take, and drops what it holds, once the page has closed.
     func close() {
         isClosed = true
         Screenshots.delete(screenshots.takeAll())
         undoEntry = nil
         savedFiles = [:]
+        pictureTake?.cancel()
+        pictureHold.drop()
     }
 
     private static func decode(_ body: Any) throws(GitError) -> BridgeRequest {
@@ -298,6 +321,17 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             }
         case .versionNotes(let request):
             return BridgeReply.versionNotes(request, commonDir: client.repo.commonDir, in: versionNotesFolder)
+        case .sitePictures(let hash):
+            do throws(GitError) {
+                let tree = try await client.tree(of: hash)
+                return .sitePictures(try SitePictures.pictures(tree: tree, commonDir: client.repo.commonDir, in: sitePicturesFolder))
+            } catch {
+                return BridgeReply(error)
+            }
+        case .takeSitePicture(let version, let origin, let address):
+            return await takeSitePicture(address, of: version, from: origin)
+        case .keepSitePicture(let id):
+            return await keepSitePicture(id)
         case .preview(let request):
             guard let preview else { return Self.windowClosed }
             preview.show(request)
@@ -506,6 +540,59 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         }
         screenshots.record(url.path)
         return .success(["path": .string(url.path)])
+    }
+
+    // takes a page once the worktree's files are still, holding the picture in place of the last one; only the worktree the window shows is taken
+    private func takeSitePicture(_ address: String, of version: CommitHash, from origin: ServerOrigin) async -> BridgeReply {
+        guard !isClosed, let webView else { return Self.windowClosed }
+        guard !webView.isHiddenOrHasHiddenAncestor else {
+            return .failure(code: "worktreeHidden", message: "Heres takes pictures only of the worktree the window shows.")
+        }
+        pictureTake?.cancel()
+        pictureHold.drop()
+        let take = Task { () -> Result<TakenPicture?, PictureFailure> in
+            await filesStill()
+            do throws(PictureFailure) {
+                return .success(try await pictureTaker.take(address, from: origin))
+            } catch {
+                return .failure(error)
+            }
+        }
+        pictureTake = take
+        let result = await take.value
+        guard !isClosed else { return Self.windowClosed }
+        switch result {
+        case .success(let picture?):
+            let id = pictureHold.hold(PictureHold.Held(version: version, takenAt: Date(), picture: picture))
+            return .success(["id": .string(id), "address": .string(picture.address)])
+        case .success(nil):
+            return .success(["id": .null, "address": .string(address)])
+        case .failure(let failure):
+            return .failure(code: failure.code, message: failure.message)
+        }
+    }
+
+    // a cancelled wait ends at once
+    private func filesStill() async {
+        let start = ContinuousClock.now
+        while !Task.isCancelled, let wait = StillFiles.wait(at: .now, since: start, lastChange: filesChangedAt) { try? await Task.sleep(for: wait) }
+    }
+
+    private func keepSitePicture(_ id: String) async -> BridgeReply {
+        guard let held = pictureHold.take(id) else {
+            return .failure(code: PictureFailure.notHeld.code, message: PictureFailure.notHeld.message)
+        }
+        do throws(GitError) {
+            try await Self.keep(held, tree: try await client.tree(of: held.version), commonDir: client.repo.commonDir, in: sitePicturesFolder)
+            return .success([:])
+        } catch {
+            return BridgeReply(error)
+        }
+    }
+
+    @concurrent private static func keep(_ held: PictureHold.Held, tree: CommitHash, commonDir: String, in folder: URL) async throws(GitError) {
+        let picture = SitePicture(version: held.version, address: held.picture.address, takenAt: held.takenAt, cut: held.picture.cut)
+        try SitePictures.keep(picture, images: held.picture.images, tree: tree, commonDir: commonDir, in: folder)
     }
 
     private static func screenshotFailed(_ message: String) -> BridgeReply {

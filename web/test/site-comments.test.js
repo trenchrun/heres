@@ -9,6 +9,7 @@ import {
   isOnLivePlace,
   keepEditor,
   marginOrder,
+  offersPin,
   pageCommentFields,
   pageSource,
   pinsParams,
@@ -247,10 +248,20 @@ test('a side\'s page is unknown for an address without a file in the version, an
   assert.equal(sidePage({ file: null, address: null, live: true }), null);
 });
 
+test('a picture\'s page is its address without the fragment, on either side', () => {
+  assert.deepEqual(sidePage({ file: null, address: '/quotes?pet=cat#price', live: false, picture: true }), { page: '/quotes?pet=cat' });
+  assert.equal(sidePage({ file: null, address: null, live: false, picture: true }), null);
+});
+
 const quotesPage = { page: '/quotes', place: { page: '/quotes' } };
 
 test('a comment on a server\'s page holds the page and the new side, without a file', () => {
   assert.deepEqual(fieldsOf({ ...quotesPage, mark: null }), { fields: { page: '/quotes', side: 'new' } });
+});
+
+test('a comment on a picture holds its page and its side, old for Before, without a file', () => {
+  assert.deepEqual(fieldsOf({ ...quotesPage, mark: null, previewSide: 'before' }), { fields: { page: '/quotes', side: 'old' } });
+  assert.deepEqual(fieldsOf({ ...quotesPage, mark: null, previewSide: 'after' }), { fields: { page: '/quotes', side: 'new' } });
 });
 
 test('a mark on a server\'s page adds its quote and element, without a file or lines', () => {
@@ -311,6 +322,21 @@ test('a server\'s page shows the older comments on its address too', () => {
   assert.deepEqual(shown.map(({ key }) => key), [4, 1]);
 });
 
+test('a version\'s picture shows the comments made on its live page, one with a pin as changed since', () => {
+  const comments = [onServer(1), onServer(2, { quote: 'Get a quote', element: { path: 'body > h1', html: '<h1>' } }), onServer(3, { side: 'old' })];
+  const place = sidePage({ file: null, address: '/quotes', live: false, picture: true });
+  const shown = commentsOnSide(comments, { shown: shownCommit, previewSide: 'after', place });
+
+  assert.deepEqual(marginOrder(shown, new Map()).map(({ comment: { key }, located }) => `${key} ${located.state}`), ['1 page', '2 changedSince']);
+});
+
+test('a page\'s comments show whether or not a slash ends its address\'s path', () => {
+  const comments = [onServer(1, { page: '/quotes/?pet=cat' }), onServer(2, { page: '/quotes/' })];
+  const onPage = (page) => commentsOnSide(comments, { shown: shownCommit, previewSide: 'after', place: { page } }).map(({ key }) => key);
+
+  assert.deepEqual([onPage('/quotes?pet=cat'), onPage('/quotes')], [[1], [2]]);
+});
+
 test('a file\'s page leaves out the comments on a server\'s page at the same address', () => {
   const comments = [comment(1), onServer(2, { page: '/plans.html' })];
 
@@ -331,6 +357,25 @@ test('a server doesn\'t show the place of a comment on an older or changed versi
   assert.equal(isOnLivePlace(onServer(1, { commit: 'c'.repeat(40) }), unchanged), false);
   assert.equal(isOnLivePlace(onServer(1), { newest: HASH, unchanged: false }), false);
   assert.equal(isOnLivePlace(onServer(1, { base: 'b'.repeat(40) }), unchanged), false);
+});
+
+test('a version\'s pictures show the place of its comments, on a range ending at it too, but not of one without pictures', () => {
+  const [older, base] = ['c'.repeat(40), 'b'.repeat(40)];
+  const pictures = new Map([[older, [{ address: '/', takenAt: 0, cut: [] }]], [base, []]]);
+
+  assert.equal(isOnLivePlace(onServer(1, { commit: older }), unchanged, pictures), true);
+  assert.equal(isOnLivePlace(onServer(1, { commit: older, base, side: 'old' }), unchanged, pictures), true);
+  assert.equal(isOnLivePlace(onServer(1, { commit: base }), unchanged, pictures), false);
+  assert.equal(isOnLivePlace(onServer(1, { commit: 'd'.repeat(40) }), unchanged, pictures), false);
+});
+
+test('Pin is offered while a side is live or from files, not with pictures alone', () => {
+  const picture = { pictures: HASH };
+
+  assert.equal(offersPin({ before: picture, after: { origin: 'http://localhost:3000' } }), true);
+  assert.equal(offersPin({ before: null, after: { hash: HASH } }), true);
+  assert.equal(offersPin({ before: picture, after: picture }), false);
+  assert.equal(offersPin({ before: null, after: picture }), false);
 });
 
 test('the margin puts page comments first, found ones by their pin\'s top, then those not found, ties in step order', () => {

@@ -90,6 +90,11 @@ public struct GitCommand: Sendable, Hashable {
         GitCommand(.revParse, ["-q", "--verify", "--end-of-options", revision.value + "^{commit}"], allowedExitCodes: [0, 1])
     }
 
+    /// Prints the full id of a commit's tree, failing for an unknown commit.
+    public static func tree(of commit: CommitHash) -> GitCommand {
+        GitCommand(.revParse, ["--verify", "--end-of-options", commit.value + "^{tree}"])
+    }
+
     /// Prints every merge base of two commits, best first, one full hash per line; exits 1 without output when they have none.
     public static func mergeBases(_ a: CommitHash, _ b: CommitHash) -> GitCommand {
         GitCommand(.mergeBase, ["--all", "--end-of-options", a.value, b.value], allowedExitCodes: [0, 1])
@@ -241,7 +246,12 @@ public struct GitCommand: Sendable, Hashable {
 
     /// Lists the paths of a commit's files, or those at or under one path, each ending in NUL.
     public static func treePaths(_ commit: CommitHash, path: RepoPath? = nil) -> GitCommand {
-        GitCommand(.lsTree, ["-r", "-z", "--name-only", "--end-of-options", commit.value] + (path.map { ["--", $0.value] } ?? []))
+        treePaths(commit, paths: path.map { [$0] } ?? [])
+    }
+
+    /// Lists the paths of a commit's files at or under any of the paths it has, or all of them without paths, each ending in NUL.
+    public static func treePaths(_ commit: CommitHash, paths: [RepoPath]) -> GitCommand {
+        GitCommand(.lsTree, ["-r", "-z", "--name-only", "--end-of-options", commit.value] + (paths.isEmpty ? [] : ["--"] + paths.map(\.value)))
     }
 
     /// Lists how the index and working files differ from HEAD, and the untracked files, in the whole tree or at one path, for comparing as is.

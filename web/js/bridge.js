@@ -113,6 +113,11 @@ const MODES_SAVE_ERROR =
   'You don’t have permission to save the file “modes.json” in the folder “io.github.trenchrun.heres”.';
 // ?modesError's unreadable modes file
 const MODES_ERROR = `Invalid tools.product.notes in ${SUPPORT}/modes.json: expected true or false.`;
+const SITE_PICTURE_GONE = "The page's picture is gone: Heres holds only the last one it took.";
+// what ?pictures=<state> does to the recorded pictures, and why ?pictures=failed's pages fail, as the app reports it
+const PICTURE_STATES = new Set(['none', 'failed']);
+const SITE_PICTURE_FAILED = 'The page took over 30 seconds to load.';
+const SITE_PICTURE_KINDS = new Set(['sitePictures', 'takeSitePicture', 'keepSitePicture']);
 const PICTURE_KINDS = new Set(['importPicture', 'choosePicture', 'markPicture']);
 const SETTINGS_KINDS = new Set(['settings', 'setSettings', 'resetSettings']);
 const MODES_KINDS = new Set(['modes', 'setDefaultMode', 'setTools', 'resetTools', 'resetModes']);
@@ -275,6 +280,7 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay, connectD
   const screenshots = { taken: [], discarded: [] };
   globalThis.heres.screenshots = screenshots;
   const pictures = mockPictures(location, fetch, query, screenshots.taken);
+  const sitePictures = mockSitePictures(query.get('pictures'), async (kind, params) => (await replies).get(requestKey(kind, params))?.data);
   const agent = query.has('agent');
   const settings = mockSettings(location, fetch, query);
   const mode = mockMode(location, fetch, query);
@@ -376,6 +382,10 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay, connectD
       return { ok: true, data: { count: copied.length } };
     }
     if (PICTURE_KINDS.has(kind)) return pictures(kind, params);
+    if (SITE_PICTURE_KINDS.has(kind)) {
+      replies ??= loadReplies(location, set, fetch);
+      return sitePictures(kind, params);
+    }
     if (kind === 'changes' && downloaded?.has(`${params.hash} ${params.parent}`) === false) {
       return failure('contentsNotDownloaded', NOT_DOWNLOADED);
     }
@@ -555,6 +565,30 @@ function mockPictures(location, fetch, query, taken) {
     const written = take(`/mock/screenshots/picture-${given.size + 1}.png`);
     given.add(written);
     return { ok: true, data: { path: written, width, height, content } };
+  };
+}
+
+// replays each version's recorded pictures, none where none are recorded or with ?pictures=none; takes every page asked for at its address, and holds
+// the last one until it's kept, leaving the recorded ones as they were; ?pictures=failed fails every take, and leaves the newest version its home page's
+function mockSitePictures(state, readRecorded) {
+  let taken = 0;
+  let held = null;
+  return async (kind, { hash, address, id }) => {
+    if (state !== null && !PICTURE_STATES.has(state)) return failure('invalidRequest', `Invalid pictures: expected ${[...PICTURE_STATES].join(' or ')}.`);
+    if (kind === 'sitePictures') {
+      const recorded = state === 'none' ? [] : ((await readRecorded(kind, { hash }))?.pictures ?? []);
+      const fails = state === 'failed' && (await readRecorded('uncommitted', {}))?.head.trim() === hash;
+      return { ok: true, data: { pictures: fails ? recorded.filter((picture) => picture.address === '/') : recorded } };
+    }
+    if (kind === 'takeSitePicture') {
+      if (state === 'failed') return failure('pictureFailed', SITE_PICTURE_FAILED);
+      taken += 1;
+      held = `mock-picture-${taken}`;
+      return { ok: true, data: { id: held, address: address.split('#', 1)[0] } };
+    }
+    if (id !== held) return failure('pictureGone', SITE_PICTURE_GONE);
+    held = null;
+    return { ok: true, data: {} };
   };
 }
 
@@ -849,10 +883,9 @@ function mockPreview(query, read) {
   };
 }
 
-// the site's folder a preview URL's host names, hex-encoded after its version
-// a server's page is built by the server, from no one file
+// the file a version's page is served from; a server builds its pages from no one file, and a picture has none
 function mockFile(url, address) {
-  return url.startsWith('http') ? null : addressPath(address, mockRoot(new URL(url)));
+  return url.startsWith('heres-site:') ? addressPath(address, mockRoot(new URL(url))) : null;
 }
 
 function mockServers(state) {
@@ -863,15 +896,17 @@ function mockServers(state) {
   return { ok: true, data: { servers: structuredClone(SERVERS[state] ?? []), problem: state === 'problem' ? LAUNCH_PROBLEM : null } };
 }
 
+// the site's folder a preview URL's host names, hex-encoded after its version
 function mockRoot(url) {
   const hex = url.hostname.split('.r')[1] ?? '';
   return new TextDecoder().decode(Uint8Array.from(hex.match(/../g) ?? [], (byte) => parseInt(byte, 16)));
 }
 
 // the first h1 of the page a preview URL shows, read at the URL's version, or a server page's fixed one, as the live page's script describes it; null
-// without one
+// without one and on a picture
 async function mockHeading(url, read) {
   if (url.protocol.startsWith('http')) return SERVER_HEADING;
+  if (url.protocol === 'heres-picture:') return null;
   const version = url.hostname.split('.r')[0];
   const path = addressPath(`${url.pathname}${url.search}`, mockRoot(url));
   const reply = await read('content', version.startsWith('w') ? { path } : { hash: version, path });

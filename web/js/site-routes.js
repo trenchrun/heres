@@ -24,28 +24,49 @@ const ROUTES = {
   sveltekit: [{ folders: ['src/routes'], route: svelteRoute }],
 };
 
+/** The folders a framework's page files are in, for a project's folder; none for no known framework. */
+export function pageFolders(folder, framework) {
+  if (framework === null) return [];
+  return ROUTES[framework].flatMap(({ folders }) => folders.map((name) => inProject(folder, name)));
+}
+
 /** The changed pages whose address their file names give, in the picker's order; `folder` is the project's, '' for the top level. */
 export function routePages(changes, folder, framework) {
-  if (framework === null) return [];
   const pages = new Map();
   for (const change of changes) {
-    const route = routeOf(change.path, folder, ROUTES[framework]);
-    if (route === null || route.segments.some((segment) => segment.includes('['))) continue;
-    const address = `/${route.segments.map(encodeURIComponent).join('/')}`;
-    pages.set(address, [...(pages.get(address) ?? []), { ...change, main: route.main }]);
+    const route = pageRoute(change.path, folder, framework);
+    if (route === null) continue;
+    pages.set(route.address, [...(pages.get(route.address) ?? []), { ...change, main: route.main }]);
   }
   // '/' sorts before every other address
   return [...pages].sort(([a], [b]) => (a < b ? -1 : 1)).map(([address, files]) => page(address, files));
 }
 
+/** The addresses the file names of a site's pages give, sorted, '/' first. */
+export function routeAddresses(paths, folder, framework) {
+  const routes = paths.map((path) => pageRoute(path, folder, framework));
+  return [...new Set(routes.filter((route) => route?.main).map(({ address }) => address))].sort();
+}
+
+// the address a page's file gives and whether it is the page's own, null for no page and for one with a parameter
+function pageRoute(path, folder, framework) {
+  const route = framework === null ? null : routeOf(path, folder, ROUTES[framework]);
+  if (route === null || route.segments.some((segment) => segment.includes('['))) return null;
+  return { address: `/${route.segments.map(encodeURIComponent).join('/')}`, main: route.main };
+}
+
 function routeOf(path, folder, kinds) {
   for (const { folders, route } of kinds) {
     for (const name of folders) {
-      const prefix = folder === '' ? `${name}/` : `${folder}/${name}/`;
+      const prefix = `${inProject(folder, name)}/`;
       if (path.startsWith(prefix)) return route(path.slice(prefix.length).split('/'));
     }
   }
   return null;
+}
+
+function inProject(folder, name) {
+  return folder === '' ? name : `${folder}/${name}`;
 }
 
 function nextAppRoute(path) {

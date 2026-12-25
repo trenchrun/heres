@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { routePages } from '../js/site-routes.js';
+import { pageFolders, routeAddresses, routePages } from '../js/site-routes.js';
 import { parseChanges, parseLog, parseUncommitted } from '../js/parse.js';
 import { loadFixtures, recorded } from './helpers.js';
 
@@ -101,6 +101,50 @@ for (const [name, changes, file, reason] of [
 
 test('without a framework no page is listed', () => {
   assert.deepEqual(routePages([change('app/page.tsx'), change('pages/index.vue')], '', null), []);
+});
+
+for (const [framework, paths, addresses] of [
+  [
+    'next',
+    ['app/pricing/page.tsx', 'app/(info)/about/page.tsx', 'app/layout.tsx', 'app/claims/[id]/page.tsx', 'app/page.tsx', 'pages/help.tsx', 'pages/api/quote.ts'],
+    ['/', '/about', '/help', '/pricing'],
+  ],
+  ['nuxt', ['pages/index.vue', 'pages/(marketing)/prices.vue', 'pages/pets/[id].vue', 'app/pages/pets/cats.vue'], ['/', '/pets/cats', '/prices']],
+  ['astro', ['src/pages/terms.html', 'src/pages/blog/index.md', 'src/pages/_draft.astro', 'src/pages/[pet].astro'], ['/blog', '/terms']],
+  ['sveltekit', ['src/routes/(app)/claims/+page.svelte', 'src/routes/+page.svelte', 'src/routes/claims/[id]/+page.svelte'], ['/', '/claims']],
+]) {
+  test(`${framework}'s page files give their addresses, Home first, without groups and pages with a parameter`, () => {
+    assert.deepEqual(routeAddresses(paths, '', framework), addresses);
+  });
+}
+
+test('a page of several files gives its address once, and a data file alone gives none', () => {
+  const paths = ['src/routes/a/+page.server.ts', 'src/routes/a/+page.svelte', 'src/routes/b/+page.ts'];
+
+  assert.deepEqual(routeAddresses(paths, '', 'sveltekit'), ['/a']);
+});
+
+test('a project in a folder gives the addresses of the pages in it alone', () => {
+  assert.deepEqual(routeAddresses(['apps/site/app/pricing/page.tsx', 'app/about/page.tsx'], 'apps/site', 'next'), ['/pricing']);
+});
+
+test('without a framework no address is given and no folder has pages', () => {
+  assert.deepEqual([routeAddresses(['app/page.tsx', 'pages/index.vue'], '', null), pageFolders('', null)], [[], []]);
+});
+
+for (const [framework, folders] of [
+  ['next', ['app', 'src/app', 'pages', 'src/pages']],
+  ['nuxt', ['pages', 'app/pages']],
+  ['astro', ['src/pages']],
+  ['sveltekit', ['src/routes']],
+]) {
+  test(`${framework}'s pages are in ${folders.join(', ')}`, () => {
+    assert.deepEqual(pageFolders('', framework), folders);
+  });
+}
+
+test('the page folders of a project in a folder are in it', () => {
+  assert.deepEqual(pageFolders('apps/site', 'nuxt'), ['apps/site/pages', 'apps/site/app/pages']);
 });
 
 const nextsite = loadFixtures('nextsite');

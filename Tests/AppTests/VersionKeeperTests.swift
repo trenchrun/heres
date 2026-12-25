@@ -111,6 +111,7 @@ private final class Keeping {
 
     var keptFile: URL { folder.appendingPathComponent("versions.json") }
     var histories: URL { folder.appendingPathComponent("Versions", isDirectory: true) }
+    var pictures: URL { folder.appendingPathComponent("site-pictures", isDirectory: true) }
 
     init() throws {
         folder = FileManager.default.temporaryDirectory.appendingPathComponent("heres-keeper-\(UUID().uuidString)", isDirectory: true)
@@ -121,7 +122,7 @@ private final class Keeping {
         if let keeperIfMade { return keeperIfMade }
         let home = folder, clock = clock
         let keeper = VersionKeeper(
-            keptFile: keptFile, histories: histories, runner: { () throws(GitError) -> GitRunner in try runner(home: home) },
+            keptFile: keptFile, histories: histories, pictures: pictures, runner: { () throws(GitError) -> GitRunner in try runner(home: home) },
             isWorking: { [unowned self] in working.contains(RepoKey(root: $0)) }, clock: clock, now: { clock.date }, calendar: utc(),
             makeWatcher: { [unowned self] root, _, onRefsChange, onWorkingTreeChange in
                 let watcher = FakeWatcher(root: root, onRefsChange: onRefsChange, onWorkingTreeChange: onWorkingTreeChange)
@@ -147,6 +148,13 @@ private final class Keeping {
         try FileManager.default.createDirectory(at: book, withIntermediateDirectories: true)
         try Data("one\n".utf8).write(to: book.appendingPathComponent("chapter.txt"))
         return book
+    }
+
+    func keepPicture(of client: GitClient) async throws -> (tree: CommitHash, picture: SitePicture) {
+        let version = try #require(try await client.resolveCommit(Revision("HEAD"))), tree = try await client.tree(of: version)
+        let picture = SitePicture(version: version, address: "/", takenAt: start, cut: [])
+        try SitePictures.keep(picture, images: [1280: Data([1]), 390: Data([2])], tree: tree, commonDir: client.repo.commonDir, in: pictures)
+        return (tree, picture)
     }
 
     func changed(_ root: URL) {
@@ -502,6 +510,33 @@ private final class Keeping {
         #expect(!keeper.keeps(repository: RepoKey(root: history.repo.commonDir)))
         #expect(!keeping.watchers.contains { $0.isWatching })
         #expect(keeper.failure(of: RepoKey(root: history.repo.commonDir)) == nil)
+    }
+
+    @Test func aTrackedHistorysPicturesAreFoundThroughTheNewRepository() async throws {
+        let keeping = try Keeping()
+        defer { keeping.remove() }
+        let folder = try keeping.book()
+        let keeper = await keeping.started()
+        let history = try await keeper.keepHistory(of: folder)
+        let kept = try await keeping.keepPicture(of: history)
+
+        let repository = try await keeper.startTracking(history)
+
+        #expect(try SitePictures.pictures(tree: kept.tree, commonDir: repository.repo.commonDir, in: keeping.pictures) == [kept.picture])
+        #expect(try FileManager.default.contentsOfDirectory(atPath: keeping.pictures.path).count == 1)
+    }
+
+    @Test func aDeletedHistoryLosesItsPictures() async throws {
+        let keeping = try Keeping()
+        defer { keeping.remove() }
+        let folder = try keeping.book()
+        let keeper = await keeping.started()
+        let history = try await keeper.keepHistory(of: folder)
+        _ = try await keeping.keepPicture(of: history)
+
+        try await keeper.deleteHistory(history)
+
+        #expect(try FileManager.default.contentsOfDirectory(atPath: keeping.pictures.path) == [])
     }
 
     @Test func aRepositorysClientCantStopAHistory() async throws {

@@ -81,6 +81,7 @@ final class VersionKeeper {
 
     private let keptFile: URL
     private let histories: URL
+    private let pictures: URL
     private let makeRunner: () throws(GitError) -> GitRunner
     private let isWorking: @MainActor (String) -> Bool
     private let elapsed: @Sendable () -> Duration
@@ -100,11 +101,12 @@ final class VersionKeeper {
 
     /// Builds a keeper of the repositories in `keptFile` and the histories in `histories`, timed by `clock`; nothing runs before `start()`.
     init(
-        keptFile: URL, histories: URL, runner: @escaping () throws(GitError) -> GitRunner, isWorking: @escaping @MainActor (String) -> Bool,
+        keptFile: URL, histories: URL, pictures: URL, runner: @escaping () throws(GitError) -> GitRunner, isWorking: @escaping @MainActor (String) -> Bool,
         clock: any Clock<Duration>, now: @escaping () -> Date, calendar: Calendar, makeWatcher: @escaping MakeWatcher = VersionKeeper.watchFiles
     ) {
         self.keptFile = keptFile
         self.histories = histories
+        self.pictures = pictures
         makeRunner = runner
         self.isWorking = isWorking
         let timeline = Self.timeline(clock)
@@ -165,8 +167,14 @@ final class VersionKeeper {
     func startTracking(_ client: GitClient) async throws(GitError) -> GitClient {
         let key = RepoKey(root: client.repo.commonDir)
         let tracked = try await retire(key) { () async throws(GitError) in try await client.startTracking() }
-        onChange?([key])
         let trackedKey = RepoKey(root: tracked.repo.commonDir)
+        // the key's path was resolved while the history existed; resolving the deleted one's could give another
+        do throws(GitError) {
+            try SitePictures.move(from: key.path, to: trackedKey.path, in: pictures)
+        } catch {
+            log("Heres can't move the pictures of \(tracked.repo.root)", error)
+        }
+        onChange?([key])
         // the history is gone either way, so a failure to keep the repository's versions shows in its window
         do throws(GitError) {
             try await setKeeps(true, client: tracked)
@@ -181,6 +189,11 @@ final class VersionKeeper {
     func deleteHistory(_ client: GitClient) async throws(GitError) {
         let key = RepoKey(root: client.repo.commonDir)
         try await retire(key) { () throws(GitError) in try client.deleteHistory() }
+        do throws(GitError) {
+            try SitePictures.delete(commonDir: key.path, in: pictures)
+        } catch {
+            log("Heres can't delete the pictures of \(client.repo.root)", error)
+        }
         onChange?([key])
     }
 

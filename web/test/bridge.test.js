@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { createBridge, latest } from '../js/bridge.js';
 import { parseLog } from '../js/parse.js';
+import { parsePictures } from '../js/site-pictures.js';
 import { parseServers } from '../js/site-source.js';
 import { parseClaudeStatus, parseSetupReply } from '../js/setup-model.js';
 import { loadFixtures, recorded, recordedDiff } from './helpers.js';
@@ -410,8 +411,8 @@ test('mock off removes the switches it names from the mode\'s reply', async () =
     ...recorded(modes, 'mode', { mode: 'product' }),
     on: [
       'drafts', 'getBack', 'getLatest', 'imageCompare', 'keptVersions', 'notebookView', 'pdfView', 'plainReplies', 'readingView', 'renderedMarkdown', 'reviews',
-      'saveCopy', 'screenshots', 'settingsView', 'shownText', 'sitePreview', 'slidesView', 'spreadsheetView', 'svgCompare', 'tableView', 'taskCommits',
-      'translationsView', 'unsaved', 'versionNotes', 'wordView',
+      'saveCopy', 'screenshots', 'settingsView', 'shownText', 'sitePictures', 'sitePreview', 'slidesView', 'spreadsheetView', 'svgCompare', 'tableView',
+      'taskCommits', 'translationsView', 'unsaved', 'versionNotes', 'wordView',
     ],
   });
 });
@@ -435,8 +436,8 @@ test('mock on turns on the switches it names in the mode\'s reply', async () => 
 
   assert.deepEqual(reply.on.toSorted(), [
     'drafts', 'getBack', 'getLatest', 'imageCompare', 'keptVersions', 'notebookView', 'notes', 'pdfView', 'plainReplies', 'plainStatus', 'readingView',
-    'renderedMarkdown', 'reviews', 'saveCopy', 'screenshots', 'settingsView', 'shownText', 'sitePreview', 'slidesView', 'spreadsheetView', 'status',
-    'svgCompare', 'tableView', 'taskCommits', 'translationsView', 'unsaved', 'versionNotes', 'wordView', 'worktrees',
+    'renderedMarkdown', 'reviews', 'saveCopy', 'screenshots', 'settingsView', 'shownText', 'sitePictures', 'sitePreview', 'slidesView', 'spreadsheetView',
+    'status', 'svgCompare', 'tableView', 'taskCommits', 'translationsView', 'unsaved', 'versionNotes', 'wordView', 'worktrees',
   ]);
 });
 
@@ -454,8 +455,8 @@ test('mock on applies after off', async () => {
 
   assert.deepEqual(reply.on.toSorted(), [
     'drafts', 'getBack', 'getLatest', 'imageCompare', 'keptVersions', 'notebookView', 'notes', 'pdfView', 'plainReplies', 'readingView', 'renderedMarkdown',
-    'reviews', 'saveCopy', 'screenshots', 'settingsView', 'shownText', 'sitePreview', 'slidesView', 'spreadsheetView', 'svgCompare', 'tableView', 'taskCommits',
-    'translationsView', 'unsaved', 'versionNotes', 'wordView',
+    'reviews', 'saveCopy', 'screenshots', 'settingsView', 'shownText', 'sitePictures', 'sitePreview', 'slidesView', 'spreadsheetView', 'svgCompare',
+    'tableView', 'taskCommits', 'translationsView', 'unsaved', 'versionNotes', 'wordView',
   ]);
 });
 
@@ -479,8 +480,8 @@ test('mock setTool on answers {}, then sends modeChanged with the tool on in the
     {},
     [
       'drafts', 'getBack', 'getLatest', 'imageCompare', 'keptVersions', 'notebookView', 'pdfView', 'plainReplies', 'plainStatus', 'ranges', 'readingView',
-      'renderedMarkdown', 'reviews', 'saveCopy', 'screenshots', 'settingsView', 'shownText', 'sitePreview', 'slidesView', 'spreadsheetView', 'svgCompare',
-      'tableView', 'taskCommits', 'translationsView', 'unsaved', 'versionNotes', 'wordView',
+      'renderedMarkdown', 'reviews', 'saveCopy', 'screenshots', 'settingsView', 'shownText', 'sitePictures', 'sitePreview', 'slidesView', 'spreadsheetView',
+      'svgCompare', 'tableView', 'taskCommits', 'translationsView', 'unsaved', 'versionNotes', 'wordView',
     ],
   ]);
 });
@@ -496,8 +497,8 @@ test('mock setTool off answers {}, then sends modeChanged with the tool off in t
     {},
     [
       'drafts', 'getBack', 'getLatest', 'imageCompare', 'keptVersions', 'notebookView', 'notes', 'pdfView', 'plainReplies', 'plainStatus', 'ranges',
-      'readingView', 'reviews', 'saveCopy', 'screenshots', 'settingsView', 'shownText', 'sitePreview', 'slidesView', 'spreadsheetView', 'svgCompare',
-      'tableView', 'taskCommits', 'translationsView', 'unsaved', 'versionNotes', 'wordView',
+      'readingView', 'reviews', 'saveCopy', 'screenshots', 'settingsView', 'shownText', 'sitePictures', 'sitePreview', 'slidesView', 'spreadsheetView',
+      'svgCompare', 'tableView', 'taskCommits', 'translationsView', 'unsaved', 'versionNotes', 'wordView',
     ],
   ]);
 });
@@ -1834,6 +1835,61 @@ test('mock previewState fails preview with invalidRequest for a state other than
   await assert.rejects(mockBridge('?mock=website&previewState=after:loaded').request('preview', { frames: [], siteWidth: 1280 }), {
     code: 'invalidRequest',
     message: 'Invalid previewState: expected <side>:failed or stopped.',
+  });
+});
+
+test('mock takeSitePicture holds the last page taken, without its fragment, until keepSitePicture keeps it', async () => {
+  const bridge = mockBridge('?mock=nextsite');
+  const take = (address) => bridge.request('takeSitePicture', { hash: 'a'.repeat(40), origin: 'http://localhost:3000', address });
+  const first = await take('/');
+  const second = await take('/pricing#dogs');
+
+  assert.equal(second.address, '/pricing');
+  await assert.rejects(bridge.request('keepSitePicture', { id: first.id }), { code: 'pictureGone' });
+  assert.deepEqual(await bridge.request('keepSitePicture', { id: second.id }), {});
+  await assert.rejects(bridge.request('keepSitePicture', { id: second.id }), { code: 'pictureGone' });
+});
+
+const nextsiteHashes = parseLog(recorded(loadFixtures('nextsite'), 'log', { scope: 'all' })).commits.map(({ hash }) => hash);
+const picturedAddresses = async (search) => {
+  const bridge = mockBridge(search);
+  const replies = await Promise.all(nextsiteHashes.map((hash) => bridge.request('sitePictures', { hash })));
+  return replies.map((reply) => parsePictures(reply).map(({ address }) => address));
+};
+
+for (const [search, expected] of [
+  ['?mock=nextsite', [['/', '/pricing'], ['/', '/about', '/pricing'], ['/', '/pricing']]],
+  ['?mock=nextsite&pictures=none', [[], [], []]],
+  ['?mock=nextsite&pictures=failed', [['/'], ['/', '/about', '/pricing'], ['/', '/pricing']]],
+  ['?mock=website', [[], [], []]],
+]) {
+  test(`mock sitePictures of ${search} gives each version's pictures, newest first`, async () => {
+    assert.deepEqual(await picturedAddresses(search), expected);
+  });
+}
+
+test('mock pictures=failed fails every page taken, with a reason', async () => {
+  const take = mockBridge('?mock=nextsite&pictures=failed').request('takeSitePicture', {
+    hash: nextsiteHashes[0], origin: 'http://localhost:3000', address: '/pricing',
+  });
+
+  await assert.rejects(take, { code: 'pictureFailed', message: 'The page took over 30 seconds to load.' });
+});
+
+test('mock pictures with an unknown value names those expected', async () => {
+  await assert.rejects(picturedAddresses('?mock=nextsite&pictures=some'), {
+    code: 'invalidRequest', message: 'Invalid pictures: expected none or failed.',
+  });
+});
+
+test('mock preview shows a version\'s picture at its address, from no file', async () => {
+  const bridge = mockBridge('?mock=nextsite');
+  const loaded = nextEvent(bridge, 'preview');
+
+  await bridge.request('preview', { frames: [after(`heres-picture://${nextsiteHashes[0]}/pricing?plan=cat`)], siteWidth: 1280 });
+
+  assert.deepEqual(await loaded, {
+    type: 'preview', side: 'after', state: 'loaded', address: '/pricing?plan=cat', title: null, message: null, file: null, updatesItself: false,
   });
 });
 

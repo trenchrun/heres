@@ -126,6 +126,16 @@ public enum BridgeReply: Sendable, Equatable {
         }
     }
 
+    /// The `sitePictures` reply: `{ pictures: [{ address, takenAt, cut }] }`, `takenAt` in seconds and `cut` a list of widths.
+    public static func sitePictures(_ pictures: [SitePicture]) -> BridgeReply {
+        .success(["pictures": .array(pictures.map { picture in
+            .object([
+                "address": .string(picture.address), "takenAt": .number(picture.takenAt.timeIntervalSince1970),
+                "cut": .array(picture.cut.map { .number(Double($0)) }),
+            ])
+        })])
+    }
+
     private static func coded(_ set: VersionNoteSet, in commitFolder: URL) -> JSONValue {
         var object: [String: JSONValue] = [
             "id": .string(set.id.uuidString), "time": .number(set.time.timeIntervalSince1970),

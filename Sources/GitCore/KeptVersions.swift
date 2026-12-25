@@ -50,8 +50,13 @@ public enum KeptVersions {
 
     /// The 64-bit FNV-1a hash of a folder's RepoKey path, as 16 lowercase hex digits.
     public static func folderID(_ folder: RepoKey) -> String {
+        hashDigits(folder.path)
+    }
+
+    /// The 64-bit FNV-1a hash of a text's UTF-8, as 16 lowercase hex digits.
+    static func hashDigits(_ text: String) -> String {
         var hash: UInt64 = 0xcbf2_9ce4_8422_2325
-        for byte in folder.path.utf8 { hash = (hash ^ UInt64(byte)) &* 0x100_0000_01b3 }
+        for byte in text.utf8 { hash = (hash ^ UInt64(byte)) &* 0x100_0000_01b3 }
         let digits = String(hash, radix: 16)
         return String(repeating: "0", count: 16 - digits.count) + digits
     }

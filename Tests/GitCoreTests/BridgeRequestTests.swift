@@ -319,6 +319,73 @@ private func noteImageParams(name: String) -> [String: JSONValue] {
             == .git(.entries(at: nil, paths: [RepoPath("index.html")])))
     }
 
+    @Test func siteFilesDecodeWithOneToFourFolders() throws {
+        let folders = ["app", "src/app", "pages", "src/pages"]
+
+        #expect(try BridgeRequest.decode(kind: "siteFiles", params: ["hash": hashA, "folders": ["app"]])
+            == .git(.siteFiles(at: CommitHash(hashA), folders: [RepoPath("app")])))
+        #expect(try BridgeRequest.decode(kind: "siteFiles", params: ["hash": hashA, "folders": folders])
+            == .git(.siteFiles(at: CommitHash(hashA), folders: try folders.map(RepoPath.init))))
+    }
+
+    @Test(arguments: [
+        ([:], "hash"), (["hash": .string("HEAD"), "folders": strings(["app"])], "hash"), (["hash": .string(hashA)], "folders"),
+        (["hash": .string(hashA), "folders": strings()], "folders"),
+        (["hash": .string(hashA), "folders": strings((1...5).map { "p\($0)" })], "folders"),
+        (["hash": .string(hashA), "folders": strings(["app", "../app"])], "folders[1]"),
+        (["hash": .string(hashA), "folders": strings(["/etc"])], "folders[0]"),
+        (["hash": .string(hashA), "folders": strings(["app"]), "paths": strings(["app"])], "paths"),
+    ] as [([String: JSONValue], String)])
+    func siteFilesRefusalsNameTheField(params: [String: JSONValue], field: String) {
+        #expect { try BridgeRequest.decode(kind: "siteFiles", params: params) } throws: { invalidField($0) == field }
+    }
+
+    @Test func sitePicturesDecode() throws {
+        #expect(try BridgeRequest.decode(kind: "sitePictures", params: ["hash": hashA]) == .sitePictures(CommitHash(hashA)))
+    }
+
+    @Test(arguments: [([:], "hash"), (["hash": .string("main")], "hash"), (["hash": .string(hashA), "address": .string("/")], "address")]
+        as [([String: JSONValue], String)])
+    func sitePicturesRefusalsNameTheField(params: [String: JSONValue], field: String) {
+        #expect { try BridgeRequest.decode(kind: "sitePictures", params: params) } throws: { invalidField($0) == field }
+    }
+
+    @Test func takeSitePictureDecodesAVersionAnOriginAndAnAddress() throws {
+        let params: [String: JSONValue] = ["hash": .string(hashA), "origin": .string("http://localhost:3000"), "address": .string("/plans?sort=price")]
+
+        #expect(try BridgeRequest.decode(kind: "takeSitePicture", params: params)
+            == .takeSitePicture(CommitHash(hashA), origin: ServerOrigin("http://localhost:3000"), address: "/plans?sort=price"))
+    }
+
+    @Test func takeSitePictureTakesAnAddressOf4096Characters() throws {
+        let address = "/" + String(repeating: "a", count: 4_095)
+        let params: [String: JSONValue] = ["hash": .string(hashA), "origin": .string("http://localhost:3000"), "address": .string(address)]
+
+        #expect(try BridgeRequest.decode(kind: "takeSitePicture", params: params)
+            == .takeSitePicture(CommitHash(hashA), origin: ServerOrigin("http://localhost:3000"), address: address))
+    }
+
+    @Test(arguments: [
+        (["hash": .null], "hash"), (["hash": .string("main")], "hash"), (["hash": .string("abc1234")], "hash"), (["origin": .null], "origin"),
+        (["origin": .string("https://staging.example.com")], "origin"), (["origin": .string("http://localhost:3000/plans")], "origin"),
+        (["origin": .string("heres-site://w1.r")], "origin"), (["address": .null], "address"), (["address": .string("plans")], "address"),
+        (["address": .string("/" + String(repeating: "a", count: 4_096))], "address"), (["width": .number(390)], "width"),
+    ] as [([String: JSONValue], String)])
+    func takeSitePictureRefusalsNameTheField(changes: [String: JSONValue], field: String) {
+        let params: [String: JSONValue] = ["hash": .string(hashA), "origin": .string("http://localhost:3000"), "address": .string("/")]
+
+        #expect { try BridgeRequest.decode(kind: "takeSitePicture", params: params.merging(changes) { $1 }) } throws: { invalidField($0) == field }
+    }
+
+    @Test func keepSitePictureDecodes() throws {
+        #expect(try BridgeRequest.decode(kind: "keepSitePicture", params: ["id": .string("A1")]) == .keepSitePicture(id: "A1"))
+    }
+
+    @Test(arguments: [([:], "id"), (["id": .number(1)], "id"), (["id": .string("A1"), "hash": .string(hashA)], "hash")] as [([String: JSONValue], String)])
+    func keepSitePictureRefusalsNameTheField(params: [String: JSONValue], field: String) {
+        #expect { try BridgeRequest.decode(kind: "keepSitePicture", params: params) } throws: { invalidField($0) == field }
+    }
+
     @Test func mentionsDecodeAtACommitUnderAFolder() throws {
         #expect(try BridgeRequest.decode(kind: "mentions", params: ["hash": hashA, "root": "docs", "names": ["styles.css", "logo.png"]])
             == .git(.mentions(at: CommitHash(hashA), root: RepoPath("docs"), names: ["styles.css", "logo.png"])))
@@ -903,6 +970,19 @@ private func noteImageParams(name: String) -> [String: JSONValue] {
         #expect(frame.url.absoluteString == url)
     }
 
+    @Test func previewDecodesAFrameOfAVersionsPictures() throws {
+        let url = "heres-picture://\(hashA)/quotes?pet=cat"
+
+        let request = try BridgeRequest.decode(
+            kind: "preview", params: ["frames": .array([previewFrame(side: "before", url: url)]), "siteWidth": .number(1280)]
+        )
+
+        guard case .preview(let decoded) = request, let frame = decoded.frames.first else { Issue.record("expected a frame"); return }
+        #expect(frame.site == .pictures(try CommitHash(hashA)))
+        #expect(frame.address == "/quotes?pet=cat")
+        #expect(frame.url.absoluteString == url)
+    }
+
     @Test func previewWithoutFramesDecodes() throws {
         #expect(try BridgeRequest.decode(kind: "preview", params: ["frames": .array([]), "siteWidth": .number(390)])
             == .preview(PreviewRequest(frames: [], siteWidth: 390)))
@@ -943,6 +1023,9 @@ private func noteImageParams(name: String) -> [String: JSONValue] {
         (["frames": .array([previewFrame(url: "heres-site://w0.r")]), "siteWidth": .number(1280)], "frames[0].url"),
         (["frames": .array([previewFrame(url: "heres-site://w0.r?a")]), "siteWidth": .number(1280)], "frames[0].url"),
         (["frames": .array([previewFrame(url: "heres-site://w0.r/" + String(repeating: "a", count: 4_096))]), "siteWidth": .number(1280)], "frames[0].url"),
+        (["frames": .array([previewFrame(url: "heres-picture://aaaaaaa/")]), "siteWidth": .number(1280)], "frames[0].url"),
+        (["frames": .array([previewFrame(url: "heres-picture://\(hashA).r/")]), "siteWidth": .number(1280)], "frames[0].url"),
+        (["frames": .array([previewFrame(url: "heres-picture://\(hashA)")]), "siteWidth": .number(1280)], "frames[0].url"),
         (["frames": .array([previewFrame(x: -1)]), "siteWidth": .number(1280)], "frames[0].x"),
         (["frames": .array([previewFrame(y: .infinity)]), "siteWidth": .number(1280)], "frames[0].y"),
         (["frames": .array([previewFrame(width: 0)]), "siteWidth": .number(1280)], "frames[0].width"),

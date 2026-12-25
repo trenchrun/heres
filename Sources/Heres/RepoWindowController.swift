@@ -12,6 +12,7 @@ final class RepoWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
     private let agentStatus: AgentStatusStore
     private let modes: ModeStore
     private let keeper: VersionKeeper
+    private let pictureTaker: SitePictureTaker
     private let onClose: @MainActor (RepoKey) -> Void
     private let showRepository: @MainActor (GitClient) -> Void
     private let fallbackName: String
@@ -23,7 +24,7 @@ final class RepoWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
     /// Builds the window showing the client's worktree; `onClose` runs once it closes, and `showRepository` opens a folder's new repository.
     init(
         client: GitClient, selections: SelectionStore, agentStatus: AgentStatusStore, modes: ModeStore, keeper: VersionKeeper,
-        showRepository: @escaping @MainActor (GitClient) -> Void, onClose: @escaping @MainActor (RepoKey) -> Void
+        pictureTaker: SitePictureTaker, showRepository: @escaping @MainActor (GitClient) -> Void, onClose: @escaping @MainActor (RepoKey) -> Void
     ) {
         key = RepoKey(root: client.repo.commonDir)
         isHistory = client.repo.history == "heres"
@@ -33,6 +34,7 @@ final class RepoWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
         self.agentStatus = agentStatus
         self.modes = modes
         self.keeper = keeper
+        self.pictureTaker = pictureTaker
         self.onClose = onClose
         self.showRepository = showRepository
 
@@ -339,8 +341,8 @@ final class RepoWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
     @discardableResult
     private func addPage(_ client: GitClient, fetchOnOpen: Bool) -> WorktreePage {
         let page = WorktreePage(
-            client: client, selections: selections, agentStatus: agentStatus, modes: modes, keeper: keeper, fetchOnOpen: fetchOnOpen,
-            onRefsChange: { [weak self] in self?.readWorktrees() },
+            client: client, selections: selections, agentStatus: agentStatus, modes: modes, keeper: keeper, pictureTaker: pictureTaker,
+            fetchOnOpen: fetchOnOpen, onRefsChange: { [weak self] in self?.readWorktrees() },
             showWorktree: { [weak self] path, open in
                 await self?.showWorktree(at: path, open: open) ?? .failure(code: "windowClosed", message: "The window was closed.")
             })

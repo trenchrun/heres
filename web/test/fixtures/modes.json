@@ -69,6 +69,7 @@
             "screenshots",
             "settingsView",
             "shownText",
+            "sitePictures",
             "sitePreview",
             "slidesView",
             "spreadsheetView",
@@ -219,6 +220,11 @@
                     {
                       "customized" : false,
                       "id" : "sitePreview",
+                      "on" : false
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "sitePictures",
                       "on" : false
                     }
                   ]
@@ -474,6 +480,11 @@
                     {
                       "customized" : false,
                       "id" : "sitePreview",
+                      "on" : true
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "sitePictures",
                       "on" : true
                     }
                   ]

@@ -112,8 +112,8 @@ Sites that need a server (frameworks, build steps):
 - `.claude/launch.json`, which Claude writes for the desktop app's preview, is the only configuration Heres reads. Claude Code's desktop documentation gives each entry of its `configurations` array a `name`; the command as `runtimeExecutable` and `runtimeArgs`, or a Node script as `program` and `args`; and `port`, `cwd`, `env`, `autoPort` and `url`. The file may hold comments.
 - Heres connects to a server already running: the one `launch.json` names, or a local server whose process works in the worktree, found with `ProcessLookup`, which also tells two worktrees' servers apart. Only servers on this Mac count, and a port another folder's process holds is used only when the user picks it.
 - A site whose `package.json` has a `dev` or `build` script shows from its server, as does one without an `index.html` when a server is known. Another shows from its files. The folder menu switches either way. While no server runs, the view says why each named one can't be used, offers a sentence that asks the agent to start it, and shows the page once one runs.
-- A server runs the files as they are now, so its page shows for the uncommitted changes, and for the newest version while nothing has changed since, without a Before. Vite's and Next.js' pages update themselves, and Heres reloads others when the files change. Comments on it carry the page's address and the quote or element, without a file.
-- Past versions aren't built. Whenever a version is saved while the server runs and a window of the repository is open, with the Website view open or not, Heres takes screenshots of up to 10 pages: home, the pages viewed in the preview, and the changed pages whose address their file name gives. It follows no links. They're kept in Application Support by version within a size limit, so these sites get a visual history too. Screenshots the agent takes are a fallback.
+- A server runs the files as they are now, so its page shows for the uncommitted changes, and for the newest version while nothing has changed since, with the pictures of the version before as its Before. Vite's and Next.js' pages update themselves, and Heres reloads others when the files change. Comments on it carry the page's address and the quote or element, without a file.
+- Past versions aren't built. Whenever a version is saved while the server runs and a window of the repository is open, with the Website view open or not, Heres takes pictures of up to 10 pages: home, the changed pages whose address their file name gives, the pages viewed in the preview, and the site's other pages whose address their file name gives. It follows no links. They're kept in Application Support by the version's files, up to 500 MB per repository, so these sites get a visual history too. Screenshots the agent takes are a fallback.
 - Later, a Start Preview button runs the command `launch.json` names, after showing it, without a shell, on a free port. Heres stops it when the window closes and shows its output when it fails. An app opened from the Dock may lack the shell's PATH and not find `node`, and Heres doesn't install a project's dependencies.
 - A local web server beyond the scheme handler comes only when something needs one: opening the preview in a browser or on a phone over Wi-Fi, or a web feature the scheme can't serve.
 
@@ -216,7 +216,6 @@ Downloading and opening Heres needs neither a terminal nor Homebrew: the release
 
 - The modes' names. Names describing what the user sees (Preview, Source) contradict themselves once tools are mixed; names describing the work survive mixing.
 - Cowork's hooks and tools, in [Agents outside the Claude Code CLI](#agents-outside-the-claude-code-cli). With the plugin uploaded to the claude.ai account, a task in the cloud loads its skill and reaches Heres' tools on the Mac, but runs none of its hooks there. Untested: whether a task that runs on the Mac runs them, and whether `Heres.mcpb` alone serves Cowork's tools.
-- The screenshots' size limit.
 - Quick Look: its views are native, beside the web view, so whether they fit the one scroll, and comments on them take the whole file only.
 
 ## Order
@@ -246,8 +245,8 @@ A step is **To do** until its plan is written, **Planned** from then until every
 | 6.1 | [`shown-text`](../feature-plans/shown-text/summary.md) | The text the software shows: string literals in code, and translation files | Done ([#44](https://github.com/trenchrun/heres/pull/44)) |
 | 6.2 | [`version-notes`](../feature-plans/version-notes/summary.md) | The agent's screenshots and examples in notes kept with versions, and the agent-side tool asking for them | Done ([#46](https://github.com/trenchrun/heres/pull/46)) |
 | 6.3 | [`dropped-screenshots`](../feature-plans/dropped-screenshots/summary.md) | Screenshots the user drops onto comments, with a rectangle marked | Done ([#47](https://github.com/trenchrun/heres/pull/47)) |
-| 7.1 | [`server-previews`](../feature-plans/server-previews/summary.md) | Live previews from running servers, and comments on them | Planned |
-| 7.2 | `site-screenshots` | Screenshots of each version's pages, for sites that need a server | To do |
+| 7.1 | [`server-previews`](../feature-plans/server-previews/summary.md) | Live previews from running servers, and comments on them | Done ([#48](https://github.com/trenchrun/heres/pull/48)) |
+| 7.2 | [`site-screenshots`](../feature-plans/site-screenshots/summary.md) | Pictures of each version's pages, for sites that need a server | Planned |
 | 8 | `draft-status` | Draft status in plain words, only in a draft or part of your site, the setup message for cloud sessions, and replies from cloud sessions by commit trailer | To do |
 | 9 | `mailbox-relay` | The mailbox relay, which carries comments to cloud sessions and later serves Heres Mobile | To do |
 | 10 | `start-preview` | Start Preview, from `launch.json` | To do |

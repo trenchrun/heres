@@ -12,6 +12,7 @@ public enum BridgeRequest: Sendable, Equatable {
     case switchBranch(SwitchRequest), createBranch(name: RefName, start: CommitHash), mode, setTool(String, on: Bool)
     case keptVersions, setKeptVersions(on: Bool), versionNotes(VersionNotesRequest)
     case preview(PreviewRequest), previewCommand(PreviewCommand), chooseSiteFolder, previewPinMode(Bool), previewPins(PreviewPinsRequest), servers
+    case sitePictures(CommitHash), takeSitePicture(CommitHash, origin: ServerOrigin, address: String), keepSitePicture(id: String)
     case screenshot(ScreenshotRequest), discardScreenshots([String]), copyScreenshots([String])
     case importPicture(Data), choosePicture, markPicture(path: String, rect: PictureRect)
     case getBack(GetBackRequest, label: String), undoGetBack(id: String), saveCopy(commit: CommitHash, file: RepoPath?, name: String), revealSaved(id: String)
@@ -33,6 +34,8 @@ public enum BridgeRequest: Sendable, Equatable {
     public static let cleanUpBranchesLimit = 1_000
     /// The most paths an `entries` request reads.
     public static let entriesPathsLimit = 8
+    /// The most folders a `siteFiles` request lists.
+    public static let siteFilesFoldersLimit = 4
     /// The most names a `mentions` request searches for.
     public static let mentionsNamesLimit = 100
     /// The most UTF-8 bytes a `mentions` name has.
@@ -96,7 +99,10 @@ public enum BridgeRequest: Sendable, Equatable {
             return .pdfPage(at: at, path: path, page: page, width: width)
         case "entries":
             try params.rejectingUnknownKeys(["hash", "paths"])
-            return .git(.entries(at: try params.isPresent("hash") ? params.hash("hash") : nil, paths: try params.paths("paths")))
+            return .git(.entries(at: try params.isPresent("hash") ? params.hash("hash") : nil, paths: try params.paths("paths", limit: entriesPathsLimit)))
+        case "siteFiles":
+            try params.rejectingUnknownKeys(["hash", "folders"])
+            return .git(.siteFiles(at: try params.hash("hash"), folders: try params.paths("folders", limit: siteFilesFoldersLimit)))
         case "mentions":
             try params.rejectingUnknownKeys(["hash", "root", "names"])
             return .git(.mentions(
@@ -209,6 +215,15 @@ public enum BridgeRequest: Sendable, Equatable {
         case "servers":
             try params.rejectingUnknownKeys([])
             return .servers
+        case "sitePictures":
+            try params.rejectingUnknownKeys(["hash"])
+            return .sitePictures(try params.hash("hash"))
+        case "takeSitePicture":
+            try params.rejectingUnknownKeys(["hash", "origin", "address"])
+            return .takeSitePicture(try params.fullLengthHash("hash"), origin: try params.origin("origin"), address: try params.address("address"))
+        case "keepSitePicture":
+            try params.rejectingUnknownKeys(["id"])
+            return .keepSitePicture(id: try params.string("id"))
         case "previewPinMode":
             try params.rejectingUnknownKeys(["on"])
             return .previewPinMode(try params.bool("on"))
@@ -488,15 +503,25 @@ public enum PreviewCommand: String, Sendable {
     case back, forward, reload
 }
 
-/// What a preview side shows: a version's files, or a server running on this Mac.
+/// What a preview side shows: a version's files, a server running on this Mac, or a version's pictures.
 public enum PreviewSite: Sendable, Hashable {
-    case files(SiteLocation), server(ServerOrigin)
+    case files(SiteLocation), server(ServerOrigin), pictures(CommitHash)
+
+    /// The scheme of pictures' URLs, whose host is their version's full hash.
+    public static let pictureScheme = "heres-picture"
+
+    /// The pictures a host names; throws `invalidRequest` naming `url` for anything but a full commit hash.
+    public init(pictureHost host: String) throws(GitError) {
+        guard [40, 64].contains(host.utf8.count), let hash = try? CommitHash(host) else { throw OpenTarget.fullHash("url") }
+        self = .pictures(hash)
+    }
 
     /// The start of its pages' URLs, before their address.
     public var origin: String {
         switch self {
         case .files(let location): SiteLocation.scheme + "://" + location.host
         case .server(let origin): origin.description
+        case .pictures(let version): Self.pictureScheme + "://" + version.value
         }
     }
 }
@@ -707,10 +732,10 @@ struct Params {
         return hashes
     }
 
-    /// 1 to 8 repository paths, a bad one named by its index.
-    func paths(_ name: String) throws(GitError) -> [RepoPath] {
+    /// 1 to `limit` repository paths, a bad one named by its index.
+    func paths(_ name: String, limit: Int) throws(GitError) -> [RepoPath] {
         var paths: [RepoPath] = []
-        for (field, raw) in try strings(name, limit: BridgeRequest.entriesPathsLimit, of: "repository paths") {
+        for (field, raw) in try strings(name, limit: limit, of: "repository paths") {
             paths.append(try Self.naming(field) { () throws(GitError) in try RepoPath(raw) })
         }
         return paths
@@ -797,21 +822,42 @@ struct Params {
         return number
     }
 
-    /// A version's or a local server's URL as its site and address, the address starting with `/` and at most 4,096 characters.
+    /// A preview site's URL as the site and the address, which starts with `/` and has at most 4,096 characters.
     func siteURL(_ name: String) throws(GitError) -> (PreviewSite, String) {
-        let raw = try string(name), prefix = SiteLocation.scheme + "://"
+        let raw = try string(name)
         guard let separator = raw.range(of: "://"), URL(string: raw) != nil else {
-            throw .invalidRequest(field: field(name), reason: "expected a \(prefix), http:// or https:// URL")
+            let reason = "expected a \(SiteLocation.scheme)://, \(PreviewSite.pictureScheme)://, http:// or https:// URL"
+            throw .invalidRequest(field: field(name), reason: reason)
         }
         let host = raw[separator.upperBound...].prefix { !"/?#".contains($0) }, address = String(raw[host.endIndex...])
         let site = try prefixingFields { () throws(GitError) -> PreviewSite in
-            raw.hasPrefix(prefix) ? .files(try SiteLocation(host: String(host))) : .server(try ServerOrigin(String(raw[..<host.endIndex])))
+            switch raw[..<separator.lowerBound] {
+            case SiteLocation.scheme: .files(try SiteLocation(host: String(host)))
+            case PreviewSite.pictureScheme: try PreviewSite(pictureHost: String(host))
+            default: .server(try ServerOrigin(String(raw[..<host.endIndex])))
+            }
         }
+        try checkAddress(address, name)
+        return (site, address)
+    }
+
+    func origin(_ name: String) throws(GitError) -> ServerOrigin {
+        let raw = try string(name)
+        return try Self.naming(field(name)) { () throws(GitError) in try ServerOrigin(raw) }
+    }
+
+    /// A page's address on its site: a path from `/`, with its query and fragment.
+    func address(_ name: String) throws(GitError) -> String {
+        let address = try string(name)
+        try checkAddress(address, name)
+        return address
+    }
+
+    private func checkAddress(_ address: String, _ name: String) throws(GitError) {
         guard address.hasPrefix("/") else { throw .invalidRequest(field: field(name), reason: "expected an address starting with /") }
         guard address.count <= BridgeRequest.previewAddressLimit else {
             throw .invalidRequest(field: field(name), reason: "has an address over 4,096 characters")
         }
-        return (site, address)
     }
 
     func optionalObject(_ name: String) throws(GitError) -> [String: JSONValue]? {

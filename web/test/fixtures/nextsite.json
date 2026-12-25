@@ -784,6 +784,112 @@
       }
     },
     {
+      "kind" : "siteFiles",
+      "params" : {
+        "folders" : [
+          "app",
+          "src/app",
+          "pages",
+          "src/pages"
+        ],
+        "hash" : "e91380fe38c6936845310bcb61df7de99f37423c"
+      },
+      "reply" : {
+        "data" : {
+          "files" : "app/(info)/about/page.tsx\u0000app/claims/[id]/page.tsx\u0000app/globals.css\u0000app/layout.tsx\u0000app/page.tsx\u0000app/pricing/page.tsx\u0000"
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "sitePictures",
+      "params" : {
+        "hash" : "9443c66d1b945df33c429a7add455dc59923cce4"
+      },
+      "reply" : {
+        "data" : {
+          "pictures" : [
+            {
+              "address" : "/",
+              "cut" : [
+
+              ],
+              "takenAt" : 1700003600
+            },
+            {
+              "address" : "/pricing",
+              "cut" : [
+
+              ],
+              "takenAt" : 1700003660
+            }
+          ]
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "sitePictures",
+      "params" : {
+        "hash" : "bc4d07a7494afc21683b6395b48a84fa00968a51"
+      },
+      "reply" : {
+        "data" : {
+          "pictures" : [
+            {
+              "address" : "/",
+              "cut" : [
+
+              ],
+              "takenAt" : 1700003720
+            },
+            {
+              "address" : "/about",
+              "cut" : [
+                390
+              ],
+              "takenAt" : 1700003840
+            },
+            {
+              "address" : "/pricing",
+              "cut" : [
+
+              ],
+              "takenAt" : 1700003780
+            }
+          ]
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "sitePictures",
+      "params" : {
+        "hash" : "e91380fe38c6936845310bcb61df7de99f37423c"
+      },
+      "reply" : {
+        "data" : {
+          "pictures" : [
+            {
+              "address" : "/",
+              "cut" : [
+
+              ],
+              "takenAt" : 1700003900
+            },
+            {
+              "address" : "/pricing",
+              "cut" : [
+
+              ],
+              "takenAt" : 1700003960
+            }
+          ]
+        },
+        "ok" : true
+      }
+    },
+    {
       "kind" : "tracks",
       "params" : {
 

@@ -16,6 +16,7 @@ import {
   siteSource,
   siteState,
 } from '../js/site-source.js';
+import { pictureSides } from '../js/site-pictures.js';
 import { parseLog } from '../js/parse.js';
 import { loadFixtures, recorded } from './helpers.js';
 
@@ -221,6 +222,42 @@ for (const [name, fields, expected] of [
 ]) {
   test(`the view shows ${name}`, () => {
     assert.deepEqual(siteState({ choice: automatic, root: null, built: false, lookup: looked([server()]), live: true, ...fields }), expected);
+  });
+}
+
+const kept = [{ address: '/', takenAt: 1_700_000_000, cut: [] }];
+const compared = { before: { hash: 'aaaa' }, after: { hash: 'bbbb' } };
+const picturesOf = (fields) => pictureSides({ live: false, sides: compared, before: [], after: [], ...fields });
+const both = { state: 'pictures', pictures: { before: { pictures: 'aaaa' }, after: { pictures: 'bbbb' } } };
+const web = { state: 'server', server: server() };
+
+for (const [name, fields, pictures, expected] of [
+  ['the live page of the newest version with pictures', {}, { before: kept, after: kept }, web],
+  ['the live page while only the earlier version has pictures', {}, { before: kept }, web],
+  ['an older version\'s pictures', { live: false }, { before: kept, after: kept }, both],
+  ['an older version\'s pictures alone', { live: false }, { after: kept },
+    { state: 'pictures', pictures: { before: null, after: { pictures: 'bbbb' } } }],
+  ['the newest version\'s pictures while no server runs', { lookup: looked(notRunning) }, { before: kept, after: kept }, both],
+  ['pictures while the servers are looked up', { lookup: null }, { before: kept, after: kept }, both],
+  ['pictures when the lookup failed', { lookup: { error: 'No reply.' } }, { before: kept, after: kept }, both],
+  ['pictures where only a server that stopped told of a site', { built: false, lookup: looked([]) }, { before: kept, after: kept }, both],
+  ['that an older version without pictures can\'t show', { live: false }, { before: kept }, { state: 'notLive' }],
+  ['that no server runs for a version without pictures', { lookup: looked(notRunning) }, { before: kept }, { state: 'noServer' }],
+  ['that no server runs for the working tree', { lookup: looked(notRunning) },
+    { sides: { ...compared, after: { hash: null } }, before: kept }, { state: 'noServer' }],
+  ['the lookup of a version without pictures', { lookup: null }, { before: kept }, { state: 'findingServer' }],
+  ['the lookup\'s failure for a version without pictures', { lookup: { error: 'No reply.' } }, { before: kept }, { state: 'error', message: 'No reply.' }],
+  ['that an older version can\'t show with Version pictures off', { live: false }, {}, { state: 'notLive' }],
+  ['a plain site\'s files, never pictures', { root: '', built: false, live: false }, { before: kept, after: kept }, { state: 'files' }],
+  ['a chosen folder\'s files, never pictures', { choice: { kind: 'folder', folder: 'docs' }, root: 'docs', live: false }, { before: kept, after: kept },
+    { state: 'files' }],
+  ['no site in a chosen folder without one, never pictures', { choice: { kind: 'folder', folder: 'docs' }, live: false }, { before: kept, after: kept },
+    { state: 'noSite' }],
+]) {
+  test(`with pictures kept, the view shows ${name}`, () => {
+    const site = { choice: automatic, root: null, built: true, lookup: looked([server()]), live: true, ...fields };
+
+    assert.deepEqual(siteState({ ...site, pictures: picturesOf(pictures) }), expected);
   });
 }
 

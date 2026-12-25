@@ -18,13 +18,13 @@ final class WorktreePage {
 
     /// Builds and loads an opened worktree's page, which fetches once loaded when `fetchOnOpen`; `onRefsChange` runs on each ref change and after a removal.
     init(
-        client: GitClient, selections: SelectionStore, agentStatus: AgentStatusStore, modes: ModeStore, keeper: VersionKeeper, fetchOnOpen: Bool,
-        onRefsChange: @escaping @MainActor () -> Void, showWorktree: @escaping @MainActor (String, WorktreeOpen?) async -> BridgeReply
+        client: GitClient, selections: SelectionStore, agentStatus: AgentStatusStore, modes: ModeStore, keeper: VersionKeeper, pictureTaker: SitePictureTaker,
+        fetchOnOpen: Bool, onRefsChange: @escaping @MainActor () -> Void, showWorktree: @escaping @MainActor (String, WorktreeOpen?) async -> BridgeReply
     ) {
         let repo = client.repo
         let bridge = Bridge(
-            client: client, selections: selections, agentStatus: agentStatus, modes: modes, keeper: keeper, fetchOnOpen: fetchOnOpen,
-            showWorktree: showWorktree, readWorktrees: onRefsChange
+            client: client, selections: selections, agentStatus: agentStatus, modes: modes, keeper: keeper, pictureTaker: pictureTaker,
+            fetchOnOpen: fetchOnOpen, showWorktree: showWorktree, readWorktrees: onRefsChange
         )
         key = RepoKey(root: repo.root)
         self.client = client
@@ -33,7 +33,8 @@ final class WorktreePage {
         webView = WebView.make(webRoot: Bundle.main.resourceURL!.appendingPathComponent("web", isDirectory: true), page: "index.html", handler: bridge)
         bridge.webView = webView
         preview = SitePreview(
-            client: client, page: webView, onEvent: { [weak bridge] event in bridge?.send(.preview(event)) },
+            client: client, pictures: PictureSchemeHandler(client: client, folder: SitePictures.folder(besides: SelectionSnapshot.fileURL)), page: webView,
+            onEvent: { [weak bridge] event in bridge?.send(.preview(event)) },
             onMark: { [weak bridge] side, message in bridge?.send(.previewMark(side, message)) }
         )
         bridge.preview = preview
@@ -49,7 +50,7 @@ final class WorktreePage {
                 bridge?.send(.refresh)
                 onRefsChange()
             },
-            onWorkingTreeChange: { [weak bridge] in bridge?.send(.workingTree) })
+            onWorkingTreeChange: { [weak bridge] in bridge?.filesChanged() })
         self.watcher = watcher
         servers = ServerFinder(client: client) { [weak watcher] in watcher?.otherWorktrees ?? [] }
         bridge.servers = servers

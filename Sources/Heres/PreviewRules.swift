@@ -1,7 +1,7 @@
 import Foundation
 import GitCore
 
-/// A `heres-site://` response: its status, headers and body.
+/// A `heres-site://` or `heres-picture://` response: its status, headers and body.
 struct SiteResponse: Equatable {
     let status: Int
     let headers: [String: String]
@@ -19,6 +19,26 @@ extension SiteResponse {
         return SiteResponse(status: status, headers: ["Content-Type": type, "Content-Length": String(body.count)], body: method == "HEAD" ? Data() : body)
     }
 
+    /// The response for a picture's page: both widths' images in one HTML page, or a page saying there's no picture.
+    static func picture(_ kept: (SitePicture, [Int: Data])?, address: String) -> SiteResponse {
+        let shown = escaped(address.removingPercentEncoding ?? address), title = "Picture of \(shown)"
+        let body = if let (_, images) = kept {
+            page(title: title, head: "<style>\(pictureStyle)</style>", body: images.sorted { $0.key > $1.key }.map { width, image in
+                "<img class=\"w\(width)\" alt=\"\(title)\" src=\"data:image/jpeg;base64,\(image.base64EncodedString())\">"
+            }.joined())
+        } else {
+            page(title: "No picture", head: "", body: "<p>Heres has no picture of \(shown) in this version.</p>")
+        }
+        let headers = ["Content-Type": html, "Content-Length": String(body.count), "Content-Security-Policy": picturePolicy]
+        return SiteResponse(status: kept == nil ? 404 : 200, headers: headers, body: body)
+    }
+
+    private static let picturePolicy = "default-src 'none'; img-src data:; style-src 'unsafe-inline'"
+    // the page's width picks the image, which fills it so its height is the page's own
+    private static let pictureStyle = """
+        body { margin: 0; background: #fff; } img { display: block; width: 100%; -webkit-user-drag: none; -webkit-user-select: none; }
+        .w390 { display: none; } @media (max-width: 600px) { .w390 { display: block; } .w1280 { display: none; } }
+        """
     private static let html = "text/html; charset=utf-8", plain = "text/plain; charset=utf-8"
 
     private static func content(_ result: Result<SiteFile, GitError>?, address: String) -> (Int, String, Data) {
@@ -55,6 +75,21 @@ extension SiteResponse {
     }
 }
 
+/// Which `heres-picture://` requests are answered, and the addresses a page's picture may be kept under.
+enum PictureRequest {
+    /// Whether a request is answered: its main document is a picture's page. A server's page can't read versions' pictures.
+    static func isServed(to mainDocument: URL?) -> Bool {
+        mainDocument?.scheme?.lowercased() == PreviewSite.pictureScheme
+    }
+
+    /// A URL's address without its fragment, then the page's other form, with or without the slash that ends its path.
+    static func addresses(of url: URL) -> [String] {
+        let address = PreviewAddress.withoutFragment(PreviewAddress.of(url)), path = String(address.prefix { $0 != "?" })
+        guard path != "/" else { return [address] }
+        return [address, (path.hasSuffix("/") ? String(path.dropLast()) : path + "/") + address.dropFirst(path.count)]
+    }
+}
+
 /// The scheme tasks started and not yet answered or stopped.
 struct TaskLedger {
     private var running: Set<ObjectIdentifier> = []
@@ -87,12 +122,17 @@ enum PreviewGeometry {
 }
 
 extension PreviewSite {
-    /// The site a URL belongs to; nil for one that is neither a version's page nor on a server on this Mac.
+    /// The site a URL belongs to; nil for one that is neither a version's page or picture nor on a server on this Mac.
     init?(_ url: URL) {
-        if url.scheme?.lowercased() == SiteLocation.scheme {
-            guard let location = try? SiteLocation(host: url.host?.lowercased() ?? "") else { return nil }
+        let host = url.host?.lowercased() ?? ""
+        switch url.scheme?.lowercased() {
+        case SiteLocation.scheme:
+            guard let location = try? SiteLocation(host: host) else { return nil }
             self = .files(location)
-        } else {
+        case PreviewSite.pictureScheme:
+            guard let pictures = try? PreviewSite(pictureHost: host) else { return nil }
+            self = pictures
+        default:
             let text = url.absoluteString
             guard let separator = text.range(of: "://") else { return nil }
             let authority = text[separator.upperBound...].prefix { !"/?#".contains($0) }
@@ -101,19 +141,42 @@ extension PreviewSite {
         }
     }
 
-    /// Whether a URL is in this site: the same version's files, or the server's port at any address of this Mac.
+    /// Whether a URL is in this site: the same version's files or pictures, or the server's port at any address of this Mac.
     func holds(_ url: URL) -> Bool {
         switch (self, PreviewSite(url)) {
         case (.files(let own), .files(let other)?): own == other
         case (.server(let own), .server(let other)?): own.port == other.port
+        case (.pictures(let own), .pictures(let other)?): own == other
         default: false
         }
     }
 
-    /// The site of a side showing this one once it's at a page of its history: any version's files, or this server; nil for a page it doesn't go to.
+    /// The site of a side showing this one once it's at a page of its history: any version's files, or pictures, or this server; else nil.
     func returning(to url: URL) -> PreviewSite? {
-        if case .files = self, case .files(let location)? = PreviewSite(url) { return .files(location) }
-        return holds(url) ? self : nil
+        switch (self, PreviewSite(url)) {
+        case (.files, .files(let location)?): .files(location)
+        case (.pictures, .pictures(let version)?): .pictures(version)
+        default: holds(url) ? self : nil
+        }
+    }
+
+    /// The address a side showing this site loads once the other side, showing `other`, reports one; nil when it doesn't follow it.
+    func address(following other: PreviewSite, to address: String) -> String? {
+        switch (self, other) {
+        case (.files, .files): address
+        case (.pictures, .pictures), (.pictures, .server): PreviewAddress.withoutFragment(address)
+        default: nil
+        }
+    }
+
+    /// Whether a side showing this site moves only as the other side does, which Back and Forward then leave to it: pictures beside a server's page.
+    func isLed(by other: PreviewSite?) -> Bool {
+        if case .pictures = self, case .server? = other { true } else { false }
+    }
+
+    /// Whether this site's pages have elements to pin.
+    var takesPins: Bool {
+        if case .pictures = self { false } else { true }
     }
 
     /// Whether a side showing this site accepts a host's certificate from any issuer: a server's side does on this Mac.
@@ -140,6 +203,8 @@ enum PreviewPolicy {
         let scheme = url.scheme?.lowercased() ?? ""
         let blank = url.absoluteString == "about:blank"
         let ownSite = site?.holds(url) ?? false
+        // a picture's page links to nothing
+        if case .pictures? = site { return target == .mainFrame && (ownSite || blank) ? .allow : .cancel }
         switch target {
         case .mainFrame where ownSite || blank:
             return .allow
@@ -168,6 +233,10 @@ enum PreviewAddress {
         guard let parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return "/" }
         let path = parts.percentEncodedPath.isEmpty ? "/" : parts.percentEncodedPath
         return path + (parts.percentEncodedQuery.map { "?" + $0 } ?? "") + (parts.percentEncodedFragment.map { "#" + $0 } ?? "")
+    }
+
+    static func withoutFragment(_ address: String) -> String {
+        String(address.prefix { $0 != "#" })
     }
 }
 
@@ -410,11 +479,11 @@ struct PreviewSync {
         states[side]?.isLoaded = false
     }
 
-    /// A side reported an address: the address the other side should load, or nil.
-    mutating func reported(_ side: PreviewSide, address: String) -> String? {
+    /// A side reported an address: the one the other side should load, or nil; `follow` gives the one it follows to, nil when it doesn't.
+    mutating func reported(_ side: PreviewSide, address: String, follow: (String) -> String? = { $0 }) -> String? {
         states[side]?.current = address
         states[side]?.pending = nil
-        guard let other = states[side.other], other.current != address, other.pending != address else { return nil }
+        guard let address = follow(address), let other = states[side.other], other.current != address, other.pending != address else { return nil }
         requested(side.other, address: address)
         return address
     }

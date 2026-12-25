@@ -9,6 +9,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private static let settingsFile = AgentSettings.fileURL(besides: SelectionSnapshot.fileURL)
     private static let screenshotsFolder = Screenshots.folder(besides: SelectionSnapshot.fileURL)
     private static let versionNotesFolder = VersionNotes.folder(besides: SelectionSnapshot.fileURL)
+    private static let sitePicturesFolder = SitePictures.folder(besides: SelectionSnapshot.fileURL)
     private static let teamID = UpdateChecker.runningTeamID()
 
     private var windows: [RepoKey: RepoWindowController] = [:]
@@ -20,10 +21,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let modes = ModeStore(fileURL: ModeSettings.fileURL(besides: SelectionSnapshot.fileURL))
     private var versionNotesWatcher: VersionNotesWatcher?
     private lazy var keeper = VersionKeeper(
-        keptFile: KeptFolders.fileURL(besides: SelectionSnapshot.fileURL), histories: FolderHistory.folderURL,
+        keptFile: KeptFolders.fileURL(besides: SelectionSnapshot.fileURL), histories: FolderHistory.folderURL, pictures: AppDelegate.sitePicturesFolder,
         runner: { () throws(GitError) -> GitRunner in GitRunner(git: try GitLocator.find(), environment: ProcessInfo.processInfo.environment) },
         isWorking: { [agentStatus] in agentStatus.isWorking(worktree: $0) }, clock: ContinuousClock(), now: Date.init, calendar: .autoupdatingCurrent
     )
+    private let pictureTaker = SitePictureTaker()
     private let gitTools = GitToolsInstaller()
     private lazy var settingsBridge = SettingsBridge(fileURL: Self.settingsFile, skills: skills, agentStatus: agentStatus, modes: modes, setup: setupServices())
     private lazy var settingsWindow = SettingsWindowController(bridge: settingsBridge)
@@ -472,7 +474,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } else {
             let controller = RepoWindowController(
                 client: client, selections: selections, agentStatus: agentStatus, modes: modes, keeper: keeper,
-                showRepository: { [weak self] repository in _ = self?.show(repository, background: false) }
+                pictureTaker: pictureTaker, showRepository: { [weak self] repository in _ = self?.show(repository, background: false) }
             ) { [weak self] key in
                 self?.windows[key] = nil
             }

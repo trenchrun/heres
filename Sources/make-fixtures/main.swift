@@ -82,15 +82,17 @@ final class Recorder {
     private let root: String
     private let paths: [(real: String, recorded: String)]
     private let versionNotes: URL?
+    private let sitePictures: URL?
     private var entries: [String: Entry] = [:]
     private(set) var failures: [String] = []
     /// The fingerprints of the pages whose drawing is recorded.
     var drawnPages: Set<String> = []
 
-    /// Records from a client at `root`, `/fixtures/<name>` by default, mapping the real folder paths in `paths`, and kept notes from `versionNotes`.
-    init(client: GitClient, name: String, root: String? = nil, paths: [String: String] = [:], versionNotes: URL? = nil) {
+    /// Records from a client at `root`, `/fixtures/<name>` by default, mapping the real folder paths in `paths`, with the stores given.
+    init(client: GitClient, name: String, root: String? = nil, paths: [String: String] = [:], versionNotes: URL? = nil, sitePictures: URL? = nil) {
         self.client = client
         self.versionNotes = versionNotes
+        self.sitePictures = sitePictures
         self.pdfs = PDFReader(client: client)
         self.name = name
         self.root = root ?? "/fixtures/\(name)"
@@ -125,10 +127,14 @@ final class Recorder {
         case .versionNotes(let notesRequest):
             guard let versionNotes else { throw ToolError(description: "\(kind) reads a version notes store, which this recording has none of.") }
             reply = recordingPaths(inData: BridgeReply.versionNotes(notesRequest, commonDir: client.repo.commonDir, in: versionNotes))
+        case .sitePictures(let hash):
+            guard let sitePictures else { throw ToolError(description: "\(kind) reads a site pictures store, which this recording has none of.") }
+            let tree = try await client.tree(of: hash)
+            reply = .sitePictures(try SitePictures.pictures(tree: tree, commonDir: client.repo.commonDir, in: sitePictures))
         case .prefs, .setPrefs, .copyText, .takeNavigation, .showWorktree, .setSelection, .sendSelection, .setReview, .sendReview, .takeReplies, .contextMenu,
              .revealInFinder, .link, .agentStatus, .takeAutoFetch, .mode, .setTool, .preview, .previewCommand, .chooseSiteFolder, .screenshot,
              .discardScreenshots, .copyScreenshots, .importPicture, .choosePicture, .markPicture, .previewPinMode, .previewPins, .revealSaved,
-             .keptVersions, .setKeptVersions, .servers:
+             .keptVersions, .setKeptVersions, .servers, .takeSitePicture, .keepSitePicture:
             throw ToolError(description: "\(kind) is answered by the bridge itself and isn't recorded.")
         case .activity:
             throw ToolError(description: "activity depends on when it's read and isn't recorded; the mock answers it from ?activity.")
@@ -651,24 +657,36 @@ func recordData() async throws {
     print("Wrote \(notesFile.path)")
 }
 
-/// Records the Next.js site repo's history and uncommitted changes, with the preview's site reads and `package.json`'s contents, into the committed fixtures.
+/// Records the Next.js site repo's history and uncommitted changes, with the preview's site reads, `package.json`'s contents, kept
+/// pictures of each version's pages and the newest version's page files, into the committed fixtures.
 @MainActor
 func recordNextSite() async throws {
     let repo = try NextSiteRepo.make()
-    defer { try? repo.remove() }
+    let store = FileManager.default.temporaryDirectory.appendingPathComponent("heres-pictures-\(UUID().uuidString)", isDirectory: true)
+    defer {
+        try? repo.remove()
+        try? FileManager.default.removeItem(at: store)
+    }
     let client = try await isolatedClient(repo)
     let root = URL(fileURLWithPath: client.repo.root)
-    let recorder = Recorder(client: client, name: "nextsite", paths: [root.path: "/fixtures/nextsite", root.deletingLastPathComponent().path: "/fixtures"])
+    let paths = [root.path: "/fixtures/nextsite", root.deletingLastPathComponent().path: "/fixtures"]
+    let recorder = Recorder(client: client, name: "nextsite", paths: paths, sitePictures: store)
     let package = JSONValue.string("package.json")
 
     try await recorder.record("repoInfo")
     try await recorder.record("refs")
     try await recorder.record("tracks")
     for full in [false, true] { try await recorder.record("worktrees", ["full": .bool(full)]) }
-    for commit in try commits(try await recorder.record("log", ["scope": .string("all")])) {
+    let all = try commits(try await recorder.record("log", ["scope": .string("all")]))
+    try await keepNextSitePictures(in: store, client: client, commits: all)
+    for commit in all {
         try await recordCommit(commit, with: recorder)
         try await recordSiteReads(of: commit, with: recorder)
         try await recorder.record("content", ["hash": .string(commit.hash), "path": package])
+        try await recorder.record("sitePictures", ["hash": .string(commit.hash)])
+    }
+    if let newest = all.first {
+        try await recorder.record("siteFiles", ["hash": .string(newest.hash), "folders": .array(nextPageFolders.map(JSONValue.string))])
     }
     try await recordUncommitted(with: recorder)
     try await recordUncommittedSiteReads(with: recorder)
@@ -682,6 +700,31 @@ func recordNextSite() async throws {
     let file = webRoot.appendingPathComponent("test/fixtures/nextsite.json")
     try recorder.write(to: file)
     print("Wrote \(file.path)")
+}
+
+// the folders `pageFolders` in web/js/site-routes.js gives a Next.js project at the top level, in its order
+let nextPageFolders = ["app", "src/app", "pages", "src/pages"]
+
+/// Keeps blank pictures of the pages of the Next.js site's versions in `store`, a minute apart from an hour after its first commit.
+func keepNextSitePictures(in store: URL, client: GitClient, commits: [(hash: String, parents: [String], subject: String)]) async throws {
+    let pages: [(subject: String, addresses: [String], cut: [String: [Int]])] = [
+        ("Start the site", ["/", "/pricing"], [:]),
+        ("Add an about page", ["/", "/pricing", "/about"], ["/about": [390]]),
+        ("Clearer prices", ["/", "/pricing"], [:]),
+    ]
+    let images = try Dictionary(uniqueKeysWithValues: SitePictures.widths.map { ($0, try drawnPage(width: $0)) })
+    var takenAt = Date(timeIntervalSince1970: 1_700_000_000 + 60 * 60)
+    for (subject, addresses, cut) in pages {
+        guard let commit = commits.first(where: { $0.subject == subject }) else {
+            throw ToolError(description: "The Next.js site's log has no commit \"\(subject)\".")
+        }
+        let hash = try CommitHash(commit.hash), tree = try await client.tree(of: hash)
+        for address in addresses {
+            let picture = SitePicture(version: hash, address: address, takenAt: takenAt, cut: cut[address] ?? [])
+            try SitePictures.keep(picture, images: images, tree: tree, commonDir: client.repo.commonDir, in: store)
+            takenAt += 60
+        }
+    }
 }
 
 /// Records the office repo's history and uncommitted changes, with its Word documents' and decks' contents, into the committed fixtures.
@@ -866,12 +909,31 @@ func drawnScreen(header: (Double, Double, Double), button: (Double, Double, Doub
     fill((1, 1, 1), 135, 741, 120, 14)
 
     guard let image = context.makeImage() else { throw ToolError(description: "A screenshot couldn't be drawn.") }
+    return try encoded(image, as: .png)
+}
+
+/// A JPEG of a blank page of a width, 100 px high.
+func drawnPage(width: Int) throws -> Data {
+    guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+          let context = CGContext(
+              data: nil, width: width, height: 100, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+          )
+    else {
+        throw ToolError(description: "A drawing context for a page couldn't be made.")
+    }
+    context.setFillColor(red: 1, green: 1, blue: 1, alpha: 1)
+    context.fill(CGRect(x: 0, y: 0, width: width, height: 100))
+    guard let image = context.makeImage() else { throw ToolError(description: "A page couldn't be drawn.") }
+    return try encoded(image, as: .jpeg)
+}
+
+func encoded(_ image: CGImage, as type: UTType) throws -> Data {
     let data = NSMutableData()
-    guard let destination = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil) else {
-        throw ToolError(description: "A PNG encoder couldn't be made.")
+    guard let destination = CGImageDestinationCreateWithData(data, type.identifier as CFString, 1, nil) else {
+        throw ToolError(description: "An encoder for \(type.identifier) couldn't be made.")
     }
     CGImageDestinationAddImage(destination, image, nil)
-    guard CGImageDestinationFinalize(destination) else { throw ToolError(description: "A screenshot couldn't be encoded as a PNG.") }
+    guard CGImageDestinationFinalize(destination) else { throw ToolError(description: "An image couldn't be encoded as \(type.identifier).") }
     return data as Data
 }
 
