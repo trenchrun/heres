@@ -280,6 +280,8 @@ function setupAction(id) {
       await bridge.request('addToClaudeApp');
       claudeAppOpened = true;
     });
+  } else if (id === 'copyCloudSetup') {
+    copy(id, 'cloud', setup.cloud.message);
   }
 }
 

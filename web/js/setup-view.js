@@ -1,4 +1,4 @@
-/** The Setup section: a row per check with its title, status, a switch, detail, a command to copy, its actions and the last failure. */
+/** The Setup section: a row per check with its title, a status, a switch, detail, a command to copy, its actions and the last failure. */
 
 const TITLE = 'Setup';
 
@@ -25,7 +25,8 @@ export function createSetupSection({ onAction, onCopy, onToggle, title: heading 
     const parts = element('section', 'setup-row');
     parts.dataset.row = row.id;
     const head = element('div', 'setup-head');
-    head.append(element('span', 'setup-title', row.title), element('span', 'setup-status', row.status));
+    head.append(element('span', 'setup-title', row.title));
+    if (row.status !== null) head.append(element('span', 'setup-status', row.status));
     parts.append(head);
     if (row.toggle !== null) parts.append(createSwitch(row.toggle, onToggle));
     parts.append(...row.detail.map((text) => element('p', 'setup-detail', text)));

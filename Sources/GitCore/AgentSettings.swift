@@ -153,6 +153,8 @@ public enum AgentCosts {
     public static let sessionInstruction = 600
     /// The most characters of Version notes' session instruction.
     public static let versionNotesInstruction = 700
+    /// The most characters of the section a cloud session adds to a repository's `CLAUDE.md`, which every session there loads.
+    public static let cloudSection = 600
     /// The most characters of `keep_notes`' definition, as `tools/list` encodes it.
     public static let keepNotesTool = 2_000
     /// The most characters of each review sentence of Task commits and Plain replies.

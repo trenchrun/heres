@@ -466,6 +466,7 @@ private struct ReplyFailure: Error {
             "location": .string("stable"), "helpers": .string(folders.app.appendingPathComponent("Contents/Helpers").path),
             "updates": .object(["automatic": .bool(true), "version": .string("0.5.0"), "eligibility": .string("canInstall")]),
             "claudeApp": .object(["state": .string("notInstalled")]),
+            "cloud": .object(["message": .string(CloudSetup.message), "tokens": .number(150)]),
         ])
     }
 

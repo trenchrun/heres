@@ -1431,15 +1431,22 @@ test('mock defaultMode sets the modes reply\'s default mode', async () => {
 });
 
 test('mock setup answers found git where Heres stays, with the app\'s helpers', async () => {
-  const reply = await settingsBridge().request('setup');
+  const { cloud, ...reply } = parseSetupReply(await settingsBridge().request('setup'));
 
-  assert.deepEqual(parseSetupReply(reply), {
+  assert.deepEqual(reply, {
     git: { state: 'found', path: '/usr/bin/git' },
     location: 'stable',
     helpers: '/Applications/Heres.app/Contents/Helpers',
     updates: { automatic: true, version: '1.0.0', eligibility: 'canInstall' },
     claudeApp: { state: 'ready' },
   });
+});
+
+test('mock setup answers the message for a cloud session, ending with its section in a block, and the section\'s cost', async () => {
+  const { cloud } = parseSetupReply(await settingsBridge().request('setup'));
+
+  assert.match(cloud.message, /^Add the section below to this repository's CLAUDE\.md, .*\n\n```markdown\n## Cloud sessions\n\n.*\n```$/);
+  assert.equal(cloud.tokens, 150);
 });
 
 test('mock updates sets the setup reply\'s eligibility', async () => {

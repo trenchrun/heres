@@ -5,10 +5,12 @@ import { parseClaudeStatus, parseSetupReply, setupRows, setupSteps, setupWindowT
 const HELPERS = '/Applications/Heres.app/Contents/Helpers';
 const TERMINAL = 'claude plugin install heres --marketplace trenchrun/heres';
 const PASTE = 'Please connect Claude Code to Heres.';
+const CLOUD = { message: 'Add the section below to CLAUDE.md.', tokens: 150 };
 
 function setupReply({ git = 'found', location = 'stable', eligibility = 'canInstall', automatic = true, claudeApp = 'ready' } = {}) {
   const updates = { automatic, version: '1.0.0', eligibility };
-  return { git: { state: git, path: git === 'found' ? '/usr/bin/git' : null }, location, helpers: HELPERS, updates, claudeApp: { state: claudeApp } };
+  const path = git === 'found' ? '/usr/bin/git' : null;
+  return { git: { state: git, path }, location, helpers: HELPERS, updates, claudeApp: { state: claudeApp }, cloud: CLOUD };
 }
 
 const CLAUDE_APP_STATES = ['notInstalled', 'elsewhere', 'ready'];
@@ -85,6 +87,16 @@ malformedSetup.push(
   ],
 );
 
+malformedSetup.push(
+  ['a reply without cloud', ({ cloud, ...data }) => data, /parseSetupReply: expected cloud to be an object, got undefined/],
+  ['a cloud message that isn\'t a string', (data) => ({ ...data, cloud: { ...CLOUD, message: null } }), /expected cloud.message to be a string, got null/],
+  [
+    'a cloud cost that isn\'t a whole number',
+    (data) => ({ ...data, cloud: { ...CLOUD, tokens: 1.5 } }),
+    /expected cloud.tokens to be a positive whole number, got 1.5/,
+  ],
+);
+
 for (const [name, change, error] of malformedSetup) {
   test(`parseSetupReply names the field of ${name}`, () => {
     assert.throws(() => parseSetupReply(change(setupReply())), error);
@@ -120,14 +132,16 @@ for (const [name, change, error] of malformedClaude) {
   });
 }
 
-test('the rows are git, Claude Code, the Claude app then Updates where Heres runs from a place that stays', () => {
+test('the rows are git, Claude Code, the Claude app, Claude in the cloud then Updates where Heres runs from a place that stays', () => {
   assert.deepEqual(rows().map((candidate) => [candidate.id, candidate.title]), [
     ['git', 'Git'],
     ['claude', 'Claude Code'],
     ['claudeApp', 'Claude app'],
+    ['cloud', 'Claude in the cloud'],
     ['updates', 'Updates'],
   ]);
-  assert.deepEqual(rows({ words: 'plainWords' }).map((candidate) => candidate.title), ['Folder history', 'Claude', 'Claude app', 'Updates']);
+  const plain = rows({ words: 'plainWords' }).map((candidate) => candidate.title);
+  assert.deepEqual(plain, ['Folder history', 'Claude', 'Claude app', 'Claude in the cloud', 'Updates']);
 });
 
 test('a translocated or read-only Heres adds the location row first, saying to move it to Applications', () => {
@@ -294,6 +308,41 @@ test('Add to Claude App… is disabled and says it opens Claude while it runs, a
   assert.equal(app.error, 'The Claude app isn\'t installed.');
 });
 
+test('the cloud row says where to paste the message, when it works and what it costs, in each vocabulary', () => {
+  const cloud = row('cloud');
+  const plain = row('cloud', { words: 'plainWords' });
+
+  assert.deepEqual(cloud.detail, [
+    'Paste this message into a cloud session, once per repository, to add a section to its CLAUDE.md. New sessions follow it once that branch is merged.',
+    'Costs about 150 tokens in every Claude Code session in that repository, for everyone who uses it.',
+  ]);
+  assert.deepEqual(plain.detail, [
+    'Paste this message into a cloud session, once per folder. Claude then saves a version after each task there, described in plain words. '
+      + 'It works for new sessions once that draft is combined into the main version.',
+    'Costs about 150 tokens in every Claude Code session in that folder, for everyone who uses it.',
+  ]);
+  for (const candidate of [cloud, plain]) {
+    assert.deepEqual([candidate.title, candidate.status, candidate.command], ['Claude in the cloud', null, null]);
+    assert.deepEqual(candidate.actions, [{ id: 'copyCloudSetup', label: 'Copy Setup Message', enabled: true }]);
+  }
+});
+
+test('the cloud row\'s cost follows the reply\'s tokens', () => {
+  const setup = { ...setupReply(), cloud: { ...CLOUD, tokens: 175 } };
+
+  assert.match(row('cloud', { setup }).detail[1], /^Costs about 175 tokens /);
+});
+
+test('Copy Setup Message says Copied while its copy is in flight, and a failed copy shows under its row alone', () => {
+  const copying = row('cloud', { busy: new Set(['copyCloudSetup']) });
+  const failed = rows({ errors: { cloud: 'The message couldn\'t be copied.' } });
+
+  assert.deepEqual(copying.actions, [{ id: 'copyCloudSetup', label: 'Copied', enabled: false }]);
+  assert.deepEqual(failed.filter((candidate) => candidate.error !== null).map((candidate) => [candidate.id, candidate.error]), [
+    ['cloud', 'The message couldn\'t be copied.'],
+  ]);
+});
+
 test('Updates where Heres can install shows the version, the switch, what it contacts and Check Now', () => {
   const updates = row('updates');
 
@@ -350,7 +399,7 @@ test('the update switch is disabled while its write is in flight, and Check Now 
 
   assert.deepEqual([writing.toggle.enabled, writing.actions[0].enabled], [false, true]);
   assert.deepEqual([checking.toggle.enabled, checking.actions[0]], [true, { id: 'checkForUpdates', label: 'Check Now', enabled: false }]);
-  assert.deepEqual(failed.map((candidate) => candidate.error), [null, null, null, 'The switch couldn\'t be saved.']);
+  assert.deepEqual(failed.map((candidate) => candidate.error), [null, null, null, null, 'The switch couldn\'t be saved.']);
 });
 
 test('the rows other than Updates have no switch', () => {
@@ -361,7 +410,8 @@ test('the rows other than Updates have no switch', () => {
     ['git', null],
     ['claude', null],
     ['claudeApp', null],
-    ['updates', all[4].toggle],
+    ['cloud', null],
+    ['updates', all[5].toggle],
   ]);
 });
 
@@ -538,6 +588,15 @@ test('the Claude Code step shows the Claude app row under Claude Code\'s, in eac
       assert.deepEqual(shown.map((candidate) => candidate.id), ['claude', 'claudeApp'], `${words} ${claudeApp}`);
       assert.deepEqual(shown[1], row('claudeApp', { setup: setupReply({ claudeApp }), words }), `${words} ${claudeApp}`);
     }
+  }
+});
+
+test('no step of the assistant shows the cloud row', () => {
+  const setup = setupReply({ git: 'missing', location: 'translocated' });
+  for (const words of ['gitTerms', 'plainWords']) {
+    const shown = steps({ defaultMode: null, setup, words }).flatMap((candidate) => candidate.content.filter((block) => block.kind === 'row'));
+
+    assert.deepEqual(shown.map((block) => block.row.id), ['location', 'git', 'claude', 'claudeApp'], words);
   }
 });
 

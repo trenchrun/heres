@@ -92,7 +92,9 @@ The `heres` plugin lets an agent cite history as links that open in Heres, walk 
 
 For the chat of Claude's desktop app, Add to Claude App… under Setup adds Heres' tools, and Claude reads your review when you tell it "Check my Heres comments". For any other agent, Copy as Message copies your review as a message to paste into its chat, and the footer copies its screenshots and pictures.
 
-[Claude Code](docs/claude-code.md) covers the plugin and the setup without it, [the Claude app](docs/mcp.md#the-claude-app) its extension, and any MCP client can use the same tools through the [MCP server](docs/mcp.md).
+For Claude Code's cloud sessions, Copy Setup Message under Setup copies a message to paste into one, once per repository: Claude then commits each task there in plain words, and its branch shows in Heres after a fetch. Paste a review copied as a message into the session, and its commits carry the replies back to your comments.
+
+[Claude Code](docs/claude-code.md) covers the plugin, the setup without it and cloud sessions, [the Claude app](docs/mcp.md#the-claude-app) its extension, and any MCP client can use the same tools through the [MCP server](docs/mcp.md).
 
 ## Privacy
 
@@ -101,7 +103,7 @@ Heres has no telemetry and no accounts. It contacts a remote only through git: w
 ## Documentation
 
 - [Usage](docs/cli.md): the `heres` command, the window, the worktree overview, notes and reviews.
-- [Claude Code](docs/claude-code.md): the plugin, its skills and hooks, agent status, and the setup without the plugin.
+- [Claude Code](docs/claude-code.md): the plugin, its skills and hooks, cloud sessions, agent status, and the setup without the plugin.
 - [MCP server](docs/mcp.md): `heres mcp`'s tools for any MCP client, and push notices.
 - [Agent commits](docs/agent-commits.md): the agents Heres recognizes, and adding your own.
 - [Settings](docs/settings.md): modes and their tools, and what Heres adds to an agent's context.

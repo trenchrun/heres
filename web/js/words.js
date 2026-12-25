@@ -846,6 +846,11 @@ export const WORDS = {
       addToClaudeApp: 'Add to Claude App…',
       openingClaude: 'Opening Claude…',
       claudeAppOpened: "Finish in Claude's window.",
+      cloudTitle: 'Claude in the cloud',
+      cloudDetail:
+        'Paste this message into a cloud session, once per repository, to add a section to its CLAUDE.md. New sessions follow it once that branch is merged.',
+      cloudCost: 'Costs about {tokens} tokens in every Claude Code session in that repository, for everyone who uses it.',
+      copyCloudSetup: 'Copy Setup Message',
       needsStableLocation: 'Connect needs Heres to run from Applications: see Where Heres runs from, above.',
       copy: 'Copy',
       copied: 'Copied',
@@ -1713,6 +1718,12 @@ export const WORDS = {
       addToClaudeApp: 'Add to Claude App…',
       openingClaude: 'Opening Claude…',
       claudeAppOpened: "Finish in Claude's window.",
+      cloudTitle: 'Claude in the cloud',
+      cloudDetail:
+        'Paste this message into a cloud session, once per folder. Claude then saves a version after each task there, described in plain words. '
+        + 'It works for new sessions once that draft is combined into the main version.',
+      cloudCost: 'Costs about {tokens} tokens in every Claude Code session in that folder, for everyone who uses it.',
+      copyCloudSetup: 'Copy Setup Message',
       needsStableLocation: 'Connecting needs Heres to run from Applications: see Where Heres runs from, above.',
       copy: 'Copy',
       copied: 'Copied',
