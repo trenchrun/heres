@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { createBridge, latest } from '../js/bridge.js';
 import { parseLog } from '../js/parse.js';
+import { newReplies, parseCommitReplies } from '../js/reply-lines.js';
 import { parsePictures } from '../js/site-pictures.js';
 import { parseServers } from '../js/site-source.js';
 import { parseClaudeStatus, parseSetupReply } from '../js/setup-model.js';
@@ -813,6 +814,17 @@ test('mock agent replies without editing the working tree when the set has no ed
   await nextEvent(bridge, 'replies');
 
   assert.deepEqual(events, ['replies']);
+});
+
+test('mock commitReplies answers comments 1 and 2 of the review whose code it is asked for, in one commit', async () => {
+  const commits = parseCommitReplies(await mockBridge('?mock&commitReplies').request('commitReplies', { code: 'a1b2', since: 1700000000 }));
+  const { batches, hashes } = newReplies(sentReview.review, commits, []);
+
+  assert.deepEqual([hashes.length, batches.map(({ replies }) => replies.map(({ comment, addressed }) => [comment, addressed]))], [1, [[[1, true], [2, true]]]]);
+});
+
+test('mock commitReplies finds no commit without ?commitReplies', async () => {
+  assert.deepEqual(await mockBridge().request('commitReplies', { code: 'a1b2', since: 1700000000 }), { log: '' });
 });
 
 const STATUS_NOW = Date.parse('2026-12-03T14:30:00Z');

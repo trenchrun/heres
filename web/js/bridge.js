@@ -196,6 +196,9 @@ const AGENT_REPLIES = [
   { text: 'Done: changed as asked.', addressed: true },
   { text: 'Left as is: this is intended.', addressed: false },
 ];
+// ?commitReplies' commit: its hash, and its reply lines' texts for comments 1 and 2
+const REPLY_COMMIT = 'c0'.repeat(20);
+const COMMIT_REPLIES = ['Made the heading friendlier', 'Shortened the text under it'];
 
 /** Returns a bridge to Swift inside the app, else one replaying fixtures when the URL has `?mock` or `?mock=<set>`. */
 export function createBridge(
@@ -411,6 +414,7 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay, connectD
       agentReplies = [];
       return { ok: true, data: { replies: taken } };
     }
+    if (kind === 'commitReplies') return { ok: true, data: { log: query.has('commitReplies') ? replyCommit(params.code, now()) : '' } };
     if (kind === 'showWorktree' && worktreeError) return failure('invalidRequest', WORKTREE_ERROR);
     if (kind === 'worktrees' && worktreesError) return failure('gitFailed', WORKTREES_ERROR);
     if (kind === 'setPrefs') prefs.merge(params);
@@ -453,6 +457,11 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay, connectD
     return reply;
   };
   return answer;
+}
+
+function replyCommit(code, time) {
+  const lines = COMMIT_REPLIES.map((text, index) => `Heres-Reply: ${code}-${index + 1} ${text}\n`);
+  return [REPLY_COMMIT, Math.floor(time / 1000), `Reword the top of the page\n\n${lines.join('')}`, ''].join('\0');
 }
 
 function unrecordedVersionNotes(kind, set, params) {

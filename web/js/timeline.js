@@ -5,6 +5,7 @@ import { draftName, draftWords } from './drafts.js';
 import { compareWith, versionSummary } from './kept-versions.js';
 import { folderName } from './labels.js';
 import { splitMessage } from './parse.js';
+import { replyLines } from './reply-lines.js';
 import { WORDS, fill } from './words.js';
 
 /** @typedef {import('./agents.js').Agent} Agent */
@@ -49,7 +50,7 @@ export function whoMadeIt(commit, agents, userEmail, words) {
   return commit.author;
 }
 
-/** A selected version's card: who made it with each agent's identity, when in full, its description, and the drafts but `main` and tags naming it. */
+/** A selected version's card: who made it with each agent's identity, when in full, its description, replies, and the drafts but `main` and tags naming it. */
 export function cardDetails({ commit, agents, labels, userEmail, main }, words) {
   const names = [];
   const tags = [];
@@ -62,7 +63,8 @@ export function cardDetails({ commit, agents, labels, userEmail, main }, words) 
     who: whoMadeIt({ author: commit.author, email: commit.authorEmail }, agents, userEmail, words),
     identities: agents.map(agentLine),
     when: FULL_DATE.format(commit.authorTime * 1000),
-    description: splitMessage(commit.message).body,
+    description: replyLines(splitMessage(commit.message).body).rest,
+    replies: replyLines(commit.message).lines.map(({ number, text }) => ({ number, text })),
     names,
     tags,
   };

@@ -652,7 +652,14 @@ export const WORDS = {
       loadFailed: "Your agent's notes couldn't be loaded: {error}",
       imageAlt: 'A picture from your agent',
     },
-    card: { who: 'By', when: 'Date', names: { one: 'Branch', other: 'Branches' }, tags: { one: 'Tag', other: 'Tags' } },
+    card: {
+      who: 'By',
+      when: 'Date',
+      names: { one: 'Branch', other: 'Branches' },
+      tags: { one: 'Tag', other: 'Tags' },
+      replies: 'Replies to review comments',
+      reply: 'Comment {number}: {text}',
+    },
     site: {
       toggle: 'Website',
       toggleTitle: "Preview the site before and after what's selected",
@@ -1500,7 +1507,14 @@ export const WORDS = {
       loadFailed: "Your agent's notes couldn't be loaded: {error}",
       imageAlt: 'A picture from your agent',
     },
-    card: { who: 'Made by', when: 'When', names: { one: 'Draft', other: 'Drafts' }, tags: { one: 'Tag', other: 'Tags' } },
+    card: {
+      who: 'Made by',
+      when: 'When',
+      names: { one: 'Draft', other: 'Drafts' },
+      tags: { one: 'Tag', other: 'Tags' },
+      replies: 'Replies to your comments',
+      reply: 'Comment {number}: {text}',
+    },
     site: {
       toggle: 'Website',
       toggleTitle: "Preview the website before and after what's selected",

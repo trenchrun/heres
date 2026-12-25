@@ -10,10 +10,18 @@ const FULL_HASH = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 const REPLY = /^heres-reply:\s*([0-9a-f]{4})-(\d{1,9})\s+(\S.*)$/is;
 const CONTINUATION = /^[ \t]+\S/;
 const MAX_TEXT = 2000;
+// how far the commits' clocks may be behind this Mac's
+const CLOCK_MARGIN = 24 * 60 * 60;
 
 /** The code a review's reply lines carry: the first 4 characters of its id, in lowercase. */
 export function reviewCode(id) {
   return id.slice(0, 4).toLowerCase();
+}
+
+/** The `commitReplies` params for a review whose first comment was numbered at `numberedAt`, in milliseconds; null when no sent comment lacks a reply. */
+export function repliesParams(review) {
+  if (!review?.comments.some((comment) => comment.number !== null && comment.reply === null)) return null;
+  return { code: reviewCode(review.id), since: Math.floor(review.numberedAt / 1000) - CLOCK_MARGIN };
 }
 
 /** Reads the `commitReplies` reply into its commits, in reply order; throws naming what was expected. */

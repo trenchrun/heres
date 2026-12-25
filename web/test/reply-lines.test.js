@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { applyReplies } from '../js/review.js';
-import { newReplies, parseCommitReplies, replyLines, reviewCode } from '../js/reply-lines.js';
+import { newReplies, parseCommitReplies, repliesParams, replyLines, reviewCode } from '../js/reply-lines.js';
 
 const A = 'a'.repeat(40);
 const B = 'b'.repeat(40);
@@ -123,4 +123,15 @@ test("newReplies passes on a number the review hasn't sent, which applyReplies l
   const { batches } = newReplies(review, [commit(A, 100, 'Heres-Reply: 1f3a-1 One', 'Heres-Reply: 1f3a-7 Seven')], []);
   const { applied, unknown, closed } = applyReplies(review, batches[0]);
   assert.deepEqual({ applied, unknown, closed }, { applied: [1], unknown: [7], closed: false });
+});
+
+test('repliesParams asks from a day before the first comment was numbered, while a sent comment has no reply', () => {
+  const [first, second] = review.comments;
+  const answered = { ...first, reply: { text: 'Done', addressed: true } };
+  const at = (comments) => repliesParams({ ...review, numberedAt: 1700000000999, comments });
+
+  assert.deepEqual(at([answered, second]), { code: '1f3a', since: 1699913600 });
+  assert.equal(at([answered]), null);
+  assert.equal(repliesParams({ ...review, comments: [{ ...first, number: null }] }), null);
+  assert.equal(repliesParams(null), null);
 });

@@ -621,6 +621,7 @@ test('cardDetails says You for a version by the user.email, when it was made in 
     identities: [],
     when: fullDate,
     description: '',
+    replies: [],
     names: [],
     tags: [],
   });
@@ -635,6 +636,7 @@ test('cardDetails names an agent\'s version by the agent, with each agent\'s mat
     identities: ['Codex (author: Codex <noreply@openai.com>)', 'Claude (co-author: Claude <noreply@anthropic.com>)'],
     when: fullDate,
     description: 'Shorter lines.\n\nAnd a list:\n- one',
+    replies: [],
     names: [],
     tags: [],
   });
@@ -642,6 +644,34 @@ test('cardDetails names an agent\'s version by the agent, with each agent\'s mat
 
 test('cardDetails names someone else\'s version by its author', () => {
   assert.equal(cardDetails({ commit: shown(), agents: [], labels: [], userEmail: 'ana@example.com', main: null }, plain).who, 'Sam Rivera');
+});
+
+const cardTexts = (message) => {
+  const { description, replies } = cardDetails({ commit: shown({ message }), agents: [], labels: [], userEmail: null, main: null }, plain);
+  return { description, replies };
+};
+
+test('cardDetails takes the reply lines out of the description, in the message\'s order whatever their review', () => {
+  const lines = ['Heres-Reply: 1f3a-3 Made the heading', '  friendlier', 'Heres-Reply: 2b4c-1 Shortened the sale text', 'Co-Authored-By: Claude <noreply@anthropic.com>'];
+
+  assert.deepEqual(cardTexts(`Reword the home page\n\nEasier to read.\n\n${lines.join('\n')}\n`), {
+    description: 'Easier to read.\n\nCo-Authored-By: Claude <noreply@anthropic.com>',
+    replies: [{ number: 3, text: 'Made the heading friendlier' }, { number: 1, text: 'Shortened the sale text' }],
+  });
+});
+
+test('cardDetails has no description for a body of reply lines alone', () => {
+  assert.deepEqual(cardTexts('Reword the home page\n\nHeres-Reply: 1f3a-3 Made the heading friendlier\n'), {
+    description: '',
+    replies: [{ number: 3, text: 'Made the heading friendlier' }],
+  });
+});
+
+test('cardDetails keeps the whole body when a reply line stands in the summary', () => {
+  assert.deepEqual(cardTexts('Heres-Reply: 1f3a-3 Made the heading friendlier\n\nEasier to read.\n\nOn phones too.'), {
+    description: 'Easier to read.\n\nOn phones too.',
+    replies: [{ number: 3, text: 'Made the heading friendlier' }],
+  });
 });
 
 test('cardDetails lists the drafts and tags naming the version, in the window\'s words, without the main track\'s branch or remote branches', () => {

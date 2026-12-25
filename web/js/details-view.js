@@ -234,7 +234,7 @@ export function createDetailsView(
 
   function cardCommit(commit, { labels, agents, userEmail, main }) {
     const texts = words.card;
-    const { who, identities, when, description, names, tags } = cardDetails({ commit, agents, labels, userEmail, main }, words);
+    const { who, identities, when, description, replies, names, tags } = cardDetails({ commit, agents, labels, userEmail, main }, words);
     const content = element('div', 'details-content');
     const meta = element('dl', 'details-meta');
     const made = element('dd', 'details-agents');
@@ -247,6 +247,12 @@ export function createDetailsView(
     meta.append(element('dt', '', texts.who), made, element('dt', '', texts.when), element('dd', '', when));
     content.append(meta);
     if (description !== '') content.append(element('div', 'details-body', description));
+    if (replies.length > 0) {
+      const block = element('div', 'details-replies');
+      block.append(element('div', 'details-replies-heading', texts.replies));
+      block.append(...replies.map((reply) => element('div', '', fill(texts.reply, reply))));
+      content.append(block);
+    }
     if (names.length + tags.length === 0) return content;
     const refs = element('dl', 'details-meta');
     for (const [list, kind, text] of [[names, 'local', texts.names], [tags, 'tag', texts.tags]]) {
