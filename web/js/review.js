@@ -12,9 +12,10 @@ import { fill } from './words.js';
 /** @typedef {{ key: number, number: number | null, commit?: string, uncommitted?: true, base?: string, file?: string,
                lines?: Lines, diffLines?: Line[], quote?: string, side?: 'old' | 'new', page?: string, element?: { path: string, html: string },
                sheet?: string, range?: string, values?: string[][], setting?: (string | number)[], cell?: number, cellId?: string,
-               paragraph?: number, pdfPage?: number, slide?: number, screenshot?: string, picture?: Picture, head?: string, text: string,
+               paragraph?: number, pdfPage?: number, slide?: number, screenshot?: string, picture?: Picture, head?: string, session?: string, text: string,
                reply: { text: string, addressed: boolean } | null }} Comment
-             file: absent on a page the site's server built; head: the HEAD an uncommitted comment was written on, kept by the page only */
+             file: absent on a page the site's server built; head: the HEAD an uncommitted comment was written on, kept by the page only;
+             session: the cloud session it was sent to */
 /** @typedef {{ id: string, comments: Comment[], nextKey: number }} Review */
 /** @typedef {{ state: 'inPlace' | 'moved', lines: Lines } | { state: 'outdated' } | { state: 'file' } | { state: 'page' } | { state: 'unknown' }} Located */
 /** @typedef {{ key: number | null, place: Comment, text: string, picture: Picture | null, written: string[], busy: 'adding' | 'saving' | null }} Editor
@@ -270,10 +271,10 @@ export function stepOrder(review) {
   return [...sentComments(review), ...drafts(review)].map((comment) => comment.key);
 }
 
-/** Numbers the drafts after the sent comments, in the order written, and returns the numbers given. */
-export function numberDrafts(review) {
+/** Numbers the drafts, or those among `keys`, after the sent comments, in the order written, and returns the numbers given. */
+export function numberDrafts(review, keys) {
   let next = Math.max(0, ...review.comments.map((comment) => comment.number ?? 0));
-  const numbers = new Map(drafts(review).map((comment) => [comment.key, ++next]));
+  const numbers = new Map(drafts(review).filter(({ key }) => keys?.includes(key) ?? true).map((comment) => [comment.key, ++next]));
   const comments = review.comments.map((comment) => (numbers.has(comment.key) ? { ...comment, number: numbers.get(comment.key) } : comment));
   return { review: { ...review, comments }, sent: [...numbers.values()] };
 }
@@ -306,6 +307,11 @@ export function screenshotPaths(comments) {
   return [...new Set(comments.flatMap(files))];
 }
 
+/** The comments not sent yet, in the order written. */
+export function drafts(review) {
+  return review.comments.filter((comment) => comment.number === null).sort((a, b) => a.key - b.key);
+}
+
 /** The comments closing would lose: the drafts, and a new comment while the editor holds work. */
 export function unsentCount(review, editor) {
   const count = review === null ? 0 : drafts(review).length;
@@ -336,8 +342,4 @@ function checkDraft(review, key) {
 
 function sentComments(review) {
   return review.comments.filter((comment) => comment.number !== null).sort((a, b) => a.number - b.number);
-}
-
-function drafts(review) {
-  return review.comments.filter((comment) => comment.number === null).sort((a, b) => a.key - b.key);
 }
