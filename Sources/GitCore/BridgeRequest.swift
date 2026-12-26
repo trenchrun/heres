@@ -9,6 +9,7 @@ public enum BridgeRequest: Sendable, Equatable {
     case link(commit: CommitHash, base: CommitHash?, file: RepoPath?, lines: LineRange?)
     case setSelection(SelectionReport), sendSelection(SelectionReport), action(RepoAction)
     case setReview(Review?, unsent: Int), sendReview(Review, sent: [Int], unsent: Int), takeReplies, agentStatus, activity, takeAutoFetch
+    case claudeCommand, sendToCloud(CloudSession, message: String), openCloudSession(CloudSession)
     case removeWorktree(WorktreeTarget, agentSession: Bool), cleanUp(CleanupRequest)
     case switchBranch(SwitchRequest), createBranch(name: RefName, start: CommitHash), mode, setTool(String, on: Bool)
     case keptVersions, setKeptVersions(on: Bool), versionNotes(VersionNotesRequest)
@@ -25,6 +26,8 @@ public enum BridgeRequest: Sendable, Equatable {
     public static let selectionLimit = 256 << 10
     /// The largest `setReview` and `sendReview` params, in bytes once encoded as JSON.
     public static let reviewLimit = 4 << 20
+    /// The most UTF-8 bytes a `sendToCloud` message has: 256 KiB.
+    public static let cloudMessageLimit = 256 << 10
     /// The most hashes the `log` request's `heads` takes.
     public static let logHeadsLimit = 1_000
     /// The most items a `contextMenu` request's menu holds, Copy items and separators included.
@@ -180,6 +183,18 @@ public enum BridgeRequest: Sendable, Equatable {
             let sent = try params.commentNumbers("sent")
             try Review.checkSent(sent, count: review.comments.count, field: "sent")
             return .sendReview(review, sent: sent, unsent: drafts)
+        case "claudeCommand":
+            try params.rejectingUnknownKeys([])
+            return .claudeCommand
+        case "sendToCloud":
+            try params.rejectingUnknownKeys(["session", "message"])
+            let session = try params.cloudSession("session"), message = try params.string("message")
+            if message.allSatisfy(\.isWhitespace) { throw .invalidRequest(field: "message", reason: "is blank") }
+            if message.utf8.count > cloudMessageLimit { throw .invalidRequest(field: "message", reason: "is over 256 KB") }
+            return .sendToCloud(session, message: message)
+        case "openCloudSession":
+            try params.rejectingUnknownKeys(["session"])
+            return .openCloudSession(try params.cloudSession("session"))
         case "takeReplies": return .takeReplies
         case "agentStatus": return .agentStatus
         case "activity":
@@ -649,6 +664,11 @@ struct Params {
     func reviewCode(_ name: String) throws(GitError) -> ReviewCode {
         let raw = try string(name)
         return try Self.naming(field(name)) { () throws(GitError) in try ReviewCode(raw) }
+    }
+
+    func cloudSession(_ name: String) throws(GitError) -> CloudSession {
+        let raw = try string(name)
+        return try Self.naming(field(name)) { () throws(GitError) in try CloudSession(raw) }
     }
 
     func folder(_ name: String) throws(GitError) -> String {

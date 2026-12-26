@@ -26,6 +26,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         isWorking: { [agentStatus] in agentStatus.isWorking(worktree: $0) }, clock: ContinuousClock(), now: Date.init, calendar: .autoupdatingCurrent
     )
     private let pictureTaker = SitePictureTaker()
+    private let claude = AppDelegate.claudeCommand()
     private let gitTools = GitToolsInstaller()
     private lazy var settingsBridge = SettingsBridge(fileURL: Self.settingsFile, skills: skills, agentStatus: agentStatus, modes: modes, setup: setupServices())
     private lazy var settingsWindow = SettingsWindowController(bridge: settingsBridge)
@@ -282,13 +283,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         window.show(reason: reason)
     }
 
+    private static func claudeCommand() -> ClaudeCommand {
+        let home = FileManager.default.homeDirectoryForCurrentUser, environment = ProcessInfo.processInfo.environment
+        let helpers = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers", isDirectory: true)
+        return ClaudeCommand(candidates: ClaudeCode.candidates(home: home)) {
+            ProcessClaudeRunner(executable: $0, helpers: helpers, home: home, environment: environment)
+        }
+    }
+
     private func setupServices() -> SetupServices {
-        let home = FileManager.default.homeDirectoryForCurrentUser, bundle = Bundle.main.bundleURL
-        let helpers = bundle.appendingPathComponent("Contents/Helpers", isDirectory: true), environment = ProcessInfo.processInfo.environment
-        return SetupServices(
-            gitCandidates: GitLocator.defaultCandidates, developerTools: .system, bundleURL: bundle, home: home,
-            claudeCandidates: ClaudeCode.candidates(home: home),
-            claudeRunner: { ProcessClaudeRunner(executable: $0, helpers: helpers, home: home, environment: environment) },
+        SetupServices(
+            gitCandidates: GitLocator.defaultCandidates, developerTools: .system, bundleURL: Bundle.main.bundleURL,
+            home: FileManager.default.homeDirectoryForCurrentUser, claudeCandidates: claude.candidates, claudeRunner: claude.runner,
             gitTools: gitTools, pasteboard: .general, openFolder: { [weak self] in self?.openDocument(nil) },
             confirm: { [modes] plan, window in await SettingsBridge.confirmConnect(plan, tools: modes.defaultTools, window: window) },
             updates: updates, checkForUpdates: { [weak self] in self?.checkForUpdates(nil) },
@@ -474,7 +480,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } else {
             let controller = RepoWindowController(
                 client: client, selections: selections, agentStatus: agentStatus, modes: modes, keeper: keeper,
-                pictureTaker: pictureTaker, showRepository: { [weak self] repository in _ = self?.show(repository, background: false) }
+                pictureTaker: pictureTaker, claude: claude, showRepository: { [weak self] repository in _ = self?.show(repository, background: false) }
             ) { [weak self] key in
                 self?.windows[key] = nil
             }

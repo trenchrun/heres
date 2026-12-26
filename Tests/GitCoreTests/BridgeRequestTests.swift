@@ -47,6 +47,7 @@ private func pinElement(path: String = "main > h1", html: String = "<h1>") -> JS
     .object(["path": .string(path), "html": .string(html)])
 }
 
+private let cloudSession = "session_01AbCdEfGhIjKlMnOpQrStUv"
 private let reviewID = "8F0C2D4E-1B2A-4C3D-9E8F-0A1B2C3D4E5F"
 
 private func codedComment(_ number: Int, file: JSONValue = .string("a.txt")) -> JSONValue {
@@ -804,6 +805,53 @@ private func noteImageParams(name: String) -> [String: JSONValue] {
         let params = ["review": reviewWithLine(String(repeating: "x", count: (4 << 20) - 1024)), "sent": .array([.number(1)]), "drafts": .number(0)]
 
         #expect(throws: Never.self) { try BridgeRequest.decode(kind: "sendReview", params: params) }
+    }
+
+    @Test func claudeCommandDecodesWithoutParamsAndRejectsOne() throws {
+        #expect(try BridgeRequest.decode(kind: "claudeCommand", params: [:]) == .claudeCommand)
+        #expect { try BridgeRequest.decode(kind: "claudeCommand", params: ["path": .string("/a")]) } throws: { invalidField($0) == "path" }
+    }
+
+    @Test func sendToCloudDecodesItsSessionAndMessage() throws {
+        let request = try BridgeRequest.decode(kind: "sendToCloud", params: ["session": .string(cloudSession), "message": .string("--fix\nthis ")])
+
+        #expect(request == .sendToCloud(try CloudSession(cloudSession), message: "--fix\nthis "))
+    }
+
+    @Test func sendToCloudTakes256KiBOfUTF8() throws {
+        let message = String(repeating: "é", count: 128 << 10)
+
+        let request = try BridgeRequest.decode(kind: "sendToCloud", params: ["session": .string(cloudSession), "message": .string(message)])
+
+        #expect(request == .sendToCloud(try CloudSession(cloudSession), message: message))
+    }
+
+    @Test(arguments: [
+        (["message": .string("x")], "session"),
+        (["session": .string("session_1"), "message": .string("x")], "session"),
+        (["session": .string("--help"), "message": .string("x")], "session"),
+        (["session": .string(cloudSession)], "message"),
+        (["session": .string(cloudSession), "message": .number(1)], "message"),
+        (["session": .string(cloudSession), "message": .string("")], "message"),
+        (["session": .string(cloudSession), "message": .string(" \n\t")], "message"),
+        (["session": .string(cloudSession), "message": .string(String(repeating: "é", count: 128 << 10) + "x")], "message"),
+        (["session": .string(cloudSession), "message": .string("x"), "model": .string("opus")], "model"),
+    ] as [([String: JSONValue], String)])
+    func sendToCloudRefusalsNameTheField(params: [String: JSONValue], field: String) {
+        #expect { try BridgeRequest.decode(kind: "sendToCloud", params: params) } throws: { invalidField($0) == field }
+    }
+
+    @Test func openCloudSessionDecodesItsSession() throws {
+        let request = try BridgeRequest.decode(kind: "openCloudSession", params: ["session": .string(cloudSession)])
+
+        #expect(request == .openCloudSession(try CloudSession(cloudSession)))
+    }
+
+    @Test(arguments: [
+        ([:], "session"), (["session": .string("https://example.com")], "session"), (["session": .string(cloudSession), "url": .string("x")], "url"),
+    ] as [([String: JSONValue], String)])
+    func openCloudSessionRefusalsNameTheField(params: [String: JSONValue], field: String) {
+        #expect { try BridgeRequest.decode(kind: "openCloudSession", params: params) } throws: { invalidField($0) == field }
     }
 
     @Test func takeRepliesDecodesIgnoringItsParams() throws {
