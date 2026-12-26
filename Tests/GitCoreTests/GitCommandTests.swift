@@ -43,6 +43,7 @@ private func readCommands() throws -> [GitCommand] {
         .treePaths(hash, paths: [try RepoPath("app"), try RepoPath("pages")]), .tree(of: hash),
         .statusSnapshot(path: nil), .statusSnapshot(path: try RepoPath("a.txt")), .newestVersion(of: RepoKey(root: "/work/a")), .versions,
         .defaultBranch, .workingBlobs([try RepoPath("a.txt")]), .uncommittedStatus(of: try RepoPath("a.txt")),
+        .commitReplies(code: try ReviewCode("1f3a"), since: 0, headResolves: true),
     ] + (try uncommittedDiffCommands())
 }
 
@@ -146,6 +147,7 @@ private func stashEntry() throws -> StashEntry {
             .candidateDiffs([hash], head: hash, paths: [try RepoPath("a.txt")]), .baseRefs, .upstreamTracks([try RefName("refs/heads/a")]), .headTimes([hash]),
             .branchTips, .mergedBranches(into: hash), .unmergedCount(tip: hash, base: hash),
             .tracks(nil), .headBranch, .leftBehindCount, .stashEntries, .workingBlobs([try RepoPath("a.txt")]),
+            .commitReplies(code: try ReviewCode("1f3a"), since: 0, headResolves: true),
         ] + (try actionCommands())
         #expect(commands.allSatisfy { $0.allowedExitCodes == [0] })
     }
@@ -617,6 +619,15 @@ private func stashEntry() throws -> StashEntry {
         #expect(GitCommand.commit(try CommitHash(commitA)).arguments == global + [
             "log", "--no-walk", "--format=%H%x00%P%x00%aN%x00%aE%x00%at%x00%cN%x00%cE%x00%ct%x00%B", "--end-of-options", commitA, "--",
         ])
+    }
+
+    @Test(arguments: [(true, ["HEAD"]), (false, [])])
+    func commitRepliesSearchTheMessagesOfTheBranchesAndAResolvingHEADSinceTheTimeForTheReviewsLines(headResolves: Bool, head: [String]) throws {
+        let command = GitCommand.commitReplies(code: try ReviewCode("1f3a"), since: 1_700_000_000, headResolves: headResolves)
+        #expect(command.arguments == global + [
+            "log", "-z", "-E", "-i", "--since=@1700000000 +0000", "--grep=^heres-reply:[[:space:]]*1f3a-", "--format=%H%x00%ct%x00%B",
+            "--branches", "--remotes",
+        ] + head + ["--"])
     }
 
     @Test func changesCompareTheParentWithTheCommit() throws {

@@ -156,7 +156,7 @@ test('entriesPaths stays within the 8 paths an entries request takes', () => {
 });
 
 test('parseEntries reads the website set\'s entries at a commit', () => {
-  const [hash] = commits.map((commit) => commit.hash);
+  const { hash } = commits.find((commit) => commit.subject === 'Add the dog breed list');
   const sizes = parseEntries(recorded(website, 'entries', { hash, paths: entriesPaths(null) }));
 
   assert.deepEqual([...sizes], [['index.html', 241]]);

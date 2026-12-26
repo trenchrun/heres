@@ -158,9 +158,13 @@ final class SettingsBridge: NSObject, WKScriptMessageHandlerWithReply {
             "automatic": .bool(setup.updates.checksAutomatically), "version": .string(setup.updates.current.description),
             "eligibility": .string(Self.name(setup.updates.eligibility)),
         ]
+        let cloud: [String: JSONValue] = [
+            "message": .string(CloudSetup.message), "tokens": .number(Double(AgentCosts.cloudSection / AgentCosts.charactersPerToken)),
+        ]
         return [
             "git": .object(git), "location": .string(AppLocation.check(bundleURL: setup.bundleURL).rawValue), "helpers": .string(helpers.path),
             "updates": .object(updates), "claudeApp": .object(["state": .string(claudeAppState(setup.findClaudeApp()).rawValue)]),
+            "cloud": .object(cloud),
         ]
     }
 

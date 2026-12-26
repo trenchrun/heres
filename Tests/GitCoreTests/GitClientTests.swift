@@ -923,6 +923,81 @@ import RepoBuilder
         ].map { $0 + "\u{0}" }.joined()])
     }
 
+    @Test func commitRepliesListTheCommitsHoldingTheReviewsLinesAnywhereInTheirMessagesNewestFirst() async throws {
+        let builder = try RepoBuilder()
+        defer { try? builder.remove() }
+        try builder.config("grep.patternType", "fixed")
+        let messages = [
+            "Among trailers\n\nHeres-Reply: 1f3a-1 One\nCo-Authored-By: A <a@example.com>\n",
+            "Above a blank line\n\nHeres-Reply: 1f3a-2 Two\n\nCo-Authored-By: A <a@example.com>\n",
+            "In lowercase, without a space\n\nheres-reply:1f3a-3 Three\n",
+        ]
+        let commits = try messages.map { try builder.commit($0, allowEmpty: true) }
+        try builder.commit("Another review's code\n\nHeres-Reply: 2b4c-1 Other\n", allowEmpty: true)
+        try builder.commit("Not at a line's start\n\nSee Heres-Reply: 1f3a-1 One\n", allowEmpty: true)
+        let client = try await GitClient.open(builder.root, runner: makeRunner(home: builder.directory))
+
+        let outputs = try await client.run(.commitReplies(code: ReviewCode("1f3a"), since: 0)).outputs
+
+        #expect(outputs == ["log": [
+            "\(commits[2])\u{0}1700000180\u{0}\(messages[2])\u{0}", "\(commits[1])\u{0}1700000120\u{0}\(messages[1])\u{0}",
+            "\(commits[0])\u{0}1700000060\u{0}\(messages[0])\u{0}",
+        ].joined()])
+    }
+
+    @Test func commitRepliesLeaveOutCommitsOlderThanTheTime() async throws {
+        let builder = try RepoBuilder()
+        defer { try? builder.remove() }
+        try builder.commit("Older\n\nHeres-Reply: 1f3a-1 One\n", allowEmpty: true)
+        let newer = try builder.commit("Newer\n\nHeres-Reply: 1f3a-1 Two\n", allowEmpty: true)
+        let client = try await GitClient.open(builder.root, runner: makeRunner(home: builder.directory))
+
+        let log = try await client.run(.commitReplies(code: ReviewCode("1f3a"), since: 1_700_000_120)).outputs["log"]
+
+        #expect(log.map(replyCommits) == [newer])
+    }
+
+    @Test func commitRepliesReadRemoteBranchesAndADetachedHEADButNotTagsOrHeresVersions() async throws {
+        let builder = try RepoBuilder()
+        defer { try? builder.remove() }
+        try builder.commit("Start", allowEmpty: true)
+        var commits: [String] = []
+        for (index, ref) in ["refs/remotes/origin/draft", "refs/tags/v1", "refs/heres/versions/7e3872bc71392013/x"].enumerated() {
+            try builder.checkout("main")
+            try builder.checkout("--detach")
+            commits.append(try builder.commit("On \(ref)\n\nHeres-Reply: 1f3a-\(index + 1) Done\n", allowEmpty: true))
+            try builder.updateRef(ref, to: "HEAD")
+        }
+        try builder.checkout("main")
+        try builder.checkout("--detach")
+        let detached = try builder.commit("Detached\n\nHeres-Reply: 1f3a-4 Done\n", allowEmpty: true)
+        let client = try await GitClient.open(builder.root, runner: makeRunner(home: builder.directory))
+
+        let log = try await client.run(.commitReplies(code: ReviewCode("1f3a"), since: 0)).outputs["log"]
+
+        #expect(log.map(replyCommits) == [detached, commits[0]])
+    }
+
+    @Test func commitRepliesReadTheBranchesWhileHEADIsUnborn() async throws {
+        let builder = try RepoBuilder()
+        defer { try? builder.remove() }
+        let commit = try builder.commit("Start\n\nHeres-Reply: 1f3a-1 One\n", allowEmpty: true)
+        try builder.checkoutOrphan("fresh")
+        let client = try await GitClient.open(builder.root, runner: makeRunner(home: builder.directory))
+
+        let log = try await client.run(.commitReplies(code: ReviewCode("1f3a"), since: 0)).outputs["log"]
+
+        #expect(log.map(replyCommits) == [commit])
+    }
+
+    @Test func commitRepliesOfARepoWithoutCommitsAreEmpty() async throws {
+        let builder = try RepoBuilder()
+        defer { try? builder.remove() }
+        let client = try await GitClient.open(builder.root, runner: makeRunner(home: builder.directory))
+
+        #expect(try await client.run(.commitReplies(code: ReviewCode("1f3a"), since: 0)).outputs == ["log": ""])
+    }
+
     @Test func commitsWithTheSameFilesFindTheSamePictures() async throws {
         let builder = try RepoBuilder()
         defer { try? builder.remove() }
@@ -1240,6 +1315,11 @@ private func lfsRepo() throws -> (RepoBuilder, marker: URL) {
 private func logHashes(_ log: String) -> [String] {
     let fields = log.split(separator: "\u{0}", omittingEmptySubsequences: false).dropLast()
     return stride(from: fields.startIndex, to: fields.endIndex, by: 7).map { String(fields[$0]) }
+}
+
+private func replyCommits(_ log: String) -> [String] {
+    let fields = log.split(separator: "\u{0}", omittingEmptySubsequences: false).dropLast()
+    return stride(from: fields.startIndex, to: fields.endIndex, by: 3).map { String(fields[$0]) }
 }
 
 private func logCoauthors(_ log: String) -> [String: String] {

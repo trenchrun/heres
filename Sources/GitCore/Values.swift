@@ -1,12 +1,24 @@
 /// A commit or object id, validated as 4 to 64 lowercase hexadecimal characters.
 public struct CommitHash: Sendable, Hashable {
-    private static let hexDigits = Set("0123456789abcdef".utf8)
+    fileprivate static let hexDigits = Set("0123456789abcdef".utf8)
 
     public let value: String
 
     public init(_ raw: String) throws(GitError) {
         guard (4...64).contains(raw.utf8.count), raw.utf8.allSatisfy(Self.hexDigits.contains) else {
             throw .invalidRequest(field: "hash", reason: "expected 4 to 64 lowercase hexadecimal characters")
+        }
+        value = raw
+    }
+}
+
+/// The code a review's reply lines carry: the first 4 characters of its id, as lowercase hexadecimal.
+public struct ReviewCode: Sendable, Hashable {
+    public let value: String
+
+    public init(_ raw: String) throws(GitError) {
+        guard raw.utf8.count == 4, raw.utf8.allSatisfy(CommitHash.hexDigits.contains) else {
+            throw .invalidRequest(field: "code", reason: "expected 4 lowercase hexadecimal characters")
         }
         value = raw
     }

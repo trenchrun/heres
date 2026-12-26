@@ -108,6 +108,16 @@ The [plugin](#claude-code-plugin) adds the hooks, and [Without the plugin](#with
 
 `HERES_TASK` in the environment `claude` starts with names the session's task, such as `HERES_TASK="Fix the lane colours" claude`.
 
+## Cloud sessions
+
+Claude Code's cloud sessions, from claude.ai, the desktop app or a phone, run without your plugins and hooks, so Heres works with them through the repository:
+
+1. In Heres ▸ Settings…, under [Setup](settings.md#setup), click Copy Setup Message and paste the message into a cloud session. Claude adds a Cloud sessions section to the repository's `CLAUDE.md` and pushes it. Merge that branch: sessions load the `CLAUDE.md` of the branch they start from.
+2. A new session then commits and pushes after each task, with messages in plain words. After a fetch, its branch is a draft on Product mode's timeline, with [Online drafts](settings.md#modes) on, and a remote branch in the commit graph.
+3. Comment on its changes, click Copy as Message in the review bar, and paste the message into the session. It asks Claude to answer each comment with a line in the commit that makes the change, which Heres shows on the comment [after the next fetch](cli.md).
+
+Cloud sessions have no agent status in Heres, a Send doesn't reach them, and they can't keep screenshots or examples with a version.
+
 ## Agent status
 
 With the [plugin](#claude-code-plugin), or the [hooks](#without-the-plugin) set up by hand, the toolbar shows what the shown worktree's Claude Code session is doing, after the worktree button: its state and how long it has been in it, such as "Needs you · 4 min", and how many other worktrees need you. Its tooltip gives the session's task, when its state began and its last activity, and the number of sessions when several work in the worktree; the most urgent shows, needs you first, then working, done and idle. Each row of the worktree overview shows its worktree's state. The status hides while no worktree of the repository has a session.

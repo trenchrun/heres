@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { createBridge, latest } from '../js/bridge.js';
 import { parseLog } from '../js/parse.js';
+import { newReplies, parseCommitReplies } from '../js/reply-lines.js';
 import { parsePictures } from '../js/site-pictures.js';
 import { parseServers } from '../js/site-source.js';
 import { parseClaudeStatus, parseSetupReply } from '../js/setup-model.js';
@@ -410,9 +411,9 @@ test('mock off removes the switches it names from the mode\'s reply', async () =
   assert.deepEqual(reply, {
     ...recorded(modes, 'mode', { mode: 'product' }),
     on: [
-      'drafts', 'getBack', 'getLatest', 'imageCompare', 'keptVersions', 'notebookView', 'pdfView', 'plainReplies', 'readingView', 'renderedMarkdown', 'reviews',
-      'saveCopy', 'screenshots', 'settingsView', 'shownText', 'sitePictures', 'sitePreview', 'slidesView', 'spreadsheetView', 'svgCompare', 'tableView',
-      'taskCommits', 'translationsView', 'unsaved', 'versionNotes', 'wordView',
+      'draftStatus', 'drafts', 'getBack', 'getLatest', 'imageCompare', 'keptVersions', 'notebookView', 'onlineDrafts', 'pdfView', 'plainReplies', 'readingView',
+      'renderedMarkdown', 'reviews', 'saveCopy', 'screenshots', 'settingsView', 'shownText', 'sitePictures', 'sitePreview', 'slidesView', 'spreadsheetView',
+      'svgCompare', 'tableView', 'taskCommits', 'translationsView', 'unsaved', 'versionNotes', 'wordView',
     ],
   });
 });
@@ -435,9 +436,9 @@ test('mock on turns on the switches it names in the mode\'s reply', async () => 
   const reply = await mockBridge('?mock&mode=product&on=worktrees,status').request('mode');
 
   assert.deepEqual(reply.on.toSorted(), [
-    'drafts', 'getBack', 'getLatest', 'imageCompare', 'keptVersions', 'notebookView', 'notes', 'pdfView', 'plainReplies', 'plainStatus', 'readingView',
-    'renderedMarkdown', 'reviews', 'saveCopy', 'screenshots', 'settingsView', 'shownText', 'sitePictures', 'sitePreview', 'slidesView', 'spreadsheetView',
-    'status', 'svgCompare', 'tableView', 'taskCommits', 'translationsView', 'unsaved', 'versionNotes', 'wordView', 'worktrees',
+    'draftStatus', 'drafts', 'getBack', 'getLatest', 'imageCompare', 'keptVersions', 'notebookView', 'notes', 'onlineDrafts', 'pdfView', 'plainReplies',
+    'plainStatus', 'readingView', 'renderedMarkdown', 'reviews', 'saveCopy', 'screenshots', 'settingsView', 'shownText', 'sitePictures', 'sitePreview',
+    'slidesView', 'spreadsheetView', 'status', 'svgCompare', 'tableView', 'taskCommits', 'translationsView', 'unsaved', 'versionNotes', 'wordView', 'worktrees',
   ]);
 });
 
@@ -454,9 +455,9 @@ test('mock on applies after off', async () => {
   const reply = await mockBridge('?mock&mode=product&off=notes,plainStatus&on=notes').request('mode');
 
   assert.deepEqual(reply.on.toSorted(), [
-    'drafts', 'getBack', 'getLatest', 'imageCompare', 'keptVersions', 'notebookView', 'notes', 'pdfView', 'plainReplies', 'readingView', 'renderedMarkdown',
-    'reviews', 'saveCopy', 'screenshots', 'settingsView', 'shownText', 'sitePictures', 'sitePreview', 'slidesView', 'spreadsheetView', 'svgCompare',
-    'tableView', 'taskCommits', 'translationsView', 'unsaved', 'versionNotes', 'wordView',
+    'draftStatus', 'drafts', 'getBack', 'getLatest', 'imageCompare', 'keptVersions', 'notebookView', 'notes', 'onlineDrafts', 'pdfView', 'plainReplies',
+    'readingView', 'renderedMarkdown', 'reviews', 'saveCopy', 'screenshots', 'settingsView', 'shownText', 'sitePictures', 'sitePreview', 'slidesView',
+    'spreadsheetView', 'svgCompare', 'tableView', 'taskCommits', 'translationsView', 'unsaved', 'versionNotes', 'wordView',
   ]);
 });
 
@@ -479,9 +480,9 @@ test('mock setTool on answers {}, then sends modeChanged with the tool on in the
   assert.deepEqual([reply, (await bridge.request('mode')).on.toSorted()], [
     {},
     [
-      'drafts', 'getBack', 'getLatest', 'imageCompare', 'keptVersions', 'notebookView', 'pdfView', 'plainReplies', 'plainStatus', 'ranges', 'readingView',
-      'renderedMarkdown', 'reviews', 'saveCopy', 'screenshots', 'settingsView', 'shownText', 'sitePictures', 'sitePreview', 'slidesView', 'spreadsheetView',
-      'svgCompare', 'tableView', 'taskCommits', 'translationsView', 'unsaved', 'versionNotes', 'wordView',
+      'draftStatus', 'drafts', 'getBack', 'getLatest', 'imageCompare', 'keptVersions', 'notebookView', 'onlineDrafts', 'pdfView', 'plainReplies', 'plainStatus',
+      'ranges', 'readingView', 'renderedMarkdown', 'reviews', 'saveCopy', 'screenshots', 'settingsView', 'shownText', 'sitePictures', 'sitePreview',
+      'slidesView', 'spreadsheetView', 'svgCompare', 'tableView', 'taskCommits', 'translationsView', 'unsaved', 'versionNotes', 'wordView',
     ],
   ]);
 });
@@ -496,9 +497,9 @@ test('mock setTool off answers {}, then sends modeChanged with the tool off in t
   assert.deepEqual([reply, (await bridge.request('mode')).on.toSorted()], [
     {},
     [
-      'drafts', 'getBack', 'getLatest', 'imageCompare', 'keptVersions', 'notebookView', 'notes', 'pdfView', 'plainReplies', 'plainStatus', 'ranges',
-      'readingView', 'reviews', 'saveCopy', 'screenshots', 'settingsView', 'shownText', 'sitePictures', 'sitePreview', 'slidesView', 'spreadsheetView',
-      'svgCompare', 'tableView', 'taskCommits', 'translationsView', 'unsaved', 'versionNotes', 'wordView',
+      'draftStatus', 'drafts', 'getBack', 'getLatest', 'imageCompare', 'keptVersions', 'notebookView', 'notes', 'onlineDrafts', 'pdfView', 'plainReplies',
+      'plainStatus', 'ranges', 'readingView', 'reviews', 'saveCopy', 'screenshots', 'settingsView', 'shownText', 'sitePictures', 'sitePreview', 'slidesView',
+      'spreadsheetView', 'svgCompare', 'tableView', 'taskCommits', 'translationsView', 'unsaved', 'versionNotes', 'wordView',
     ],
   ]);
 });
@@ -813,6 +814,24 @@ test('mock agent replies without editing the working tree when the set has no ed
   await nextEvent(bridge, 'replies');
 
   assert.deepEqual(events, ['replies']);
+});
+
+test('mock commitReplies answers comments 1 and 2 of the review whose code it is asked for, in one commit', async () => {
+  const commits = parseCommitReplies(await mockBridge('?mock&commitReplies').request('commitReplies', { code: 'a1b2', since: 1700000000 }));
+  const { batches, hashes } = newReplies(sentReview.review, commits, []);
+
+  assert.deepEqual([hashes.length, batches.map(({ replies }) => replies.map(({ comment, addressed }) => [comment, addressed]))], [1, [[[1, true], [2, true]]]]);
+});
+
+test('mock commitReplies finds no commit without ?commitReplies', async () => {
+  assert.deepEqual(await mockBridge().request('commitReplies', { code: 'a1b2', since: 1700000000 }), { log: '' });
+});
+
+test('mock combinedDrafts replays the recorded check, and fails with ?combinedError', async () => {
+  const { params, reply } = website.requests.find((request) => request.kind === 'combinedDrafts');
+
+  assert.deepEqual(await mockBridge('?mock=website').request('combinedDrafts', params), reply.data);
+  await assert.rejects(mockBridge('?mock=website&combinedError').request('combinedDrafts', params), /Git took too long and was stopped\./);
 });
 
 const STATUS_NOW = Date.parse('2026-12-03T14:30:00Z');
@@ -1412,15 +1431,22 @@ test('mock defaultMode sets the modes reply\'s default mode', async () => {
 });
 
 test('mock setup answers found git where Heres stays, with the app\'s helpers', async () => {
-  const reply = await settingsBridge().request('setup');
+  const { cloud, ...reply } = parseSetupReply(await settingsBridge().request('setup'));
 
-  assert.deepEqual(parseSetupReply(reply), {
+  assert.deepEqual(reply, {
     git: { state: 'found', path: '/usr/bin/git' },
     location: 'stable',
     helpers: '/Applications/Heres.app/Contents/Helpers',
     updates: { automatic: true, version: '1.0.0', eligibility: 'canInstall' },
     claudeApp: { state: 'ready' },
   });
+});
+
+test('mock setup answers the message for a cloud session, ending with its section in a block, and the section\'s cost', async () => {
+  const { cloud } = parseSetupReply(await settingsBridge().request('setup'));
+
+  assert.match(cloud.message, /^Add the section below to this repository's CLAUDE\.md, .*\n\n```markdown\n## Cloud sessions\n\n.*\n```$/);
+  assert.equal(cloud.tokens, 150);
 });
 
 test('mock updates sets the setup reply\'s eligibility', async () => {

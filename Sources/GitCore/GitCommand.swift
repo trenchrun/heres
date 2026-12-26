@@ -120,6 +120,15 @@ public struct GitCommand: Sendable, Hashable {
         GitCommand(.log, ["--no-walk", "--format=%H%x00%P%x00%aN%x00%aE%x00%at%x00%cN%x00%cE%x00%ct%x00%B", "--end-of-options", hash.value, "--"])
     }
 
+    /// Lists the branches', remote branches' and a resolving HEAD's commits holding a review's reply lines, as hash, commit time and full message.
+    public static func commitReplies(code: ReviewCode, since: Int, headResolves: Bool) -> GitCommand {
+        GitCommand(.log, [
+            // git reads a bare number under 100,000,000 as an approximate date
+            "-z", "-E", "-i", "--since=@\(since) +0000", "--grep=^heres-reply:[[:space:]]*\(code.value)-", "--format=%H%x00%ct%x00%B",
+            "--branches", "--remotes",
+        ] + (headResolves ? ["HEAD"] : []) + ["--"])
+    }
+
     /// Lists the files a commit changes against a parent, with their status, blobs and line counts.
     public static func changes(_ hash: CommitHash, parent: Parent, emptyTree: String) -> GitCommand {
         GitCommand(.diffTree, changesArguments(hash, parent: parent, emptyTree: emptyTree))

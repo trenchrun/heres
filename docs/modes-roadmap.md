@@ -154,7 +154,7 @@ What Claude's documentation said in December 2026, and what Heres' tests found:
 |---|---|
 | Claude Code CLI | the plugin, hooks, MCP, channels |
 | Code tab of the Claude desktop app, local session | its own copy of Claude Code, reading the CLI's settings: their hooks, user-scope plugins installed from the app's + menu or the CLI, MCP servers, and `.claude/launch.json` previews; plugin hooks implied but not stated; adding a marketplace in the tab not documented, though one added on claude.ai syncs; channels not documented; tested with Claude Code 2.1.347 and the plugin from Connect…: a local session runs the plugin's hooks, so Heres shows its status, `SessionStart` adds Task commits' instruction and a Send Review arrives with the next prompt, and "Check my Heres comments" loads the skill, reads the review with `read_reviews`, and its `reply_to_review` shows on the card |
-| Cloud sessions, from claude.ai, the desktop app or a phone | the repository's `.claude/settings.json` hooks and `.mcp.json`, and the environment's setup script; the user's own plugins and hooks don't carry over; a project's cloud threads don't run the repository's hooks; work arrives as a pushed branch |
+| Cloud sessions, from claude.ai, the desktop app or a phone | the repository's `.claude/settings.json` hooks and `.mcp.json`, and the environment's setup script; the user's own plugins and hooks don't carry over; a project's cloud threads don't run the repository's hooks; a session loads the `CLAUDE.md` of the branch it starts from, and pushes its branch when Claude reaches a stopping point, while a push of anything other than a branch is rejected; its commits are by `Claude <noreply@anthropic.com>`; branch names starting with `claude/` are documented for scheduled tasks, and their ending of a hyphen and 6 random characters is only observed; tested: a session given the setup message changed only `CLAUDE.md` and pushed it, and once that was merged, a new session asked for a page committed it with a subject and body in plain words and pushed `claude/opening-hours-page-ndrwsg`, without being asked to do either; sent a review's message with two comments, written by the page's code, it made both changes in one pushed commit, with a `Heres-Reply` line for each comment above its own trailers, which the page's code reads; not tested in the app: the draft on the timeline, its preview, the replies on their comments and on the card, and the draft's end after a squash merge |
 | Cowork | folders connected to it; the plugins enabled on the claude.ai account, added there from a marketplace or a zip upload, with their skills and hooks, and their local MCP servers only when the session runs on the Mac, while new tasks run in the cloud by default; it doesn't read `~/.claude`; git not documented; tested with `Heres.mcpb` and an uploaded zip of the plugin both on: a task ran in the cloud, linked to the Mac and the folder, loaded the plugin's skill, and called Heres' tools on the Mac: `read_reviews` without `repo`, `read_screenshot`, and `reply_to_review`, which shows on the card; it edited the folder through Claude's file tools, but its command, run in Claude's Linux VM on the Mac, failed because the VM couldn't mount the folder, which was in `/tmp`, so it didn't commit; no plugin hook ran on the Mac, so Heres showed no status, and a Send Review didn't arrive with the next prompt; the upload also synced into Claude Code on the Mac as `heres@synced`, from the `My Uploads` marketplace |
 | Claude chat in the desktop app | local MCP servers as standalone `.mcpb` extensions, installed by opening the file, though the directory no longer lists them; a plugin's local servers and hooks are ignored; a tool call ends after 240 seconds, and a result, images included, is capped at about 150,000 characters; tested: a conversation with a folder runs on the Mac, edits the folder, which Plain status shows, and reaches the extension as `local-agent-mode-Heres`, beside `claude-ai`, which lists its tools; `read_reviews` without `repo`, `read_screenshot` and `reply_to_review` work |
 | Cursor, Codex | MCP; hooks vary (their own documentation, not checked) |
@@ -174,21 +174,22 @@ Every agent needs four things:
 4. **Replies and status come back**:
    - `reply_to_review` from local MCP clients, and `heres review reply`, as today.
    - A comment shows that its passage changed in a newer version, so the user sees what was acted on without a reply.
-   - From cloud sessions, in `draft-status`: Copy as message, which numbers the comments, asks the agent to add a trailer such as `Heres-Reply: 3 Made it friendlier` to the commit that addresses one. After Fetch, Heres shows it on the comment.
+   - From cloud sessions, and any agent that commits: Copy as message, which numbers the comments, asks the agent to add a line such as `Heres-Reply: 1f3a-3 Made the heading friendlier` to the commit that addresses one, where `1f3a` is the review's code and `3` the comment's number. After Fetch, Heres shows it on the comment, and on the version's card.
    - Without hooks, the status comes from file activity, such as "Website changed 2 minutes ago".
 
 Setup:
 
 - The desktop Code tab: the existing plugin, which Connect… installs for the CLI and the tab alike.
 - Claude chat, and perhaps Cowork: `Heres.mcpb`, which Add to Claude App… opens in the Claude app, running `heres mcp` from the Heres in an Applications folder.
-- Cloud sessions, in `draft-status`: a message to paste that asks the agent to add the hooks and the setup script to the repository, since Heres doesn't change files itself.
+- Cloud sessions: a message to paste, from Copy Setup Message in Settings, that asks the agent to add a Cloud sessions section to the repository's `CLAUDE.md`, since Heres doesn't change files itself. The section asks for a commit and a push after each task, messages in plain words, and a branch name in plain words when the agent can choose it. It works once merged into the branch new sessions start from, and costs about 150 tokens in every session of the repository, local ones included.
 
 ## Cloud sessions
 
-- Seeing the work: the session pushes a branch. After Fetch, Product mode shows it as "Draft from Claude (cloud): Gallery page", with the same previews.
-- Sending comments back: Copy as message, with replies by commit trailer, and later the mailbox relay shared with Heres Mobile.
-- Making a draft real: combining it into the main branch and publishing the site happen outside Heres. Heres states it plainly: "This draft isn't part of your site yet."
-- Heres' cloud host runs in the container: the environment's setup script installs it and the repository's hooks run it, configured by Claude, not by the user.
+- Seeing the work: the session pushes a branch. After Fetch, Product mode shows it as "Draft from Claude (cloud): gallery page", with the same previews.
+- Setting a repository up: [the setup message](#agents-outside-the-claude-code-cli)'s section in `CLAUDE.md`, without hooks or a setup script.
+- Sending comments back: Copy as message, with replies by lines in the commits' messages, and later the mailbox relay shared with Heres Mobile.
+- Making a draft real: combining it into the main branch and publishing the site happen outside Heres. Heres states it plainly on a version's card: "Only in this draft, not part of your site yet."
+- With the mailbox relay, Heres' cloud host runs in the container: the environment's setup script, a setting on claude.ai that the repository can't hold, installs a Linux `heres`, and the repository's hooks run it.
 
 ## Rules it changes
 
@@ -246,8 +247,8 @@ A step is **To do** until its plan is written, **Planned** from then until every
 | 6.2 | [`version-notes`](../feature-plans/version-notes/summary.md) | The agent's screenshots and examples in notes kept with versions, and the agent-side tool asking for them | Done ([#46](https://github.com/trenchrun/heres/pull/46)) |
 | 6.3 | [`dropped-screenshots`](../feature-plans/dropped-screenshots/summary.md) | Screenshots the user drops onto comments, with a rectangle marked | Done ([#47](https://github.com/trenchrun/heres/pull/47)) |
 | 7.1 | [`server-previews`](../feature-plans/server-previews/summary.md) | Live previews from running servers, and comments on them | Done ([#48](https://github.com/trenchrun/heres/pull/48)) |
-| 7.2 | [`site-screenshots`](../feature-plans/site-screenshots/summary.md) | Pictures of each version's pages, for sites that need a server | Planned |
-| 8 | [`draft-status`](../feature-plans/draft-status/summary.md) | Draft status in plain words, only in a draft or part of your site, the setup message for cloud sessions, and replies from cloud sessions by commit trailer | Planned |
-| 9 | `mailbox-relay` | The mailbox relay, which carries comments to cloud sessions and later serves Heres Mobile | To do |
+| 7.2 | [`site-screenshots`](../feature-plans/site-screenshots/summary.md) | Pictures of each version's pages, for sites that need a server | Done ([#49](https://github.com/trenchrun/heres/pull/49)) |
+| 8 | [`draft-status`](../feature-plans/draft-status/summary.md) | Draft status in plain words, only in a draft or part of your site, the setup message for cloud sessions, and replies from cloud sessions by lines in their commits | Planned |
+| 9 | `mailbox-relay` | The mailbox relay, which carries comments to cloud sessions and later serves Heres Mobile, with the Linux `heres`, the repository's hooks and the claude.ai environment's setup script that run it there | To do |
 | 10 | `start-preview` | Start Preview, from `launch.json` | To do |
 | 11 | `quick-look` | Quick Look for the other file types, once [Open](#open) settles how its views fit | To do |

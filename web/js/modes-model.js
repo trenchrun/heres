@@ -46,6 +46,10 @@ const DESCRIPTIONS = {
     + "for a folder without git, in Heres' own folder. Takes effect with the timeline.",
   worktrees: 'The worktree switcher and its popover, and Switch to Worktree.',
   drafts: "The drafts switcher in the toolbar, for the folder and each draft's folder, where agents work.",
+  onlineDrafts:
+    "Drafts and new versions in the online copy, such as those of Claude's cloud sessions, on the timeline after a fetch. "
+    + 'The 12 with the newest versions show.',
+  draftStatus: "On a version's card, whether it's only in a draft, not online yet, or part of your site.",
   ranges: "The range control and Review Work, for a branch's commits since its base.",
   agent: 'What the window shows of your agents, and what it sends them.',
   status: "Each agent's status in the toolbar and the worktree switcher.",

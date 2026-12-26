@@ -45,7 +45,8 @@ public enum ToolCatalog {
         Tool(id: "translationsView", region: .fileViews), Tool(id: "sitePreview", region: .fileViews),
         Tool(id: "sitePictures", region: .fileViews),
         Tool(id: "uncommitted", region: .workingState), Tool(id: "unsaved", region: .workingState), Tool(id: "keptVersions", region: .workingState),
-        Tool(id: "worktrees", region: .workingState), Tool(id: "drafts", region: .workingState), Tool(id: "ranges", region: .workingState),
+        Tool(id: "worktrees", region: .workingState), Tool(id: "drafts", region: .workingState), Tool(id: "onlineDrafts", region: .workingState),
+        Tool(id: "draftStatus", region: .workingState), Tool(id: "ranges", region: .workingState),
         Tool(id: "status", region: .agent), Tool(id: "plainStatus", region: .agent), Tool(id: "notes", region: .agent),
         Tool(id: "selection", region: .agent), Tool(id: "reviews", region: .agent), Tool(id: "screenshots", region: .agent),
         Tool(id: "taskCommits", region: .agent), Tool(id: "plainReplies", region: .agent), Tool(id: "versionNotes", region: .agent),
@@ -60,8 +61,8 @@ public enum ToolCatalog {
     })
 
     private static let productOnlySwitches: Set = [
-        "unsaved", "keptVersions", "drafts", "plainStatus", "getLatest", "taskCommits", "plainReplies", "versionNotes", "screenshots", "getBack",
-        "saveCopy",
+        "unsaved", "keptVersions", "drafts", "onlineDrafts", "draftStatus", "plainStatus", "getLatest", "taskCommits", "plainReplies", "versionNotes",
+        "screenshots", "getBack", "saveCopy",
     ]
     private static let engineeringSwitches = switches.subtracting(ids(in: .fileViews)).subtracting(productOnlySwitches)
     private static let productChoices = firstChoices.merging([.words: "plainWords", .history: "timeline", .details: "timelineCard", .changes: "whatChanged"]) { $1 }
@@ -310,7 +311,7 @@ extension ModeSettings {
             "mode": .string(mode.rawValue), "own": .bool(own),
             "choices": .object(Dictionary(uniqueKeysWithValues: tools.choices.map { ($0.key.rawValue, JSONValue.string($0.value)) })),
             "on": .array(tools.on.sorted().map(JSONValue.string)), "error": error.map(JSONValue.string) ?? .null,
-            "reviewInstructions": tools.reviewInstructions.map(JSONValue.string) ?? .null,
+            "messageInstructions": tools.messageInstructions.map(JSONValue.string) ?? .null,
         ]
     }
 }

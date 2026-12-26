@@ -176,6 +176,9 @@ public struct GitClient: Sendable {
             return GitResponse(outputs: ["files": try await git(.treePaths(commit, paths: folders))])
         case .versions:
             return GitResponse(outputs: ["versions": try await git(.versions)])
+        case .commitReplies(let code, let since):
+            let headResolves = try await !git(.head).isEmpty
+            return GitResponse(outputs: ["log": try await git(.commitReplies(code: code, since: since, headResolves: headResolves))])
         }
     }
 

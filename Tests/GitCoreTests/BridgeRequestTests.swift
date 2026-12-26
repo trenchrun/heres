@@ -144,6 +144,23 @@ private func noteImageParams(name: String) -> [String: JSONValue] {
         #expect { try BridgeRequest.decode(kind: "versions", params: ["folder": .string("/a")]) } throws: { invalidField($0) == "folder" }
     }
 
+    @Test(arguments: [0, 1_700_000_000])
+    func commitRepliesDecodeWithACodeAndATime(since: Int) throws {
+        #expect(try BridgeRequest.decode(kind: "commitReplies", params: ["code": "1f3a", "since": since])
+            == .git(.commitReplies(code: ReviewCode("1f3a"), since: since)))
+    }
+
+    @Test(arguments: [
+        ([:], "code"), (["code": .string("1F3A"), "since": .number(0)], "code"), (["code": .string("1f3a0"), "since": .number(0)], "code"),
+        (["code": .number(1234), "since": .number(0)], "code"), (["code": .string("1f3a")], "since"),
+        (["code": .string("1f3a"), "since": .number(-1)], "since"), (["code": .string("1f3a"), "since": .number(1.5)], "since"),
+        (["code": .string("1f3a"), "since": .string("yesterday")], "since"),
+        (["code": .string("1f3a"), "since": .number(0), "ref": .string("refs/heads/main")], "ref"),
+    ] as [([String: JSONValue], String)])
+    func commitRepliesRefusalsNameTheField(params: [String: JSONValue], field: String) {
+        #expect { try BridgeRequest.decode(kind: "commitReplies", params: params) } throws: { invalidField($0) == field }
+    }
+
     @Test func logDecodesEachScope() throws {
         #expect(try BridgeRequest.decode(kind: "log", params: ["scope": "all"]) == .git(.log(.all(heads: []))))
         #expect(try BridgeRequest.decode(kind: "log", params: ["scope": "head"]) == .git(.log(.head)))
@@ -804,6 +821,31 @@ private func noteImageParams(name: String) -> [String: JSONValue] {
 
     @Test func cleanupCandidatesRejectsAParamNamingIt() {
         #expect { try BridgeRequest.decode(kind: "cleanupCandidates", params: ["full": .bool(true)]) } throws: { invalidField($0) == "full" }
+    }
+
+    @Test func combinedDraftsDecodesOneOrTwoBasesAndUpToAHundredTips() throws {
+        let tips = (0..<100).map { String(format: "%040x", $0) }
+
+        #expect(try BridgeRequest.decode(kind: "combinedDrafts", params: ["bases": [hashA], "tips": [hashB]])
+            == .combinedDrafts(bases: [CommitHash(hashA)], tips: [CommitHash(hashB)]))
+        #expect(try BridgeRequest.decode(kind: "combinedDrafts", params: ["bases": [hashB, hashA], "tips": tips])
+            == .combinedDrafts(bases: [CommitHash(hashB), CommitHash(hashA)], tips: tips.map(CommitHash.init)))
+    }
+
+    @Test(arguments: [
+        ([:], "bases"), (["bases": strings(), "tips": strings([hashB])], "bases"),
+        (["bases": strings([hashA, hashB, String(repeating: "c", count: 40)]), "tips": strings([hashB])], "bases"),
+        (["bases": strings([hashA, hashA]), "tips": strings([hashB])], "bases[1]"), (["bases": strings(["aaaaaaa"]), "tips": strings([hashB])], "bases[0]"),
+        (["bases": .string(hashA), "tips": strings([hashB])], "bases"), (["bases": strings([hashA])], "tips"),
+        (["bases": strings([hashA]), "tips": strings()], "tips"),
+        (["bases": strings([hashA]), "tips": strings((0...100).map { String(format: "%040x", $0) })], "tips"),
+        (["bases": strings([hashA]), "tips": strings([hashB, hashA, hashB])], "tips[2]"),
+        (["bases": strings([hashA]), "tips": strings([hashB, "refs/heads/main"])], "tips[1]"),
+        (["bases": strings([hashA]), "tips": .array([.number(1)])], "tips[0]"),
+        (["bases": strings([hashA]), "tips": strings([hashB]), "full": .bool(true)], "full"),
+    ] as [([String: JSONValue], String)])
+    func combinedDraftsRefusalsNameTheField(params: [String: JSONValue], field: String) {
+        #expect { try BridgeRequest.decode(kind: "combinedDrafts", params: params) } throws: { invalidField($0) == field }
     }
 
     @Test func takeAutoFetchDecodesWithoutParams() throws {

@@ -103,7 +103,9 @@ extension GitClient {
             }
             unmerged.sort { $0.time > $1.time }
             unchecked = max(0, unmerged.count - Self.contentCheckLimit)
-            merges.merge(try await contentMerges(of: Array(unmerged.prefix(Self.contentCheckLimit)), base: base.commit)) { first, _ in first }
+            let checked = unmerged.prefix(Self.contentCheckLimit)
+            let merged = try await self.merges(of: checked.map(\.tip), into: base.commit)
+            for tip in checked { merges[tip.name] = merged[tip.tip] }
         }
 
         var branches: [CleanupBranch] = []
@@ -124,32 +126,43 @@ extension GitClient {
         return CleanupCandidates(base: base, worktrees: worktrees, branches: branches, unchecked: unchecked)
     }
 
-    private func contentMerges(of tips: [BranchTip], base: CommitHash) async throws(GitError) -> [String: WorktreeMerge] {
-        let results = await withTaskGroup(of: (String, Result<WorktreeMerge?, GitError>).self) { group in
-            var results: [(String, Result<WorktreeMerge?, GitError>)] = []
+    /// The tips each base holds, in the order asked: its ancestors, and those whose changes one of its first-parent commits holds.
+    public func combinedDrafts(bases: [CommitHash], tips: [CommitHash]) async throws(GitError) -> [CommitHash: [CommitHash]] {
+        var combined: [CommitHash: [CommitHash]] = [:]
+        for base in bases {
+            let merged = try await merges(of: tips, into: base)
+            combined[base] = tips.filter { merged[$0] != nil }
+        }
+        return combined
+    }
+
+    private func merges(of tips: [CommitHash], into base: CommitHash) async throws(GitError) -> [CommitHash: WorktreeMerge] {
+        let results = await withTaskGroup(of: (CommitHash, Result<WorktreeMerge?, GitError>).self) { group in
+            var results: [(CommitHash, Result<WorktreeMerge?, GitError>)] = []
             for (index, tip) in tips.enumerated() {
                 if index >= Self.concurrentContentChecks, let result = await group.next() { results.append(result) }
                 group.addTask {
                     do throws(GitError) {
-                        return (tip.name, .success(try await contentMerge(of: tip.tip, base: base)))
+                        return (tip, .success(try await merge(of: tip, into: base)))
                     } catch {
-                        return (tip.name, .failure(error))
+                        return (tip, .failure(error))
                     }
                 }
             }
             for await result in group { results.append(result) }
             return results
         }
-        var merges: [String: WorktreeMerge] = [:]
-        for (name, result) in results {
-            if let merge = try result.get() { merges[name] = merge }
+        var merges: [CommitHash: WorktreeMerge] = [:]
+        for (tip, result) in results {
+            if let merge = try result.get() { merges[tip] = merge }
         }
         return merges
     }
 
-    // the overview's content check, on a branch tip instead of a worktree's HEAD
-    private func contentMerge(of tip: CommitHash, base: CommitHash) async throws(GitError) -> WorktreeMerge? {
+    // the overview's check, on a tip instead of a worktree's HEAD
+    private func merge(of tip: CommitHash, into base: CommitHash) async throws(GitError) -> WorktreeMerge? {
         guard let mergeBase = try await mergeBases(base, tip).first else { return nil }
+        if mergeBase == tip { return .ancestor }
         let paths = try Self.paths(try await git(.changedPaths(base: mergeBase, head: .commit(tip), emptyTree: emptyTree)))
         let folder = URL(fileURLWithPath: repo.root, isDirectory: true)
         return try await mergedByContent(tip, base: base, mergeBase: mergeBase, branchPaths: paths, in: folder)
@@ -206,6 +219,17 @@ extension BridgeReply {
     public static func cleanupCandidates(on client: GitClient) async -> BridgeReply {
         do throws(GitError) {
             return .success(["candidates": try await client.cleanupCandidates().json])
+        } catch {
+            return BridgeReply(error)
+        }
+    }
+
+    /// Reads which tips each base holds and replies `{ combined: { <base>: [<tip>] } }`, or with its error.
+    public static func combinedDrafts(bases: [CommitHash], tips: [CommitHash], on client: GitClient) async -> BridgeReply {
+        do throws(GitError) {
+            let combined = try await client.combinedDrafts(bases: bases, tips: tips)
+            let lists = combined.map { ($0.key.value, JSONValue.array($0.value.map { .string($0.value) })) }
+            return .success(["combined": .object(Dictionary(uniqueKeysWithValues: lists))])
         } catch {
             return BridgeReply(error)
         }

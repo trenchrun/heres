@@ -1,14 +1,15 @@
 /** Lays out the timeline: the main track, drafts not yet combined as side tracks, combined drafts folded into their merges, Heres' versions and the columns. */
 
 import { agentLine } from './agents.js';
-import { draftName, draftWords } from './drafts.js';
+import { draftName, draftWords, onlineDraftName } from './drafts.js';
 import { compareWith, versionSummary } from './kept-versions.js';
 import { folderName } from './labels.js';
 import { splitMessage } from './parse.js';
+import { replyLines } from './reply-lines.js';
 import { WORDS, fill } from './words.js';
 
 /** @typedef {import('./agents.js').Agent} Agent */
-/** @typedef {{ id: string, kind: 'main'|'draft'|'combined'|'range', name: string, ref: string|null, worktree: string|null,
+/** @typedef {{ id: string, kind: 'main'|'draft'|'combined'|'range'|'online'|'onlineDraft', name: string, ref: string|null, worktree: string|null,
                column: number, rows: [number, number], start: string|null, combinedBy: string|null }} Track */
 // rows: the first and last row it spans, the row of the card it starts from included; start: that card's hash, or null
 // combinedBy: the merge that combined a combined draft, or whose combined draft holds the HEAD of a worktree's draft that claims nothing
@@ -30,9 +31,13 @@ const FULL_DATE = new Intl.DateTimeFormat(undefined, { dateStyle: 'full', timeSt
 const ORIGIN = 'refs/remotes/origin/';
 const NONE = Object.freeze([]);
 const MAIN = 'main';
-// a commit's owner: the index of the main track (0) or a draft claiming it, or one of these
+const ONLINE = 'online';
+const CLAUDE = 'Claude';
+// a commit's owner: the index of the main track (0), New online or the draft claiming it, or one of these
 const UNREACHED = -1;
 const COMBINED = -2;
+// claimed by the online main branch while its track isn't shown
+const HIDDEN = -3;
 
 /** The main track's branch: origin/HEAD's branch as a local branch when it exists, else that remote branch, else main, else master; null without one. */
 export function mainBranch(refs, originHead) {
@@ -49,7 +54,7 @@ export function whoMadeIt(commit, agents, userEmail, words) {
   return commit.author;
 }
 
-/** A selected version's card: who made it with each agent's identity, when in full, its description, and the drafts but `main` and tags naming it. */
+/** A selected version's card: who made it with each agent's identity, when in full, its description, replies, and the drafts but `main` and tags naming it. */
 export function cardDetails({ commit, agents, labels, userEmail, main }, words) {
   const names = [];
   const tags = [];
@@ -62,10 +67,20 @@ export function cardDetails({ commit, agents, labels, userEmail, main }, words) 
     who: whoMadeIt({ author: commit.author, email: commit.authorEmail }, agents, userEmail, words),
     identities: agents.map(agentLine),
     when: FULL_DATE.format(commit.authorTime * 1000),
-    description: splitMessage(commit.message).body,
+    description: replyLines(splitMessage(commit.message).body).rest,
+    replies: replyLines(commit.message).lines.map(({ number, text }) => ({ number, text })),
     names,
     tags,
   };
+}
+
+/** What an online track holds, in a sentence for its header's tooltip, naming Get Latest while `getLatest`; null for the other tracks. */
+export function trackNote({ kind, ref }, { getLatest }, words) {
+  const texts = words.timeline;
+  const branch = ref?.replace(/^refs\/remotes\//, '');
+  if (kind === 'onlineDraft') return fill(texts.onlineDraftNote, { branch });
+  if (kind !== 'online') return null;
+  return [fill(texts.onlineNote, { branch }), ...(getLatest ? [texts.onlineGetLatest] : [])].join(' ');
 }
 
 /** The draft a merge subject names: Merge branch '<b>', Merge remote-tracking branch '<r>/<b>' or Merge pull request #<n> from <owner>/<b>; else null. */
@@ -77,9 +92,12 @@ export function combinedName(subject) {
   return null;
 }
 
-/** Lays out the timeline's tracks and cards in rows, and the columns they take. */
+/**
+ * Lays out the timeline's tracks and cards in rows, and the columns they take.
+ * `online` holds the online main branch or null, the online drafts to lay out, and whether both are shown.
+ */
 export function layoutTimeline(
-  { commits, agents, refs, head, originHead, worktrees, root, userEmail, unsaved, expanded, range, target, versions = NONE },
+  { commits, agents, refs, head, originHead, worktrees, root, userEmail, unsaved, expanded, range, target, versions = NONE, online = null },
   words,
 ) {
   const live = worktrees.filter((worktree) => !worktree.bare && !worktree.prunable);
@@ -112,27 +130,34 @@ export function layoutTimeline(
 
   const targetVersion = target === null ? undefined : versions.find((version) => version.hash === target);
   const { index, owner, combiner, groups, merges, open, drafts, mainRef, checkedOut } = claimCommits(
-    { commits, refs, head, originHead, worktrees, live, target: targetVersion ? targetVersion.base : target, expanded },
+    { commits, agents, refs, head, originHead, worktrees, live, target: targetVersion ? targetVersion.base : target, expanded, online },
     words,
   );
   const holder = (at) => commits[combiner[at]].hash;
   const shown = (at) => owner[at] >= 0 || (owner[at] === COMBINED && open.has(holder(at)));
-  // the hash of the card a loaded commit shows on: its own, or its merge's while its combined draft is collapsed
-  const cardHash = (at) => (shown(at) ? commits[at].hash : owner[at] === COMBINED ? holder(at) : null);
-  const startOf = (at) => {
-    const parent = index.get(commits[at].parents[0]);
-    return parent === undefined ? null : cardHash(parent);
+  // the hash of the card a loaded commit shows on: its own, or its merge's while its combined draft is collapsed;
+  // a hidden commit's is its nearest shown first-parent ancestor's
+  const cardHash = (commit) => {
+    let at = commit;
+    while (at !== undefined && owner[at] === HIDDEN) at = index.get(commits[at].parents[0]);
+    if (at === undefined) return null;
+    return shown(at) ? commits[at].hash : owner[at] === COMBINED ? holder(at) : null;
   };
+  const startOf = (at) => cardHash(index.get(commits[at].parents[0]));
 
   const tracks = [];
   const names = new Map();
   for (const { tip, oldest, track } of drafts) {
     if (oldest !== null) {
       tracks.push({ ...track, start: startOf(oldest), combinedBy: null });
-    } else if (track.worktree !== null) {
-      tracks.push({ ...track, start: cardHash(tip), combinedBy: owner[tip] === COMBINED ? holder(tip) : null });
-    } else {
-      const home = cardHash(tip);
+      continue;
+    }
+    const home = cardHash(tip);
+    // the tip is hidden and no version it came from is loaded
+    if (home === null) continue;
+    if (track.worktree !== null) {
+      tracks.push({ ...track, start: home, combinedBy: owner[tip] === COMBINED ? holder(tip) : null });
+    } else if (owner[tip] !== HIDDEN) {
       const combinedHere = merges.get(index.get(home))?.name ?? null;
       if (combinedHere !== null && draftWords(combinedHere) === draftWords(track.ref)) continue;
       names.set(home, [...(names.get(home) ?? []), track.name]);
@@ -142,7 +167,7 @@ export function layoutTimeline(
     const hash = commits[merge].hash;
     if (!open.has(hash) || oldest === null) continue;
     const trackName = name === null ? commits[merge].subject : draftWords(name);
-    const track = { id: `combined:${hash}`, kind: 'combined', name: trackName, ref: null, worktree: null, column: 0, rows: null };
+    const track = sideTrack({ id: `combined:${hash}`, kind: 'combined', name: trackName, ref: null });
     tracks.push({ ...track, start: startOf(oldest), combinedBy: hash });
   }
   const folderTracks = new Map(tracks.filter((track) => track.worktree !== null).map((track) => [track.worktree, track.id]));
@@ -185,7 +210,7 @@ export function layoutTimeline(
 
   const cards = [];
   const pinned = target === null ? undefined : index.get(target);
-  if (pinned !== undefined && owner[pinned] === UNREACHED) {
+  if (pinned !== undefined && !shown(pinned)) {
     const { hash, subject, time } = commits[pinned];
     const who = whoMadeIt(commits[pinned], agents[pinned], userEmail, words);
     cards.push({ kind: 'pinned', hash, row: 0, column: 0, who, agents: agents[pinned], time, summary: subject });
@@ -252,52 +277,66 @@ function placeColumns(tracks, rows) {
   tracks.splice(0, tracks.length, ...order.map(({ track }) => track));
 }
 
-// marks each loaded commit's owner: the main track, the merge whose combined draft holds it, or the draft that claims it
-function claimCommits({ commits, refs, head, originHead, worktrees, live, target, expanded }, words) {
+// marks each loaded commit's owner: the main track, the merge whose combined draft holds it, the online main branch, or the draft that claims it
+function claimCommits({ commits, agents, refs, head, originHead, worktrees, live, target, expanded, online }, words) {
   const index = new Map(commits.map((commit, at) => [commit.hash, at]));
   const owner = new Int32Array(commits.length).fill(UNREACHED);
   const combiner = new Int32Array(commits.length).fill(-1);
-  // claims the unreached commits `from` reaches, returning how many and the oldest
+  // claims the unreached commits `from` reaches, returning them and the oldest
   const claim = (from, mark, merge) => {
     const stack = [from];
-    let count = 0;
+    const claimed = [];
     let oldest = null;
     while (stack.length > 0) {
       const at = stack.pop();
       if (owner[at] !== UNREACHED) continue;
       owner[at] = mark;
       if (mark === COMBINED) combiner[at] = merge;
-      count++;
+      claimed.push(at);
       oldest = Math.max(oldest ?? at, at);
       for (const parent of commits[at].parents) {
         const next = index.get(parent);
         if (next !== undefined && owner[next] === UNREACHED) stack.push(next);
       }
     }
-    return { count, oldest };
+    return { claimed, oldest };
+  };
+  const merges = new Map();
+  // claims the unreached commits down the first parents from `hash`, then what their merges combined, returning the oldest of the first
+  const claimBranch = (hash, mark) => {
+    const chain = [];
+    for (let at = index.get(hash); at !== undefined && owner[at] === UNREACHED; at = index.get(commits[at].parents[0])) {
+      owner[at] = mark;
+      chain.push(at);
+    }
+    for (const merge of chain.toReversed()) {
+      const { parents, subject } = commits[merge];
+      if (parents.length < 2) continue;
+      let count = 0;
+      let oldest = null;
+      for (const parent of parents.slice(1)) {
+        const at = index.get(parent);
+        if (at === undefined) continue;
+        const combined = claim(at, mark === HIDDEN ? HIDDEN : COMBINED, merge);
+        count += combined.claimed.length;
+        if (combined.oldest !== null) oldest = Math.max(oldest ?? combined.oldest, combined.oldest);
+      }
+      if (mark !== HIDDEN) merges.set(merge, { name: combinedName(subject), count, oldest });
+    }
+    return chain.at(-1) ?? null;
   };
 
   const main = mainBranch(refs, originHead);
   const mainRef = main?.ref ?? head.ref;
-  const chain = [];
-  for (let at = index.get(main?.hash ?? head.hash); at !== undefined && owner[at] === UNREACHED; at = index.get(commits[at].parents[0])) {
-    owner[at] = 0;
-    chain.push(at);
-  }
-  const merges = new Map();
-  for (const merge of chain.reverse()) {
-    const { parents, subject } = commits[merge];
-    if (parents.length < 2) continue;
-    let count = 0;
-    let oldest = null;
-    for (const parent of parents.slice(1)) {
-      const at = index.get(parent);
-      if (at === undefined) continue;
-      const claimed = claim(at, COMBINED, merge);
-      count += claimed.count;
-      if (claimed.oldest !== null) oldest = Math.max(oldest ?? claimed.oldest, claimed.oldest);
+  claimBranch(main?.hash ?? head.hash, 0);
+  const groups = [MAIN];
+  const drafts = [];
+  if (online?.main) {
+    const oldest = claimBranch(online.main.hash, online.shown ? groups.push(ONLINE) - 1 : HIDDEN);
+    if (online.shown && oldest !== null) {
+      const name = fill(words.timeline.online, { name: online.main.ref.replace(/^refs\/remotes\//, '') });
+      drafts.push({ tip: index.get(online.main.hash), oldest, track: sideTrack({ id: ONLINE, kind: 'online', name, ref: online.main.ref }) });
     }
-    merges.set(merge, { name: combinedName(subject), count, oldest });
   }
 
   const open = new Set(expanded);
@@ -313,12 +352,22 @@ function claimCommits({ commits, refs, head, originHead, worktrees, live, target
     .filter((worktree) => worktree.path !== worktrees[0].path && worktree.detached && worktree.head !== null)
     .map(({ head: tip, path }) => ({ tip: index.get(tip), id: `worktree:${path}`, ref: null, worktree: path, folder: folderName(path) }));
   const candidates = [...branches, ...detached].filter((candidate) => candidate.tip !== undefined).sort((a, b) => a.tip - b.tip);
-  const groups = [MAIN];
-  const drafts = candidates.map(({ tip, id, ref, worktree, folder }) => {
-    const track = { id, kind: 'draft', name: draftName({ branch: ref, folder }, words), ref, worktree, column: 0, rows: null };
-    if (owner[tip] !== UNREACHED) return { tip, oldest: null, track };
-    groups.push(id);
-    return { tip, oldest: claim(tip, groups.length - 1).oldest, track };
-  });
+  for (const { tip, id, ref, worktree, folder } of candidates) {
+    const track = sideTrack({ id, kind: 'draft', name: draftName({ branch: ref, folder }, words), ref, worktree });
+    const oldest = owner[tip] === UNREACHED ? claim(tip, groups.push(id) - 1).oldest : null;
+    drafts.push({ tip, oldest, track });
+  }
+  for (const { name: ref, hash } of online?.shown ? online.drafts : NONE) {
+    const tip = index.get(hash);
+    if (tip === undefined || owner[tip] !== UNREACHED) continue;
+    const id = `${ONLINE}:${ref}`;
+    const { claimed, oldest } = claim(tip, groups.push(id) - 1);
+    const byClaude = claimed.some((at) => agents[at].some((agent) => agent.name === CLAUDE));
+    drafts.push({ tip, oldest, track: sideTrack({ id, kind: 'onlineDraft', name: onlineDraftName({ ref, byClaude }, words), ref }) });
+  }
   return { index, owner, combiner, groups, merges, open, drafts, mainRef, checkedOut };
+}
+
+function sideTrack({ id, kind, name, ref, worktree = null }) {
+  return { id, kind, name, ref, worktree, column: 0, rows: null };
 }

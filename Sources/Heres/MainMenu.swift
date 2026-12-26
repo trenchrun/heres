@@ -32,7 +32,7 @@ enum MainMenu {
     ]
     // the tools a folder's history hides, as `FOLDER_HIDDEN` in web/js/tools.js
     private static let folderHiddenTools: Set<String> = [
-        "laneGraph", "fetch", "pull", "getLatest", "switch", "newBranch", "cleanUp", "worktrees", "drafts", "ranges",
+        "laneGraph", "fetch", "pull", "getLatest", "switch", "newBranch", "cleanUp", "worktrees", "drafts", "onlineDrafts", "draftStatus", "ranges",
     ]
     private static let historyItems: Set<Selector> = [
         #selector(RepoWindowController.startTrackingFolder(_:)), #selector(RepoWindowController.stopKeepingFolder(_:)),

@@ -20,7 +20,7 @@ const WINDOW_TITLES = { first: 'Welcome to Heres', other: 'Set Up Heres' };
 export function parseSetupReply(data) {
   const malformed = expecting('parseSetupReply');
   if (!isObject(data)) throw malformed('the reply', 'an object', data);
-  const { git, location, helpers, updates, claudeApp } = data;
+  const { git, location, helpers, updates, claudeApp, cloud } = data;
   if (!isObject(git)) throw malformed('git', 'an object', git);
   if (!GIT_STATES.includes(git.state)) throw malformed('git.state', oneOf(GIT_STATES), git.state);
   if (git.state === 'found' && typeof git.path !== 'string') throw malformed('git.path', 'a string', git.path);
@@ -33,6 +33,9 @@ export function parseSetupReply(data) {
   if (!ELIGIBILITIES.includes(updates.eligibility)) throw malformed('updates.eligibility', oneOf(ELIGIBILITIES), updates.eligibility);
   if (!isObject(claudeApp)) throw malformed('claudeApp', 'an object', claudeApp);
   if (!CLAUDE_APP_STATES.includes(claudeApp.state)) throw malformed('claudeApp.state', oneOf(CLAUDE_APP_STATES), claudeApp.state);
+  if (!isObject(cloud)) throw malformed('cloud', 'an object', cloud);
+  if (typeof cloud.message !== 'string') throw malformed('cloud.message', 'a string', cloud.message);
+  if (!Number.isInteger(cloud.tokens) || cloud.tokens < 1) throw malformed('cloud.tokens', 'a positive whole number', cloud.tokens);
   return data;
 }
 
@@ -61,6 +64,7 @@ export function setupRows({ setup, claude, words, busy = new Set(), errors = {},
     gitRow(setup.git, context),
     claudeRow(claude, context),
     claudeAppRow(setup.claudeApp, claudeAppOpened, context),
+    cloudRow(setup.cloud, context),
     updatesRow(setup.updates, context),
   ];
   return rows.map((row) => ({ toggle: null, ...row, error: errors[row.id] ?? null }));
@@ -205,6 +209,13 @@ function claudeAppRow(claudeApp, opened, context) {
   return { ...row, status: texts.claudeAppReady, detail, actions: [action('addToClaudeApp', texts.addToClaudeApp, context)] };
 }
 
+// Heres can't see whether a repository has the section, so the row has no status
+function cloudRow(cloud, context) {
+  const { texts } = context;
+  const detail = [texts.cloudDetail, fill(texts.cloudCost, { tokens: cloud.tokens })];
+  return { id: 'cloud', title: texts.cloudTitle, status: null, detail, actions: [action('copyCloudSetup', texts.copyCloudSetup, context)], command: null };
+}
+
 // only a copy that can install itself checks automatically, so only it shows the switch
 function updatesRow(updates, context) {
   const { texts } = context;
@@ -240,6 +251,7 @@ function action(id, label, { texts, busy }, enabled = true) {
     connect: texts.connecting,
     reconnect: texts.connecting,
     copyMessage: texts.copied,
+    copyCloudSetup: texts.copied,
     addToClaudeApp: texts.openingClaude,
   };
   return { id, label: busyLabels[id] ?? label, enabled: false };

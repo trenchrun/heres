@@ -21,20 +21,22 @@ private let softwareViews = ["shownText", "translationsView"]
 private let siteViews = ["sitePreview", "sitePictures"]
 private let fileViews = ["renderedMarkdown", "readingView", "imageCompare", "svgCompare"] + dataViews + documentViews + softwareViews + siteViews
 private let switches = fileViews + [
-    "uncommitted", "unsaved", "keptVersions", "worktrees", "drafts", "ranges", "status", "plainStatus", "notes", "selection", "reviews", "screenshots",
-    "taskCommits", "plainReplies", "versionNotes", "fetch", "pull", "getLatest", "switch", "newBranch", "cleanUp", "getBack", "saveCopy",
+    "uncommitted", "unsaved", "keptVersions", "worktrees", "drafts", "onlineDrafts", "draftStatus", "ranges", "status", "plainStatus", "notes",
+    "selection", "reviews", "screenshots", "taskCommits", "plainReplies", "versionNotes", "fetch", "pull", "getLatest", "switch", "newBranch",
+    "cleanUp", "getBack", "saveCopy",
 ]
 private let defaultChoices: [ToolRegion: String] = [.words: "gitTerms", .history: "laneGraph", .details: "commitPane", .changes: "lineDiff"]
 private let engineeringOff = Set(fileViews).union([
-    "unsaved", "keptVersions", "drafts", "plainStatus", "getLatest", "taskCommits", "plainReplies", "versionNotes", "screenshots", "getBack", "saveCopy",
+    "unsaved", "keptVersions", "drafts", "onlineDrafts", "draftStatus", "plainStatus", "getLatest", "taskCommits", "plainReplies", "versionNotes",
+    "screenshots", "getBack", "saveCopy",
 ])
 private let engineeringOn = Set(switches).subtracting(engineeringOff)
 private let productOff: Set = [
     "uncommitted", "worktrees", "ranges", "status", "selection", "fetch", "pull", "switch", "newBranch", "cleanUp",
 ]
 private let productChoices: [ToolRegion: String] = [.words: "plainWords", .history: "timeline", .details: "timelineCard", .changes: "whatChanged"]
-private let bothReviewSentences = "The user asks for replies in plain words, without code, file names or git terms. "
-    + "The user asks you to commit once every comment has its reply."
+private let bothMessageSentences = "The user asks for replies in plain words, without code, file names or git terms. "
+    + "The user asks you to commit the changes."
 
 @Suite struct ToolCatalogTests {
     @Test func theToolsAreTheCatalogsInDisplayOrder() {
@@ -45,7 +47,7 @@ private let bothReviewSentences = "The user asks for replies in plain words, wit
             .words, .words, .history, .history, .details, .details, .changes, .changes,
             .fileViews, .fileViews, .fileViews, .fileViews, .fileViews, .fileViews, .fileViews, .fileViews, .fileViews, .fileViews, .fileViews, .fileViews,
             .fileViews, .fileViews, .fileViews,
-            .workingState, .workingState, .workingState, .workingState, .workingState, .workingState,
+            .workingState, .workingState, .workingState, .workingState, .workingState, .workingState, .workingState, .workingState,
             .agent, .agent, .agent, .agent, .agent, .agent, .agent, .agent, .agent, .actions, .actions, .actions, .actions, .actions, .actions, .actions, .actions,
         ])
     }
@@ -92,6 +94,13 @@ private let bothReviewSentences = "The user asks for replies in plain words, wit
 
         #expect(workingState.firstIndex(of: "keptVersions") == workingState.firstIndex(of: "unsaved").map { $0 + 1 })
         #expect(Mode.allCases.map { ToolCatalog.defaults($0).on.contains("keptVersions") } == [false, true])
+    }
+
+    @Test func onlineDraftsAndDraftStatusFollowDraftsInTheWorkingStateRegionOnInProductOnly() {
+        let workingState = ToolCatalog.tools.filter { $0.region == .workingState }.map(\.id)
+
+        #expect(workingState.suffix(4) == ["drafts", "onlineDrafts", "draftStatus", "ranges"])
+        #expect(Mode.allCases.map { ToolCatalog.defaults($0).on.intersection(["onlineDrafts", "draftStatus"]) } == [[], ["onlineDrafts", "draftStatus"]])
     }
 
     @Test func getBackAndSaveCopyFollowCleanUpInTheActionsRegionOnInProductOnly() {
@@ -498,12 +507,13 @@ private let bothReviewSentences = "The user asks for replies in plain words, wit
                 ]),
                 "on": .array(
                     [
-                        "drafts", "getBack", "getLatest", "imageCompare", "keptVersions", "notebookView", "pdfView", "plainReplies", "plainStatus",
-                        "readingView", "renderedMarkdown", "reviews", "saveCopy", "screenshots", "settingsView", "shownText", "sitePictures", "sitePreview",
-                        "slidesView", "spreadsheetView", "svgCompare", "tableView", "taskCommits", "translationsView", "unsaved", "versionNotes", "wordView",
+                        "draftStatus", "drafts", "getBack", "getLatest", "imageCompare", "keptVersions", "notebookView", "onlineDrafts", "pdfView",
+                        "plainReplies", "plainStatus", "readingView", "renderedMarkdown", "reviews", "saveCopy", "screenshots", "settingsView",
+                        "shownText", "sitePictures", "sitePreview", "slidesView", "spreadsheetView", "svgCompare", "tableView", "taskCommits",
+                        "translationsView", "unsaved", "versionNotes", "wordView",
                     ].map(JSONValue.string)
                 ),
-                "error": .null, "reviewInstructions": .string(bothReviewSentences),
+                "error": .null, "messageInstructions": .string(bothMessageSentences),
             ])
         }
     }
@@ -516,7 +526,7 @@ private let bothReviewSentences = "The user asks for replies in plain words, wit
             #expect(reply["own"] == .bool(false))
             #expect(reply["on"] == .array(engineeringOn.sorted().map(JSONValue.string)))
             #expect(reply["error"] == .null)
-            #expect(reply["reviewInstructions"] == .null)
+            #expect(reply["messageInstructions"] == .null)
         }
     }
 
@@ -524,7 +534,7 @@ private let bothReviewSentences = "The user asks for replies in plain words, wit
         try withModesFile(#"{"version":1,"defaultMode":"product","tools":{"product":{"taskCommits":false}}}"#) { url in
             let reply = try ModeSettings.read(from: url).windowReply(commonDir: "/a/.git")
 
-            #expect(reply["reviewInstructions"] == .string("The user asks for replies in plain words, without code, file names or git terms."))
+            #expect(reply["messageInstructions"] == .string("The user asks for replies in plain words, without code, file names or git terms."))
         }
     }
 
@@ -537,7 +547,7 @@ private let bothReviewSentences = "The user asks for replies in plain words, wit
                 "words": .string("gitTerms"), "history": .string("laneGraph"), "details": .string("commitPane"), "changes": .string("lineDiff"),
             ]),
             "on": .array(engineeringOn.sorted().map(JSONValue.string)), "error": .string("modes.json couldn't be read"),
-            "reviewInstructions": .null,
+            "messageInstructions": .null,
         ])
     }
 
@@ -562,7 +572,7 @@ private let bothReviewSentences = "The user asks for replies in plain words, wit
                     choice("words", ["gitTerms", "plainWords"], choices[.words]!), choice("history", ["laneGraph", "timeline"], choices[.history]!),
                     choice("details", ["commitPane", "timelineCard"], choices[.details]!), choice("changes", ["lineDiff", "whatChanged"], choices[.changes]!),
                     region("fileViews", tools(fileViews)),
-                    region("workingState", tools(["uncommitted", "unsaved", "keptVersions", "worktrees", "drafts", "ranges"])),
+                    region("workingState", tools(["uncommitted", "unsaved", "keptVersions", "worktrees", "drafts", "onlineDrafts", "draftStatus", "ranges"])),
                     region("agent", tools(["status", "plainStatus", "notes", "selection", "reviews", "screenshots", "taskCommits", "plainReplies", "versionNotes"])),
                     region("actions", tools(["fetch", "pull", "getLatest", "switch", "newBranch", "cleanUp", "getBack", "saveCopy"])),
                 ])])

@@ -15,6 +15,7 @@ import { findPatch, parsePatch } from './diff-parse.js';
 import { selectedLines, targetPositions } from './diff-selection.js';
 import { createDiffView } from './diff-view.js';
 import { chooserState, fileKind, viewTool } from './file-kinds.js';
+import { checkedDrafts, draftTips, onlineMain, placeText, versionPlace } from './draft-status.js';
 import { draftRows, folderPlace } from './drafts.js';
 import { createDraftsView } from './drafts-view.js';
 import { findChange } from './file-tree.js';
@@ -80,6 +81,7 @@ import {
 } from './review.js';
 import { CHECK_COMMENTS, messageComments, reviewMessage } from './review-message.js';
 import { commentNode, createReviewBar } from './review-view.js';
+import { newReplies, parseCommitReplies, repliesParams } from './reply-lines.js';
 import {
   affectedPages,
   detectRoot,
@@ -196,7 +198,7 @@ const NO_NOTES = 'There are no notes from your agent.';
 const NO_COMMENTS = 'There are no comments in your review.';
 const NO_ROWS = { positions: [], column: null };
 // the tools before the mode is read: none is active
-const NO_TOOLS = { mode: 'engineering', own: false, choices: {}, on: new Set(), error: null, reviewInstructions: null };
+const NO_TOOLS = { mode: 'engineering', own: false, choices: {}, on: new Set(), error: null, messageInstructions: null };
 // the most bytes of a picture's file, 20 MiB as in the app, and the app's refusals of a picture whose messages show as they are
 const MAX_PICTURE_BYTES = 20 * 1024 * 1024;
 const PICTURE_REFUSALS = new Set(['pictureUnreadable', 'pictureTooLarge', 'pictureFailed']);
@@ -206,6 +208,8 @@ const ATTACHMENT_WORDS = {
   pictures: { action: 'copyPictures', copied: 'picturesCopied' },
   images: { action: 'copyImages', copied: 'imagesCopied' },
 };
+// the actions whose end shows a notice about what they fetched or pulled
+const SYNC_ACTIONS = new Set(['fetch', 'pull', 'getLatest']);
 // the panes whose labels take the window's words, by their words' keys
 const PANE_LABELS = { log: '#log', details: '#details', diff: '#diff', changes: '#changes' };
 // what arrived, as offers name it, for the switch a target needs
@@ -480,6 +484,14 @@ const state = {
   expanded: new Set(),
   timelineTarget: null,
   timeline: null,
+  // while Online drafts or Draft status is on: the main branches, the check the loaded drafts need and what the last one tells; the last
+  // check, the one running and the one whose failure showed, by their params; and whether the main branch's version holds a website
+  draftFacts: null,
+  draftCheck: null,
+  checking: null,
+  checkFailed: null,
+  checkNotice: null,
+  website: { hash: null, found: null },
   // whether the repository keeps Heres' versions, from the keptVersions reply, and the versions the timeline shows, newest first
   kept: null,
   versions: [],
@@ -576,6 +588,8 @@ const state = {
   // the last setReview params tried, so each change reaches the app once
   reviewReported: JSON.stringify({ review: null, drafts: 0 }),
   reviewShareFailure: null,
+  // the notice that the commits' replies couldn't be read
+  commitRepliesFailure: null,
   // the Website view: whether it shows, the place and changes its reads are for and what they found, each side's address to load and its
   // latest known one, the working tree's generation, how many addresses were picked, the side One at a time shows, and the preferences it
   // keeps; a Preview's path or a stepped-to comment until the view opens at it, and a Preview's path while Website preview is turned on for it
@@ -672,6 +686,9 @@ const fetchKept = latest(async () => parseKeptState(await bridge.request('keptVe
 const fetchMarks = latest(async () => parseMarks(await bridge.request('versionNoteMarks')));
 const sendSelection = latest((report) => bridge.request('setSelection', report));
 const shareReview = latest((params) => bridge.request('setReview', params));
+const fetchCombined = latest(async (params) => (await bridge.request('combinedDrafts', params)).combined);
+const fetchWebsite = latest(hasSite);
+const fetchCommitReplies = latest(async (params) => parseCommitReplies(await bridge.request('commitReplies', params)));
 const fetchUncommitted = latest(readUncommitted);
 // a range's combined changes: between its ends, or from its base to the working tree
 const fetchRange = latest(async ({ base, head }) => {
@@ -1010,7 +1027,7 @@ function applyTools(modeTools) {
   showWebsiteToggle();
   if (isActive(before, 'sitePreview') !== active('sitePreview')) followSiteTool();
   if (isActive(before, 'sitePictures') !== active('sitePictures')) showSite();
-  timeline.setOpenFolders(shown.openFolders);
+  timeline.setHeaderTools(shown);
   followHeadToggle.hidden = !shown.laneGraphControls;
   search.hidden = !shown.laneGraphControls;
   showAgentsToggle();
@@ -1033,7 +1050,12 @@ function applyTools(modeTools) {
   showMarks();
   showNotes();
   showReviewBar();
-  if (!historyChanged && active('timeline') && isActive(before, 'unsaved') !== active('unsaved')) showTimeline();
+  const redraws = ['unsaved', 'onlineDrafts', 'draftStatus'].some((tool) => isActive(before, tool) !== active(tool));
+  if (!historyChanged && active('timeline') && redraws) {
+    showTimeline();
+    redrawDetails();
+    checkDrafts();
+  }
   if (isActive(before, 'keptVersions') !== active('keptVersions')) {
     loadKeptVersions();
     if (!historyChanged && active('timeline')) load();
@@ -1249,7 +1271,7 @@ async function load(full = null) {
     const history = await fetchHistory(state.scope, listedRange(), full, active('timeline'), versionsShown());
     const { raw } = state;
     const same = raw && raw.range === history.range && raw.log === history.log.log && raw.versions === (history.versions?.versions ?? null);
-    const refsChanged = ['forEachRef', 'head', 'agentPatterns', 'worktrees'].some((key) => raw?.refs[key] !== history.refs[key]);
+    const refsChanged = ['forEachRef', 'head', 'agentPatterns', 'worktrees', 'upstreams'].some((key) => raw?.refs[key] !== history.refs[key]);
     state.changesOverview = history.changes.overview;
     showChangesNotice(history.changes.error);
     if (!same || refsChanged) showHistory(history);
@@ -1265,9 +1287,15 @@ async function load(full = null) {
     showSync();
     return;
   }
+  const { finished } = state;
   finishAction(true);
   showSync();
   checkPictures();
+  checkDrafts();
+  // a running sync action's own reload reads the commits' replies, and Get latest once it's done, so its notice doesn't replace theirs
+  if (finished?.name !== 'getLatest' && !SYNC_ACTIONS.has(state.running)) {
+    readCommitReplies(finished === null || finished.auto ? '' : notice.textContent);
+  }
   if (state.target !== null) navigate();
   if (!state.autoFetchTaken) fetchOnOpen();
 }
@@ -1476,6 +1504,7 @@ async function finishGetLatest({ before, error, pulling = null, pullError = null
     state.running = null;
     if (result !== null) showNotice(result.text, { failure: result.failure });
     showSync();
+    if (loaded) readCommitReplies(result?.text);
   };
   const fields = { before: before.refs, after: loaded ? state.refs.refs : before.refs, fetchError: error, pull: null, pullError, blocker: null };
   if (error !== null || pullError !== null) return finish(getLatestNotice(fields, words));
@@ -2381,7 +2410,7 @@ async function copyMessage() {
       showReview();
     }
     const subjects = new Map([...state.byHash].map(([hash, commit]) => [hash, commit.subject]));
-    const message = reviewMessage(copy.comments, { instructions: state.tools.reviewInstructions, subjects });
+    const message = reviewMessage(copy.comments, { review: copy.review.id, instructions: state.tools.messageInstructions, subjects });
     try {
       await bridge.request('copyText', { text: message.text });
     } catch (error) {
@@ -2393,13 +2422,18 @@ async function copyMessage() {
     showNotice(fill(state.words.review.messageCopied, { count: copy.comments.length }), { action });
   } finally {
     state.reviewBusy = false;
+    if (copy.numbered) readCommitReplies(notice.textContent);
   }
 }
 
 // the numbered comments replace their drafts while the review is still open; drafts written or deleted meanwhile keep their state
+// the review keeps when its first comments were numbered, for reading the commits that reply to them
 function carryNumbered(id, comments) {
   const carried = new Map(comments.map((comment) => [comment.key, comment]));
-  if (state.review?.id === id) state.review = { ...state.review, comments: state.review.comments.map((comment) => carried.get(comment.key) ?? comment) };
+  if (state.review?.id === id) {
+    const numbered = state.review.comments.map((comment) => carried.get(comment.key) ?? comment);
+    state.review = { ...state.review, numberedAt: state.review.numberedAt ?? Date.now(), comments: numbered };
+  }
   if (carried.has(state.editor?.key)) discardEditor();
 }
 
@@ -2434,10 +2468,11 @@ function endReview() {
   discardScreenshots(state.review?.comments ?? []);
   discardEditor();
   state.review = null;
+  showFailure('commitRepliesFailure', null);
   showReview();
 }
 
-// takes the replies the app holds; with Reviews off, they join the replies an offer holds
+// takes the replies the app holds
 async function takeReplies() {
   let batches;
   try {
@@ -2446,23 +2481,50 @@ async function takeReplies() {
     showNotice(`Your agent's replies couldn't be read: ${error.message}`, { failure: true });
     return;
   }
+  receiveReplies(batches);
+}
+
+// takes the replies in commits while a sent comment has none, each commit once; their notice follows `result`, the notice of the action before the read
+async function readCommitReplies(result = '') {
+  const params = repliesParams(state.review);
+  if (params === null) return;
+  const { id } = state.review;
+  let commits;
+  try {
+    commits = await fetchCommitReplies(params);
+  } catch (error) {
+    if (state.review?.id === id) showFailure('commitRepliesFailure', `Your agent's replies couldn't be read: ${error.message}`);
+    return;
+  }
+  if (state.review?.id !== id) return;
+  showFailure('commitRepliesFailure', null);
+  const applied = state.review.appliedCommits ?? [];
+  const { batches, hashes } = newReplies(state.review, commits, applied);
+  if (batches.length === 0) return;
+  state.review = { ...state.review, appliedCommits: [...applied, ...hashes] };
+  receiveReplies(batches, result);
+}
+
+// applies the replies, or with Reviews off, adds them to the replies an offer holds
+function receiveReplies(batches, result = '') {
   if (batches.length > 0 && !active('reviews')) {
     const held = [...(state.offer?.kind === 'replies' ? state.offer.batches : []), ...batches];
     offer({ kind: 'replies', arrived: 'replies', tool: 'reviews', batches: held, apply: () => applyReplyBatches(held) });
     return;
   }
-  applyReplyBatches(batches);
+  applyReplyBatches(batches, result);
 }
 
-// applies each batch in the order it arrived
-function applyReplyBatches(batches) {
+// applies each batch in the order it arrived; the notice follows `result` while the footer still shows it
+function applyReplyBatches(batches, result = '') {
   const outcomes = batches.map((batch) => {
     const outcome = applyReplies(state.review, batch);
     state.review = outcome.review;
     return outcome;
   });
   const text = repliesNotice(outcomes);
-  if (text !== '') showNotice(text);
+  if (text !== '' && result !== '' && notice.textContent === result) extendNotice(text);
+  else if (text !== '') showNotice(text);
   showReview();
 }
 
@@ -3063,6 +3125,12 @@ function showNotice(text, { failure = false, action = null } = {}) {
   noticeAction.disabled = false;
 }
 
+// adds to the footer's notice, which keeps its failure and its action
+function extendNotice(text) {
+  notice.textContent = `${notice.textContent} ${text}`;
+  notice.title = notice.textContent;
+}
+
 // runs the notice's action once; the button stays disabled until the notice changes
 function runNoticeAction() {
   const run = state.noticeRun;
@@ -3327,9 +3395,10 @@ function showCommit(hash) {
 }
 
 // lays the loaded history out as the timeline; a version target's combined draft stays expanded, and a pinned target stays until replaced
-function showTimeline() {
+function showTimeline({ keepsTop = false } = {}) {
   if (state.raw === null) return;
   const { refs, head } = state.refs;
+  state.draftFacts = readDraftFacts();
   const layout = layoutTimeline(
     {
       commits: state.commits,
@@ -3345,6 +3414,7 @@ function showTimeline() {
       range: state.loggedRange !== null,
       target: state.timelineTarget,
       versions: versionsShown() ? state.versions : [],
+      online: state.draftFacts && { main: state.draftFacts.online, drafts: state.draftFacts.drafts, shown: active('onlineDrafts') },
     },
     state.words,
   );
@@ -3358,8 +3428,92 @@ function showTimeline() {
   showTrackStatuses();
   // a draft combined by a merge shows so in the switcher's rows
   if (state.overview !== null) drafts.redraw(draftsContent());
-  timeline.setData(layout, { truncated: state.truncated, limit: state.limit, emptyText, root: state.root });
+  timeline.setData(layout, { truncated: state.truncated, limit: state.limit, emptyText, root: state.root, keepsTop });
   showHistorySelection();
+}
+
+function usesDraftFacts() {
+  return active('onlineDrafts') || active('draftStatus');
+}
+
+// the main branches, the check the loaded drafts need and what the last one tells; null without a tool that uses them, or in an open range, whose
+// log holds its commits alone
+function readDraftFacts() {
+  if (state.loggedRange !== null || !usesDraftFacts()) return null;
+  const { refs } = state.refs;
+  const { commits, worktrees, draftCheck: last } = state;
+  const originHead = parseOriginHead(state.raw.refs);
+  const main = mainBranch(refs, originHead);
+  const online = onlineMain(refs, originHead, parseUpstreams(state.raw.refs));
+  const asked = draftTips({ commits, refs, worktrees, main, online });
+  const shown = new Set(state.timeline?.tracks.filter((track) => track.kind === 'onlineDraft').map((track) => track.ref));
+  return { main, online, asked, ...checkedDrafts({ asked, last, refs, commits, shown }) };
+}
+
+// asks which drafts the main branches hold when their params changed, or again after a failure, then shows the timeline and the card's status with it
+async function checkDrafts() {
+  readWebsite();
+  const neededCheck = () => (usesDraftFacts() ? (state.draftFacts?.asked ?? null) : null);
+  const asked = neededCheck();
+  const key = JSON.stringify(asked);
+  if (asked === null || key === JSON.stringify(state.draftCheck?.asked)) {
+    state.checkFailed = null;
+    showFailure('checkNotice', null);
+    return;
+  }
+  if (key === state.checking) return;
+  state.checking = key;
+  let failure = null;
+  let combined = null;
+  try {
+    combined = await fetchCombined(asked);
+  } catch (error) {
+    failure = error;
+  }
+  state.checking = null;
+  // the drafts changed, or both tools went off, while it ran
+  if (key !== JSON.stringify(neededCheck())) return;
+  if (failure !== null && key === state.checkFailed) return;
+  Object.assign(state, { draftCheck: failure === null ? { asked, combined } : null, checkFailed: failure === null ? null : key });
+  showFailure('checkNotice', failure === null ? null : fill(state.words.notices.combinedDrafts, { error: failure.message }));
+  // the drafts that arrive above the first cards show when nothing was scrolled yet
+  showTimeline({ keepsTop: true });
+  redrawDetails();
+}
+
+// reads whether the main branch's version holds a website, for the status line's words, unless the user chose its site
+async function readWebsite() {
+  const hash = (state.draftFacts?.main ?? state.draftFacts?.online)?.hash;
+  if (!active('draftStatus') || hash === undefined || hash === state.website.hash || state.site.choice.kind !== 'automatic') return;
+  try {
+    state.website = { hash, found: await fetchWebsite(hash) };
+  } catch {
+    // counts as none until the next load reads it again
+    state.website = { hash: null, found: false };
+  }
+  redrawDetails();
+}
+
+// whether the preview finds a site in a commit, in its files or from what its package.json builds
+async function hasSite(hash) {
+  const { root, project } = await siteFolder({ hash }, null);
+  return siteSource({ choice: { kind: 'automatic' }, root, built: project.built, servers: null }) !== 'none';
+}
+
+// the selected version's status line, null until the folder is known to hold a website or not
+function statusOf(hash) {
+  const { draftFacts, timeline: layout, commits, website, site } = state;
+  if (!active('draftStatus') || draftFacts === null || layout === null) return null;
+  const isWebsite = site.choice.kind !== 'automatic' || website.found;
+  if (isWebsite === null) return null;
+  const { main, online, tips, combined } = draftFacts;
+  const place = versionPlace({ hash, timeline: layout, commits, main, online, tips, combined });
+  return placeText({ place, website: isWebsite, main, online }, state.words);
+}
+
+// draws the selected version's details again for its status
+function redrawDetails() {
+  if (state.view === 'commit' && state.details !== null && state.raw !== null) showDetails();
 }
 
 // a version card shows its changes as the log's selection does, and the folder's unsaved card the uncommitted changes
@@ -3388,7 +3542,7 @@ function expandCombined(hash, expand) {
 }
 
 // a card's menu: a version's commit menu, another folder's worktree menu, the folder's own an offer to keep versions; a draft's header: its
-// worktree's menu, else its branch's
+// worktree's menu, else its local or remote branch's
 async function showTimelineMenu({ card, track, x, y }) {
   if (card?.kind === 'unsaved') {
     if (card.path !== state.root) showMenu(labelWorktreeMenu({ worktreePath: card.path, count: card.count }), x, y);
@@ -3400,6 +3554,8 @@ async function showTimelineMenu({ card, track, x, y }) {
     showMenu(labelWorktreeMenu({ worktreePath: track.worktree, count: null }), x, y);
   } else if (track?.kind === 'draft') {
     showMenu(await labelRefMenu({ ref: track.ref, kind: 'local', text: track.ref.replace(/^refs\/heads\//, '') }), x, y);
+  } else if (track?.kind === 'onlineDraft') {
+    showMenu(await labelRefMenu({ ref: track.ref, kind: 'remote', text: track.ref.replace(/^refs\/remotes\//, '') }), x, y);
   }
 }
 
@@ -3435,7 +3591,8 @@ function showDetails() {
     return;
   }
   const card = state.raw === null ? { userEmail: null, main: null } : { userEmail: parseUserEmail(state.raw.refs), main: mainRef() };
-  details.setCommit(state.details, { labels: labelsOf(hash), agents: agentsOf(hash), isLoaded: (parent) => state.byHash.has(parent), ...card });
+  const shown = { labels: labelsOf(hash), agents: agentsOf(hash), isLoaded: (parent) => state.byHash.has(parent), status: statusOf(hash) };
+  details.setCommit(state.details, { ...shown, ...card });
   showVersionActions();
 }
 
@@ -4170,6 +4327,10 @@ function applySitePrefs(prefs) {
 function setSiteChoice(choice) {
   const view = state.site;
   Object.assign(view, { choice, finding: null, lookup: choice.kind === 'folder' ? view.lookup : null });
+  if (active('draftStatus')) {
+    readWebsite();
+    redrawDetails();
+  }
   if (!active('sitePreview')) return;
   view.place = null;
   followSite();
@@ -4249,18 +4410,12 @@ async function readSite({ place, shown, sides, changes, keep }) {
   showSite();
 }
 
-// the site's folder at a version, null for the working tree, the sizes of the index.html and package.json files found, the project that builds
-// the site Automatic detects, and the pages the changes affect, none for a site that needs its server
+// `siteFolder`'s facts at a version, null for the working tree, and the pages the changes affect, none for a site that needs its server
 async function siteFacts(hash, choice, changes, phase) {
   const at = hash === null ? {} : { hash };
   const chosen = choice.kind === 'folder' ? choice.folder : null;
   phase('root');
-  const sizes = parseEntries(await bridge.request('entries', { ...at, paths: entriesPaths(chosen) }));
-  const root = detectRoot(sizes, chosen);
-  const detected = detectRoot(sizes);
-  const path = packagePath(detected);
-  const read = sizes.has(path) ? await readPackage(at, path) : null;
-  const project = { folder: projectFolder(detected), ...(read ?? NO_PACKAGE) };
+  const { root, sizes, project } = await siteFolder(at, chosen);
   if (root === null || siteSource({ choice, root, built: project.built, servers: null }) !== 'files') return { root, sizes, project, pages: [] };
   phase('pages');
   const mentions = async (names) =>
@@ -4269,6 +4424,16 @@ async function siteFacts(hash, choice, changes, phase) {
   const first = await mentions(names);
   const second = first === null ? null : await mentions(secondNames(first, names));
   return { root, sizes, project, pages: affectedPages(changes, root, { first, second }) };
+}
+
+// the site's folder at a commit or in the working tree, the sizes of the index.html and package.json files found, and the project that builds the
+// site Automatic detects
+async function siteFolder(at, chosen) {
+  const sizes = parseEntries(await bridge.request('entries', { ...at, paths: entriesPaths(chosen) }));
+  const detected = detectRoot(sizes);
+  const path = packagePath(detected);
+  const read = sizes.has(path) ? await readPackage(at, path) : null;
+  return { root: detectRoot(sizes, chosen), sizes, project: { folder: projectFolder(detected), ...(read ?? NO_PACKAGE) } };
 }
 
 // a package.json's scripts and framework, at a commit or in the working tree; null without a file to read

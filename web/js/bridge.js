@@ -132,6 +132,23 @@ const CLAUDE_CANDIDATES = ['/Users/you/.local/bin/claude', '/opt/homebrew/bin/cl
 const CLAUDE_TERMINAL = 'claude plugin install heres --marketplace trenchrun/heres';
 // the commands to paste, as ClaudeCode.pasteMessage
 const PASTE_MESSAGE = '/plugin marketplace add trenchrun/heres\n/plugin install heres@heres';
+// the message to paste into a cloud session, as CloudSetup.message, and its section's cost
+const CLOUD_SETUP = {
+  message: [
+    "Add the section below to this repository's CLAUDE.md, creating the file if there is none and leaving the rest of it as it is. "
+      + 'If it already has a "Cloud sessions" section, replace that one. Change nothing else, then commit and push it.',
+    '',
+    '```markdown',
+    '## Cloud sessions',
+    '',
+    'This section applies only to Claude Code cloud sessions. The user reviews the work in Heres, their Git client, one version per task. '
+      + "Commit after each task and push the branch. The commit's subject, under 60 characters, says in plain words what changed, as the "
+      + "project's users would see it; its body says the same in one to three sentences, without code terms. When you can choose the branch's "
+      + 'name, use `claude/` and a few plain words, such as `claude/new-pricing-page`.',
+    '```',
+  ].join('\n'),
+  tokens: 150,
+};
 const CLAUDE_VERSION = '0.3.1-19a512511f84';
 // ?claude=failed's status and ?connectReply=failed's and differentCommand's failures, as Claude Code and ClaudeCode report them
 const CLAUDE_STATUS_ERROR = "Error: Failed to read /Users/you/.claude/settings.json: Unexpected token '}' at line 12, column 3";
@@ -196,6 +213,9 @@ const AGENT_REPLIES = [
   { text: 'Done: changed as asked.', addressed: true },
   { text: 'Left as is: this is intended.', addressed: false },
 ];
+// ?commitReplies' commit: its hash, and its reply lines' texts for comments 1 and 2
+const REPLY_COMMIT = 'c0'.repeat(20);
+const COMMIT_REPLIES = ['Made the heading friendlier', 'Shortened the text under it'];
 
 /** Returns a bridge to Swift inside the app, else one replaying fixtures when the URL has `?mock` or `?mock=<set>`. */
 export function createBridge(
@@ -270,6 +290,7 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay, connectD
   const reviewError = query.has('reviewError');
   const worktreeError = query.has('worktreeError');
   const worktreesError = query.has('worktreesError');
+  const combinedError = query.has('combinedError');
   const menuChoice = query.get('menu');
   const screenshotError = query.has('screenshotError');
   const versionNoteImageError = query.has('versionNoteImageError');
@@ -411,7 +432,9 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay, connectD
       agentReplies = [];
       return { ok: true, data: { replies: taken } };
     }
+    if (kind === 'commitReplies') return { ok: true, data: { log: query.has('commitReplies') ? replyCommit(params.code, now()) : '' } };
     if (kind === 'showWorktree' && worktreeError) return failure('invalidRequest', WORKTREE_ERROR);
+    if (kind === 'combinedDrafts' && combinedError) return failure('timeout', TIMEOUT);
     if (kind === 'worktrees' && worktreesError) return failure('gitFailed', WORKTREES_ERROR);
     if (kind === 'setPrefs') prefs.merge(params);
     // kept for review in the console
@@ -453,6 +476,11 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay, connectD
     return reply;
   };
   return answer;
+}
+
+function replyCommit(code, time) {
+  const lines = COMMIT_REPLIES.map((text, index) => `Heres-Reply: ${code}-${index + 1} ${text}\n`);
+  return [REPLY_COMMIT, Math.floor(time / 1000), `Reword the top of the page\n\n${lines.join('')}`, ''].join('\0');
 }
 
 function unrecordedVersionNotes(kind, set, params) {
@@ -750,6 +778,7 @@ function mockSetup(query, connectDelay) {
     helpers: MOCK_HELPERS,
     updates: { automatic, version: MOCK_VERSION, eligibility },
     claudeApp: { state: claudeApp },
+    cloud: CLOUD_SETUP,
   });
   return async (kind, params) => {
     if (kind === 'setup') {

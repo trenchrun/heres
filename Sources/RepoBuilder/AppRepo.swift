@@ -22,7 +22,7 @@ public enum AppRepo {
     private static let serverReminders = "server/reminders.py"
     private static let prices = "server/prices.py"
 
-    /// Builds the history in a new temporary repo, on branch `main`, with an uncommitted edit and an untracked Kotlin file.
+    /// Builds the history in a new temporary repo, on branch `main`, two commits ahead of its upstream, with an uncommitted edit and an untracked Kotlin file.
     public static func make() throws -> RepoBuilder {
         let repo = try RepoBuilder()
         do {
@@ -108,6 +108,13 @@ public enum AppRepo {
                 return round_price(Decimal(yearly) / months)
             """, in: prices, of: repo)
         try repo.commit("Refactor the price calculation" + claudeTrailer, author: you)
+
+        try repo.updateRef("refs/remotes/origin/main", to: "HEAD~2")
+        // config only, never fetched
+        try repo.config("remote.origin.url", "/fixtures/app-origin.git")
+        try repo.config("remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*")
+        try repo.config("branch.main.remote", "origin")
+        try repo.config("branch.main.merge", "refs/heads/main")
 
         try replace(#"Button("Renew now")"#, with: #"Button("Renew my cover")"#, in: renewalView, of: repo)
         try repo.write(reminderWorker, reminderWorkerText)

@@ -2752,6 +2752,17 @@ select {
   margin-top: 8px;
 }
 
+.details-replies {
+  display: grid;
+  gap: 4px;
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+}
+
+.details-replies-heading {
+  color: var(--fg-dim);
+}
+
 .details-summary {
   display: grid;
   gap: 5px;
@@ -2833,6 +2844,7 @@ select {
 
 .card-layout .details-meta + .details-body,
 .card-layout .details-body + .details-meta,
+.card-layout .details-replies + .details-meta,
 .card-layout .details-meta + .details-meta,
 .card-layout .details-changes + .details-meta {
   margin-top: 8px;

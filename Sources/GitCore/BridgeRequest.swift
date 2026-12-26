@@ -4,6 +4,7 @@ import Foundation
 public enum BridgeRequest: Sendable, Equatable {
     case repoInfo, git(GitRequest), prefs, setPrefs(global: [String: JSONValue]?, window: [String: JSONValue]?, repo: [String: JSONValue]?)
     case copyText(String), takeNavigation, showWorktree(path: String, open: WorktreeOpen?), worktrees(full: Bool), cleanupCandidates
+    case combinedDrafts(bases: [CommitHash], tips: [CommitHash])
     case contextMenu(items: [MenuItem], x: Double, y: Double), revealInFinder(path: String)
     case link(commit: CommitHash, base: CommitHash?, file: RepoPath?, lines: LineRange?)
     case setSelection(SelectionReport), sendSelection(SelectionReport), action(RepoAction)
@@ -32,6 +33,10 @@ public enum BridgeRequest: Sendable, Equatable {
     public static let cleanUpWorktreesLimit = 100
     /// The most branches a `cleanUp` request deletes.
     public static let cleanUpBranchesLimit = 1_000
+    /// The most bases a `combinedDrafts` request compares with.
+    public static let combinedBasesLimit = 2
+    /// The most tips a `combinedDrafts` request checks.
+    public static let combinedTipsLimit = 100
     /// The most paths an `entries` request reads.
     public static let entriesPathsLimit = 8
     /// The most folders a `siteFiles` request lists.
@@ -113,6 +118,11 @@ public enum BridgeRequest: Sendable, Equatable {
         case "versions":
             try params.rejectingUnknownKeys([])
             return .git(.versions)
+        case "commitReplies":
+            try params.rejectingUnknownKeys(["code", "since"])
+            let code = try params.reviewCode("code"), since = try params.integer("since")
+            guard since >= 0 else { throw .invalidRequest(field: "since", reason: "expected 0 or more") }
+            return .git(.commitReplies(code: code, since: since))
         case "aheadBehind": return .git(.aheadBehind(try params.ref("upstream")))
         case "tracks": return .git(.tracks(params.isPresent("branch") ? try params.localBranch("branch") : nil))
         case "uncommitted": return .git(.uncommitted(base: try params.isPresent("base") ? params.hash("base") : nil))
@@ -144,6 +154,11 @@ public enum BridgeRequest: Sendable, Equatable {
         case "cleanupCandidates":
             try params.rejectingUnknownKeys([])
             return .cleanupCandidates
+        case "combinedDrafts":
+            try params.rejectingUnknownKeys(["bases", "tips"])
+            return .combinedDrafts(
+                bases: try params.fullLengthHashes("bases", limit: combinedBasesLimit), tips: try params.fullLengthHashes("tips", limit: combinedTipsLimit)
+            )
         case "contextMenu": return .contextMenu(items: try params.menuItems("items"), x: try params.coordinate("x"), y: try params.coordinate("y"))
         case "revealInFinder": return .revealInFinder(path: try params.folder("path"))
         case "link": return try link(params)
@@ -631,6 +646,11 @@ struct Params {
         return try Self.naming(field(name)) { () throws(GitError) in try CommitHash(raw) }
     }
 
+    func reviewCode(_ name: String) throws(GitError) -> ReviewCode {
+        let raw = try string(name)
+        return try Self.naming(field(name)) { () throws(GitError) in try ReviewCode(raw) }
+    }
+
     func folder(_ name: String) throws(GitError) -> String {
         let path = try string(name)
         if path.contains("\u{0}") { throw .invalidRequest(field: field(name), reason: "contains NUL") }
@@ -728,6 +748,18 @@ struct Params {
         for item in items {
             guard case .string(let raw) = item else { throw .invalidRequest(field: field(name), reason: "expected an array of hashes") }
             hashes.append(try Self.naming(field(name)) { () throws(GitError) in try CommitHash(raw) })
+        }
+        return hashes
+    }
+
+    /// 1 to `limit` different full hashes, a bad or repeated one named by its index.
+    func fullLengthHashes(_ name: String, limit: Int) throws(GitError) -> [CommitHash] {
+        var hashes: [CommitHash] = []
+        for (field, raw) in try strings(name, limit: limit, of: "hashes") {
+            let hash = try Self.naming(field) { () throws(GitError) in try CommitHash(raw) }
+            guard [40, 64].contains(hash.value.utf8.count) else { throw OpenTarget.fullHash(field) }
+            if hashes.contains(hash) { throw .invalidRequest(field: field, reason: "repeats another hash") }
+            hashes.append(hash)
         }
         return hashes
     }

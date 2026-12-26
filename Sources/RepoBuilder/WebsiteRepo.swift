@@ -1,12 +1,13 @@
 import Foundation
 import GitCore
 
-/// The repo the `website` web fixtures are recorded from: a small website's history by its owner, a teammate and agents, with drafts in worktrees.
+/// The repo the `website` web fixtures are recorded from: a small website's history by its owner, a teammate and agents, with drafts in worktrees and online.
 /// Later tests find its commits by subject, so the subjects are part of its contract.
 public enum WebsiteRepo {
     private static let you = "Sam Rivera <you@example.com>"
     private static let ana = "Ana Lima <ana@example.com>"
     private static let codex = "Codex <noreply@openai.com>"
+    private static let claude = "Claude <noreply@anthropic.com>"
     private static let claudeTrailer = "\n\nCo-Authored-By: Claude Sonnet 5 <noreply@anthropic.com>"
     // after the last commit's date, so a folder's changes are its last activity on each run
     private static let changedAt = Date(timeIntervalSince1970: 1_700_000_000 + 60 * 60)
@@ -240,15 +241,64 @@ public enum WebsiteRepo {
         try repo.commit("Fix a typo on the plans page", author: ana)
         try repo.write("breeds.html", "<!doctype html>\n<title>Dog breeds · Paws & Claws</title>\n<ul>\n  <li>Beagle</li>\n  <li>Labrador</li>\n</ul>\n")
         try repo.commit("Add the dog breed list", author: ana)
+        try onlineDraft("opening-hours", from: "online", of: repo) {
+            let hours = "<p>We answer from 9 to 5, Monday to Friday.</p>\n"
+            try replace("<form action", with: hours + "<form action", in: "contact.html", of: repo)
+            try repo.commit("Add the opening hours", author: ana)
+        }
+        try repo.checkout("online")
+        try repo.squashMerge("refs/remotes/origin/opening-hours", message: "Say when we answer messages (#4)", author: ana)
         try repo.updateRef("refs/remotes/origin/main", to: "HEAD")
+        try onlineDraft("claude/gallery-page-b306uy", from: "online", of: repo) { try galleryPage(repo) }
+        try onlineDraft("spring-menu", from: "main", of: repo) {
+            let menu = "<nav><a href=\"plans.html\">Plans</a> <a href=\"faq.html\">Questions</a> <a href=\"contact.html\">Contact</a></nav>\n"
+            try replace("<h1>", with: menu + "<h1>", in: "index.html", of: repo)
+            try repo.commit("Add a spring menu to the home page", author: ana)
+        }
         try repo.checkout("main")
         try repo.deleteBranch("online")
         try repo.symbolicRef("refs/remotes/origin/HEAD", to: "refs/remotes/origin/main")
-        // config only, never fetched: main tracks origin/main, which is two of Ana's commits ahead of it on no local branch
+        // config only, never fetched: main tracks origin/main, which is three of Ana's commits ahead of it on no local branch
         try repo.config("remote.origin.url", "/fixtures/website-origin.git")
         try repo.config("remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*")
         try repo.config("branch.main.remote", "origin")
         try repo.config("branch.main.merge", "refs/heads/main")
+    }
+
+    // commits on a branch that only the online copy keeps
+    private static func onlineDraft(_ name: String, from start: String, of repo: RepoBuilder, commits: () throws -> Void) throws {
+        try repo.branch("online-draft", at: start)
+        try repo.checkout("online-draft")
+        try commits()
+        try repo.updateRef("refs/remotes/origin/" + name, to: "HEAD")
+        try repo.checkout("main")
+        try repo.deleteBranch("online-draft")
+    }
+
+    private static func galleryPage(_ repo: RepoBuilder) throws {
+        try repo.write("gallery.html", """
+            <!doctype html>
+            <title>Gallery · Paws & Claws</title>
+            <link rel="stylesheet" href="styles.css">
+            <h1>Gallery</h1>
+            <ul>
+              <li>Biscuit</li>
+              <li>Miso</li>
+            </ul>
+
+            """)
+        try repo.commit("Add a gallery page\n\nVisitors can see some of the pets we cover.", author: claude)
+        try replace("<h1>Gallery</h1>", with: "<h1>Meet the pets we look after</h1>", in: "gallery.html", of: repo)
+        try replace("<li>Biscuit</li>", with: "<li>Biscuit, a beagle who loves the beach</li>", in: "gallery.html", of: repo)
+        try replace("<li>Miso</li>", with: "<li>Miso, a cat with opinions</li>", in: "gallery.html", of: repo)
+        try repo.commit("""
+            Make the gallery friendlier
+
+            The page now greets visitors, and each pet has a line of its own.
+
+            Heres-Reply: 1f3a-1 Made the heading friendlier
+            Heres-Reply: 1f3a-2 Added a few words about each pet
+            """, author: claude)
     }
 
     private static func text(of path: String, in repo: RepoBuilder) throws -> String {

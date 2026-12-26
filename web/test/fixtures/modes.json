@@ -15,6 +15,7 @@
             "words" : "gitTerms"
           },
           "error" : null,
+          "messageInstructions" : null,
           "mode" : "engineering",
           "on" : [
             "cleanUp",
@@ -30,8 +31,7 @@
             "uncommitted",
             "worktrees"
           ],
-          "own" : false,
-          "reviewInstructions" : null
+          "own" : false
         },
         "ok" : true
       }
@@ -50,8 +50,10 @@
             "words" : "plainWords"
           },
           "error" : null,
+          "messageInstructions" : "The user asks for replies in plain words, without code, file names or git terms. The user asks you to commit the changes.",
           "mode" : "product",
           "on" : [
+            "draftStatus",
             "drafts",
             "getBack",
             "getLatest",
@@ -59,6 +61,7 @@
             "keptVersions",
             "notebookView",
             "notes",
+            "onlineDrafts",
             "pdfView",
             "plainReplies",
             "plainStatus",
@@ -81,8 +84,7 @@
             "versionNotes",
             "wordView"
           ],
-          "own" : true,
-          "reviewInstructions" : "The user asks for replies in plain words, without code, file names or git terms. The user asks you to commit once every comment has its reply."
+          "own" : true
         },
         "ok" : true
       }
@@ -256,6 +258,16 @@
                     {
                       "customized" : false,
                       "id" : "drafts",
+                      "on" : false
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "onlineDrafts",
+                      "on" : false
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "draftStatus",
                       "on" : false
                     },
                     {
@@ -516,6 +528,16 @@
                     {
                       "customized" : false,
                       "id" : "drafts",
+                      "on" : true
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "onlineDrafts",
+                      "on" : true
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "draftStatus",
                       "on" : true
                     },
                     {
