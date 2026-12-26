@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { destinations, sendLabel, sendNotice, sessionOf, versionsToRead } from '../js/cloud-sessions.js';
+import {
+  afterFailure, deliveries, delivery, destinations, sendLabel, sendNotice, sessionOf, versionsToRead, withDelivery,
+} from '../js/cloud-sessions.js';
 import { WORDS } from '../js/words.js';
 
 const CLAUDE = 'noreply@anthropic.com';
@@ -190,3 +192,130 @@ test('sendNotice in git terms says that Fetch shows the session\'s commits', () 
 test('sendNotice has nothing to tell when nothing was sent', () => {
   assert.equal(sendNotice([], plain), null);
 });
+
+const pictured = { picture: { path: '/s/1.png', rect: null } };
+
+for (const [name, comments, found, expected] of [
+  ['with a claude command', [draft(1, 'A'), draft(2, 'A')], true, 'send'],
+  ['with a claude command and an automatic screenshot', [draft(1, 'A', { screenshot: '/s/1.png' })], true, 'send'],
+  ['with a picture the user added to one', [draft(1, 'A'), draft(2, 'A', pictured)], true, 'copy'],
+  ['without a claude command', [draft(1, 'A')], false, 'copy'],
+]) {
+  test(`delivery of comments ${name} is to ${expected}`, () => {
+    assert.equal(delivery(comments, { found }), expected);
+  });
+}
+
+for (const [code, expected] of [
+  ['cloudSessionGone', 'refuse'],
+  ['cloudSendUnknown', 'check'],
+  ['claudeNotFound', 'copy'],
+  ['cloudSendFailed', 'copy'],
+  ['invalidRequest', 'copy'],
+]) {
+  test(`afterFailure of ${code} is to ${expected}`, () => {
+    assert.equal(afterFailure(code), expected);
+  });
+}
+
+test('withDelivery copies for a session whose own drafts need it, and always sends to agents on this Mac', () => {
+  const current = review(draft(1, 'A'), draft(2, 'B', pictured), uncommitted(3, pictured));
+  const groups = [{ session: FIRST, keys: [1] }, { session: SECOND, keys: [2] }, { session: null, keys: [3] }];
+
+  assert.deepEqual(withDelivery(groups, current, { found: true }).map(({ by }) => by), ['send', 'copy', 'send']);
+  assert.deepEqual(withDelivery(groups, current, { found: false }).map(({ by }) => by), ['copy', 'copy', 'send']);
+});
+
+const [toFirst, toSecond, toLocal] = [goesTo(FIRST, 2), goesTo(SECOND, 1), goesTo(null, 1)];
+const by = (way, group) => ({ ...group, by: way });
+
+for (const [name, groups, steps, waits] of [
+  ['sends before it copies', [by('copy', toFirst), by('send', toSecond), by('send', toLocal)], [toSecond, toLocal, toFirst], false],
+  ['copies for the first of two sessions, and the other waits', [by('copy', toFirst), by('copy', toSecond), by('send', toLocal)], [toLocal, toFirst], true],
+  ['keeps the order of what it sends', [by('send', toFirst), by('send', toSecond)], [toFirst, toSecond], false],
+]) {
+  test(`deliveries ${name}`, () => {
+    const planned = deliveries(groups);
+
+    assert.deepEqual(planned.steps.map(({ session }) => session), steps.map(({ session }) => session));
+    assert.equal(planned.waits, waits);
+  });
+}
+
+for (const [name, groups, text] of [
+  ['for one session by copying', [by('copy', toFirst)], 'Copy and Open Session'],
+  ['for one session by sending', [by('send', toFirst)], 'Send 2 comments to Claude (cloud)'],
+  ['for a session by copying and agents on this Mac', [by('copy', toFirst), by('send', toLocal)], 'Send 3 comments'],
+]) {
+  test(`sendLabel ${name} reads "${text}"`, () => {
+    assert.equal(sendLabel(groups, plain).text, text);
+  });
+}
+
+const copied = (session, count, fields = {}) => went(session, count, { by: 'copy', noun: null, unopened: null, ...fields });
+const failed = (session, then, error = 'Rate limited') => went(session, 1, { error, then });
+const COPIED = 'Copied 2 comments. Paste them into the session that opened.';
+const NOT_SENT = "Your comments couldn't be sent to Claude (cloud): Rate limited";
+
+for (const [name, results, options, expected] of [
+  ['copied for a session', [copied(FIRST, 2)], {}, { text: COPIED, failure: false, action: null, session: null }],
+  [
+    'copied with pictures, which its action copies',
+    [copied(FIRST, 2, { noun: 'pictures' })], {},
+    { text: COPIED, failure: false, action: 'copyAttachments', session: FIRST },
+  ],
+  [
+    'copied for one of two sessions',
+    [copied(FIRST, 2)], { waits: true },
+    { text: `${COPIED} Send again for the next session.`, failure: false, action: null, session: null },
+  ],
+  [
+    'sent to a session and copied for another',
+    [went(FIRST, 2), copied(SECOND, 1)], {},
+    { text: `${SENT} Copied 1 comment. Paste it into the session that opened.`, failure: false, action: 'openSession', session: FIRST },
+  ],
+  [
+    'copied for a session that did not open',
+    [copied(FIRST, 2, { unopened: 'No browser.' })], {},
+    {
+      text: "Copied 2 comments, but the session couldn't be opened: No browser. Open it on claude.ai and paste them there.",
+      failure: true, action: null, session: null,
+    },
+  ],
+  [
+    'that could not be copied, with another session waiting',
+    [copied(FIRST, 2, { error: 'The clipboard is busy.' })], { waits: true },
+    { text: "Your comments couldn't be copied: The clipboard is busy.", failure: true, action: null, session: null },
+  ],
+  [
+    'for a session that is gone',
+    [failed(FIRST, 'refuse', `Session not found: ${FIRST}`)], {},
+    {
+      text: `Claude's session can't take your comments: Session not found: ${FIRST}. Send again to give them to agents on this Mac.`,
+      failure: true, action: null, session: null,
+    },
+  ],
+  [
+    'that may have arrived',
+    [failed(FIRST, 'check', 'Claude Code took too long, so the comments may have arrived.')], {},
+    {
+      text: 'Claude Code took too long, so the comments may have arrived. Check the session before you send again.',
+      failure: true, action: 'openSession', session: FIRST,
+    },
+  ],
+  ['that Claude Code could not send', [failed(FIRST, 'copy')], {}, { text: NOT_SENT, failure: true, action: 'copyAndOpen', session: FIRST }],
+  [
+    'that two sessions failed to take, with the first one\'s action',
+    [failed(SECOND, 'copy'), failed(FIRST, 'check', 'It may have arrived.')], {},
+    { text: `${NOT_SENT} It may have arrived. Check the session before you send again.`, failure: true, action: 'copyAndOpen', session: SECOND },
+  ],
+  [
+    'that one session took and another did not, with the failure\'s action',
+    [went(FIRST, 2), failed(SECOND, 'copy')], {},
+    { text: `${SENT} ${NOT_SENT}`, failure: true, action: 'copyAndOpen', session: SECOND },
+  ],
+]) {
+  test(`sendNotice tells of a review ${name}`, () => {
+    assert.deepEqual(sendNotice(results, plain, options), expected);
+  });
+}

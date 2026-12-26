@@ -285,6 +285,16 @@ test('reviewMessage for a cloud session names no screenshot or picture and has n
   assert.deepEqual([attachments, noun], [[], null]);
 });
 
+test('reviewMessage to paste into a cloud session asks for a push and names its attachments', () => {
+  const comments = [comment({ number: 1, screenshot: '/s/1.png' }), comment({ number: 2, picture: picture('a') })];
+
+  const { text, attachments, noun } = message(comments, { cloud: true, attached: true });
+
+  assert.equal(text.split('\n\n')[0], `${OPENING} ${PUSH}`);
+  assert.deepEqual([attachments.length, noun], [2, 'images']);
+  assert.match(text, /Images 1 to 2 follow as attachments, in that order\.$/);
+});
+
 test('reviewMessage builds the step\'s example: a page comment and a line comment', () => {
   const comments = [
     comment({

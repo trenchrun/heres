@@ -92,7 +92,7 @@ The `heres` plugin lets an agent cite history as links that open in Heres, walk 
 
 For the chat of Claude's desktop app, Add to Claude App… under Setup adds Heres' tools, and Claude reads your review when you tell it "Check my Heres comments". For any other agent, Copy as Message copies your review as a message to paste into its chat, and the footer copies its screenshots and pictures.
 
-For Claude Code's cloud sessions, Copy Setup Message under Setup copies a message to paste into one, once per repository: Claude then commits each task there in plain words, and its branch shows in Heres after a fetch. Paste a review copied as a message into the session, and its commits carry the replies back to your comments.
+For Claude Code's cloud sessions, Copy Setup Message under Setup copies a message to paste into one, once per repository: Claude then commits each task there in plain words, and its branch shows in Heres after a fetch. Comment on what it made and press Send Review: your comments go to that session through your own `claude` command, and its commits carry the replies back to them. When Heres can't send them, it copies them as a message and opens the session for you to paste.
 
 [Claude Code](docs/claude-code.md) covers the plugin, the setup without it and cloud sessions, [the Claude app](docs/mcp.md#the-claude-app) its extension, and any MCP client can use the same tools through the [MCP server](docs/mcp.md).
 

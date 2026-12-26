@@ -75,6 +75,12 @@ const KEPT_UNDO_ERROR = 'Files changed since Heres got the version back.';
 const NOT_DOWNLOADED = "This partial clone doesn't have these files' contents yet; they need downloading from its remote.";
 // a failed write of the state file, which ?sendError replies to sendSelection with, and ?reviewError to setReview and sendReview
 const SEND_ERROR = 'You don’t have permission to save the file “selection.json” in the folder “io.github.trenchrun.heres”.';
+// what sendToCloud fails with, by ?cloudSend's value: Claude Code's reasons for a session that's gone and a refused sign-in, and the app's for a timeout
+const CLOUD_SEND_FAILURES = {
+  gone: ({ session }) => failure('cloudSessionGone', `Session not found: ${session}`),
+  unknown: () => failure('cloudSendUnknown', 'Claude Code took too long, so the comments may have arrived.'),
+  failed: () => failure('cloudSendFailed', 'Your sign-in was not accepted. Run `claude auth login` (or /login in a local session), then try again.'),
+};
 // BridgeReply's message for a git command past the runner's timeout, which ?uncommittedError replies to uncommitted with
 const TIMEOUT = 'Git took too long and was stopped.';
 // the window's refusal of a path outside its worktree list, which ?worktreeError replies to showWorktree with
@@ -288,6 +294,7 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay, connectD
   const clean = query.has('clean');
   const uncommittedError = query.has('uncommittedError');
   const reviewError = query.has('reviewError');
+  const cloudSendFailure = CLOUD_SEND_FAILURES[query.get('cloudSend')];
   const worktreeError = query.has('worktreeError');
   const worktreesError = query.has('worktreesError');
   const combinedError = query.has('combinedError');
@@ -433,7 +440,8 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay, connectD
       return { ok: true, data: { replies: taken } };
     }
     if (kind === 'commitReplies') return { ok: true, data: { log: query.has('commitReplies') ? replyCommit(params.code, now()) : '' } };
-    if (kind === 'claudeCommand') return { ok: true, data: { found: true } };
+    if (kind === 'claudeCommand') return { ok: true, data: { found: query.get('claudeCommand') !== 'missing' } };
+    if (kind === 'sendToCloud' && cloudSendFailure !== undefined) return cloudSendFailure(params);
     if (kind === 'showWorktree' && worktreeError) return failure('invalidRequest', WORKTREE_ERROR);
     if (kind === 'combinedDrafts' && combinedError) return failure('timeout', TIMEOUT);
     if (kind === 'worktrees' && worktreesError) return failure('gitFailed', WORKTREES_ERROR);

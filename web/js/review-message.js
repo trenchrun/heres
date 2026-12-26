@@ -27,8 +27,8 @@ export function messageComments(review, editor) {
   return { review, comments: unreplied, numbered: false };
 }
 
-/** The message for `comments` of review `review`: { text, attachments, noun }, its files in order and their kind; `cloud` has none and asks for a push. */
-export function reviewMessage(comments, { review, instructions, subjects, cloud = false }) {
+/** The message for `comments`: { text, attachments, noun }, its files in order and their kind; `cloud` asks for a push, naming files only if `attached`. */
+export function reviewMessage(comments, { review, instructions, subjects, cloud = false, attached = !cloud }) {
   const attachments = [];
   const kinds = new Set();
   const attach = (kind, path) => {
@@ -43,8 +43,8 @@ export function reviewMessage(comments, { review, instructions, subjects, cloud 
     if (part !== null) lines.push(comment.side === 'old' ? `${part} of the old version` : part);
     if (comment.values != null) lines.push(...valuesBlock(comment.values));
     if (comment.quote != null) lines.push(`${comment.side === 'old' ? 'Removed text' : 'Text'}: “${comment.quote}”`);
-    if (!cloud && comment.screenshot != null) lines.push(attach('screenshots', comment.screenshot));
-    if (!cloud && comment.picture != null) {
+    if (attached && comment.screenshot != null) lines.push(attach('screenshots', comment.screenshot));
+    if (attached && comment.picture != null) {
       const marked = comment.picture.rect === null ? '' : ', the area they mean outlined in red';
       lines.push(`${attach('pictures', comment.picture.path)}, added by the user${marked}`);
     }

@@ -759,6 +759,19 @@ test('mock cloud requests find a claude, send, and keep the send\'s params and t
   );
 });
 
+test('mock claudeCommand=missing finds no claude', async () => {
+  assert.deepEqual(await mockBridge('?mock&claudeCommand=missing').request('claudeCommand'), { found: false });
+});
+
+for (const [value, code] of [['gone', 'cloudSessionGone'], ['unknown', 'cloudSendUnknown'], ['failed', 'cloudSendFailed']]) {
+  test(`mock cloudSend=${value} fails sendToCloud with ${code} and keeps no send`, async () => {
+    const bridge = mockBridge(`?mock&cloudSend=${value}`);
+
+    await assert.rejects(bridge.request('sendToCloud', { session: 'session_01PawsClawsGallery7Kx2', message: 'Fix it.' }), { code });
+    assert.equal(globalThis.heres.lastCloudSend, undefined);
+  });
+}
+
 test('mock reviewError fails setReview and sendReview with reviewFailed', async () => {
   const bridge = mockBridge('?mock&reviewError');
 
