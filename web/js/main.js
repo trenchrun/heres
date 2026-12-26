@@ -6,6 +6,7 @@ import { createBridge, latest } from './bridge.js';
 import { reportedKey, sectionKey } from './changes-scroll.js';
 import { createChangesScroll } from './changes-scroll-view.js';
 import { changesSummary } from './changes-summary.js';
+import { afterFailure, deliveries, destinations, sendLabel, sendNotice, sessionOf, versionsToRead, withDelivery } from './cloud-sessions.js';
 import { cleanupButton, cleanupItems, cleanupRequest, cleanupResults, toggleItem } from './cleanup.js';
 import { fromText, olderComments } from './comment-versions.js';
 import { createCleanupView } from './cleanup-view.js';
@@ -15,7 +16,7 @@ import { findPatch, parsePatch } from './diff-parse.js';
 import { selectedLines, targetPositions } from './diff-selection.js';
 import { createDiffView } from './diff-view.js';
 import { chooserState, fileKind, viewTool } from './file-kinds.js';
-import { checkedDrafts, draftTips, onlineMain, placeText, versionPlace } from './draft-status.js';
+import { checkedDrafts, draftTips, onlineMain, placeText, reachedFrom, versionPlace } from './draft-status.js';
 import { draftRows, folderPlace } from './drafts.js';
 import { createDraftsView } from './drafts-view.js';
 import { findChange } from './file-tree.js';
@@ -585,6 +586,16 @@ const state = {
   markFailure: null,
   // while Send Review or Copy as message runs, which each refuses while the other runs
   reviewBusy: false,
+  // the cloud session of each version read for the drafts, or null, the read running and the notice that it failed; the versions a main branch
+  // had in a load; and the destinations of the Send Review that runs
+  cloudSessions: new Map(),
+  sessionRead: null,
+  sessionsFailure: null,
+  finishedVersions: new Set(),
+  sending: null,
+  // the sessions that can't take comments, and whether the `claude` command was found, with the drafts' sessions when it was looked for
+  refusedSessions: new Set(),
+  claude: { found: false, sessions: new Set() },
   // the last setReview params tried, so each change reaches the app once
   reviewReported: JSON.stringify({ review: null, drafts: 0 }),
   reviewShareFailure: null,
@@ -1394,6 +1405,10 @@ function showHistory(history) {
   const loaded = { raw, refs: { refs, head }, commits, agents, byHash, positions, truncated, limit: history.log.limit, marks: history.marks };
   Object.assign(state, { ...loaded, versions, scope: history.scope, loggedRange: history.range });
   state.worktrees = history.worktrees;
+  const { main, online } = mainBranches();
+  // kept across loads, since an open range or one branch's log can lack the main branch's commits
+  for (const hash of reachedFrom(commits, [main?.hash, online?.hash].filter(Boolean))) state.finishedVersions.add(hash);
+  showReviewBar();
   // the folder's unsaved changes compare with its newest version on HEAD, which this load may have changed
   if (!comparesWithNewest()) loadUncommitted();
   showWorktrees(worktreeOptions(history.worktrees, state.root, state.words));
@@ -2365,28 +2380,126 @@ function commentSelection(comment, shown) {
   return lines === null ? null : lineSelection(shown, lines);
 }
 
-// Send Review numbers the drafts after the sent comments; drafts written or deleted while it is sent keep their state
 async function sendReview() {
+  await deliverDrafts((groups) => groups);
+}
+
+// copies the drafts of a session whose send failed, and opens it
+async function copyToSession(session) {
+  const results = await deliverDrafts((groups) => groups.filter((group) => group.session === session).map((group) => ({ ...group, by: 'copy' })));
+  if (results?.length === 0) showNotice(state.words.review.noneForSession);
+}
+
+// delivers the drafts of the destinations `choose` keeps in turn, once it's known where they go; a destination that fails keeps its drafts
+// returns the results, or null when nothing was tried
+async function deliverDrafts(choose) {
   const refusal = sendRefusal(state.review, state.editor);
   if (refusal !== null) {
     showNotice(refusal);
-    return;
+    return null;
   }
-  if (state.reviewBusy) return;
-  const { review: numbered, sent } = numberDrafts(state.review);
-  const params = { review: reviewParams(numbered), sent, drafts: unsentCount(numbered, state.editor) };
+  if (state.reviewBusy) return null;
   state.reviewBusy = true;
+  const results = [];
+  let waits = false;
   try {
-    await bridge.request('sendReview', params);
-  } catch (error) {
-    showNotice(`Your review couldn't be sent: ${error.message}`, { failure: true });
-    return;
+    if (!(await readSessions())) return null;
+    const id = state.review?.id;
+    state.sending = choose(draftDestinations());
+    showReviewBar();
+    const planned = deliveries(state.sending);
+    waits = planned.waits;
+    for (const destination of planned.steps) {
+      const result = state.review?.id === id ? await deliverTo(destination) : null;
+      if (result !== null) results.push(result);
+      showReview();
+    }
   } finally {
-    state.reviewBusy = false;
+    Object.assign(state, { reviewBusy: false, sending: null });
   }
-  carryNumbered(numbered.id, numbered.comments.filter((comment) => sent.includes(comment.number)));
-  showNotice(fill(state.words.review.reviewSent, { sentence: CHECK_COMMENTS }), { action: { title: 'Copy', run: copyCheckComments } });
+  showSent(results, waits);
   showReview();
+  if (results.some(({ session, error }) => session !== null && error === null)) readCommitReplies(notice.textContent);
+  return results;
+}
+
+// numbers a destination's drafts after the sent comments, then sends them, or copies them and opens the session; drafts written or deleted
+// meanwhile keep their state; null when none are left
+async function deliverTo({ session, keys, by }) {
+  const { review: numbered, sent } = numberDrafts(state.review, keys);
+  if (sent.length === 0) return null;
+  const chosen = numbered.comments.filter((comment) => sent.includes(comment.number)).sort((a, b) => a.number - b.number);
+  const comments = session === null ? chosen : chosen.map((comment) => ({ ...comment, session }));
+  const screenshots = session !== null && by === 'send' && comments.some(({ screenshot }) => screenshot != null);
+  const { messageInstructions: instructions } = state.tools;
+  const options = { review: numbered.id, instructions, subjects: commitSubjects(), cloud: true, attached: by === 'copy' };
+  const message = session === null ? null : reviewMessage(comments, options);
+  const result = { session, by, count: sent.length, error: null, then: null, screenshots, unstored: null, noun: null, unopened: null };
+  try {
+    if (session === null) await bridge.request('sendReview', { review: reviewParams(numbered), sent, drafts: unsentCount(numbered, state.editor) });
+    else if (by === 'copy') await bridge.request('copyText', { text: message.text });
+    else await bridge.request('sendToCloud', { session, message: message.text });
+  } catch (error) {
+    const then = session === null || by === 'copy' ? null : afterFailure(error.code);
+    if (then === 'refuse') state.refusedSessions.add(session);
+    return { ...result, error: error.message, then };
+  }
+  carryNumbered(numbered.id, comments);
+  if (session === null) return result;
+  const unstored = await storeReview();
+  if (by === 'send') return { ...result, unstored };
+  return { ...result, unstored, noun: message.noun, attachments: message.attachments, unopened: await requestSession(session) };
+}
+
+// stores the review without a Send, so agents on this Mac see which comments went to a session; the error's message when it failed
+async function storeReview() {
+  const params = { review: reviewParams(state.review), drafts: unsentCount(state.review, state.editor) };
+  state.reviewReported = JSON.stringify(params);
+  try {
+    await bridge.request('setReview', params);
+    return null;
+  } catch (error) {
+    return error.message;
+  }
+}
+
+function showSent(results, waits) {
+  const sent = sendNotice(results, state.words, { waits });
+  if (sent === null) return;
+  const texts = state.words.review;
+  const copied = results.find(({ noun }) => noun !== null);
+  const actions = {
+    copySentence: () => ({ title: 'Copy', run: copyCheckComments }),
+    openSession: () => ({ title: texts.openSession, run: () => openSession(sent.session) }),
+    copyAndOpen: () => ({ title: texts.copyAndOpen, run: () => copyToSession(sent.session) }),
+    copyAttachments: () => attachmentsAction(copied),
+  };
+  showNotice(sent.text, { failure: sent.failure, action: actions[sent.action]?.() ?? null });
+}
+
+// the notice's action copying a message's attached files; null when it has none
+function attachmentsAction({ attachments, noun }) {
+  if (noun === null) return null;
+  return { title: state.words.review[ATTACHMENT_WORDS[noun].action], run: () => copyAttachments({ attachments, noun }) };
+}
+
+async function openSession(session) {
+  const error = await requestSession(session);
+  if (error !== null) showNotice(fill(state.words.review.sessionNotOpened, { error }), { failure: true });
+}
+
+// opens a session in the browser; the error's message when it failed
+async function requestSession(session) {
+  try {
+    await bridge.request('openCloudSession', { session });
+    return null;
+  } catch (error) {
+    return error.message;
+  }
+}
+
+function commitSubjects() {
+  return new Map([...state.byHash].map(([hash, commit]) => [hash, commit.subject]));
 }
 
 // Copy as message numbers the drafts as Send Review does and stores them, without a Send, then copies the message for its comments
@@ -2409,17 +2522,15 @@ async function copyMessage() {
       carryNumbered(copy.review.id, copy.comments);
       showReview();
     }
-    const subjects = new Map([...state.byHash].map(([hash, commit]) => [hash, commit.subject]));
-    const message = reviewMessage(copy.comments, { review: copy.review.id, instructions: state.tools.messageInstructions, subjects });
+    const { messageInstructions: instructions } = state.tools;
+    const message = reviewMessage(copy.comments, { review: copy.review.id, instructions, subjects: commitSubjects() });
     try {
       await bridge.request('copyText', { text: message.text });
     } catch (error) {
       showNotice(`The message couldn't be copied: ${error.message}`, { failure: true });
       return;
     }
-    const { noun } = message;
-    const action = noun === null ? null : { title: state.words.review[ATTACHMENT_WORDS[noun].action], run: () => copyAttachments(message) };
-    showNotice(fill(state.words.review.messageCopied, { count: copy.comments.length }), { action });
+    showNotice(fill(state.words.review.messageCopied, { count: copy.comments.length }), { action: attachmentsAction(message) });
   } finally {
     state.reviewBusy = false;
     if (copy.numbered) readCommitReplies(notice.textContent);
@@ -2542,6 +2653,8 @@ function showReview() {
 
 function showReviewBar() {
   const { review } = state;
+  // a session that left the drafts' destinations counts as joining them when it comes back
+  if (unreadVersions().length === 0) state.claude.sessions = state.claude.sessions.intersection(draftSessions());
   if (review === null || !active('reviews')) {
     reviewBar.hide();
     return;
@@ -2553,7 +2666,70 @@ function showReviewBar() {
   const counts = reviewCounts(review);
   const confirming = state.confirmingClose ? unsent : null;
   const copyable = counts.drafts > 0 || counts.sent > counts.addressed + counts.answered;
-  reviewBar.show({ position: at === -1 ? null : at + 1, count: order.length, countsText: countsText(counts), drafts: counts.drafts, copyable, confirming });
+  // after a failed read, the next one is Send's
+  if (destinationsUnread() && state.sessionsFailure === null) readSessions();
+  const enabled = counts.drafts > 0 && state.sending === null && state.sessionRead === null;
+  const send = { ...sendLabel(state.sending ?? draftDestinations(), state.words), enabled };
+  reviewBar.show({ position: at === -1 ? null : at + 1, count: order.length, countsText: countsText(counts), send, copyable, confirming });
+}
+
+function sendsToCloud() {
+  return active('reviews') && active('cloudSend');
+}
+
+function unreadVersions() {
+  return sendsToCloud() ? versionsToRead(state.review, state.cloudSessions) : [];
+}
+
+// where the drafts go, and how; no session is named until every draft's version is read
+function draftDestinations() {
+  const { cloudSessions: sessions, finishedVersions: finished, refusedSessions: refused, claude } = state;
+  const groups = destinations(state.review, { sessions, finished, refused, on: sendsToCloud() && unreadVersions().length === 0 });
+  return withDelivery(groups, state.review, claude);
+}
+
+// whether a draft's version is unread, or a session joined the drafts' destinations since `claude` was last looked for
+function destinationsUnread() {
+  return unreadVersions().length > 0 || !draftSessions().isSubsetOf(state.claude.sessions);
+}
+
+function draftSessions() {
+  return new Set(draftDestinations().map(({ session }) => session).filter((session) => session !== null));
+}
+
+// reads the sessions of the drafts' versions and looks for `claude`, joining a read that runs; false when it failed, which its notice says
+function readSessions() {
+  state.sessionRead ??= readUnreadSessions().finally(() => {
+    state.sessionRead = null;
+    showReviewBar();
+  });
+  return state.sessionRead;
+}
+
+async function readUnreadSessions() {
+  showFailure('sessionsFailure', null);
+  try {
+    // drafts written meanwhile can add versions and sessions
+    while (destinationsUnread()) {
+      const unread = unreadVersions();
+      if (unread.length > 0) {
+        await Promise.all(unread.map(readSession));
+      } else {
+        const sessions = draftSessions();
+        state.claude = { found: (await bridge.request('claudeCommand')).found, sessions };
+      }
+    }
+    return true;
+  } catch (error) {
+    showFailure('sessionsFailure', fill(state.words.review.destinationsUnread, { error: error.message }));
+    return false;
+  }
+}
+
+// a version Heres kept isn't a session's
+async function readSession(hash) {
+  const isKept = state.byHash.get(hash)?.kept !== undefined;
+  state.cloudSessions.set(hash, isKept ? null : sessionOf(parseCommit(await bridge.request('commit', { hash }))));
 }
 
 async function reportReview() {
@@ -3442,12 +3618,17 @@ function readDraftFacts() {
   if (state.loggedRange !== null || !usesDraftFacts()) return null;
   const { refs } = state.refs;
   const { commits, worktrees, draftCheck: last } = state;
-  const originHead = parseOriginHead(state.raw.refs);
-  const main = mainBranch(refs, originHead);
-  const online = onlineMain(refs, originHead, parseUpstreams(state.raw.refs));
+  const { main, online } = mainBranches();
   const asked = draftTips({ commits, refs, worktrees, main, online });
   const shown = new Set(state.timeline?.tracks.filter((track) => track.kind === 'onlineDraft').map((track) => track.ref));
   return { main, online, asked, ...checkedDrafts({ asked, last, refs, commits, shown }) };
+}
+
+// the main branch and the online copy's, each null for none
+function mainBranches() {
+  const { refs } = state.refs;
+  const originHead = parseOriginHead(state.raw.refs);
+  return { main: mainBranch(refs, originHead), online: onlineMain(refs, originHead, parseUpstreams(state.raw.refs)) };
 }
 
 // asks which drafts the main branches hold when their params changed, or again after a failure, then shows the timeline and the card's status with it

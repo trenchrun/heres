@@ -370,7 +370,10 @@ extension MCPTool {
             picture the user added, such as a phone screenshot, with path, a PNG, and rect, the area they marked in its pixels, outlined in red \
             on it: look at it as at screenshot; text, in Markdown; and reply, with text and addressed, once given.
             """,
-        inputSchema: schema(["repo": repoProperty, "all": boolean("true lists every sent comment, with its reply.")]),
+        inputSchema: schema([
+            "repo": repoProperty,
+            "all": boolean("true lists every sent comment, with its reply; one with session went to that Claude cloud session, which makes its change."),
+        ]),
         annotations: ["readOnlyHint": .bool(false), "destructiveHint": .bool(false), "openWorldHint": .bool(false)],
         call: { arguments, context in
             await run { (_) async throws(CLIError) -> String in

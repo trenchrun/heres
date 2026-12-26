@@ -1,7 +1,7 @@
 import Foundation
 import GitCore
 
-/// Finds the user's Claude Code and connects Heres' plugin through its `claude plugin` commands.
+/// Finds the user's Claude Code, connects Heres' plugin through its `claude plugin` commands, and sends messages to its cloud sessions.
 struct ClaudeCode: Sendable {
     /// The marketplace entry's command, which Connect accepts and no other.
     static let marketplaceCommand = #"PATH="$PATH:/Applications/Heres.app/Contents/Helpers:$HOME/Applications/Heres.app/Contents/Helpers" heres plugin path"#
@@ -12,6 +12,7 @@ struct ClaudeCode: Sendable {
 
     private static let listTimeout: Duration = .seconds(30)
     private static let installTimeout: Duration = .seconds(180)
+    private static let sendTimeout: Duration = .seconds(60)
     private static let scope = ["--scope", "user", "--json"]
 
     private let runner: any ClaudeRunner
@@ -35,6 +36,11 @@ struct ClaudeCode: Sendable {
             return fileManager.fileExists(atPath: candidate.path, isDirectory: &isDirectory) && !isDirectory.boolValue
                 && fileManager.isExecutableFile(atPath: candidate.path)
         }
+    }
+
+    /// Says that none of the candidates is there.
+    static func notFoundMessage(candidates: [URL]) -> String {
+        "Claude Code wasn't found at \(candidates.map(\.path).joined(separator: ", "))."
     }
 
     /// The commands a user enters in a Claude Code session, one at a time, to add the marketplace and install the plugin.
@@ -74,6 +80,25 @@ struct ClaudeCode: Sendable {
         }
         if plan.enables { try await succeed(["plugin", "enable", Self.pluginID] + Self.scope, timeout: Self.listTimeout) }
         return try await status()
+    }
+
+    /// Queues a message into a cloud session with the user's account, without waiting for Claude's answer.
+    func send(_ message: String, to session: CloudSession) async throws(CloudSendError) {
+        let run: ClaudeRun
+        do throws(SetupError) {
+            run = try await runner.run(["-p", "--cloud", session.value, "--output-format", "json"], input: message, timeout: Self.sendTimeout)
+        } catch {
+            throw error.isTimeout ? .unknown : .failed(error.message)
+        }
+        if case .object(let fields) = Self.json(run.stdout) {
+            if fields["ok"] == .bool(true), run.exitCode == 0 { return }
+            if fields["ok"] == .bool(false), case .string(let reason) = fields["error"], !reason.allSatisfy(\.isWhitespace) {
+                throw reason.hasPrefix("Session not found") || reason.contains("is archived") ? .sessionGone(reason) : .failed(reason)
+            }
+        }
+        guard run.exitCode != 0 else { throw .failed("Claude Code didn't print the JSON result Heres expected.") }
+        let message = Self.failure(run).message, prefix = "Error: "
+        throw .failed(message.hasPrefix(prefix) ? String(message.dropFirst(prefix.count)) : message)
     }
 
     private func entry() async throws(SetupError) -> (enabled: Bool, version: String)? {
@@ -160,11 +185,52 @@ struct ConnectPlan: Sendable, Equatable {
 /// A setup action's failure, with the message to show.
 struct SetupError: Error, Sendable, Equatable {
     let message: String
+    /// Whether the program was stopped at its time limit, so what it did is unknown.
+    var isTimeout = false
 }
 
-/// Runs `claude` with arguments and returns its exit status and output.
+/// Why a message wasn't sent to a cloud session, or may not have been, with Claude Code's reason.
+enum CloudSendError: Error, Equatable {
+    case sessionGone(String), unknown, failed(String)
+
+    /// The bridge's failure code.
+    var code: String {
+        switch self {
+        case .sessionGone: "cloudSessionGone"
+        case .unknown: "cloudSendUnknown"
+        case .failed: "cloudSendFailed"
+        }
+    }
+
+    var message: String {
+        switch self {
+        case .sessionGone(let reason), .failed(let reason): reason
+        case .unknown: "Claude Code took too long, so the comments may have arrived."
+        }
+    }
+}
+
+/// Where Heres looks for the user's `claude`, and what runs the one it finds.
+struct ClaudeCommand {
+    let candidates: [URL]
+    let runner: (URL) -> any ClaudeRunner
+
+    /// Claude Code at the first candidate that is an executable file, without running it.
+    func find() -> ClaudeCode? {
+        ClaudeCode.find(candidates: candidates, fileManager: .default).map { ClaudeCode(runner: runner($0)) }
+    }
+}
+
+/// Runs `claude` with arguments, and with `input` on its stdin, and returns its exit status and output.
 protocol ClaudeRunner: Sendable {
-    func run(_ arguments: [String], timeout: Duration) async throws(SetupError) -> ClaudeRun
+    func run(_ arguments: [String], input: String?, timeout: Duration) async throws(SetupError) -> ClaudeRun
+}
+
+extension ClaudeRunner {
+    /// Runs it with stdin empty.
+    func run(_ arguments: [String], timeout: Duration) async throws(SetupError) -> ClaudeRun {
+        try await run(arguments, input: nil, timeout: timeout)
+    }
 }
 
 /// One finished run of a program.
@@ -179,21 +245,26 @@ struct ProcessClaudeRunner: ClaudeRunner {
     private let executable: URL
     private let home: URL
     private let environment: [String: String]
+    private let temporaryFolder: URL
 
-    init(executable: URL, helpers: URL, home: URL, environment: [String: String]) {
+    /// `temporaryFolder` holds a run's input while it runs.
+    init(executable: URL, helpers: URL, home: URL, environment: [String: String], temporaryFolder: URL = FileManager.default.temporaryDirectory) {
         self.executable = executable
         self.home = home
+        self.temporaryFolder = temporaryFolder
         let path = environment["PATH"].map { "\(helpers.path):\($0)" } ?? "\(helpers.path):/usr/bin:/bin:/usr/sbin:/sbin"
         self.environment = environment.merging(["PATH": path]) { $1 }
     }
 
-    func run(_ arguments: [String], timeout: Duration) async throws(SetupError) -> ClaudeRun {
+    func run(_ arguments: [String], input: String?, timeout: Duration) async throws(SetupError) -> ClaudeRun {
         do throws(ProgramError) {
-            return try await Program.run(executable, arguments, in: home, environment: environment, timeout: timeout)
+            return try await Program.run(
+                executable, arguments, in: home, environment: environment, input: input, temporaryFolder: temporaryFolder, timeout: timeout
+            )
         } catch {
             switch error {
             case .launch(let reason): throw SetupError(message: "Heres couldn't run Claude Code at \(executable.path): \(reason)")
-            case .timeout: throw SetupError(message: "Claude Code took too long and was stopped.")
+            case .timeout: throw SetupError(message: "Claude Code took too long and was stopped.", isTimeout: true)
             }
         }
     }
@@ -204,18 +275,47 @@ enum ProgramError: Error {
     case launch(String), timeout
 }
 
-/// Runs a program with `Process`, never through a shell, with stdin empty.
+/// Runs a program with `Process`, never through a shell.
 enum Program {
-    /// Runs it to its exit and returns its status and output as UTF-8; stops it past `timeout`.
+    /// Runs it to its exit with `input`, or nothing, on stdin, and returns its status and output as UTF-8; stops it past `timeout`.
     static func run(
-        _ executable: URL, _ arguments: [String], in directory: URL?, environment: [String: String]?, timeout: Duration
+        _ executable: URL, _ arguments: [String], in directory: URL?, environment: [String: String]?, input: String? = nil,
+        temporaryFolder: URL = FileManager.default.temporaryDirectory, timeout: Duration
+    ) async throws(ProgramError) -> ClaudeRun {
+        guard let input else {
+            return try await run(executable, arguments, in: directory, environment: environment, stdin: .nullDevice, timeout: timeout)
+        }
+        // a file, not a pipe: a long input can't block on it, and a program that exits without reading raises no SIGPIPE
+        let file = temporaryFolder.appendingPathComponent("heres-input-\(UUID().uuidString)", isDirectory: false)
+        defer { unlink(file.path) }
+        let stdin: FileHandle
+        do {
+            stdin = try writing(input, to: file)
+        } catch {
+            throw .launch(error.localizedDescription)
+        }
+        return try await run(executable, arguments, in: directory, environment: environment, stdin: stdin, timeout: timeout)
+    }
+
+    // a new file only the user can read, open at its start
+    private static func writing(_ input: String, to file: URL) throws -> FileHandle {
+        let descriptor = open(file.path, O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC, 0o600)
+        guard descriptor >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        try handle.write(contentsOf: Data(input.utf8))
+        try handle.seek(toOffset: 0)
+        return handle
+    }
+
+    private static func run(
+        _ executable: URL, _ arguments: [String], in directory: URL?, environment: [String: String]?, stdin: FileHandle, timeout: Duration
     ) async throws(ProgramError) -> ClaudeRun {
         let process = Process()
         process.executableURL = executable
         process.arguments = arguments
         if let directory { process.currentDirectoryURL = directory }
         if let environment { process.environment = environment }
-        process.standardInput = FileHandle.nullDevice
+        process.standardInput = stdin
         let outputPipe = Pipe(), errorPipe = Pipe()
         process.standardOutput = outputPipe
         process.standardError = errorPipe

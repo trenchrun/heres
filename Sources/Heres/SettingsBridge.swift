@@ -227,8 +227,7 @@ final class SettingsBridge: NSObject, WKScriptMessageHandlerWithReply {
     private func connectClaude(window: NSWindow?) async -> BridgeReply {
         guard AppLocation.check(bundleURL: setup.bundleURL) == .stable else { return .failure(code: "cantConnectHere", message: AppLocation.refusal) }
         guard let executable = ClaudeCode.find(candidates: setup.claudeCandidates, fileManager: .default) else {
-            let places = setup.claudeCandidates.map(\.path).joined(separator: ", ")
-            return .failure(code: "claudeNotFound", message: "Claude Code wasn't found at \(places).")
+            return .failure(code: "claudeNotFound", message: ClaudeCode.notFoundMessage(candidates: setup.claudeCandidates))
         }
         let claude = ClaudeCode(runner: setup.claudeRunner(executable))
         do throws(SetupError) {

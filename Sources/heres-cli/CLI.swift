@@ -135,7 +135,8 @@ enum CLI {
 
         heres review prints the reviews sent from Heres with Edit ▸ Send Review to Agent (⇧⌘↩) for the current folder's
         repository, in any of its worktrees, as JSON: each worktree's sent comments still without a reply, the most
-        recently shown first, leaving out a review without any. --all prints every sent comment with its reply.
+        recently shown first, leaving out a review without any. --all prints every sent comment with its reply, and those
+        sent to a Claude cloud session, which makes their changes, with its id as session.
         It takes the latest Send of each review it prints, so the prompt hook doesn't add it again. When the repository's
         mode turns on Task commits or Plain replies, instructions says what the user asks of the replies and commits.
         A folder named review opens as ./review.

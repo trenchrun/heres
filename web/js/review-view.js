@@ -46,15 +46,16 @@ export function createReviewBar(root, { onStep, onShowCurrent, onSend, onCopy, o
   root.hidden = true;
 
   return {
-    /** Shows the bar: comment `position` of `count` or none for null, the counts, Send for `drafts`, Copy while `copyable`, and `confirming`'s question. */
-    show({ position: current, count, countsText, drafts, copyable, confirming }) {
+    /** Shows the bar: comment `position` of `count` or none for null, the counts, `send`'s label, Copy while `copyable`, and `confirming`'s question. */
+    show({ position: current, count, countsText, send: { text, title: tooltip, enabled }, copyable, confirming }) {
       position.textContent = current === null ? `${count} ${count === 1 ? 'comment' : 'comments'}` : `${current} of ${count}`;
       position.disabled = current === null;
       previous.disabled = count === 0 || (current !== null && current <= 1);
       next.disabled = count === 0 || (current !== null && current >= count);
       counts.textContent = countsText;
-      send.textContent = drafts === 0 ? 'Send Review' : `Send ${drafts} ${drafts === 1 ? 'comment' : 'comments'}`;
-      send.disabled = drafts === 0;
+      send.textContent = text;
+      send.title = tooltip;
+      send.disabled = !enabled;
       question.textContent = confirming === null ? '' : `Discard ${confirming} unsent ${confirming === 1 ? 'comment' : 'comments'}?`;
       copy.disabled = !copyable;
       counts.hidden = send.hidden = copy.hidden = confirming !== null;
@@ -76,7 +77,7 @@ export function commentCard(
   const card = element('div', current ? 'comment-card current' : 'comment-card');
   card.dataset.comment = String(comment.key);
   const header = element('div', 'comment-header');
-  const [state, stateText] = commentState(comment);
+  const [state, stateText] = commentState(comment, words);
   header.append(element('span', 'comment-title', comment.number === null ? 'Draft' : `Comment ${comment.number}`));
   if (side !== null) header.append(element('span', 'comment-side', side));
   header.append(
@@ -236,9 +237,9 @@ function thumbnail(picture, { maxHeight, pictureURL, words }) {
   return pictureThumbnail(picture, { url: pictureURL(picture.source), alt: pictureAlt(picture, words), maxHeight });
 }
 
-function commentState(comment) {
+function commentState(comment, words) {
   if (comment.number === null) return ['draft', 'Draft'];
-  if (comment.reply === null) return ['sent', 'Sent'];
+  if (comment.reply === null) return ['sent', comment.session == null ? 'Sent' : words.review.sentToCloud];
   return comment.reply.addressed ? ['addressed', 'Addressed'] : ['answered', 'Answered'];
 }
 

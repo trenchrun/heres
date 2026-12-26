@@ -70,11 +70,16 @@ Open:
 - Recovery: a new or lost phone pairs again with each host.
 - Push: whether the relay holds FCM and APNs keys. On Android, UnifiedPush or ntfy avoid Google's services. iOS can't wake an app without APNs, which needs a server holding the keys, so iOS may start with checking when the app opens.
 - A cheap test before the native apps: a review page in the phone's browser. Served by the Mac over the local network, it needs the Mac on; a page reading the mailbox doesn't.
+- What Claude's cloud sessions allow, as researched in December 2026:
+  - Their hooks run only when the user sends a prompt or a session starts, so comments waiting in the mailbox reach an idle session only once someone opens it. The repository's hooks don't run in a claude.ai project's threads, or in sessions with several repositories.
+  - By default a session reaches only allowed domains: `*.amazonaws.com` is among them, `*.workers.dev` isn't.
+  - Everyone who uses an environment can read its variables and setup script, so a host's device key there isn't secret from them.
+  - CryptoKit isn't on Linux, so the Linux host's encryption needs a decision under the no-dependencies rule.
 
 ### Order
 
-1. The protocol and the mailbox relay, `mailbox-relay`, shared with Product mode's cloud comments.
+1. The protocol and the mailbox relay, which serves phones alone: on the Mac, comments reach cloud sessions [through the user's `claude`](modes-roadmap.md#cloud-sessions).
 2. The Mac host: upload at the end of an agent's turn, collect comments.
-3. The headless Linux host for cloud containers.
+3. The headless Linux host for cloud containers, with the repository's hooks that run it and the environment's setup script, a setting on claude.ai, that installs it.
 4. The Compose Multiplatform app: pairing, review inbox, native diff view, comments.
 5. Push: Android first, iOS if a relay holding APNs keys is worth it.

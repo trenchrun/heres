@@ -522,6 +522,20 @@ test('numberDrafts numbers the drafts after the highest sent number, in the orde
   });
 });
 
+test('numberDrafts with keys numbers only those drafts, in the order written, and leaves the others drafts', () => {
+  const result = numberDrafts(review(sent(1, 1), draft(5), draft(3), draft(4)), [5, 3]);
+
+  assert.deepEqual({ numbers: result.review.comments.map((entry) => [entry.key, entry.number]), sent: result.sent }, {
+    numbers: [
+      [1, 1],
+      [5, 3],
+      [3, 2],
+      [4, null],
+    ],
+    sent: [2, 3],
+  });
+});
+
 test('applyReplies sets the named comment\'s reply, replacing an earlier one', () => {
   const answered = sent(1, 1, { reply: { text: 'Later.', addressed: false } });
   const result = applyReplies(review(answered, sent(2, 2)), { review: reviewId, replies: [{ comment: 1, text: 'Renamed it.', addressed: true }] });
@@ -577,6 +591,12 @@ test('reviewParams gives a picture\'s path, and its mark when it has one, withou
   const params = reviewParams(review(sent(1, 1, { picture: picture('a') }), sent(2, 2, { picture: marked('b') })));
 
   assert.deepEqual(params.comments.map((entry) => entry.picture), [{ path: '/s/a.png' }, { path: '/s/b-marked.png', rect: MARK }]);
+});
+
+test('reviewParams names the cloud session a comment was sent to', () => {
+  const params = reviewParams(review(sent(1, 1, { session: 'session_01AbCdEfGh' }), sent(2, 2)));
+
+  assert.deepEqual(params.comments.map((entry) => entry.session), ['session_01AbCdEfGh', undefined]);
 });
 
 test('reviewParams is null while nothing is sent', () => {

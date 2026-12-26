@@ -27,6 +27,7 @@ private func comment(
     try ReviewComment(number: number, anchor: place.anchor(), diffLines: diffLines, text: text, reply: reply)
 }
 
+private let cloudSession = "session_014DiPZWDErWTsTEXjP4TV2P"
 private let screenshotPath = "/Users/me/Library/Application Support/Heres/screenshots/1C0F2D4E-5A6B-4C7D-8E9F-A0B1C2D3E4F5.png"
 private let picturePath = "/Users/me/Library/Application Support/Heres/screenshots/2D1F3E5F-6B7C-4D8E-9FA0-B1C2D3E4F5A6.png"
 private let marked = try! ReviewPicture(path: picturePath, rect: PictureRect(x: 40, y: 610, width: 300, height: 80))
@@ -547,6 +548,8 @@ private func reviewWith(sent: String) -> String {
         (renderedWith(#""quote":1,"side":"new""#), "Invalid comments[0].quote: expected a string."),
         (renderedWith(#""screenshot":"shot.png""#), "Invalid comments[0].screenshot: expected an absolute path."),
         (renderedWith(#""page":"about","side":"new""#), "Invalid comments[0].page: expected an address starting with /."),
+        (renderedWith(#""session":"session_1""#), "Invalid comments[0].session: expected session_ and 10 to 64 ASCII letters and digits."),
+        (renderedWith(#""session":1"#), "Invalid comments[0].session: expected a string."),
     ])
     func decodingAReviewRejectsABrokenRuleNamingTheField(text: String, message: String) {
         #expect(decodingMessage(Review.self, text) == message)
@@ -580,6 +583,17 @@ private func reviewWith(sent: String) -> String {
             "element": .object(["path": .string("main > h1"), "html": .string(#"<h1 class="title">Care for every paw…"#)]),
             "screenshot": .string(screenshotPath), "text": .string("Make this friendlier."),
         ]))
+    }
+
+    @Test func aCommentSentToACloudSessionCodesTheSessionAndDecodesEqual() throws {
+        let comment = try ReviewComment(
+            number: 1, anchor: onFile.anchor(), diffLines: [], text: "Rename this.", reply: nil, session: CloudSession(cloudSession))
+        let review = try Review(id: reviewID, comments: [comment], sent: nil)
+
+        #expect(try json(comment) == .object([
+            "number": .number(1), "commit": .string(hashA), "file": .string("a.txt"), "session": .string(cloudSession), "text": .string("Rename this."),
+        ]))
+        #expect(try JSONDecoder().decode(Review.self, from: JSONEncoder().encode(review)) == review)
     }
 
     @Test func aPageCommentWithoutAFileCodesNoFile() throws {

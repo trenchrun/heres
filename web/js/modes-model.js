@@ -57,6 +57,9 @@ const DESCRIPTIONS = {
   notes: "An agent's notes: the notes bar, the notes in the panes, the notes agents keep with versions, and Previous Note and Next Note.",
   selection: 'Send Selection to Agent (⌘↩), and the Send … to Agent items of the context menus.',
   reviews: 'Comments in the panes, the review bar, Add Comment, Send Review (⇧⌘↩), and Previous Comment and Next Comment.',
+  cloudSend:
+    'Send Review gives comments on a version that a Claude cloud session made to that session, through your claude command. '
+    + 'It uses your Claude plan, as a message you type there does.',
   screenshots: 'A picture of what you saw with each comment on rendered text, a page or a file view, which the agent reads.',
   taskCommits:
     "Asks agents to commit after each task, with a summary in plain words of what changed for your project's users, to push only when you ask, "

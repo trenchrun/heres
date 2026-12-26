@@ -8,6 +8,7 @@ const A = 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678';
 const B = 'b2c3d4e5f60718293a4b5c6d7e8f901234567890';
 const OPENING = 'The user wrote these review comments in Heres, their Git client. Make the change each one asks for, then say by number what you did.';
 const PLAIN = 'The user asks for replies in plain words, without code, file names or git terms.';
+const PUSH = 'Commit the changes and push your branch: the user sees them in Heres from there.';
 const ID = '1F3A9C2E-5B7D-4E8F-9A1B-2C3D4E5F6071';
 const replyRequest = (example, number) => 'When a commit makes the change a comment asks for, add a line for that comment at the end of its message, '
   + `before your usual trailers and without a blank line between them: \`Heres-Reply: ${example} <what you changed, in one plain sentence>\`, `
@@ -263,6 +264,35 @@ test('reviewMessage without attachments has no noun', () => {
   const { attachments, noun } = message([comment()]);
 
   assert.deepEqual([attachments, noun], [[], null]);
+});
+
+for (const [name, instructions, opening] of [['with', PLAIN, `${OPENING} ${PLAIN} ${PUSH}`], ['without', null, `${OPENING} ${PUSH}`]]) {
+  test(`reviewMessage for a cloud session ${name} instructions ends its opening asking for a commit and a push`, () => {
+    assert.equal(message([comment()], { instructions, cloud: true }).text.split('\n\n')[0], opening);
+  });
+}
+
+test('reviewMessage for a cloud session names no screenshot or picture and has no attachments', () => {
+  const pin = { page: '/pricing', element: { path: 'main > h2', html: '<h2>' }, quote: 'Cats', side: 'new' };
+  const comments = [comment({ number: 1, ...pin, screenshot: '/s/1.png' }), comment({ number: 2, picture: marked('a') })];
+
+  const { text, attachments, noun } = message(comments, { cloud: true });
+
+  assert.deepEqual(text.split('\n\n').slice(2), [
+    '**1.** `app.js`, in commit `a1b2c3d`\nPage: `/pricing`\nElement: `main > h2`\nText: “Cats”\n> Fix it.',
+    '**2.** `app.js`, in commit `a1b2c3d`\n> Fix it.',
+  ]);
+  assert.deepEqual([attachments, noun], [[], null]);
+});
+
+test('reviewMessage to paste into a cloud session asks for a push and names its attachments', () => {
+  const comments = [comment({ number: 1, screenshot: '/s/1.png' }), comment({ number: 2, picture: picture('a') })];
+
+  const { text, attachments, noun } = message(comments, { cloud: true, attached: true });
+
+  assert.equal(text.split('\n\n')[0], `${OPENING} ${PUSH}`);
+  assert.deepEqual([attachments.length, noun], [2, 'images']);
+  assert.match(text, /Images 1 to 2 follow as attachments, in that order\.$/);
 });
 
 test('reviewMessage builds the step\'s example: a page comment and a line comment', () => {

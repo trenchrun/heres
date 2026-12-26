@@ -36,18 +36,45 @@ private func refused(command: String = ClaudeCode.marketplaceCommand, mode: Stri
 actor ScriptedRunner: ClaudeRunner {
     private var replies: [(arguments: [String], run: ClaudeRun)]
     private(set) var runs: [[String]] = []
+    private(set) var inputs: [String?] = []
 
     init(_ replies: [([String], ClaudeRun)]) {
         self.replies = replies.map { (arguments: $0.0, run: $0.1) }
     }
 
-    func run(_ arguments: [String], timeout: Duration) async throws(SetupError) -> ClaudeRun {
+    func run(_ arguments: [String], input: String?, timeout: Duration) async throws(SetupError) -> ClaudeRun {
         runs.append(arguments)
+        inputs.append(input)
         guard let index = replies.firstIndex(where: { $0.arguments == arguments }) else {
             throw SetupError(message: "unscripted \(arguments.joined(separator: " "))")
         }
         return replies.remove(at: index).run
     }
+}
+
+private struct FailingRunner: ClaudeRunner {
+    let error: SetupError
+
+    func run(_ arguments: [String], input: String?, timeout: Duration) async throws(SetupError) -> ClaudeRun {
+        throw error
+    }
+}
+
+private let cloudSession = "session_01AbCdEfGhIjKlMnOpQrStUv"
+private let sendArguments = ["-p", "--cloud", cloudSession, "--output-format", "json"]
+
+private func sendFailure(_ runner: any ClaudeRunner) async throws -> CloudSendError? {
+    let session = try CloudSession(cloudSession)
+    do throws(CloudSendError) {
+        try await ClaudeCode(runner: runner).send("Fix it", to: session)
+        return nil
+    } catch {
+        return error
+    }
+}
+
+private func unsent(_ error: String) -> ClaudeRun {
+    ClaudeRun(exitCode: 1, stdout: #"{"ok":false,"session_id":"\#(cloudSession)","error":"\#(error)"}"# + "\n", stderr: "")
 }
 
 private func failure(_ body: () async throws(SetupError) -> Void) async -> String? {
@@ -232,6 +259,46 @@ private func failure(_ body: () async throws(SetupError) -> Void) async -> Strin
         #expect(message == "Could not clone trenchrun/heres")
     }
 
+    @Test func sendQueuesTheMessageFromStdinIntoTheSession() async throws {
+        let sent = #"{"ok":true,"session_id":"\#(cloudSession)","url":"https://claude.ai/code/\#(cloudSession)"}"# + "\n"
+        let runner = ScriptedRunner([(sendArguments, ClaudeRun(exitCode: 0, stdout: sent, stderr: ""))])
+
+        try await ClaudeCode(runner: runner).send("--fix\n“this”", to: CloudSession(cloudSession))
+
+        #expect(await runner.runs == [sendArguments])
+        #expect(await runner.inputs == ["--fix\n“this”"])
+    }
+
+    @Test(arguments: [
+        (unsent("Session not found: \(cloudSession)"), CloudSendError.sessionGone("Session not found: \(cloudSession)")),
+        (unsent("Session \(cloudSession) is archived"), .sessionGone("Session \(cloudSession) is archived")),
+        (unsent("Rate limited"), .failed("Rate limited")),
+        (ClaudeRun(exitCode: 1, stdout: "", stderr: "Error: Sign in to claude.ai first\n"), .failed("Sign in to claude.ai first")),
+        (ClaudeRun(exitCode: 1, stdout: "", stderr: "unknown option '--cloud'\n"), .failed("unknown option '--cloud'")),
+        (ClaudeRun(exitCode: 3, stdout: "", stderr: ""), .failed("Claude Code failed with exit code 3.")),
+        (ClaudeRun(exitCode: 1, stdout: #"{"ok":true}"#, stderr: "Error: Lost the connection\n"), .failed("Lost the connection")),
+        (ClaudeRun(exitCode: 0, stdout: "Queued\n", stderr: ""), .failed("Claude Code didn't print the JSON result Heres expected.")),
+        (ClaudeRun(exitCode: 0, stdout: #"{"ok":"yes"}"#, stderr: ""), .failed("Claude Code didn't print the JSON result Heres expected.")),
+    ])
+    func aRunThatDidntSendFailsWithClaudeCodesReason(run: ClaudeRun, error: CloudSendError) async throws {
+        #expect(try await sendFailure(ScriptedRunner([(sendArguments, run)])) == error)
+    }
+
+    @Test func aSendPastItsTimeLimitIsUnknownAndOneThatNeverStartedFailed() async throws {
+        #expect(try await sendFailure(FailingRunner(error: SetupError(message: "Took too long", isTimeout: true))) == .unknown)
+        #expect(try await sendFailure(FailingRunner(error: SetupError(message: "Couldn't run"))) == .failed("Couldn't run"))
+    }
+
+    @Test(arguments: [
+        (CloudSendError.sessionGone("Session not found"), "cloudSessionGone", "Session not found"),
+        (.failed("Rate limited"), "cloudSendFailed", "Rate limited"),
+        (.unknown, "cloudSendUnknown", "Claude Code took too long, so the comments may have arrived."),
+    ])
+    func aSendErrorHasItsBridgeCodeAndMessage(error: CloudSendError, code: String, message: String) {
+        #expect(error.code == code)
+        #expect(error.message == message)
+    }
+
     @Test func theMarketplaceCommandIsTheCheckoutsMarketplaceEntrys() throws {
         let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../.claude-plugin/marketplace.json").standardized
         let marketplace = try JSONDecoder().decode(JSONValue.self, from: Data(contentsOf: file))
@@ -290,6 +357,56 @@ private func failure(_ body: () async throws(SetupError) -> Void) async -> Strin
         #expect(Array(lines.dropFirst(2)) == ["[plugin]", "[install]", "[a b]"])
         #expect(run.exitCode == 2)
         #expect(run.stderr == "oops\n")
+    }
+
+    @Test func theProcessRunnerGivesAProgramItsWholeInputAndRemovesTheInputsFile() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("heres-claude-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let input = String(repeating: "0123456789abcde\n", count: 1 << 16)
+        func runner(_ executable: String) -> ProcessClaudeRunner {
+            ProcessClaudeRunner(executable: URL(fileURLWithPath: executable), helpers: folder, home: folder, environment: [:], temporaryFolder: folder)
+        }
+
+        let read = try await runner("/bin/cat").run([], input: input, timeout: .seconds(10))
+        let unread = try await runner("/usr/bin/true").run([], input: input, timeout: .seconds(10))
+
+        #expect(read.exitCode == 0)
+        #expect(read.stdout == input)
+        #expect(unread == ClaudeRun(exitCode: 0, stdout: "", stderr: ""))
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).isEmpty)
+    }
+
+    @Test func onlyARunStoppedAtItsTimeLimitFailsAsATimeoutAndItsInputsFileIsRemoved() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("heres-claude-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        func timedOut(_ executable: String, _ timeout: Duration) async -> Bool? {
+            let runner = ProcessClaudeRunner(
+                executable: URL(fileURLWithPath: executable), helpers: folder, home: folder, environment: [:], temporaryFolder: folder)
+            do throws(SetupError) {
+                _ = try await runner.run(["10"], input: "x", timeout: timeout)
+                return nil
+            } catch {
+                return error.isTimeout
+            }
+        }
+
+        #expect(await timedOut("/bin/sleep", .milliseconds(100)) == true)
+        #expect(await timedOut(folder.appendingPathComponent("missing").path, .seconds(10)) == false)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).isEmpty)
+    }
+
+    @Test func theProcessRunnersInputIsAFileOnlyTheUserCanRead() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("heres-claude-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let runner = ProcessClaudeRunner(
+            executable: URL(fileURLWithPath: "/usr/bin/stat"), helpers: folder, home: folder, environment: [:], temporaryFolder: folder)
+
+        let run = try await runner.run(["-f", "%Sp"], input: "x", timeout: .seconds(10))
+
+        #expect(run.stdout == "-rw-------\n")
     }
 
     @Test func theProcessRunnerStopsARunPastItsTimeout() async throws {

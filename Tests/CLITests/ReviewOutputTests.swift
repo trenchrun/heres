@@ -139,6 +139,27 @@ import Testing
         #expect(review.unrepliedComments.map(\.number) == [1, 4])
     }
 
+    @Test func theUnrepliedCommentsLeaveOutThoseSentToACloudSession() throws {
+        let review = try sentReview([reviewComment(1), reviewComment(2, session: cloudSession), reviewComment(3)], carrying: [3])
+
+        #expect(review.unrepliedComments.map(\.number) == [1, 3])
+    }
+
+    @Test func aSendCarriesOnlyTheCommentsItNamesWithoutThoseSentToACloudSessionSince() throws {
+        let review = try sentReview([reviewComment(1), reviewComment(2), reviewComment(3, session: cloudSession)], carrying: [2])
+
+        #expect(review.sentComments.map(\.number) == [2])
+    }
+
+    @Test(arguments: [true, false])
+    func aCommentSentToACloudSessionPrintsTheSessionWithAndWithoutQuotedLines(quotingLines: Bool) throws {
+        let entry = ReviewEntry(repo: "/tmp/one", review: reviewID, sentID: nil, comments: [try reviewComment(1, session: cloudSession)])
+
+        #expect(try CLI.reviewsJSON([entry], quotingLines: quotingLines) == #"{"reviews":[{"comments":[{"file":"src/a.txt","number":1,"#
+            + #""session":"session_014DiPZWDErWTsTEXjP4TV2P","text":"Rename this.","uncommitted":true}],"#
+            + #""repo":"/tmp/one","review":"8F0C2D4E-1B2A-4C3D-9E8F-0A1B2C3D4E5F"}],"version":1}"#)
+    }
+
     @Test func aReviewWithNoCommentToPrintIsLeftOut() throws {
         let replied = try sentReview([reviewComment(1, reply: ReviewReply(text: "Done.", addressed: true))], carrying: [1])
         let open = try sentReview([reviewComment(1)], carrying: [1])
@@ -301,8 +322,11 @@ private func partReview() throws -> Review {
     return try JSONDecoder().decode(Review.self, from: Data(json.utf8))
 }
 
+let cloudSession = "session_014DiPZWDErWTsTEXjP4TV2P"
+
 func reviewComment(
-    _ number: Int, quoting count: Int = 0, lineText: String = "let total = 0", text: String = "Rename this.", reply: ReviewReply? = nil
+    _ number: Int, quoting count: Int = 0, lineText: String = "let total = 0", text: String = "Rename this.", reply: ReviewReply? = nil,
+    session: String? = nil
 ) throws -> ReviewComment {
     let items = (0..<count).map { index in
         JSONValue.object(["kind": .string("+"), "old": .null, "new": .number(Double(index + 1)), "text": .string(lineText)])
@@ -310,7 +334,8 @@ func reviewComment(
     let diffLines = try SelectionReport(params: ["lines": .array(items), "truncated": .bool(false)]).lines
     let lines = count == 0 ? nil : try LineRange(side: .new, start: 1, end: count)
     let anchor = try NoteAnchor(commit: nil, uncommitted: true, base: nil, file: RepoPath("src/a.txt"), lines: lines)
-    return try ReviewComment(number: number, anchor: anchor, diffLines: diffLines, text: text, reply: reply)
+    return try ReviewComment(
+        number: number, anchor: anchor, diffLines: diffLines, text: text, reply: reply, session: session.map { raw in try CloudSession(raw) })
 }
 
 func sentReview(_ comments: [ReviewComment], carrying numbers: [Int], id: UUID = UUID(), at: Date = Date(timeIntervalSince1970: 1_796_133_802)) throws -> Review {
