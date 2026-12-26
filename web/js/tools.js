@@ -53,6 +53,7 @@ export const TOOL_NAMES = {
   notes: 'Notes',
   selection: 'Send Selection',
   reviews: 'Reviews',
+  cloudSend: 'Cloud sessions',
   screenshots: 'Screenshots',
   taskCommits: 'Task commits',
   plainReplies: 'Plain replies',
@@ -111,9 +112,10 @@ const COMMAND_TOOLS = {
 };
 // the tools that take effect only while the timeline is chosen
 const TIMELINE_ONLY = new Set(['unsaved', 'timelineCard', 'onlineDrafts', 'draftStatus']);
-// the tools that need branches, remotes or worktrees, which a folder's history doesn't have
+// the tools that need branches, remotes, worktrees or cloud sessions, which a folder's history doesn't have
 const FOLDER_HIDDEN = new Set([
   'laneGraph', 'fetch', 'pull', 'getLatest', 'switch', 'newBranch', 'cleanUp', 'worktrees', 'drafts', 'onlineDrafts', 'draftStatus', 'ranges',
+  'cloudSend',
 ]);
 
 /** Checks the `mode` reply; throws naming the first field that isn't as expected. */

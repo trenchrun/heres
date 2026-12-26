@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { destinations, sessionOf, versionsToRead } from '../js/cloud-sessions.js';
+import { destinations, sendLabel, sendNotice, sessionOf, versionsToRead } from '../js/cloud-sessions.js';
+import { WORDS } from '../js/words.js';
 
 const CLAUDE = 'noreply@anthropic.com';
 const FIRST = 'session_014DiPZWDErWTsTEXjP4TV2P';
@@ -92,4 +93,100 @@ for (const [name, options] of [
 
 test('destinations leaves out the sent comments, and has none without drafts', () => {
   assert.deepEqual([routed([sent(1, 'A')]), destinations(null, { sessions, finished: new Set(), refused: new Set(), on: true })], [[], []]);
+});
+
+const { plainWords: plain, gitTerms: git } = WORDS;
+const goesTo = (session, count) => ({ session, keys: Array.from({ length: count }, (_, index) => index + 1) });
+
+for (const [name, groups, words, text, title] of [
+  ['without drafts', [], plain, 'Send Review', ''],
+  ['for one comment to agents on this Mac', [goesTo(null, 1)], plain, 'Send 1 comment', ''],
+  ['for agents on this Mac', [goesTo(null, 2)], git, 'Send 2 comments', ''],
+  ['for one session', [goesTo(FIRST, 2)], plain, 'Send 2 comments to Claude (cloud)', ''],
+  ['for one comment to a session', [goesTo(FIRST, 1)], plain, 'Send 1 comment to Claude (cloud)', ''],
+  ['for one session in git terms', [goesTo(FIRST, 2)], git, 'Send 2 comments to Cloud Session', ''],
+  ['for a session and agents on this Mac', [goesTo(FIRST, 2), goesTo(null, 1)], plain, 'Send 3 comments', '2 to Claude (cloud), 1 to agents on this Mac'],
+  ['for the same in git terms', [goesTo(FIRST, 2), goesTo(null, 1)], git, 'Send 3 comments', '2 to Claude (cloud), 1 to agents on this Mac'],
+  ['for two sessions', [goesTo(FIRST, 2), goesTo(SECOND, 1)], plain, 'Send 3 comments', '2 to Claude (cloud), 1 to Claude (cloud)'],
+]) {
+  test(`sendLabel ${name} reads "${text}"`, () => {
+    assert.deepEqual(sendLabel(groups, words), { text, title });
+  });
+}
+
+const went = (session, count, fields = {}) => ({ session, count, error: null, screenshots: false, unstored: null, ...fields });
+const SENT = 'Sent 2 comments to Claude (cloud). Get latest shows its changes once Claude has pushed them.';
+
+for (const [name, results, expected] of [
+  ['to a session', [went(FIRST, 2)], { text: SENT, failure: false, action: 'openSession', session: FIRST }],
+  [
+    'to a session without the screenshots',
+    [went(FIRST, 2, { screenshots: true })],
+    { text: `${SENT} Screenshots weren't sent.`, failure: false, action: 'openSession', session: FIRST },
+  ],
+  [
+    'to agents on this Mac',
+    [went(null, 2)],
+    { text: 'Comments sent. Tell Claude: “Check my Heres comments”', failure: false, action: 'copySentence', session: null },
+  ],
+  [
+    'to a session and agents on this Mac',
+    [went(FIRST, 2), went(null, 1)],
+    { text: `${SENT} 1 comment went to agents on this Mac.`, failure: false, action: 'openSession', session: FIRST },
+  ],
+  ['to two sessions', [went(SECOND, 1), went(FIRST, 1)], { text: SENT, failure: false, action: 'openSession', session: SECOND }],
+  [
+    'that a session failed to take',
+    [went(FIRST, 2, { error: 'You are signed out.' })],
+    { text: "Your comments couldn't be sent to Claude (cloud): You are signed out.", failure: true, action: null, session: null },
+  ],
+  [
+    'that agents on this Mac got after a session failed',
+    [went(FIRST, 2, { error: 'You are signed out.' }), went(null, 1)],
+    {
+      text: "1 comment went to agents on this Mac. Your comments couldn't be sent to Claude (cloud): You are signed out.",
+      failure: true, action: null, session: null,
+    },
+  ],
+  [
+    'that failed for agents on this Mac alone',
+    [went(null, 2, { error: 'The disk is full.' })],
+    { text: "Your review couldn't be sent: The disk is full.", failure: true, action: null, session: null },
+  ],
+  [
+    'that failed for agents on this Mac after a session took its own',
+    [went(FIRST, 2), went(null, 1, { error: 'The disk is full.' })],
+    {
+      text: `${SENT} Your other comments couldn't be sent to agents on this Mac: The disk is full.`,
+      failure: true, action: 'openSession', session: FIRST,
+    },
+  ],
+  [
+    'that two sessions failed to take for the same reason',
+    [went(FIRST, 1, { error: 'You are signed out.' }), went(SECOND, 1, { error: 'You are signed out.' })],
+    { text: "Your comments couldn't be sent to Claude (cloud): You are signed out.", failure: true, action: null, session: null },
+  ],
+  [
+    'to a session that could not be stored',
+    [went(FIRST, 2, { unstored: 'The disk is full.' })],
+    {
+      text: `${SENT} Heres couldn't save where they went, so agents on this Mac may still read them: The disk is full.`,
+      failure: true, action: 'openSession', session: FIRST,
+    },
+  ],
+]) {
+  test(`sendNotice tells of a review ${name}`, () => {
+    assert.deepEqual(sendNotice(results, plain), expected);
+  });
+}
+
+test('sendNotice in git terms says that Fetch shows the session\'s commits', () => {
+  assert.equal(
+    sendNotice([went(FIRST, 1)], git).text,
+    'Sent 1 comment to Claude (cloud). Fetch shows its commits once Claude has pushed them.',
+  );
+});
+
+test('sendNotice has nothing to tell when nothing was sent', () => {
+  assert.equal(sendNotice([], plain), null);
 });

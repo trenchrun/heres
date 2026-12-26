@@ -433,6 +433,7 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay, connectD
       return { ok: true, data: { replies: taken } };
     }
     if (kind === 'commitReplies') return { ok: true, data: { log: query.has('commitReplies') ? replyCommit(params.code, now()) : '' } };
+    if (kind === 'claudeCommand') return { ok: true, data: { found: true } };
     if (kind === 'showWorktree' && worktreeError) return failure('invalidRequest', WORKTREE_ERROR);
     if (kind === 'combinedDrafts' && combinedError) return failure('timeout', TIMEOUT);
     if (kind === 'worktrees' && worktreesError) return failure('gitFailed', WORKTREES_ERROR);
@@ -442,6 +443,8 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay, connectD
     if (kind === 'sendSelection') globalThis.heres.lastSent = structuredClone(params);
     if (kind === 'setReview') globalThis.heres.lastReview = structuredClone(params);
     if (kind === 'sendReview') globalThis.heres.lastReviewSent = structuredClone(params);
+    if (kind === 'sendToCloud') globalThis.heres.lastCloudSend = structuredClone(params);
+    if (kind === 'openCloudSession') globalThis.heres.lastAction = params.session;
     if (kind === 'copyText') globalThis.heres.lastCopied = params.text;
     if (kind === 'openFolder' || kind === 'closeSetup' || kind === 'checkForUpdates') globalThis.heres.lastAction = kind;
     if (kind === 'revealInFinder') globalThis.heres.lastRevealed = params.path;
@@ -453,7 +456,9 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay, connectD
       return { ok: true, data: { chosen: item?.id ?? null } };
     }
     if (kind === 'link') return { ok: true, data: { url: mockLink(set, params) } };
-    const answered = ['setPrefs', 'copyText', 'setSelection', 'sendSelection', 'setReview', 'sendReview', 'showWorktree', 'revealInFinder'];
+    const answered = [
+      'setPrefs', 'copyText', 'setSelection', 'sendSelection', 'setReview', 'sendReview', 'sendToCloud', 'openCloudSession', 'showWorktree', 'revealInFinder',
+    ];
     if (answered.includes(kind) || kind === 'openFolder' || kind === 'closeSetup' || kind === 'checkForUpdates') return { ok: true, data: {} };
     replies ??= loadReplies(location, set, fetch);
     // the recorded tracks of every branch, narrowed to one branch's line as for-each-ref narrows them

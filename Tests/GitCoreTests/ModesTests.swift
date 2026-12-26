@@ -22,8 +22,8 @@ private let siteViews = ["sitePreview", "sitePictures"]
 private let fileViews = ["renderedMarkdown", "readingView", "imageCompare", "svgCompare"] + dataViews + documentViews + softwareViews + siteViews
 private let switches = fileViews + [
     "uncommitted", "unsaved", "keptVersions", "worktrees", "drafts", "onlineDrafts", "draftStatus", "ranges", "status", "plainStatus", "notes",
-    "selection", "reviews", "screenshots", "taskCommits", "plainReplies", "versionNotes", "fetch", "pull", "getLatest", "switch", "newBranch",
-    "cleanUp", "getBack", "saveCopy",
+    "selection", "reviews", "cloudSend", "screenshots", "taskCommits", "plainReplies", "versionNotes", "fetch", "pull", "getLatest", "switch",
+    "newBranch", "cleanUp", "getBack", "saveCopy",
 ]
 private let defaultChoices: [ToolRegion: String] = [.words: "gitTerms", .history: "laneGraph", .details: "commitPane", .changes: "lineDiff"]
 private let engineeringOff = Set(fileViews).union([
@@ -48,7 +48,8 @@ private let bothMessageSentences = "The user asks for replies in plain words, wi
             .fileViews, .fileViews, .fileViews, .fileViews, .fileViews, .fileViews, .fileViews, .fileViews, .fileViews, .fileViews, .fileViews, .fileViews,
             .fileViews, .fileViews, .fileViews,
             .workingState, .workingState, .workingState, .workingState, .workingState, .workingState, .workingState, .workingState,
-            .agent, .agent, .agent, .agent, .agent, .agent, .agent, .agent, .agent, .actions, .actions, .actions, .actions, .actions, .actions, .actions, .actions,
+            .agent, .agent, .agent, .agent, .agent, .agent, .agent, .agent, .agent, .agent,
+            .actions, .actions, .actions, .actions, .actions, .actions, .actions, .actions,
         ])
     }
 
@@ -82,11 +83,11 @@ private let bothMessageSentences = "The user asks for replies in plain words, wi
         #expect(ToolCatalog.defaults(.product).choices == productChoices)
     }
 
-    @Test func screenshotsFollowReviewsInTheAgentRegionOnInProductOnly() {
+    @Test func cloudSessionsAndScreenshotsFollowReviewsInTheAgentRegionScreenshotsOnInProductOnly() {
         let agent = ToolCatalog.tools.filter { $0.region == .agent }.map(\.id)
 
-        #expect(agent.firstIndex(of: "screenshots") == agent.firstIndex(of: "reviews").map { $0 + 1 })
-        #expect(Mode.allCases.map { ToolCatalog.defaults($0).on.contains("screenshots") } == [false, true])
+        #expect(agent.firstIndex(of: "reviews").map { agent[($0 + 1)...($0 + 2)] } == ["cloudSend", "screenshots"])
+        #expect(Mode.allCases.map { ToolCatalog.defaults($0).on.intersection(["cloudSend", "screenshots"]) } == [["cloudSend"], ["cloudSend", "screenshots"]])
     }
 
     @Test func keptVersionsFollowsUnsavedInTheWorkingStateRegionOnInProductOnly() {
@@ -507,7 +508,7 @@ private let bothMessageSentences = "The user asks for replies in plain words, wi
                 ]),
                 "on": .array(
                     [
-                        "draftStatus", "drafts", "getBack", "getLatest", "imageCompare", "keptVersions", "notebookView", "onlineDrafts", "pdfView",
+                        "cloudSend", "draftStatus", "drafts", "getBack", "getLatest", "imageCompare", "keptVersions", "notebookView", "onlineDrafts", "pdfView",
                         "plainReplies", "plainStatus", "readingView", "renderedMarkdown", "reviews", "saveCopy", "screenshots", "settingsView",
                         "shownText", "sitePictures", "sitePreview", "slidesView", "spreadsheetView", "svgCompare", "tableView", "taskCommits",
                         "translationsView", "unsaved", "versionNotes", "wordView",
@@ -573,7 +574,9 @@ private let bothMessageSentences = "The user asks for replies in plain words, wi
                     choice("details", ["commitPane", "timelineCard"], choices[.details]!), choice("changes", ["lineDiff", "whatChanged"], choices[.changes]!),
                     region("fileViews", tools(fileViews)),
                     region("workingState", tools(["uncommitted", "unsaved", "keptVersions", "worktrees", "drafts", "onlineDrafts", "draftStatus", "ranges"])),
-                    region("agent", tools(["status", "plainStatus", "notes", "selection", "reviews", "screenshots", "taskCommits", "plainReplies", "versionNotes"])),
+                    region("agent", tools([
+                        "status", "plainStatus", "notes", "selection", "reviews", "cloudSend", "screenshots", "taskCommits", "plainReplies", "versionNotes",
+                    ])),
                     region("actions", tools(["fetch", "pull", "getLatest", "switch", "newBranch", "cleanUp", "getBack", "saveCopy"])),
                 ])])
             }
