@@ -249,6 +249,6 @@ A step is **To do** until its plan is written, **Planned** from then until every
 | 7.1 | [`server-previews`](../feature-plans/server-previews/summary.md) | Live previews from running servers, and comments on them | Done ([#48](https://github.com/trenchrun/heres/pull/48)) |
 | 7.2 | [`site-screenshots`](../feature-plans/site-screenshots/summary.md) | Pictures of each version's pages, for sites that need a server | Done ([#49](https://github.com/trenchrun/heres/pull/49)) |
 | 8 | [`draft-status`](../feature-plans/draft-status/summary.md) | Draft status in plain words, only in a draft or part of your site, the setup message for cloud sessions, and replies from cloud sessions by lines in their commits | Done ([#50](https://github.com/trenchrun/heres/pull/50)) |
-| 9 | [`cloud-comments`](../feature-plans/cloud-comments/summary.md) | Send Review into the cloud session that made a version, through the user's own `claude`, and Copy and Open Session when Heres can't send | Planned |
+| 9 | [`cloud-comments`](../feature-plans/cloud-comments/summary.md) | Send Review into the cloud session that made a version, through the user's own `claude`, and Copy and Open Session when Heres can't send | Done ([#51](https://github.com/trenchrun/heres/pull/51)) |
 | 10 | `start-preview` | Start Preview, from `launch.json` | To do |
 | 11 | `quick-look` | Quick Look for the other file types, once [Open](#open) settles how its views fit | To do |
