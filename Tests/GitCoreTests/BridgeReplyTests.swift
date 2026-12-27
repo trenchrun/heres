@@ -26,6 +26,43 @@ private let repo = URL(fileURLWithPath: "/tmp/repo")
         ])]))
     }
 
+    @Test func aServerThatCantStartAndThatHeresDidntStartRepliesWithANullLaunchAndRun() {
+        let server = SiteServer(name: nil, origin: ServerOrigin(localPort: 3000), state: .notRunning, place: nil, instance: nil, attaches: false)
+
+        #expect(BridgeReply.servers([(server, nil, nil)], problem: "A problem.") == .success([
+            "servers": .array([.object([
+                "name": .null, "origin": .string("http://localhost:3000"), "state": .string("notRunning"), "place": .null, "html": .null,
+                "instance": .null, "launch": .null, "run": .null,
+            ])]),
+            "problem": .string("A problem."),
+        ]))
+    }
+
+    @Test(arguments: [(nil, .running, .null), ("It ended with exit code 1", .failed, .string("It ended with exit code 1"))]
+        as [(String?, SiteServerRun.Phase, JSONValue)])
+    func aServerHeresStartedRepliesWithItsCommandAndItsRun(reason: String?, phase: SiteServerRun.Phase, coded: JSONValue) throws {
+        let id = try #require(UUID(uuidString: "6F9619FF-8B86-D011-B42D-00C04FC964FF"))
+        let command = LaunchCommand(program: "npm", arguments: ["run", "my dev"], folder: "apps/web", environment: ["A": "1"], fixedPort: false)
+        let launch = LaunchServer(name: "web", origin: ServerOrigin(localPort: 3000), attaches: false, entry: 2, command: command)
+        let server = SiteServer(
+            name: "web", origin: ServerOrigin(localPort: 5173), state: .running, place: "apps/web", instance: "7:70", attaches: false, launch: launch, run: id
+        )
+
+        let reply = BridgeReply.servers([(server, true, SiteServerRun(id: id, phase: phase, output: "ready", reason: reason))], problem: nil)
+
+        #expect(reply == .success([
+            "servers": .array([.object([
+                "name": .string("web"), "origin": .string("http://localhost:5173"), "state": .string("running"), "place": .string("apps/web"),
+                "html": .bool(true), "instance": .string("7:70"),
+                "launch": .object(["entry": .number(2), "command": .string("A=1 npm run 'my dev'"), "folder": .string("apps/web")]),
+                "run": .object([
+                    "id": .string("6F9619FF-8B86-D011-B42D-00C04FC964FF"), "phase": .string(phase.rawValue), "output": .string("ready"), "reason": coded,
+                ]),
+            ])]),
+            "problem": .null,
+        ]))
+    }
+
     @Test func aResponseWithoutALimitHasNoLimit() {
         let reply = BridgeReply.git(GitResponse(outputs: ["show": "x"]))
 

@@ -366,6 +366,8 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         case .servers:
             guard let servers else { return Self.windowClosed }
             return await servers.reply()
+        case .startServer, .stopServer:
+            return .failure(code: "startFailed", message: "Heres can't start servers yet.")
         case .previewPinMode(let on):
             guard let preview else { return Self.windowClosed }
             preview.setPinMode(on)

@@ -60,8 +60,12 @@ private func parse(_ text: String) -> (servers: [LaunchServer], problem: String?
     LaunchFile.parse(Data(text.utf8))
 }
 
-private func launch(_ name: String?, _ url: String, attaches: Bool = false) throws -> LaunchServer {
-    LaunchServer(name: name, origin: try ServerOrigin(url), attaches: attaches)
+private func launch(_ name: String?, _ url: String, attaches: Bool = false, entry: Int = 0, command: LaunchCommand? = nil) throws -> LaunchServer {
+    LaunchServer(name: name, origin: try ServerOrigin(url), attaches: attaches, entry: entry, command: command)
+}
+
+private func command(_ program: String, _ arguments: [String] = []) -> LaunchCommand {
+    LaunchCommand(program: program, arguments: arguments, folder: "", environment: [:], fixedPort: false)
 }
 
 @Suite struct LaunchFileTests {
@@ -79,18 +83,22 @@ private func launch(_ name: String?, _ url: String, attaches: Bool = false) thro
         }
         """)
 
-        #expect(try servers == [launch("web", "http://localhost:5173"), launch("docs", "http://localhost:3000")])
+        #expect(try servers == [
+            launch("web", "http://localhost:5173", command: command("npm", ["run", "dev"])),
+            launch("docs", "http://localhost:3000", entry: 1, command: command("node", ["server.js"])),
+        ])
         #expect(problem == nil)
     }
 
     @Test(arguments: [
-        (#""url": "https://shop.localhost:8443""#, true), (#""url": "https://shop.localhost:8443", "port": 3000"#, true),
-        (#""url": "https://shop.localhost:8443", "runtimeExecutable": "npm""#, false), (#""url": "https://shop.localhost:8443", "program": "a.js""#, false),
-    ])
-    func aURLIsTheEntrysAddressAndAttachesWithoutACommand(fields: String, attaches: Bool) throws {
+        (#""url": "https://shop.localhost:8443""#, true, nil), (#""url": "https://shop.localhost:8443", "port": 3000"#, true, nil),
+        (#""url": "https://shop.localhost:8443", "runtimeExecutable": "npm""#, false, command("npm")),
+        (#""url": "https://shop.localhost:8443", "program": "a.js""#, false, command("node", ["a.js"])),
+    ] as [(String, Bool, LaunchCommand?)])
+    func aURLIsTheEntrysAddressAndAttachesWithoutACommand(fields: String, attaches: Bool, command: LaunchCommand?) throws {
         let (servers, problem) = parse("{\"configurations\": [{\"name\": \"web\", \(fields)}]}")
 
-        #expect(try servers == [launch("web", "https://shop.localhost:8443", attaches: attaches)])
+        #expect(try servers == [launch("web", "https://shop.localhost:8443", attaches: attaches, command: command)])
         #expect(problem == nil)
     }
 
@@ -117,7 +125,7 @@ private func launch(_ name: String?, _ url: String, attaches: Bool = false) thro
     func aBadEntryIsSkippedAndNamedBesideAGoodOne(entry: String, expected: String) throws {
         let (servers, problem) = parse("{\"configurations\": [\(entry), {\"name\": \"web\", \"port\": 5173}]}")
 
-        #expect(try servers == [launch("web", "http://localhost:5173")])
+        #expect(try servers == [launch("web", "http://localhost:5173", entry: 1)])
         #expect(problem == expected)
     }
 
@@ -188,12 +196,14 @@ private func makeRunner(home: URL) throws -> GitRunner {
 
 private let shop = "/tmp/heres-tests/shop"
 
-private func listener(_ pid: Int32, _ folder: String?, _ port: Int) -> Listener {
-    Listener(pid: pid, started: Int64(pid) * 10, folder: folder, port: port)
+private func listener(_ pid: Int32, _ folder: String?, _ port: Int, group: Int32 = 1) -> Listener {
+    Listener(pid: pid, started: Int64(pid) * 10, group: group, folder: folder, port: port)
 }
 
-private func resolve(_ named: [LaunchServer], _ listeners: [Listener], others: [String] = []) -> [SiteServer] {
-    SiteServers.resolve(named: named, listeners: listeners, worktree: RepoKey(root: shop), others: others.map(RepoKey.init))
+private func resolve(
+    _ named: [LaunchServer], started: [StartedServer] = [], _ listeners: [Listener], others: [String] = []
+) -> [SiteServer] {
+    SiteServers.resolve(named: named, started: started, listeners: listeners, worktree: RepoKey(root: shop), others: others.map(RepoKey.init))
 }
 
 @Suite struct SiteServersTests {
@@ -263,6 +273,119 @@ private func resolve(_ named: [LaunchServer], _ listeners: [Listener], others: [
         #expect(resolve(named, listeners) == [
             server(.notRunning, port: 9000, place: nil, instance: nil), server(.running, place: "", instance: "4:40"),
             server(.running, name: nil, port: 4321, place: "docs", instance: "2:20"), server(.running, name: nil, port: 8080, place: "", instance: "1:10"),
+        ])
+    }
+}
+
+@Suite struct StartedServersTests {
+    private static let blue = "/tmp/heres-tests/shop-blue"
+    private let run = UUID(), otherRun = UUID()
+    private let web = LaunchServer(name: "web", origin: ServerOrigin(localPort: 3000), attaches: false, command: command("npm", ["run", "dev"]))
+    private let api = LaunchServer(name: "api", origin: ServerOrigin(localPort: 3000), attaches: false, entry: 1, command: command("npm", ["run", "api"]))
+
+    private func started(_ server: LaunchServer, port: Int) -> StartedServer {
+        StartedServer(id: run, server: server, group: 70, port: port)
+    }
+
+    private func server(
+        _ state: SiteServer.State, _ launch: LaunchServer?, name: String? = "web", port: Int, instance: String? = nil, run: UUID? = nil
+    ) -> SiteServer {
+        SiteServer(
+            name: name, origin: ServerOrigin(localPort: port), state: state, place: instance == nil ? nil : "", instance: instance, attaches: false,
+            launch: launch, run: run
+        )
+    }
+
+    @Test func anEntryWithACommandCanStart() {
+        #expect(resolve([web], []) == [server(.notRunning, web, port: 3000)])
+        #expect(resolve([web], [listener(5, shop, 3000)]) == [server(.running, web, port: 3000, instance: "5:50")])
+    }
+
+    @Test(arguments: [3000, 49_812])
+    func aStartedServerRunsOnItsChosenPort(port: Int) {
+        let servers = resolve([web], started: [started(web, port: port)], [listener(71, shop, port, group: 70)])
+
+        #expect(servers == [server(.running, web, port: port, instance: "71:710", run: run)])
+    }
+
+    @Test func aStartedServerRunsOnTheLowestPortItsGroupTookWithoutTheChosenOne() {
+        let listeners = [listener(72, shop, 24_678, group: 70), listener(71, shop, 5173, group: 70)]
+
+        #expect(resolve([web], started: [started(web, port: 3000)], listeners).first == server(.running, web, port: 5173, instance: "71:710", run: run))
+    }
+
+    @Test func aStartedServerOnTwoPortsRunsOnTheChosenOneAndTheOtherIsFound() {
+        let listeners = [listener(71, shop, 3000, group: 70), listener(71, shop, 1234, group: 70)]
+
+        #expect(resolve([web], started: [started(web, port: 3000)], listeners) == [
+            server(.running, web, port: 3000, instance: "71:710", run: run), server(.running, nil, name: nil, port: 1234, instance: "71:710"),
+        ])
+    }
+
+    @Test func aStartedServersAddressKeepsItsEntrysSchemeAndHost() throws {
+        let secure = LaunchServer(name: "web", origin: try ServerOrigin("https://shop.localhost:3000"), attaches: false, command: web.command)
+
+        let servers = resolve([secure], started: [started(secure, port: 49_812)], [listener(71, shop, 49_812, group: 70)])
+
+        #expect(servers.map(\.origin.description) == ["https://shop.localhost:49812"])
+    }
+
+    @Test func aStartedServerThatDoesntListenIsntRunningAtItsChosenPort() {
+        #expect(resolve([web], started: [started(web, port: 49_812)], []) == [server(.notRunning, web, port: 49_812, run: run)])
+    }
+
+    @Test func anEntryAnotherProcessOfTheWorktreeRunsHasNoRunWhileItsStartedServerDoesntListen() {
+        let servers = resolve([web], started: [started(web, port: 49_812)], [listener(5, shop, 3000)])
+
+        #expect(servers == [server(.running, web, port: 3000, instance: "5:50")])
+    }
+
+    @Test func aStartedServerIsntTakenForTheOneThatHoldsItsPort() {
+        let holder = StartedServer(id: otherRun, server: web, group: 80, port: 3000)
+
+        let servers = resolve([web, api], started: [holder, started(api, port: 49_812)], [listener(81, shop, 3000, group: 80)])
+
+        #expect(servers == [
+            server(.running, web, port: 3000, instance: "81:810", run: otherRun), server(.notRunning, api, name: "api", port: 49_812, run: run),
+        ])
+    }
+
+    @Test(arguments: [true, false])
+    func aStartedServerIsItsWorktreesBesideOneAnotherWorktreeRuns(listens: Bool) {
+        let theirs = listener(5, Self.blue, 3000), ours = listener(71, shop, 49_812, group: 70)
+
+        let servers = resolve([web], started: [started(web, port: 49_812)], listens ? [theirs, ours] : [theirs], others: [Self.blue])
+
+        #expect(servers == [server(listens ? .running : .notRunning, web, port: 49_812, instance: listens ? "71:710" : nil, run: run)])
+    }
+
+    @Test func aStartedServerWhoseEntryWasEditedIsListedAfterTheNamedOnesAndCantStart() {
+        let edited = LaunchServer(name: "web", origin: web.origin, attaches: false, command: command("yarn", ["dev"]))
+
+        let running = resolve([edited], started: [started(web, port: 49_812)], [listener(71, shop, 49_812, group: 70), listener(5, shop, 4000)])
+        let failed = resolve([edited], started: [started(web, port: 49_812)], [])
+
+        #expect(running == [
+            server(.notRunning, edited, port: 3000), server(.running, nil, port: 49_812, instance: "71:710", run: run),
+            server(.running, nil, name: nil, port: 4000, instance: "5:50"),
+        ])
+        #expect(failed == [server(.notRunning, edited, port: 3000), server(.notRunning, nil, port: 49_812, run: run)])
+    }
+
+    @Test func entriesWithTheSameNameAndCommandKeepTheirOwnStartedServer() {
+        let first = LaunchServer(name: nil, origin: ServerOrigin(localPort: 3000), attaches: false, entry: 0, command: web.command)
+        let second = LaunchServer(name: nil, origin: ServerOrigin(localPort: 3001), attaches: false, entry: 1, command: web.command)
+
+        let servers = resolve([first, second], started: [started(second, port: 3001)], [listener(71, shop, 3001, group: 70)])
+
+        #expect(servers == [server(.notRunning, first, name: nil, port: 3000), server(.running, second, name: nil, port: 3001, instance: "71:710", run: run)])
+    }
+
+    @Test func theEntrysOwnPortIsFoundWhenAnotherProcessTakesItAfterAMove() {
+        let listeners = [listener(71, shop, 49_812, group: 70), listener(5, shop, 3000)]
+
+        #expect(resolve([web], started: [started(web, port: 49_812)], listeners) == [
+            server(.running, web, port: 49_812, instance: "71:710", run: run), server(.running, nil, name: nil, port: 3000, instance: "5:50"),
         ])
     }
 }

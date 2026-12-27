@@ -36,7 +36,16 @@ public struct ServerOrigin: Sendable, Hashable, CustomStringConvertible {
 
     /// `localhost` over http at a port from 1 to 65535.
     public init(localPort: Int) {
-        (scheme, host, port) = ("http", "localhost", localPort)
+        self.init(scheme: "http", host: "localhost", port: localPort)
+    }
+
+    private init(scheme: String, host: String, port: Int) {
+        (self.scheme, self.host, self.port) = (scheme, host, port)
+    }
+
+    /// The same scheme and host at another port, from 1 to 65535.
+    func at(port: Int) -> ServerOrigin {
+        ServerOrigin(scheme: scheme, host: host, port: port)
     }
 
     /// The origin as a page's `location.origin` gives it.
@@ -51,24 +60,39 @@ public struct ServerOrigin: Sendable, Hashable, CustomStringConvertible {
     }
 }
 
-/// An entry of launch.json: its name, its address, and whether it attaches to a server the user runs.
+/// An entry of launch.json: its name, its address, whether it attaches to a server the user runs, its place in the file from 0, and its command.
 public struct LaunchServer: Sendable, Equatable {
-    public let name: String?, origin: ServerOrigin, attaches: Bool
+    public let name: String?, origin: ServerOrigin, attaches: Bool, entry: Int, command: LaunchCommand?
 
-    public init(name: String?, origin: ServerOrigin, attaches: Bool) {
+    public init(name: String?, origin: ServerOrigin, attaches: Bool, entry: Int = 0, command: LaunchCommand? = nil) {
         self.name = name
         self.origin = origin
         self.attaches = attaches
+        self.entry = entry
+        self.command = command
     }
 }
 
-/// A process listening on a TCP port: its start time in microseconds since 1970 and its folder, nil when unreadable.
-public struct Listener: Sendable, Hashable {
-    public let pid: Int32, started: Int64, folder: String?, port: Int
+/// A server Heres started: the entry it came from, its process group, and the port Heres chose.
+public struct StartedServer: Sendable, Equatable {
+    public let id: UUID, server: LaunchServer, group: Int32, port: Int
 
-    public init(pid: Int32, started: Int64, folder: String?, port: Int) {
+    public init(id: UUID, server: LaunchServer, group: Int32, port: Int) {
+        self.id = id
+        self.server = server
+        self.group = group
+        self.port = port
+    }
+}
+
+/// A process listening on a TCP port: its start time in microseconds since 1970, its process group and its folder, nil when unreadable.
+public struct Listener: Sendable, Hashable {
+    public let pid: Int32, started: Int64, group: Int32, folder: String?, port: Int
+
+    public init(pid: Int32, started: Int64, group: Int32, folder: String?, port: Int) {
         self.pid = pid
         self.started = started
+        self.group = group
         self.folder = folder
         self.port = port
     }
@@ -86,14 +110,38 @@ public struct SiteServer: Sendable, Equatable {
     /// The listening processes, which a restart changes; nil when none is seen.
     public let instance: String?
     public let attaches: Bool
+    /// Its entry, when it has a command to start it with.
+    public let launch: LaunchServer?
+    /// The id of the started server it is; nil for one Heres didn't start.
+    public let run: UUID?
 
-    public init(name: String?, origin: ServerOrigin, state: State, place: String?, instance: String?, attaches: Bool) {
+    public init(
+        name: String?, origin: ServerOrigin, state: State, place: String?, instance: String?, attaches: Bool, launch: LaunchServer? = nil, run: UUID? = nil
+    ) {
         self.name = name
         self.origin = origin
         self.state = state
         self.place = place
         self.instance = instance
         self.attaches = attaches
+        self.launch = launch
+        self.run = run
+    }
+}
+
+/// How a server Heres started is doing: its phase, the end of its output, and why it failed.
+public struct SiteServerRun: Sendable, Equatable {
+    public enum Phase: String, Sendable {
+        case starting, running, failed
+    }
+
+    public let id: UUID, phase: Phase, output: String, reason: String?
+
+    public init(id: UUID, phase: Phase, output: String, reason: String?) {
+        self.id = id
+        self.phase = phase
+        self.output = output
+        self.reason = reason
     }
 }
 
@@ -117,7 +165,9 @@ public enum LaunchFile {
         var servers: [LaunchServer] = [], problem: String?
         for (index, entry) in entries.enumerated() {
             do throws(EntryProblem) {
-                servers.append(try server(entry, label: "Entry \(index + 1) in \(path)"))
+                let (server, commandProblem) = try server(entry, at: index, label: "Entry \(index + 1) in \(path)")
+                servers.append(server)
+                problem = problem ?? commandProblem
             } catch {
                 problem = problem ?? error.text
             }
@@ -125,7 +175,8 @@ public enum LaunchFile {
         return (servers, problem)
     }
 
-    private static func server(_ entry: JSONValue, label: String) throws(EntryProblem) -> LaunchServer {
+    // the entry's server, and why its command can't be used
+    private static func server(_ entry: JSONValue, at index: Int, label: String) throws(EntryProblem) -> (LaunchServer, commandProblem: String?) {
         guard case .object(let object) = entry else { throw EntryProblem(text: "\(label) isn't an object.") }
         let fields = object.filter { $0.value != .null }
         let name: String?
@@ -135,14 +186,24 @@ public enum LaunchFile {
         default: throw EntryProblem(text: "\(label) has a name that isn't text.")
         }
         let label = name.map { "“\($0)” in \(path)" } ?? label
+        let origin = try origin(fields, label: label), attaches = fields["url"] != nil && fields["runtimeExecutable"] == nil && fields["program"] == nil
+        var command: LaunchCommand?, problem: String?
+        do throws(LaunchCommand.Problem) {
+            command = try LaunchCommand(fields: fields)
+        } catch {
+            problem = "\(label) \(error.reason)"
+        }
+        return (LaunchServer(name: name, origin: origin, attaches: attaches, entry: index, command: command), problem)
+    }
+
+    private static func origin(_ fields: [String: JSONValue], label: String) throws(EntryProblem) -> ServerOrigin {
         guard let url = fields["url"] else {
             guard let port = port(fields["port"]) else { throw EntryProblem(text: "\(label) \(ServerOrigin.badPort).") }
-            return LaunchServer(name: name, origin: ServerOrigin(localPort: port), attaches: false)
+            return ServerOrigin(localPort: port)
         }
         guard case .string(let address) = url else { throw EntryProblem(text: "\(label) has a url that isn't text.") }
         do throws(GitError) {
-            let attaches = fields["runtimeExecutable"] == nil && fields["program"] == nil
-            return LaunchServer(name: name, origin: try ServerOrigin(address), attaches: attaches)
+            return try ServerOrigin(address)
         } catch {
             guard case .invalidRequest(_, let reason) = error else { throw EntryProblem(text: "\(label) has a url Heres can't read.") }
             throw EntryProblem(text: "\(label) \(reason): \(address)")
@@ -162,18 +223,36 @@ public enum SiteServers {
         let listener: Listener, folder: String?, owner: RepoKey?
     }
 
-    /// The named servers in order, then the worktree's other listening ports, ascending; a process belongs to the deepest worktree that holds its folder.
-    public static func resolve(named: [LaunchServer], listeners: [Listener], worktree: RepoKey, others: [RepoKey]) -> [SiteServer] {
+    /// The named servers, the started ones without an entry, then the worktree's other ports; a process is in the deepest worktree holding its folder.
+    public static func resolve(
+        named: [LaunchServer], started: [StartedServer], listeners: [Listener], worktree: RepoKey, others: [RepoKey]
+    ) -> [SiteServer] {
         let worktrees = [worktree] + others
         let placed = Set(listeners).sorted { $0.pid < $1.pid }.map { listener in
             let folder = listener.folder.map { RepoKey(root: $0).path }
             let owner = folder.flatMap { folder in worktrees.filter { relative(folder, to: $0) != nil }.max { $0.path.utf8.count < $1.path.utf8.count } }
             return Placed(listener: listener, folder: folder, owner: owner)
         }
-        let byPort = Dictionary(grouping: placed, by: \.listener.port)
-        let namedPorts = Set(named.map(\.origin.port))
-        return named.map { entry in
+        let byPort = Dictionary(grouping: placed, by: \.listener.port), groups = Set(started.map(\.group))
+        let (matched, unmatched) = match(started, to: named)
+
+        func running(_ run: StartedServer, as entry: LaunchServer, launch: LaunchServer?) -> SiteServer? {
+            let ports = Dictionary(grouping: placed.filter { $0.listener.group == run.group }, by: \.listener.port)
+            guard let port = ports[run.port] == nil ? ports.keys.min() : run.port, let group = ports[port] else { return nil }
+            return server(entry, at: entry.origin.at(port: port), state: .running, group, launch: launch, run: run.id, worktree: worktree)
+        }
+        func waiting(_ run: StartedServer, as entry: LaunchServer, launch: LaunchServer?) -> SiteServer {
+            server(entry, at: entry.origin.at(port: run.port), state: .notRunning, [], launch: launch, run: run.id, worktree: worktree)
+        }
+
+        let known = named.indices.map { index in
+            let entry = named[index], launch = entry.command == nil ? nil : entry
             let all = byPort[entry.origin.port] ?? [], own = all.filter { $0.owner == worktree }, others = all.filter { $0.owner != nil }
+            if let run = matched[index] {
+                if let server = running(run, as: entry, launch: launch) { return server }
+                // a port another started server took doesn't make this one run
+                if own.allSatisfy({ groups.contains($0.listener.group) }) { return waiting(run, as: entry, launch: launch) }
+            }
             let (state, group): (SiteServer.State, [Placed]) = if !own.isEmpty {
                 (.running, own)
             } else if !others.isEmpty {
@@ -181,16 +260,36 @@ public enum SiteServers {
             } else {
                 (all.isEmpty ? .notRunning : entry.attaches ? .running : .elsewhere, all)
             }
-            return server(name: entry.name, origin: entry.origin, state: state, group, attaches: entry.attaches, worktree: worktree)
-        } + byPort.filter { !namedPorts.contains($0.key) }.sorted { $0.key < $1.key }.compactMap { port, all in
-            let own = all.filter { $0.owner == worktree }
+            return server(entry, at: entry.origin, state: state, group, launch: launch, run: nil, worktree: worktree)
+        } + unmatched.map { run in
+            running(run, as: run.server, launch: nil) ?? waiting(run, as: run.server, launch: nil)
+        }
+        // a started server that doesn't listen holds no port
+        let knownPorts = Set(known.filter { $0.run == nil || $0.state == .running }.map(\.origin.port))
+        return known + byPort.filter { !knownPorts.contains($0.key) }.sorted { $0.key < $1.key }.compactMap { port, all in
+            let own = all.filter { $0.owner == worktree }, origin = ServerOrigin(localPort: port)
             guard !own.isEmpty else { return nil }
-            return server(name: nil, origin: ServerOrigin(localPort: port), state: .running, own, attaches: false, worktree: worktree)
+            let found = LaunchServer(name: nil, origin: origin, attaches: false)
+            return server(found, at: origin, state: .running, own, launch: nil, run: nil, worktree: worktree)
         }
     }
 
+    // each started server by the index of the entry with its name and command, the one at its place in the file first, and those without one
+    private static func match(_ started: [StartedServer], to named: [LaunchServer]) -> (matched: [Int: StartedServer], unmatched: [StartedServer]) {
+        var matched: [Int: StartedServer] = [:], unmatched: [StartedServer] = []
+        for run in started {
+            let free = named.indices.filter { matched[$0] == nil && named[$0].name == run.server.name && named[$0].command == run.server.command }
+            if let index = free.first(where: { named[$0].entry == run.server.entry }) ?? free.first {
+                matched[index] = run
+            } else {
+                unmatched.append(run)
+            }
+        }
+        return (matched, unmatched)
+    }
+
     private static func server(
-        name: String?, origin: ServerOrigin, state: SiteServer.State, _ group: [Placed], attaches: Bool, worktree: RepoKey
+        _ entry: LaunchServer, at origin: ServerOrigin, state: SiteServer.State, _ group: [Placed], launch: LaunchServer?, run: UUID?, worktree: RepoKey
     ) -> SiteServer {
         let place = group.lazy.compactMap { placed in
             placed.folder.map { folder in
@@ -198,7 +297,10 @@ public enum SiteServers {
             }
         }.first
         let instance = group.map { "\($0.listener.pid):\($0.listener.started)" }.sorted().joined(separator: ",")
-        return SiteServer(name: name, origin: origin, state: state, place: place, instance: instance.isEmpty ? nil : instance, attaches: attaches)
+        return SiteServer(
+            name: entry.name, origin: origin, state: state, place: place, instance: instance.isEmpty ? nil : instance, attaches: entry.attaches,
+            launch: launch, run: run
+        )
     }
 
     // the folder's path from a worktree that is or holds it, else nil

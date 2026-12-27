@@ -29,7 +29,7 @@ struct ServerAnswers {
         guard server.state == .notRunning, html != nil else { return server }
         return SiteServer(
             name: server.name, origin: server.origin, state: server.attaches ? .running : .elsewhere, place: server.place, instance: server.instance,
-            attaches: server.attaches
+            attaches: server.attaches, launch: server.launch, run: server.run
         )
     }
 
@@ -85,12 +85,14 @@ final class ServerFinder {
         }
         let answered = zip(servers, html).map { (server: $0, html: $1) }
         answers.keep(answered)
-        return .servers(answered.compactMap { server, html in ServerAnswers.settled(server, html: html).map { ($0, html) } }, problem: problem)
+        return .servers(answered.compactMap { server, html in ServerAnswers.settled(server, html: html).map { ($0, html, nil) } }, problem: problem)
     }
 
     @concurrent private static func look(_ client: GitClient, others: [String]) async -> (servers: [SiteServer], problem: String?) {
         let (named, problem) = client.launchServers(), worktree = RepoKey(root: client.repo.root)
-        let servers = SiteServers.resolve(named: named, listeners: ProcessLookup.listeners(), worktree: worktree, others: others.map(RepoKey.init))
+        let servers = SiteServers.resolve(
+            named: named, started: [], listeners: ProcessLookup.listeners(), worktree: worktree, others: others.map(RepoKey.init)
+        )
         return (servers, problem)
     }
 

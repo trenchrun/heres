@@ -14,6 +14,7 @@ public enum BridgeRequest: Sendable, Equatable {
     case switchBranch(SwitchRequest), createBranch(name: RefName, start: CommitHash), mode, setTool(String, on: Bool)
     case keptVersions, setKeptVersions(on: Bool), versionNotes(VersionNotesRequest)
     case preview(PreviewRequest), previewCommand(PreviewCommand), chooseSiteFolder, previewPinMode(Bool), previewPins(PreviewPinsRequest), servers
+    case startServer(entry: Int, command: String, folder: String), stopServer(UUID)
     case sitePictures(CommitHash), takeSitePicture(CommitHash, origin: ServerOrigin, address: String), keepSitePicture(id: String)
     case screenshot(ScreenshotRequest), discardScreenshots([String]), copyScreenshots([String])
     case importPicture(Data), choosePicture, markPicture(path: String, rect: PictureRect)
@@ -245,6 +246,11 @@ public enum BridgeRequest: Sendable, Equatable {
         case "servers":
             try params.rejectingUnknownKeys([])
             return .servers
+        case "startServer": return try startServer(params)
+        case "stopServer":
+            try params.rejectingUnknownKeys(["id"])
+            guard let id = UUID(uuidString: try params.string("id")) else { throw .invalidRequest(field: "id", reason: "expected a UUID") }
+            return .stopServer(id)
         case "sitePictures":
             try params.rejectingUnknownKeys(["hash"])
             return .sitePictures(try params.hash("hash"))
@@ -316,6 +322,17 @@ public enum BridgeRequest: Sendable, Equatable {
             return .revealSaved(id: try params.string("saved"))
         default: throw .invalidRequest(field: "kind", reason: "unknown kind \"\(kind)\"")
         }
+    }
+
+    private static func startServer(_ params: Params) throws(GitError) -> BridgeRequest {
+        try params.rejectingUnknownKeys(["entry", "command", "folder"])
+        let entry = try params.integer("entry"), command = try params.string("command")
+        guard entry >= 0 else { throw .invalidRequest(field: "entry", reason: "expected a whole number from 0") }
+        guard (1...LaunchCommand.textLimit).contains(command.count) else {
+            throw .invalidRequest(field: "command", reason: "expected 1 to 1,000 characters")
+        }
+        let folder = try params.string("folder").isEmpty ? "" : params.path("folder").value
+        return .startServer(entry: entry, command: command, folder: folder)
     }
 
     private static func pictureContent(_ params: Params) throws(GitError) -> Data {

@@ -1,3 +1,4 @@
+import Foundation
 import GitCore
 import Testing
 @testable import Heres
@@ -65,6 +66,19 @@ private func server(
 
         #expect(ServerAnswers.settled(quiet, html: false) == server(state, instance: nil, attaches: attaches))
         #expect(ServerAnswers.settled(quiet, html: nil) == quiet)
+    }
+
+    @Test func aSettledServerKeepsItsCommandAndRun() {
+        let command = LaunchCommand(program: "npm", arguments: ["run", "dev"], folder: "", environment: [:], fixedPort: false), run = UUID()
+        let launch = LaunchServer(name: "web", origin: ServerOrigin(localPort: 3000), attaches: false, command: command)
+        let quiet = SiteServer(
+            name: "web", origin: launch.origin, state: .notRunning, place: nil, instance: nil, attaches: false, launch: launch, run: run
+        )
+
+        let settled = ServerAnswers.settled(quiet, html: true)
+
+        #expect(settled?.launch == launch)
+        #expect(settled?.run == run)
     }
 
     @Test func onlyAnUnnamedServerWithoutHTMLIsLeftOut() {
