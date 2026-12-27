@@ -1,4 +1,5 @@
 import CoreGraphics
+import FilePreviews
 import Foundation
 import GitCore
 import ImageIO
@@ -78,6 +79,7 @@ final class Recorder {
 
     private let client: GitClient
     private let pdfs: PDFReader
+    private let previews: FilePreviewReader
     private let name: String
     private let root: String
     private let paths: [(real: String, recorded: String)]
@@ -94,6 +96,7 @@ final class Recorder {
         self.versionNotes = versionNotes
         self.sitePictures = sitePictures
         self.pdfs = PDFReader(client: client)
+        self.previews = FilePreviewReader(client: client, copies: PreviewCopies(folder: PreviewCopies.processFolder))
         self.name = name
         self.root = root ?? "/fixtures/\(name)"
         self.paths = paths.sorted { $0.key.count > $1.key.count }.map { (real: $0.key, recorded: $0.value) }
@@ -128,6 +131,8 @@ final class Recorder {
             reply = await BridgeReply.run(gitRequest, on: client)
         case .pdf, .pdfPage:
             reply = await pdfs.reply(to: request)
+        case .filePreview:
+            reply = await previews.reply(to: request)
         case .versionNotes(let notesRequest):
             guard let versionNotes else { throw ToolError(description: "\(kind) reads a version notes store, which this recording has none of.") }
             reply = recordingPaths(inData: BridgeReply.versionNotes(notesRequest, commonDir: client.repo.commonDir, in: versionNotes))

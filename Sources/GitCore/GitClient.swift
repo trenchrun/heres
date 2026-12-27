@@ -12,6 +12,11 @@ public enum FileContent: Sendable, Equatable {
     case present(Data), absent, notRegular, tooLarge(size: Int)
 }
 
+/// What `copyFile` did with a file's version.
+public enum FileCopy: Sendable, Equatable {
+    case copied(size: Int), absent, notRegular, tooLarge(size: Int)
+}
+
 /// Runs typed read-only requests, and the user's actions, in one repo opened at its top level.
 public struct GitClient: Sendable {
     /// The most bytes of a file the `content` request returns: 10 MiB, whose base64 fits in the runner's output limit.
@@ -194,6 +199,30 @@ public struct GitClient: Sendable {
             guard let blob = try Self.regularBlob(in: entry) else { return .notRegular }
             guard blob.size <= Self.contentLimit else { return .tooLarge(size: blob.size) }
             return .present(try await runner.runBytes(.blob(blob.id), in: root))
+        }
+    }
+
+    /// Writes a file's bytes at a commit, or a copy of the working file when `commit` is nil, to `file`, whose folder exists.
+    public func copyFile(at commit: CommitHash?, path: RepoPath, limit: Int, to file: URL) async throws(GitError) -> FileCopy {
+        guard let commit else {
+            guard let size = try workingSize(path) else { return .absent }
+            guard size <= limit else { return .tooLarge(size: size) }
+            do {
+                try FileManager.default.copyItem(at: URL(fileURLWithPath: root.path + "/" + path.value), to: file)
+                // the copy of a file locked in the Finder is locked too, so it couldn't be deleted
+                try FileManager.default.setAttributes([.immutable: false], ofItemAtPath: file.path)
+            } catch {
+                throw .failed(exitCode: -1, stderr: "Could not copy “\(path.value)” to \(file.path): \(error.localizedDescription)")
+            }
+            return .copied(size: size)
+        }
+        return try await withoutLazyFetch { () async throws(GitError) in
+            let entry = try await git(.treeEntry(commit, path: path))
+            guard !entry.isEmpty else { return .absent }
+            guard let blob = try Self.regularBlob(in: entry) else { return .notRegular }
+            guard blob.size <= limit else { return .tooLarge(size: blob.size) }
+            try await runner.run(.blob(blob.id), in: root, writingTo: file)
+            return .copied(size: blob.size)
         }
     }
 

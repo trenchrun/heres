@@ -20,6 +20,7 @@ public enum BridgeRequest: Sendable, Equatable {
     case importPicture(Data), choosePicture, markPicture(path: String, rect: PictureRect)
     case getBack(GetBackRequest, label: String), undoGetBack(id: String), saveCopy(commit: CommitHash, file: RepoPath?, name: String), revealSaved(id: String)
     case pdf(at: CommitHash?, path: RepoPath), pdfPage(at: CommitHash?, path: RepoPath, page: Int, width: Int)
+    case filePreview(at: CommitHash?, path: RepoPath)
 
     /// The largest `setPrefs` params, in bytes once encoded as JSON.
     public static let prefsLimit = 64 << 10
@@ -69,6 +70,8 @@ public enum BridgeRequest: Sendable, Equatable {
     public static let pdfPagesLimit = 500
     /// The widths in pixels a `pdfPage` request takes.
     public static let pdfPageWidths = 100...2_400
+    /// The most bytes of a version macOS previews: 100 MiB.
+    public static let previewFileLimit = 100 << 20
 
     /// Decodes a payload's kind and params, as WebKit delivers them; throws `invalidRequest` naming the field at fault.
     public static func decode(kind: String, params: [String: Any]) throws(GitError) -> BridgeRequest {
@@ -106,6 +109,9 @@ public enum BridgeRequest: Sendable, Equatable {
             let width = try params.integer("width")
             guard pdfPageWidths.contains(width) else { throw .invalidRequest(field: "width", reason: "expected a whole number from 100 to 2,400") }
             return .pdfPage(at: at, path: path, page: page, width: width)
+        case "filePreview":
+            try params.rejectingUnknownKeys(["hash", "path"])
+            return .filePreview(at: try params.isPresent("hash") ? params.hash("hash") : nil, path: try params.path("path"))
         case "entries":
             try params.rejectingUnknownKeys(["hash", "paths"])
             return .git(.entries(at: try params.isPresent("hash") ? params.hash("hash") : nil, paths: try params.paths("paths", limit: entriesPathsLimit)))

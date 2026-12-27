@@ -293,6 +293,20 @@ private func noteImageParams(name: String) -> [String: JSONValue] {
         #expect { try BridgeRequest.decode(kind: "pdfPage", params: ["path": "a.pdf", "page": 1]) } throws: { invalidField($0) == "width" }
     }
 
+    @Test func filePreviewDecodesAtACommitOrInTheWorkingTree() throws {
+        #expect(try BridgeRequest.decode(kind: "filePreview", params: ["hash": hashA, "path": "art/a.psd"])
+            == .filePreview(at: CommitHash(hashA), path: RepoPath("art/a.psd")))
+        #expect(try BridgeRequest.decode(kind: "filePreview", params: ["path": "art/a.psd"]) == .filePreview(at: nil, path: RepoPath("art/a.psd")))
+    }
+
+    @Test(arguments: [
+        (["path": JSONValue.string("a.psd"), "side": .number(600)], "side"), (["hash": .string("HEAD"), "path": .string("a.psd")], "hash"),
+        ([:], "path"), (["path": .string("../a.psd")], "path"),
+    ] as [([String: JSONValue], String)])
+    func filePreviewRefusalsNameTheField(params: [String: JSONValue], field: String) {
+        #expect { try BridgeRequest.decode(kind: "filePreview", params: params) } throws: { invalidField($0) == field }
+    }
+
     @Test func uncommittedDecodes() throws {
         #expect(try BridgeRequest.decode(kind: "uncommitted", params: [:]) == .git(.uncommitted(base: nil)))
     }

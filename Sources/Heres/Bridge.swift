@@ -1,4 +1,5 @@
 import AppKit
+import FilePreviews
 import GitCore
 import PDFPages
 import UniformTypeIdentifiers
@@ -30,6 +31,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     weak var servers: ServerFinder?
     private let client: GitClient
     private let pdfs: PDFReader
+    private let previews: FilePreviewReader
     private let selections: SelectionStore
     private let agentStatus: AgentStatusStore
     private let modes: ModeStore
@@ -73,6 +75,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         self.sitePicturesFolder = sitePicturesFolder
         self.client = client
         self.pdfs = PDFReader(client: client)
+        self.previews = FilePreviewReader(client: client, copies: PreviewCopies(folder: PreviewCopies.processFolder))
         self.selections = selections
         self.agentStatus = agentStatus
         self.modes = modes
@@ -210,6 +213,8 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             return await BridgeReply.run(gitRequest, on: client)
         case .pdf, .pdfPage:
             return await pdfs.reply(to: request)
+        case .filePreview:
+            return await previews.reply(to: request)
         case .action(let action):
             let perform = { () async -> BridgeReply in
                 do throws(GitError) {

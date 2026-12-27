@@ -1,4 +1,5 @@
 import AppKit
+import FilePreviews
 import GitCore
 
 /// Opens repos from every route into one window per repo, and shows the Open panel when there is nothing to show.
@@ -144,6 +145,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             try Screenshots.removeFolder(Self.screenshotsFolder)
         } catch {
             NSLog("Heres couldn't remove its screenshots: %@", error.localizedDescription)
+        }
+        do {
+            try PreviewCopies(folder: PreviewCopies.processFolder).deleteAll()
+        } catch {
+            NSLog("Heres couldn't remove its preview copies: %@", error.localizedDescription)
         }
         if let relaunchURL { Self.relaunch(relaunchURL) }
     }

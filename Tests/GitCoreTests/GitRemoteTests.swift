@@ -201,6 +201,14 @@ import RepoBuilder
         }
     }
 
+    @Test func copyFileOfABlobAPartialCloneLacksThrowsContentsNotDownloaded() async throws {
+        try await withPartialClone(filter: "blob:none") { source, clone, client in
+            let commit = try CommitHash(source.revParse("HEAD~1")), copy = clone.directory.appendingPathComponent("copy.txt")
+
+            await #expect(throws: GitError.contentsNotDownloaded) { try await client.copyFile(at: commit, path: RepoPath("src/b.txt"), limit: 100, to: copy) }
+        }
+    }
+
     @Test func siteFilesAndMentionsOfBlobsAPartialCloneLacksThrowContentsNotDownloaded() async throws {
         try await withPartialClone(filter: "blob:none") { source, _, client in
             let commit = try CommitHash(source.revParse("HEAD~1"))
