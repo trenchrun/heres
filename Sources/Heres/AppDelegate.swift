@@ -26,6 +26,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         isWorking: { [agentStatus] in agentStatus.isWorking(worktree: $0) }, clock: ContinuousClock(), now: Date.init, calendar: .autoupdatingCurrent
     )
     private let pictureTaker = SitePictureTaker()
+    private let serverRuns = ServerRuns(records: ServerRuns.recordsURL(besides: SelectionSnapshot.fileURL), shell: .ofUser())
     private let claude = AppDelegate.claudeCommand()
     private let gitTools = GitToolsInstaller()
     private lazy var settingsBridge = SettingsBridge(fileURL: Self.settingsFile, skills: skills, agentStatus: agentStatus, modes: modes, setup: setupServices())
@@ -56,6 +57,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         keeper.onChange = { [weak self] keys in
             for key in keys { self?.windows[key]?.keptVersionsChanged() }
         }
+        serverRuns.onEnd = { [weak self] worktree in self?.serverEnded(in: worktree) }
         agentStatus.start()
         watchVersionNotes()
         modes.onChange = { [weak self] in self?.modesChanged() }
@@ -89,6 +91,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let reason = pendingSetup { showSetup(reason) }
         pendingSetup = nil
         keeper.start()
+        Task { await serverRuns.stopLeftOver() }
         startUpdateChecks()
     }
 
@@ -125,6 +128,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        serverRuns.stopAllNow()
         selections.deleteFile()
         do throws(GitError) {
             try NoteSet.removeFolder(Self.notesFolder)
@@ -319,6 +323,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         MainMenu.updateToolItems()
     }
 
+    private func serverEnded(in worktree: RepoKey) {
+        for window in windows.values { window.page(for: worktree)?.send(.serversChanged) }
+    }
+
     private func watchVersionNotes() {
         do {
             try FileManager.default.createDirectory(at: Self.versionNotesFolder, withIntermediateDirectories: true)
@@ -480,7 +488,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } else {
             let controller = RepoWindowController(
                 client: client, selections: selections, agentStatus: agentStatus, modes: modes, keeper: keeper,
-                pictureTaker: pictureTaker, claude: claude, showRepository: { [weak self] repository in _ = self?.show(repository, background: false) }
+                pictureTaker: pictureTaker, runs: serverRuns, claude: claude,
+                showRepository: { [weak self] repository in _ = self?.show(repository, background: false) }
             ) { [weak self] key in
                 self?.windows[key] = nil
             }

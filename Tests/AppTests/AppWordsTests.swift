@@ -172,6 +172,22 @@ private func tools(words: String?) -> ResolvedTools {
         #expect(plain.button == "Stop and Delete")
     }
 
+    @Test func startingAServerNamesItsCommandWithItsVariablesAndItsFolder() {
+        let command = LaunchCommand(program: "npm", arguments: ["run", "dev"], folder: "apps/web", environment: ["DEBUG": "{name}"], fixedPort: false)
+        let atTop = LaunchCommand(program: "node", arguments: ["server.js"], folder: "", environment: [:], fixedPort: false)
+
+        let named = AppWords.startServerQuestion(name: "web", command: command, worktree: "Website", nil)
+        let unnamed = AppWords.startServerQuestion(name: nil, command: atTop, worktree: "Website", tools(words: "plainWords"))
+
+        #expect(named.message == "Start “web”?")
+        #expect(named.detail == "Heres runs this in “Website/apps/web”:\n\nDEBUG='{name}' npm run dev\n\n"
+            + "It runs this project's own code on your Mac, which may write files in the folder. "
+            + "Heres stops it when this window closes, and asks again only if .claude/launch.json changes the command.")
+        #expect(named.button == "Start")
+        #expect(unnamed.message == "Start this site's server?")
+        #expect(unnamed.detail.hasPrefix("Heres runs this in “Website”:\n\nnode server.js\n\nIt runs"))
+    }
+
     @Test func openingAFolderWithoutGitOffersVersionsOrTracking() {
         let git = AppWords.folderQuestion(folder: "Book", nil)
         let plain = AppWords.folderQuestion(folder: "Book", tools(words: "plainWords"))

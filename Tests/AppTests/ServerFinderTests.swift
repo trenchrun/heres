@@ -4,9 +4,9 @@ import Testing
 @testable import Heres
 
 private func server(
-    _ state: SiteServer.State, name: String? = "web", port: Int = 3000, instance: String? = "5:50", attaches: Bool = false
+    _ state: SiteServer.State, name: String? = "web", port: Int = 3000, instance: String? = "5:50", attaches: Bool = false, run: UUID? = nil
 ) -> SiteServer {
-    SiteServer(name: name, origin: ServerOrigin(localPort: port), state: state, place: "", instance: instance, attaches: attaches)
+    SiteServer(name: name, origin: ServerOrigin(localPort: port), state: state, place: "", instance: instance, attaches: attaches, run: run)
 }
 
 @Suite struct ServerAnswersTests {
@@ -22,6 +22,11 @@ private func server(
     @Test(arguments: [(SiteServer.State.running, true), (.notRunning, true), (.otherWorktree, false), (.elsewhere, false)])
     func onlyRunningServersAndPortsWithoutASeenProcessAreAsked(state: SiteServer.State, asked: Bool) {
         #expect(ServerAnswers.asks(server(state)) == asked)
+    }
+
+    @Test func aServerHeresStartedIsAskedOnceItListens() {
+        #expect(!ServerAnswers.asks(server(.notRunning, instance: nil, run: UUID())))
+        #expect(ServerAnswers.asks(server(.running, run: UUID())))
     }
 
     @Test(arguments: [true, false])
@@ -79,6 +84,12 @@ private func server(
 
         #expect(settled?.launch == launch)
         #expect(settled?.run == run)
+    }
+
+    @Test func anUnnamedServerWithoutHTMLThatHeresStartedStays() {
+        let started = server(.running, name: nil, run: UUID())
+
+        #expect(ServerAnswers.settled(started, html: false) == started)
     }
 
     @Test func onlyAnUnnamedServerWithoutHTMLIsLeftOut() {

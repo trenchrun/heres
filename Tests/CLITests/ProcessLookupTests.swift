@@ -76,6 +76,24 @@ private func table(_ entries: [Int32: ProcessEntry]) -> (Int32) -> ProcessEntry?
         #expect(found == nil)
     }
 
+    @Test func aPIDGivesItsProcessWhileItRuns() throws {
+        let sleep = Process()
+        sleep.executableURL = URL(fileURLWithPath: "/bin/sleep")
+        sleep.arguments = ["30"]
+        try sleep.run()
+        defer { if sleep.isRunning { sleep.terminate() } }
+        let pid = sleep.processIdentifier
+
+        let running = try #require(ProcessLookup.process(pid))
+        let isRunning = ProcessLookup.isRunning(running)
+        sleep.terminate()
+        sleep.waitUntilExit()
+
+        #expect(running.pid == pid)
+        #expect(isRunning)
+        #expect(ProcessLookup.process(pid) == nil)
+    }
+
     @Test func aRunningProcessRunsUntilItIsTerminatedAndWaitedFor() throws {
         let sleep = Process()
         sleep.executableURL = URL(fileURLWithPath: "/bin/sleep")

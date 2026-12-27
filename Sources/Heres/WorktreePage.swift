@@ -19,13 +19,13 @@ final class WorktreePage {
     /// Builds and loads an opened worktree's page, which fetches once loaded when `fetchOnOpen`; `onRefsChange` runs on each ref change and after a removal.
     init(
         client: GitClient, selections: SelectionStore, agentStatus: AgentStatusStore, modes: ModeStore, keeper: VersionKeeper, pictureTaker: SitePictureTaker,
-        claude: ClaudeCommand, fetchOnOpen: Bool, onRefsChange: @escaping @MainActor () -> Void,
+        runs: ServerRuns, claude: ClaudeCommand, fetchOnOpen: Bool, onRefsChange: @escaping @MainActor () -> Void,
         showWorktree: @escaping @MainActor (String, WorktreeOpen?) async -> BridgeReply
     ) {
         let repo = client.repo
         let bridge = Bridge(
             client: client, selections: selections, agentStatus: agentStatus, modes: modes, keeper: keeper, pictureTaker: pictureTaker,
-            claude: claude, fetchOnOpen: fetchOnOpen, showWorktree: showWorktree, readWorktrees: onRefsChange
+            runs: runs, claude: claude, fetchOnOpen: fetchOnOpen, showWorktree: showWorktree, readWorktrees: onRefsChange
         )
         key = RepoKey(root: repo.root)
         self.client = client
@@ -53,7 +53,7 @@ final class WorktreePage {
             },
             onWorkingTreeChange: { [weak bridge] in bridge?.filesChanged() })
         self.watcher = watcher
-        servers = ServerFinder(client: client) { [weak watcher] in watcher?.otherWorktrees ?? [] }
+        servers = ServerFinder(client: client, runs: runs) { [weak watcher] in watcher?.otherWorktrees ?? [] }
         bridge.servers = servers
     }
 
@@ -82,6 +82,11 @@ final class WorktreePage {
         await bridge.setKeptVersions(on)
     }
 
+    /// Stops the servers Heres started in the worktree.
+    func stopServers() {
+        bridge.stopServers()
+    }
+
     /// Shows a target's commit or uncommitted changes in the page, with the file's diff and lines in it when given.
     func navigate(to target: OpenTarget) {
         bridge.queueNavigation(target)
@@ -106,7 +111,7 @@ final class WorktreePage {
         watcher.stop()
     }
 
-    /// Stops watching, storing the page's reports and its preview's pages, and drops its entry from the state file.
+    /// Stops watching, storing the page's reports, its preview's pages and its servers, and drops its entry from the state file.
     func close() {
         watcher.stop()
         bridge.close()
