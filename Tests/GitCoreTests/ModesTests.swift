@@ -19,7 +19,8 @@ private let dataViews = ["tableView", "spreadsheetView", "settingsView", "notebo
 private let documentViews = ["wordView", "pdfView", "slidesView"]
 private let softwareViews = ["shownText", "translationsView"]
 private let siteViews = ["sitePreview", "sitePictures"]
-private let fileViews = ["renderedMarkdown", "readingView", "imageCompare", "svgCompare"] + dataViews + documentViews + softwareViews + siteViews
+private let fileViews = ["renderedMarkdown", "readingView", "imageCompare", "svgCompare"] + dataViews + documentViews + softwareViews
+    + ["quickLook"] + siteViews
 private let switches = fileViews + [
     "uncommitted", "unsaved", "keptVersions", "worktrees", "drafts", "onlineDrafts", "draftStatus", "ranges", "status", "plainStatus", "notes",
     "selection", "reviews", "cloudSend", "screenshots", "taskCommits", "plainReplies", "versionNotes", "fetch", "pull", "getLatest", "switch",
@@ -32,7 +33,7 @@ private let engineeringOff = Set(fileViews).union([
 ])
 private let engineeringOn = Set(switches).subtracting(engineeringOff)
 private let productOff: Set = [
-    "uncommitted", "worktrees", "ranges", "status", "selection", "fetch", "pull", "switch", "newBranch", "cleanUp",
+    "quickLook", "uncommitted", "worktrees", "ranges", "status", "selection", "fetch", "pull", "switch", "newBranch", "cleanUp",
 ]
 private let productChoices: [ToolRegion: String] = [.words: "plainWords", .history: "timeline", .details: "timelineCard", .changes: "whatChanged"]
 private let bothMessageSentences = "The user asks for replies in plain words, without code, file names or git terms. "
@@ -46,7 +47,7 @@ private let bothMessageSentences = "The user asks for replies in plain words, wi
         #expect(ToolCatalog.tools.map(\.region) == [
             .words, .words, .history, .history, .details, .details, .changes, .changes,
             .fileViews, .fileViews, .fileViews, .fileViews, .fileViews, .fileViews, .fileViews, .fileViews, .fileViews, .fileViews, .fileViews, .fileViews,
-            .fileViews, .fileViews, .fileViews,
+            .fileViews, .fileViews, .fileViews, .fileViews,
             .workingState, .workingState, .workingState, .workingState, .workingState, .workingState, .workingState, .workingState,
             .agent, .agent, .agent, .agent, .agent, .agent, .agent, .agent, .agent, .agent,
             .actions, .actions, .actions, .actions, .actions, .actions, .actions, .actions, .actions,
@@ -128,7 +129,7 @@ private let bothMessageSentences = "The user asks for replies in plain words, wi
         let views = ToolCatalog.tools.filter { $0.region == .fileViews }.map(\.id)
         let notebook = views.firstIndex(of: "notebookView")!
 
-        #expect(Array(views[(notebook + 1)...]) == documentViews + softwareViews + siteViews)
+        #expect(Array(views[(notebook + 1)...]) == documentViews + softwareViews + ["quickLook"] + siteViews)
     }
 
     @Test func shownTextAndTheTranslationsViewFollowTheSlidesViewOnInProductOnly() {
@@ -137,6 +138,13 @@ private let bothMessageSentences = "The user asks for replies in plain words, wi
 
         #expect(Array(views[(slides + 1)...(slides + 2)]) == softwareViews)
         #expect(Mode.allCases.map { ToolCatalog.defaults($0).on.intersection(softwareViews) } == [[], Set(softwareViews)])
+    }
+
+    @Test func quickLookFollowsTheTranslationsViewInTheFileViewsRegionOffInBothModes() {
+        let views = ToolCatalog.tools.filter { $0.region == .fileViews }.map(\.id)
+
+        #expect(views.firstIndex(of: "quickLook") == views.firstIndex(of: "translationsView").map { $0 + 1 })
+        #expect(Mode.allCases.map { ToolCatalog.defaults($0).on.contains("quickLook") } == [false, false])
     }
 
     @Test func versionPicturesFollowTheWebsitePreviewOnInProductOnly() {
@@ -158,8 +166,8 @@ private let bothMessageSentences = "The user asks for replies in plain words, wi
         #expect(Mode.allCases.map { ToolCatalog.defaults($0).on.contains("pdfView") } == [false, true])
     }
 
-    @Test func productHoldsEveryFileViewAndEngineeringNone() {
-        #expect(Mode.allCases.map { ToolCatalog.defaults($0).on.intersection(fileViews) } == [[], Set(fileViews)])
+    @Test func productHoldsEveryFileViewButQuickLookAndEngineeringNone() {
+        #expect(Mode.allCases.map { ToolCatalog.defaults($0).on.intersection(fileViews) } == [[], Set(fileViews).subtracting(["quickLook"])])
     }
 
     @Test func versionNotesIsOnInProductOnly() {

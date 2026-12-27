@@ -1,4 +1,4 @@
-/** The one-line summary of a list of changes by kind of file: documents, presentations, tables, notebooks, settings, translation, image, code, other files. */
+/** The one-line summary of a list of changes by kind of file, such as documents, tables, images, videos and code. */
 
 import { sections } from './changes-scroll.js';
 import { fileKind } from './file-kinds.js';
@@ -18,16 +18,30 @@ const GROUPS = {
   svg: 'images',
   code: 'code',
   translations: 'translations',
+  richText: 'documents',
+  document: 'documents',
+  deck: 'presentations',
+  sheet: 'tables',
+  artwork: 'images',
+  video: 'videos',
+  sound: 'sounds',
+  model: 'otherFiles',
+  font: 'otherFiles',
   other: 'otherFiles',
 };
 // the groups that name their files, as documents do
 const NAMED = new Set(['documents', 'presentations', 'tables', 'notebooks', 'settingsFiles', 'translations']);
+// the groups counted by their own noun from two files up
+const COUNTED = new Set(['images', 'videos', 'sounds', 'code']);
 // the groups whose names keep their extension, as other files' do
 const WHOLE_NAMES = new Set(['translations', 'code', 'otherFiles']);
 
 /** The summary line of a list of changes in the window's words, `more` unlisted ones counted as other files: a phrase per group, joined; '' for none. */
 export function changesSummary(changes, words, more = 0) {
-  const groups = { documents: [], presentations: [], tables: [], notebooks: [], settingsFiles: [], translations: [], images: [], code: [], otherFiles: [] };
+  const groups = {
+    documents: [], presentations: [], tables: [], notebooks: [], settingsFiles: [], translations: [], images: [], videos: [], sounds: [], code: [],
+    otherFiles: [],
+  };
   for (const { change } of sections(changes, { showAll: true }).sections) groups[GROUPS[fileKind(change)]].push(change);
   const shown = Object.entries(groups).filter(([kind, group]) => group.length > 0 || (kind === 'otherFiles' && more > 0));
   const alone = shown.length === 1;
@@ -47,7 +61,7 @@ function phrase(kind, group, alone, texts) {
     if (count === 2) return fill(texts.two, { name, second: fileName(kind, group[1]), status });
     return fill(texts[kind], { name, count: count - 1, status });
   }
-  if (kind === 'images' || kind === 'code') return fill(texts[kind], { count, status });
+  if (COUNTED.has(kind)) return fill(texts[kind], { count, status });
   return fill(alone ? texts.files : texts.otherFiles, { count, status });
 }
 

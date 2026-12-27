@@ -20,6 +20,18 @@ test('each extension gives its kind, ignoring case', () => {
     word: ['docx', 'docm', 'DOCX', 'DocM'],
     pdf: ['pdf', 'PDF', 'Pdf'],
     slides: ['pptx', 'pptm', 'PPTX', 'pPtM'],
+    richText: ['rtf', 'RTF'],
+    document: ['doc', 'odt', 'pages', 'DOC', 'Pages'],
+    deck: ['ppt', 'pps', 'odp', 'key', 'PPT', 'Key'],
+    sheet: ['xls', 'ods', 'numbers', 'XLS', 'Numbers'],
+    artwork: [
+      'psd', 'psb', 'ai', 'sketch', 'afdesign', 'afphoto', 'afpub', 'exr', 'hdr', 'tga', 'jp2', 'icns', 'dng', 'cr2', 'cr3', 'nef', 'arw', 'raf',
+      'orf', 'rw2', 'PSD', 'CR2',
+    ],
+    video: ['mov', 'mp4', 'm4v', 'MOV', 'Mp4'],
+    sound: ['mp3', 'm4a', 'aac', 'wav', 'aif', 'aiff', 'caf', 'flac', 'MP3', 'Wav'],
+    model: ['usdz', 'usdc', 'usd', 'obj', 'stl', 'ply', 'blend', 'USDZ', 'Stl'],
+    font: ['ttf', 'otf', 'ttc', 'TTF', 'Otf'],
   };
   for (const [kind, extensions] of Object.entries(kinds)) {
     for (const extension of extensions) assert.equal(fileKind(change(`docs/file.${extension}`)), kind, extension);
@@ -144,6 +156,14 @@ test('a spreadsheet offers its view only while git reads it as binary', () => {
 
 test('other files never offer a view', () => {
   for (const state of ['text', 'binary', 'large', 'empty']) assert.equal(offersView('other', { state }), false, state);
+});
+
+test('no file macOS previews offers a chooser, whether git reads it as text or binary', () => {
+  const on = tools('product', ['quickLook']);
+  const paths = ['launch/brief.rtf', 'old.doc', 'talk.key', 'budget.xls', 'art/badge.psd', 'ad.mp4', 'sound/jingle.wav', 'print/tag.stl', 'fonts/serif.ttf'];
+  for (const path of paths) {
+    for (const state of ['text', 'binary']) assert.equal(chooserState(change(path), { state }, on, WORDS.gitTerms), null, `${path} ${state}`);
+  }
 });
 
 test('a Markdown file\'s chooser offers Diff and Rendered in git terms, its switch on or off', () => {

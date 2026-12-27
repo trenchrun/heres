@@ -224,6 +224,11 @@
                     },
                     {
                       "customized" : false,
+                      "id" : "quickLook",
+                      "on" : false
+                    },
+                    {
+                      "customized" : false,
                       "id" : "sitePreview",
                       "on" : false
                     },
@@ -501,6 +506,11 @@
                       "customized" : false,
                       "id" : "translationsView",
                       "on" : true
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "quickLook",
+                      "on" : false
                     },
                     {
                       "customized" : false,

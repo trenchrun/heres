@@ -5,7 +5,10 @@ import { MODE_NAMES, isActive } from './tools.js';
 import { translationFormat } from './translations.js';
 import { fill } from './words.js';
 
-/** @typedef {'markdown'|'text'|'image'|'svg'|'table'|'spreadsheet'|'settings'|'notebook'|'word'|'pdf'|'slides'|'code'|'translations'|'other'} Kind */
+/**
+ * @typedef {'markdown'|'text'|'image'|'svg'|'table'|'spreadsheet'|'settings'|'notebook'|'word'|'pdf'|'slides'|'code'|'translations'
+ *   |'richText'|'document'|'deck'|'sheet'|'artwork'|'video'|'sound'|'model'|'font'|'other'} Kind
+ */
 
 const KINDS = new Map([
   ...['md', 'markdown', 'mdown', 'mkd', 'mkdn'].map((extension) => [extension, 'markdown']),
@@ -19,6 +22,18 @@ const KINDS = new Map([
   ...['docx', 'docm'].map((extension) => [extension, 'word']),
   ['pdf', 'pdf'],
   ...['pptx', 'pptm'].map((extension) => [extension, 'slides']),
+  ['rtf', 'richText'],
+  ...['doc', 'odt', 'pages'].map((extension) => [extension, 'document']),
+  ...['ppt', 'pps', 'odp', 'key'].map((extension) => [extension, 'deck']),
+  ...['xls', 'ods', 'numbers'].map((extension) => [extension, 'sheet']),
+  ...[
+    'psd', 'psb', 'ai', 'sketch', 'afdesign', 'afphoto', 'afpub', 'exr', 'hdr', 'tga', 'jp2', 'icns', 'dng', 'cr2', 'cr3', 'nef', 'arw', 'raf',
+    'orf', 'rw2',
+  ].map((extension) => [extension, 'artwork']),
+  ...['mov', 'mp4', 'm4v'].map((extension) => [extension, 'video']),
+  ...['mp3', 'm4a', 'aac', 'wav', 'aif', 'aiff', 'caf', 'flac'].map((extension) => [extension, 'sound']),
+  ...['usdz', 'usdc', 'usd', 'obj', 'stl', 'ply', 'blend'].map((extension) => [extension, 'model']),
+  ...['ttf', 'otf', 'ttc'].map((extension) => [extension, 'font']),
 ]);
 const TOOLS = {
   markdown: 'renderedMarkdown',

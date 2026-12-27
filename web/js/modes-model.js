@@ -34,6 +34,7 @@ const DESCRIPTIONS = {
   slidesView: "PowerPoint decks as each slide's text, tables and pictures, with changes marked.",
   shownText: 'Code files as the text people see in them, such as messages, labels and buttons, with changes marked.',
   translationsView: 'Translation files as their texts beside their keys, with changes marked.',
+  quickLook: 'Documents, artwork, video and other files Heres has no view for, as the pictures macOS draws of them, side by side or blended.',
   sitePreview: "A site's pages before and after what's selected, or live from its server while it runs, in place of the changes.",
   sitePictures:
     'Pictures of up to 10 pages of a site that needs a server, taken from it after each version, so earlier versions show too. '
