@@ -68,7 +68,7 @@ const DESCRIPTIONS = {
   versionNotes:
     'Asks agents to keep screenshots, examples and check results with each version, when a task changes what software shows or does '
     + 'beyond what Heres shows itself.',
-  actions: 'What the window does with git.',
+  actions: "What the window does with git and your site's server.",
   fetch: 'The Fetch button and Repository ▸ Fetch, and the fetch when a window opens.',
   pull: 'The Pull button and Repository ▸ Pull, and Switch and Pull.',
   getLatest: 'The Get latest button and Repository ▸ Get Latest: Fetch, then Pull.',
@@ -77,6 +77,9 @@ const DESCRIPTIONS = {
   cleanUp: 'Remove Worktree…, Repository ▸ Clean Up…, and the Clean Up… button.',
   getBack: "Get This Version Back… on a version's card and menu, Get This File Back in a file's ⋯ menu, and Undo.",
   saveCopy: "Save a Copy… on a version's card and menu, and Save a Copy of This File… in a file's ⋯ menu.",
+  startPreview:
+    'Starts the server .claude/launch.json names, after showing its command, and stops it when the window closes. '
+    + 'Works with Website preview on.',
 };
 
 /** The mode question's heading, one choice per mode with its description, and the footer. */

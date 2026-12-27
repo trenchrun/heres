@@ -23,12 +23,12 @@ private let fileViews = ["renderedMarkdown", "readingView", "imageCompare", "svg
 private let switches = fileViews + [
     "uncommitted", "unsaved", "keptVersions", "worktrees", "drafts", "onlineDrafts", "draftStatus", "ranges", "status", "plainStatus", "notes",
     "selection", "reviews", "cloudSend", "screenshots", "taskCommits", "plainReplies", "versionNotes", "fetch", "pull", "getLatest", "switch",
-    "newBranch", "cleanUp", "getBack", "saveCopy",
+    "newBranch", "cleanUp", "getBack", "saveCopy", "startPreview",
 ]
 private let defaultChoices: [ToolRegion: String] = [.words: "gitTerms", .history: "laneGraph", .details: "commitPane", .changes: "lineDiff"]
 private let engineeringOff = Set(fileViews).union([
     "unsaved", "keptVersions", "drafts", "onlineDrafts", "draftStatus", "plainStatus", "getLatest", "taskCommits", "plainReplies", "versionNotes",
-    "screenshots", "getBack", "saveCopy",
+    "screenshots", "getBack", "saveCopy", "startPreview",
 ])
 private let engineeringOn = Set(switches).subtracting(engineeringOff)
 private let productOff: Set = [
@@ -49,7 +49,7 @@ private let bothMessageSentences = "The user asks for replies in plain words, wi
             .fileViews, .fileViews, .fileViews,
             .workingState, .workingState, .workingState, .workingState, .workingState, .workingState, .workingState, .workingState,
             .agent, .agent, .agent, .agent, .agent, .agent, .agent, .agent, .agent, .agent,
-            .actions, .actions, .actions, .actions, .actions, .actions, .actions, .actions,
+            .actions, .actions, .actions, .actions, .actions, .actions, .actions, .actions, .actions,
         ])
     }
 
@@ -104,11 +104,12 @@ private let bothMessageSentences = "The user asks for replies in plain words, wi
         #expect(Mode.allCases.map { ToolCatalog.defaults($0).on.intersection(["onlineDrafts", "draftStatus"]) } == [[], ["onlineDrafts", "draftStatus"]])
     }
 
-    @Test func getBackAndSaveCopyFollowCleanUpInTheActionsRegionOnInProductOnly() {
+    @Test func getBackSaveCopyAndStartPreviewFollowCleanUpInTheActionsRegionOnInProductOnly() {
         let actions = ToolCatalog.tools.filter { $0.region == .actions }.map(\.id)
 
-        #expect(actions.suffix(3) == ["cleanUp", "getBack", "saveCopy"])
-        #expect(Mode.allCases.map { ToolCatalog.defaults($0).on.intersection(["getBack", "saveCopy"]) } == [[], ["getBack", "saveCopy"]])
+        #expect(actions.suffix(4) == ["cleanUp", "getBack", "saveCopy", "startPreview"])
+        #expect(Mode.allCases.map { ToolCatalog.defaults($0).on.intersection(["getBack", "saveCopy", "startPreview"]) }
+            == [[], ["getBack", "saveCopy", "startPreview"]])
     }
 
     @Test func theTableViewsAreOnInProductOnly() {
@@ -510,8 +511,8 @@ private let bothMessageSentences = "The user asks for replies in plain words, wi
                     [
                         "cloudSend", "draftStatus", "drafts", "getBack", "getLatest", "imageCompare", "keptVersions", "notebookView", "onlineDrafts", "pdfView",
                         "plainReplies", "plainStatus", "readingView", "renderedMarkdown", "reviews", "saveCopy", "screenshots", "settingsView",
-                        "shownText", "sitePictures", "sitePreview", "slidesView", "spreadsheetView", "svgCompare", "tableView", "taskCommits",
-                        "translationsView", "unsaved", "versionNotes", "wordView",
+                        "shownText", "sitePictures", "sitePreview", "slidesView", "spreadsheetView", "startPreview", "svgCompare", "tableView",
+                        "taskCommits", "translationsView", "unsaved", "versionNotes", "wordView",
                     ].map(JSONValue.string)
                 ),
                 "error": .null, "messageInstructions": .string(bothMessageSentences),
@@ -577,7 +578,7 @@ private let bothMessageSentences = "The user asks for replies in plain words, wi
                     region("agent", tools([
                         "status", "plainStatus", "notes", "selection", "reviews", "cloudSend", "screenshots", "taskCommits", "plainReplies", "versionNotes",
                     ])),
-                    region("actions", tools(["fetch", "pull", "getLatest", "switch", "newBranch", "cleanUp", "getBack", "saveCopy"])),
+                    region("actions", tools(["fetch", "pull", "getLatest", "switch", "newBranch", "cleanUp", "getBack", "saveCopy", "startPreview"])),
                 ])])
             }
             #expect(reply == [

@@ -186,6 +186,7 @@ test('modeRows gives Engineering a heading per region, a choice row per choice r
     ['actions', 'switch', 'cleanUp', true],
     ['actions', 'switch', 'getBack', false],
     ['actions', 'switch', 'saveCopy', false],
+    ['actions', 'switch', 'startPreview', false],
   ]);
 });
 
@@ -429,11 +430,11 @@ test('the question offers each mode by name, with a description', () => {
   );
 });
 
-test('modeRows names and describes Get this version back and Save a copy after Clean Up, on in Product', () => {
+test('modeRows names and describes Get this version back, Save a copy and Start Preview after Clean Up, on in Product', () => {
   const actions = (mode) => modeRows(parseModesReply(reply()), mode).filter((row) => row.region.id === 'actions');
   const product = actions('product');
 
-  assert.deepEqual(product.slice(-3).map((row) => [row.label, row.value, row.description]), [
+  assert.deepEqual(product.slice(-4).map((row) => [row.label, row.value, row.description]), [
     ['Remove and Clean Up', false, 'Remove Worktree…, Repository ▸ Clean Up…, and the Clean Up… button.'],
     [
       'Get this version back',
@@ -441,6 +442,11 @@ test('modeRows names and describes Get this version back and Save a copy after C
       "Get This Version Back… on a version's card and menu, Get This File Back in a file's ⋯ menu, and Undo.",
     ],
     ['Save a copy', true, "Save a Copy… on a version's card and menu, and Save a Copy of This File… in a file's ⋯ menu."],
+    [
+      'Start Preview',
+      true,
+      'Starts the server .claude/launch.json names, after showing its command, and stops it when the window closes. Works with Website preview on.',
+    ],
   ]);
 });
 

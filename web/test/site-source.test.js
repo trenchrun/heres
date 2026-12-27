@@ -4,6 +4,7 @@ import {
   NO_PAGE,
   choicePrefs,
   isLive,
+  lookupDelay,
   packagePath,
   parsePackage,
   parseServers,
@@ -22,8 +23,10 @@ import { loadFixtures, recorded } from './helpers.js';
 
 const automatic = { kind: 'automatic' };
 const server = (fields = {}) => ({
-  name: 'web', origin: 'http://localhost:3000', state: 'running', place: '', html: true, instance: '41:1700000000000000', ...fields,
+  name: 'web', origin: 'http://localhost:3000', state: 'running', place: '', html: true, instance: '41:1700000000000000', launch: null, run: null, ...fields,
 });
+const launch = { entry: 0, command: 'npm run dev', folder: '' };
+const run = { id: 'R1', phase: 'running', output: 'ready\n', reason: null };
 const reply = (fields) => ({ servers: [server(fields)], problem: null });
 
 test('parseServers reads named and found servers, with null for what isn\'t known', () => {
@@ -31,6 +34,10 @@ test('parseServers reads named and found servers, with null for what isn\'t know
     server(),
     server({ state: 'notRunning', place: null, html: null, instance: null }),
     server({ name: null, origin: 'https://[::1]:8443', place: 'apps/site' }),
+    server({ launch }),
+    server({ launch: { ...launch, entry: 2, folder: 'apps/site' }, run }),
+    server({ state: 'notRunning', run: { ...run, phase: 'starting', output: '' } }),
+    server({ state: 'notRunning', launch, run: { ...run, phase: 'failed', reason: 'It ended with exit code 1' } }),
   ];
 
   assert.deepEqual(parseServers({ servers, problem: '.claude/launch.json isn\'t a JSON object.' }), {
@@ -50,6 +57,16 @@ for (const [name, value, message] of [
   ['a missing place', reply({ place: undefined }), /^parseServers: expected a place that is text or null, got undefined$/],
   ['an html that isn\'t a boolean', reply({ html: 'yes' }), /^parseServers: expected an html that is true, false or null, got "yes"$/],
   ['an instance that isn\'t text', reply({ instance: 41 }), /^parseServers: expected an instance that is text or null, got 41$/],
+  ['a missing launch', reply({ launch: undefined }), /^parseServers: expected a launch that is an object or null, got undefined$/],
+  ['a launch that isn\'t an object', reply({ launch: 'npm run dev' }), /^parseServers: expected a launch that is an object or null, got "npm run dev"$/],
+  ['a launch whose entry isn\'t a place in the file', reply({ launch: { ...launch, entry: -1 } }), /^parseServers: expected a launch entry from 0, got -1$/],
+  ['a launch without a command', reply({ launch: { ...launch, command: '' } }), /^parseServers: expected a launch command that is text, got ""$/],
+  ['a launch whose folder isn\'t text', reply({ launch: { ...launch, folder: null } }), /^parseServers: expected a launch folder that is text, got null$/],
+  ['a missing run', reply({ run: undefined }), /^parseServers: expected a run that is an object or null, got undefined$/],
+  ['a run without an id', reply({ run: { ...run, id: '' } }), /^parseServers: expected a run id that is text, got ""$/],
+  ['an unknown phase', reply({ run: { ...run, phase: 'stopped' } }), /^parseServers: expected a run phase of starting, running or failed, got "stopped"$/],
+  ['a run whose output isn\'t text', reply({ run: { ...run, output: null } }), /^parseServers: expected a run output that is text, got null$/],
+  ['a run whose reason isn\'t text', reply({ run: { ...run, reason: 1 } }), /^parseServers: expected a run reason that is text or null, got 1$/],
   ['a problem that isn\'t text', { servers: [], problem: false }, /^parseServers: expected a problem that is text or null, got false$/],
 ]) {
   test(`parseServers refuses ${name}`, () => {
@@ -330,5 +347,15 @@ for (const state of ['failed', 'stopped']) {
     const page = pageAfter({ updatesItself: true, load: { started: start, finished: null } }, { state, updatesItself: false }, start + 300);
     assert.deepEqual(page, { updatesItself: false, load: { started: start, finished: start + 300 } });
     assert.equal(reloadsPage({ ...page, changedAt: start + 5_000, lastActivity: 1_700_000_005 }), true);
+  });
+}
+
+for (const [name, servers, waits, delay] of [
+  ['half a second while one starts', [server(), server({ state: 'notRunning', launch, run: { ...run, phase: 'starting' } })], true, 500],
+  ['two seconds while the view waits for one', [server({ state: 'notRunning', launch, run: { ...run, phase: 'failed' } })], true, 2000],
+  ['never while the view waits for none', [server({ launch, run })], false, null],
+]) {
+  test(`the servers are looked up again after ${name}`, () => {
+    assert.equal(lookupDelay({ servers, waits }), delay);
   });
 }

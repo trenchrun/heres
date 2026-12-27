@@ -413,7 +413,7 @@ test('mock off removes the switches it names from the mode\'s reply', async () =
     on: [
       'cloudSend', 'draftStatus', 'drafts', 'getBack', 'getLatest', 'imageCompare', 'keptVersions', 'notebookView', 'onlineDrafts', 'pdfView', 'plainReplies',
       'readingView', 'renderedMarkdown', 'reviews', 'saveCopy', 'screenshots', 'settingsView', 'shownText', 'sitePictures', 'sitePreview', 'slidesView',
-      'spreadsheetView', 'svgCompare', 'tableView', 'taskCommits', 'translationsView', 'unsaved', 'versionNotes', 'wordView',
+      'spreadsheetView', 'startPreview', 'svgCompare', 'tableView', 'taskCommits', 'translationsView', 'unsaved', 'versionNotes', 'wordView',
     ],
   });
 });
@@ -438,8 +438,8 @@ test('mock on turns on the switches it names in the mode\'s reply', async () => 
   assert.deepEqual(reply.on.toSorted(), [
     'cloudSend', 'draftStatus', 'drafts', 'getBack', 'getLatest', 'imageCompare', 'keptVersions', 'notebookView', 'notes', 'onlineDrafts', 'pdfView',
     'plainReplies', 'plainStatus', 'readingView', 'renderedMarkdown', 'reviews', 'saveCopy', 'screenshots', 'settingsView', 'shownText', 'sitePictures',
-    'sitePreview', 'slidesView', 'spreadsheetView', 'status', 'svgCompare', 'tableView', 'taskCommits', 'translationsView', 'unsaved', 'versionNotes',
-    'wordView', 'worktrees',
+    'sitePreview', 'slidesView', 'spreadsheetView', 'startPreview', 'status', 'svgCompare', 'tableView', 'taskCommits', 'translationsView', 'unsaved',
+    'versionNotes', 'wordView', 'worktrees',
   ]);
 });
 
@@ -458,7 +458,7 @@ test('mock on applies after off', async () => {
   assert.deepEqual(reply.on.toSorted(), [
     'cloudSend', 'draftStatus', 'drafts', 'getBack', 'getLatest', 'imageCompare', 'keptVersions', 'notebookView', 'notes', 'onlineDrafts', 'pdfView',
     'plainReplies', 'readingView', 'renderedMarkdown', 'reviews', 'saveCopy', 'screenshots', 'settingsView', 'shownText', 'sitePictures', 'sitePreview',
-    'slidesView', 'spreadsheetView', 'svgCompare', 'tableView', 'taskCommits', 'translationsView', 'unsaved', 'versionNotes', 'wordView',
+    'slidesView', 'spreadsheetView', 'startPreview', 'svgCompare', 'tableView', 'taskCommits', 'translationsView', 'unsaved', 'versionNotes', 'wordView',
   ]);
 });
 
@@ -483,7 +483,8 @@ test('mock setTool on answers {}, then sends modeChanged with the tool on in the
     [
       'cloudSend', 'draftStatus', 'drafts', 'getBack', 'getLatest', 'imageCompare', 'keptVersions', 'notebookView', 'onlineDrafts', 'pdfView', 'plainReplies',
       'plainStatus', 'ranges', 'readingView', 'renderedMarkdown', 'reviews', 'saveCopy', 'screenshots', 'settingsView', 'shownText', 'sitePictures',
-      'sitePreview', 'slidesView', 'spreadsheetView', 'svgCompare', 'tableView', 'taskCommits', 'translationsView', 'unsaved', 'versionNotes', 'wordView',
+      'sitePreview', 'slidesView', 'spreadsheetView', 'startPreview', 'svgCompare', 'tableView', 'taskCommits', 'translationsView', 'unsaved',
+      'versionNotes', 'wordView',
     ],
   ]);
 });
@@ -500,7 +501,8 @@ test('mock setTool off answers {}, then sends modeChanged with the tool off in t
     [
       'cloudSend', 'draftStatus', 'drafts', 'getBack', 'getLatest', 'imageCompare', 'keptVersions', 'notebookView', 'notes', 'onlineDrafts', 'pdfView',
       'plainReplies', 'plainStatus', 'ranges', 'readingView', 'reviews', 'saveCopy', 'screenshots', 'settingsView', 'shownText', 'sitePictures',
-      'sitePreview', 'slidesView', 'spreadsheetView', 'svgCompare', 'tableView', 'taskCommits', 'translationsView', 'unsaved', 'versionNotes', 'wordView',
+      'sitePreview', 'slidesView', 'spreadsheetView', 'startPreview', 'svgCompare', 'tableView', 'taskCommits', 'translationsView', 'unsaved',
+      'versionNotes', 'wordView',
     ],
   ]);
 });
@@ -1795,7 +1797,73 @@ test('mock server=problem names no server and says what launch.json has wrong', 
 test('mock server=failed fails the lookup, and an unknown value names those expected', async () => {
   await assert.rejects(mockServers('?mock=nextsite&server=failed'), { code: 'serversFailed', message: 'The processes on this Mac couldn\'t be read.' });
   await assert.rejects(mockServers('?mock=nextsite&server=stopped'), {
-    code: 'invalidRequest', message: 'Invalid server: expected running, none, otherWorktree, elsewhere, moved, problem or failed.',
+    code: 'invalidRequest',
+    message: 'Invalid server: expected running, none, otherWorktree, elsewhere, moved, problem, startable, starting, runFailed, missing, two or failed.',
+  });
+});
+
+const servers = async (bridge) => parseServers(await bridge.request('servers')).servers;
+const phases = async (bridge) => (await servers(bridge)).map(({ name, state, run }) => [name, state, run?.phase ?? null]);
+const start = async (bridge, index = 0) => bridge.request('startServer', (await servers(bridge))[index].launch);
+
+for (const [name, rows] of [
+  ['startable', [['web', 'npm run dev', '', null]]],
+  ['starting', [['web', 'npm run dev', '', 'starting']]],
+  ['runFailed', [['web', 'npm run dev', '', 'failed']]],
+  ['missing', [['web', 'npm run dev', '', null]]],
+  ['two', [['web', 'npm run dev', '', null], ['api', 'PRICES=2026 node server.js', 'api', null]]],
+]) {
+  test(`mock server=${name} finds servers with commands, none of them running, however often it looks`, async () => {
+    const bridge = mockBridge(`?mock=nextsite&server=${name}`);
+    const found = async () => (await servers(bridge)).map(({ name: named, launch, run }) => [named, launch.command, launch.folder, run?.phase ?? null]);
+
+    assert.deepEqual([await found(), await found(), await found()], [rows, rows, rows]);
+  });
+}
+
+for (const name of ['startable', 'starting', 'runFailed']) {
+  test(`mock startServer from server=${name} starts it, and it runs from the second lookup until stopServer`, async () => {
+    const bridge = mockBridge(`?mock=nextsite&server=${name}`);
+
+    assert.deepEqual(await start(bridge), { started: true });
+    assert.deepEqual([await phases(bridge), await phases(bridge), await phases(bridge)], [
+      [['web', 'notRunning', 'starting']], [['web', 'running', 'running']], [['web', 'running', 'running']],
+    ]);
+    const [{ run }] = await servers(bridge);
+    assert.deepEqual(await bridge.request('stopServer', { id: run.id }), {});
+    assert.deepEqual(await phases(bridge), [['web', 'notRunning', null]]);
+  });
+}
+
+test('mock startServer starts one of two servers and leaves the other', async () => {
+  const bridge = mockBridge('?mock=nextsite&server=two');
+
+  await start(bridge, 1);
+
+  assert.deepEqual([await phases(bridge), await phases(bridge)], [
+    [['web', 'notRunning', null], ['api', 'notRunning', 'starting']],
+    [['web', 'notRunning', null], ['api', 'running', 'running']],
+  ]);
+});
+
+test('mock startServer fails for a program that isn\'t found, and for a command the lookup didn\'t show', async () => {
+  const missing = mockBridge('?mock=nextsite&server=missing');
+  const startable = mockBridge('?mock=nextsite&server=startable');
+
+  await assert.rejects(start(missing), { code: 'programMissing', message: 'Heres didn\'t find npm in the folders your terminal looks for programs in.' });
+  assert.deepEqual(await phases(missing), [['web', 'notRunning', null]]);
+  await assert.rejects(startable.request('startServer', { entry: 0, command: 'npm start', folder: '' }), { code: 'launchChanged' });
+});
+
+test('mock startServer=<reply> sets the reply and starts nothing', async () => {
+  const bridge = (reply) => mockBridge(`?mock=nextsite&server=startable&startServer=${reply}`);
+  const cancelled = bridge('cancelled');
+
+  assert.deepEqual([await start(cancelled), await phases(cancelled)], [{ started: false }, [['web', 'notRunning', null]]]);
+  await assert.rejects(start(bridge('launchChanged')), { code: 'launchChanged', message: /^\.claude\/launch\.json changed since / });
+  await assert.rejects(start(bridge('portTaken')), { code: 'portTaken', message: /^Port 3000 is taken, / });
+  await assert.rejects(start(bridge('missing')), {
+    code: 'invalidRequest', message: 'Invalid startServer: expected cancelled, launchChanged or portTaken.',
   });
 });
 
