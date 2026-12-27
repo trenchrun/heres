@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanOutput, failureMessage, offersServers, serverRows } from '../js/server-rows.js';
+import { agentMessage, asksAgent, cleanOutput, currentRefusals, failureMessage, offersServers, outputEdit, rowKey, serverRows } from '../js/server-rows.js';
 import { WORDS } from '../js/words.js';
 
 const server = (fields = {}) => ({
@@ -119,5 +119,84 @@ for (const [name, rows, source, offered] of [
 ]) {
   test(`the Server button is ${offered ? 'shown' : 'hidden'} for ${name}`, () => {
     assert.equal(offersServers(rows, { source }), offered);
+  });
+}
+
+for (const [name, fields, expected] of [
+  ['its entry, whatever its run', { launch: { ...launch, entry: 2 }, run: run('starting') }, 'entry:2'],
+  ['its run once its entry is gone', { run: run('running') }, 'run:R1'],
+  ['its name without either', {}, 'name:web'],
+  ['its port without a name', { name: null }, 'port:3000'],
+]) {
+  test(`a row is known by ${name}`, () => {
+    assert.equal(rowKey(server(fields)), expected);
+  });
+}
+
+for (const [name, fields, asks] of [
+  ['one can start', { launch }, false],
+  ['one starts', { run: run('starting') }, false],
+  ['one failed', { launch, run: failed }, false],
+  ['none has a command', {}, true],
+]) {
+  test(`the agent is ${asks ? 'asked' : 'not asked'} to start a server when ${name}`, () => {
+    assert.equal(asksAgent(serverRows([server({ state: 'otherWorktree' }), server(fields)], canStart)), asks);
+  });
+}
+
+test('the agent is asked to start a server when there is none', () => {
+  assert.equal(asksAgent([]), true);
+});
+
+const refusal = (fields = {}) => ({ action: 'start', code: 'portTaken', message: 'Port 3000 is taken.', ...fields });
+const rowOf = (fields) => serverRows([server(fields)], canStart)[0];
+
+test('a failed run\'s message for the agent has its output and reason', () => {
+  assert.match(agentMessage(rowOf({ launch, run: failed }), null, WORDS.gitTerms), /no vite\n```\n\nIt ended with exit code 1\.$/);
+});
+
+test('a refused start\'s message for the agent has Heres\' reason, in place of an earlier failure\'s output', () => {
+  const message = agentMessage(rowOf({ launch, run: failed }), refusal(), WORDS.gitTerms);
+
+  assert.match(message, /I tried to run `npm run dev`, and Heres said: “Port 3000 is taken\.”$/);
+});
+
+for (const [name, fields, refused] of [
+  ['a server that didn\'t fail', { launch }, null],
+  ['a failed run whose command isn\'t known', { run: failed }, null],
+  ['a command that changed since it was shown', { launch }, refusal({ code: 'launchChanged' })],
+  ['a refused stop', { launch, run: run('starting') }, refusal({ action: 'stop', code: 'windowClosed' })],
+]) {
+  test(`there is no message for the agent about ${name}`, () => {
+    assert.equal(agentMessage(rowOf(fields), refused, WORDS.gitTerms), null);
+  });
+}
+
+for (const [name, fields, kept] of [
+  ['stays while its row can start', { launch }, true],
+  ['stays once an earlier failure is gone', { launch: { ...launch, command: 'npm start' } }, true],
+  ['goes once its server starts', { launch, run: run('starting') }, false],
+  ['goes once someone else runs its server', { state: 'running', launch }, false],
+  ['goes once its row is gone', { name: 'api' }, false],
+]) {
+  test(`a refused start ${name}`, () => {
+    const refusals = new Map([['entry:0', refusal()]]);
+
+    assert.deepEqual([...currentRefusals(refusals, [rowOf(fields)]).keys()], kept ? ['entry:0'] : []);
+  });
+}
+
+const long = Array.from({ length: 20 }, (_, index) => `line ${index + 1}`).join('\n');
+
+for (const [name, before, after, expected] of [
+  ['new lines are added', 'one\n', 'one\ntwo\n', { drop: 0, keep: 4, insert: 'two\n' }],
+  ['a progress line changes', 'one\n10%', 'one\n20%', { drop: 0, keep: 4, insert: '20%' }],
+  ['the oldest lines are cut', long, `${long.slice(7)}\nnew`, { drop: 7, keep: long.length - 7, insert: '\nnew' }],
+  ['nothing is left of the old output', 'one', 'two', { drop: 0, keep: 0, insert: 'two' }],
+  ['the first output comes', '', 'one', { drop: 0, keep: 0, insert: 'one' }],
+  ['the same output comes', 'one', 'one', { drop: 0, keep: 3, insert: '' }],
+]) {
+  test(`the output shown keeps what it can when ${name}`, () => {
+    assert.deepEqual(outputEdit(before, after), expected);
   });
 }

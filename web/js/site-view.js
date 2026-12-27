@@ -1,6 +1,7 @@
-/** The Website view: the picker of affected pages, the address, navigation, width, layout, comment and folder controls, a box per side, and the margin. */
+/** The Website view: its bar of page, layout, comment, server and folder controls, a box per side, the margin, and the rows of the site's servers. */
 
 import { formatDate } from './format.js';
+import { agentMessage, asksAgent, outputEdit, rowKey } from './server-rows.js';
 import { SITE_WIDTHS, framesRequest, isPicture, pickerEntries, previewURL } from './site-preview.js';
 import { offersPin } from './site-comments.js';
 import { fill } from './words.js';
@@ -16,10 +17,13 @@ const COMMANDS = [
 // the report of a closed view, which sends no frames until it opens
 const CLOSED = 'closed';
 const COPIED_MS = 1500;
+const GAP = 4;
+const MARGIN = 8;
+const SERVERS_WIDTH = 460;
 
 /** Draws the Website view in `root` and reports its frames as they change, none once closed; the callbacks run from its controls. */
 export function createSiteView(root, handlers) {
-  const { onFrames, onAddress, onCommand, onWidth, onLayout, onShownSide, onPin, onComment, onFolder, onCopy, onShowNow, onClose } = handlers;
+  const { onFrames, onAddress, onCommand, onWidth, onLayout, onShownSide, onPin, onComment, onFolder, onShowNow, onClose } = handlers;
   let shown = null;
   let reported = CLOSED;
   let lastWidth = 'desktop';
@@ -49,10 +53,13 @@ export function createSiteView(root, handlers) {
   const pin = element('button', 'site-pin');
   const comment = element('button', 'site-comment');
   const showNowInstead = element('button', 'site-show-now');
+  const serversButton = element('button', 'site-servers-button');
+  const servers = serverList(handlers);
+  const serversPopover = element('div', 'site-servers-popover');
   const folder = element('select', 'site-folder');
   const close = element('button', 'site-close', '×');
   const chrome = element('div', 'site-chrome');
-  chrome.append(picker, address, navigation, widths.node, layouts.node, shownSides.node, pin, comment, showNowInstead, folder, close);
+  chrome.append(picker, address, navigation, widths.node, layouts.node, shownSides.node, pin, comment, showNowInstead, serversButton, folder, close);
   const hint = element('div', 'site-hint');
   const sides = Object.fromEntries(SIDES.map((side) => [side, sideNode(side)]));
   const margin = element('div', 'site-margin');
@@ -64,8 +71,13 @@ export function createSiteView(root, handlers) {
   const pastPictures = element('div');
   const showNow = element('button');
   past.append(pastText, pastPictures, showNow);
+  // tells a screen reader of a server's change, wherever its row shows
+  const announcer = element('div', 'site-announcer');
+  announcer.setAttribute('role', 'status');
+  // each row's last announced status, null until the first rows
+  let announced = null;
   root.classList.add('site-view');
-  root.replaceChildren(chrome, hint, message, missing.node, past, boxes);
+  root.replaceChildren(chrome, hint, message, missing.node, past, boxes, serversPopover, announcer);
 
   picker.addEventListener('change', () => onAddress(picker.value));
   folder.addEventListener('change', () => {
@@ -78,10 +90,31 @@ export function createSiteView(root, handlers) {
   pin.addEventListener('click', onPin);
   comment.addEventListener('click', onComment);
   for (const button of [showNow, showNowInstead]) button.addEventListener('click', onShowNow);
-  // the buttons take no focus, so the log keeps it
-  for (const button of [...commands, pin, comment, close, showNow, showNowInstead, missing.copy, ...widths.buttons, ...layouts.buttons, ...shownSides.buttons]) {
-    button.addEventListener('mousedown', (event) => event.preventDefault());
+  for (const button of [...commands, pin, comment, close, showNow, showNowInstead, ...widths.buttons, ...layouts.buttons, ...shownSides.buttons]) {
+    keepFocus(button);
   }
+
+  serversPopover.popover = 'auto';
+  serversPopover.tabIndex = -1;
+  serversPopover.append(servers.node);
+  serversButton.popoverTargetElement = serversPopover;
+  serversPopover.addEventListener('beforetoggle', (event) => {
+    if (event.newState !== 'open') return;
+    const anchor = serversButton.getBoundingClientRect();
+    const width = Math.min(SERVERS_WIDTH, window.innerWidth - 2 * MARGIN);
+    const left = Math.max(MARGIN, Math.min(anchor.left, window.innerWidth - MARGIN - width));
+    const top = anchor.bottom + GAP;
+    Object.assign(serversPopover.style, { top: `${top}px`, left: `${left}px`, width: `${width}px`, maxHeight: `${window.innerHeight - top - MARGIN}px` });
+  });
+  // the popover takes the focus for its keys; focus left in it returns to the button, and a click outside on a control keeps its focus
+  serversPopover.addEventListener('toggle', (event) => {
+    if (event.newState === 'open') {
+      serversPopover.focus();
+      servers.followOutput();
+    } else if (document.activeElement === null || document.activeElement === document.body || serversPopover.contains(document.activeElement)) {
+      serversButton.focus();
+    }
+  });
 
   const resized = new ResizeObserver(() => report());
   resized.observe(sides.before.box);
@@ -111,61 +144,69 @@ export function createSiteView(root, handlers) {
     return { node, name, server, picture, taken, box, url, width, status, reload };
   }
 
-  // the state without a running server: the servers launch.json names, its problem, and the sentence to copy for the agent
+  // the state without a running server: the servers' rows, launch.json's problem, and the sentence to copy for the agent when none can start
   function missingServer() {
     const node = element('div', 'pane-message with-action site-missing');
     const title = element('div', 'site-missing-title');
-    const lines = element('ul', 'site-servers');
+    const list = serverList(handlers);
     const problem = element('div', 'site-problem');
     const ask = element('div', 'site-ask');
     const label = element('span');
     const sentence = element('q');
-    const copy = element('button');
-    const status = element('span', 'site-copy-status');
-    status.setAttribute('role', 'status');
+    const copy = copyControl(handlers.onCopy, () => sentence.textContent);
     const pictures = element('div');
-    // drawing the same texts again would drop a selection in them
-    let shownKey = null;
-    copy.addEventListener('click', async () => {
-      const texts = shown.words.site;
-      try {
-        await onCopy(texts.startServer);
-        status.classList.remove('error');
-        status.textContent = texts.copied;
-        setTimeout(() => {
-          if (status.textContent === texts.copied) status.textContent = '';
-        }, COPIED_MS);
-      } catch (error) {
-        status.classList.add('error');
-        status.textContent = fill(texts.copyFailed, { error: error.message });
-      }
-    });
-    ask.append(label, sentence, copy, status);
-    node.append(title, lines, problem, ask, pictures);
+    ask.append(label, sentence, copy.button, copy.status);
+    node.append(title, list.node, problem, ask, pictures);
     return {
       node,
-      copy,
+      list,
       show(on) {
         node.hidden = !on;
         if (!on) {
-          status.textContent = '';
+          copy.clear();
           return;
         }
         const texts = shown.words.site;
-        const key = JSON.stringify([shown.servers, shown.problem, shown.takesPictures, texts]);
-        if (key === shownKey) return;
-        shownKey = key;
-        title.textContent = texts.noServer;
-        lines.replaceChildren(...shown.servers.map((server) => element('li', '', serverLine(server, texts))));
-        lines.hidden = shown.servers.length === 0;
-        problem.textContent = shown.problem ?? '';
+        list.show(shown);
+        setText(title, texts.noServer);
+        setText(problem, shown.problem ?? '');
         problem.hidden = shown.problem === null;
-        label.textContent = texts.askAgent;
-        sentence.textContent = texts.startServer;
-        copy.textContent = texts.copy;
-        pictures.textContent = picturesText(shown);
+        ask.hidden = !asksAgent(shown.rows);
+        setText(label, texts.askAgent);
+        setText(sentence, shown.startsServers ? texts.startAndListServer : texts.startServer);
+        copy.show(texts.copy, texts);
+        setText(pictures, picturesText(shown));
       },
     };
+  }
+
+  // the rows in the view without a server, else in the popover of the bar's button; the focus follows a row from one to the other
+  function showServers(texts) {
+    const inView = shown.state === 'noServer';
+    const [from, to] = inView ? [servers, missing.list] : [missing.list, servers];
+    const focused = from.focusedRow();
+    missing.show(inView);
+    serversButton.hidden = inView || !shown.offersServers;
+    setText(serversButton, texts.servers);
+    serversButton.title = texts.serversTitle;
+    serversPopover.setAttribute('aria-label', texts.servers);
+    if (serversButton.hidden) closeServers();
+    else servers.show(shown);
+    if (focused !== null && inView) to.focusRow(focused);
+    else if (focused !== null && !serversButton.hidden) serversButton.focus();
+    announce(texts);
+  }
+
+  function closeServers() {
+    if (serversPopover.matches(':popover-open')) serversPopover.hidePopover();
+  }
+
+  function announce(texts) {
+    const before = announced;
+    announced = new Map(shown.rows.map((row) => [rowKey(row.server), serverStatus(row, shown.serverRefusals, texts)]));
+    if (before === null) return;
+    const changed = [...announced].filter(([key, text]) => before.has(key) && before.get(key) !== text).map(([, text]) => text);
+    if (changed.length > 0) announcer.textContent = changed.join('. ');
   }
 
   function render() {
@@ -177,7 +218,7 @@ export function createSiteView(root, handlers) {
     message.hidden = text === null;
     message.classList.toggle('error', state === 'error');
     message.textContent = text ?? '';
-    missing.show(state === 'noServer');
+    showServers(texts);
     past.hidden = state !== 'notLive';
     pastText.textContent = texts.notLive;
     pastPictures.textContent = picturesText(shown);
@@ -346,7 +387,7 @@ export function createSiteView(root, handlers) {
   }
 
   return {
-    /** Shows a state, `none`, `loading`, `findingServer`, `noServer`, `notLive`, `noSite`, `error` with a `message`, or `shown` with the site. */
+    /** Shows the servers' rows and a state: `none`, `loading`, `findingServer`, `noServer`, `notLive`, `noSite`, `error` with a `message`, or `shown`. */
     show(view) {
       shown = view;
       render();
@@ -359,8 +400,11 @@ export function createSiteView(root, handlers) {
     },
     /** Closes the view, reporting no frames. */
     hide() {
+      closeServers();
       shown = null;
       drawn = null;
+      announced = null;
+      announcer.textContent = '';
       margin.replaceChildren();
       for (const side of SIDES) sideStates[side] = null;
       report();
@@ -420,6 +464,223 @@ function serverLine({ name, origin, state, place }, texts) {
 function pickerText({ label, reason }, texts) {
   const page = label.startsWith('/') ? texts.home + label.slice(1) : label;
   return reason === null ? page : `${page} · ${texts[reason]}`;
+}
+
+// what a row's server does, or why it isn't started or stopped
+function serverStatus({ state, server }, refusals, texts) {
+  const name = server.name ?? new URL(server.origin).host;
+  const said = (text) => fill(texts.serverStatus, { server: name, text });
+  const refusal = refusals.get(rowKey(server));
+  if (refusal !== undefined) return said(refusal.message);
+  if (state === 'failed') return said(server.run.reason);
+  if (state === 'starting') return said(texts.serverStarting);
+  if (state === 'running') return said(runningText(server, texts));
+  return fill(texts.serverNotRunning, { server: name });
+}
+
+function runningText({ run }, texts) {
+  return run === null ? texts.serverRunningOutside : texts.serverRunning;
+}
+
+// the servers' rows, which stay the same nodes while their servers change, so that their focus, selections, scrolling and open outputs stay
+function serverList(handlers) {
+  const node = element('ul', 'site-servers');
+  const drawn = new Map();
+  return {
+    node,
+    show({ rows, serverBusy, serverRefusals, words }) {
+      const keys = rows.map(({ server }) => rowKey(server));
+      // two entries without a command can have the same name
+      const ids = keys.map((key, index) => (keys.indexOf(key) === index ? key : `${key} ${index}`));
+      for (const [id, row] of drawn) {
+        if (ids.includes(id)) continue;
+        row.node.remove();
+        drawn.delete(id);
+      }
+      rows.forEach((row, index) => {
+        const id = ids[index];
+        if (!drawn.has(id)) drawn.set(id, serverRow(handlers));
+        const item = drawn.get(id);
+        if (node.children[index] !== item.node) node.insertBefore(item.node, node.children[index] ?? null);
+        item.show(row, { busy: serverBusy.has(keys[index]), refusal: serverRefusals.get(keys[index]) ?? null, words });
+      });
+      node.hidden = rows.length === 0;
+    },
+    /** The key of the row the focus is in, null for none. */
+    focusedRow() {
+      return [...drawn].find(([, row]) => row.node.contains(document.activeElement))?.[0] ?? null;
+    },
+    focusRow(id) {
+      drawn.get(id)?.focus();
+    },
+    followOutput() {
+      for (const row of drawn.values()) row.followOutput();
+    },
+  };
+}
+
+// a server's row: why it can't be used, or its name, command, status and output, with its one button and the one that copies a failure
+function serverRow({ onStartServer, onStopServer, onCopy }) {
+  const node = element('li', 'site-server');
+  node.tabIndex = -1;
+  const blocked = element('div');
+  const head = element('div', 'site-server-head');
+  const facts = element('div', 'site-server-facts');
+  const name = element('span', 'site-server-name');
+  const status = element('span', 'site-server-status');
+  const started = element('div', 'site-server-start');
+  const command = element('span', 'site-server-command');
+  const folder = element('span');
+  const action = element('button', 'site-server-action');
+  const problem = element('div', 'site-server-problem');
+  const place = element('div', 'site-server-place');
+  const output = outputBox();
+  const copying = element('div', 'site-server-copy');
+  const copy = copyControl(onCopy, () => agentMessage(current.row, current.refusal, current.words));
+  let current = null;
+  started.append(command, ' ', folder);
+  facts.append(name, status, started);
+  head.append(facts, action);
+  copying.append(copy.button, copy.status);
+  node.append(blocked, head, problem, place, output.node, copying);
+  keepFocus(action);
+  action.addEventListener('click', () => {
+    const { row, busy } = current;
+    if (busy) return;
+    if (row.action === 'start') onStartServer(row.server);
+    else onStopServer(row.server.run.id);
+  });
+
+  return {
+    node,
+    show(row, { busy, refusal, words }) {
+      const texts = words.site;
+      const { state, server } = row;
+      const failedNow = state === 'failed' && current?.row.state !== 'failed';
+      current = { row, busy, refusal, words };
+      const used = state !== 'blocked';
+      node.dataset.state = state;
+      blocked.hidden = used;
+      head.hidden = !used;
+      setText(blocked, used ? '' : serverLine(server, texts));
+      setText(name, state === 'running' ? serverLabel(server, texts) : (server.name ?? new URL(server.origin).host));
+      setText(status, { starting: texts.serverStarting, running: runningText(server, texts) }[state] ?? '');
+      started.hidden = server.launch === null;
+      setText(command, server.launch?.command ?? '');
+      setText(folder, server.launch?.folder ? fill(texts.serverFolder, { folder: server.launch.folder }) : '');
+      const reason = refusal?.message ?? (state === 'failed' ? server.run.reason : null);
+      problem.hidden = reason === null;
+      setText(problem, reason ?? '');
+      // the port of a server that can start may be another folder's
+      place.hidden = state !== 'startable' || server.state === 'notRunning';
+      setText(place, place.hidden ? '' : serverLine(server, texts));
+      output.show(row.output, texts);
+      if (failedNow) output.open();
+      copying.hidden = agentMessage(row, refusal, words) === null;
+      if (copying.hidden) copy.clear();
+      copy.show(texts.copyForAgent, texts);
+      if (row.action === null && document.activeElement === action) node.focus();
+      action.hidden = row.action === null;
+      if (row.action !== null) setText(action, row.action === 'stop' ? texts.stopServer : state === 'failed' ? texts.startAgain : texts.startPreview);
+      // still in tab order, unlike a disabled button, so the focus stays on it
+      action.setAttribute('aria-disabled', String(busy));
+    },
+    focus() {
+      (action.hidden ? node : action).focus();
+    },
+    followOutput: output.follow,
+  };
+}
+
+// a server's output behind a disclosure: at its end when it opens, and following it until the user scrolls away
+function outputBox() {
+  const node = element('details', 'site-server-output');
+  const summary = element('summary');
+  const box = element('pre');
+  const content = new Text('');
+  let follows = true;
+  box.tabIndex = 0;
+  box.append(content);
+  node.append(summary, box);
+  node.addEventListener('toggle', () => {
+    if (!node.open) return;
+    follows = true;
+    follow();
+  });
+  box.addEventListener('scroll', () => {
+    if (box.clientHeight > 0) follows = box.scrollHeight - box.scrollTop - box.clientHeight < 2;
+  });
+
+  function follow() {
+    if (follows) box.scrollTop = box.scrollHeight;
+  }
+
+  return {
+    node,
+    follow,
+    open() {
+      node.open = true;
+    },
+    /** Shows the output, null or empty for none yet, editing the text so that a selection in what stays is kept. */
+    show(output, texts) {
+      node.hidden = output === null || output === '';
+      setText(summary, texts.serverOutput);
+      box.setAttribute('aria-label', texts.serverOutput);
+      const next = output ?? '';
+      if (next === content.data) return;
+      const { drop, keep, insert } = outputEdit(content.data, next);
+      if (drop > 0) {
+        const { scrollTop, scrollHeight } = box;
+        content.deleteData(0, drop);
+        box.scrollTop = scrollTop - (scrollHeight - box.scrollHeight);
+      }
+      content.replaceData(keep, content.length - keep, insert);
+      follow();
+    },
+  };
+}
+
+// a button that copies `text()`, and the status that says so
+function copyControl(onCopy, text) {
+  const button = element('button');
+  const status = element('span', 'site-copy-status');
+  status.setAttribute('role', 'status');
+  let texts = null;
+  keepFocus(button);
+  button.addEventListener('click', async () => {
+    try {
+      await onCopy(text());
+      status.classList.remove('error');
+      status.textContent = texts.copied;
+      setTimeout(() => {
+        if (status.textContent === texts.copied) status.textContent = '';
+      }, COPIED_MS);
+    } catch (error) {
+      status.classList.add('error');
+      status.textContent = fill(texts.copyFailed, { error: error.message });
+    }
+  });
+  return {
+    button,
+    status,
+    show(label, words) {
+      texts = words;
+      setText(button, label);
+    },
+    clear() {
+      status.textContent = '';
+    },
+  };
+}
+
+// a click leaves the focus where it is, such as in the log
+function keepFocus(button) {
+  button.addEventListener('mousedown', (event) => event.preventDefault());
+}
+
+// writing the same text again would drop a selection in it
+function setText(node, text) {
+  if (node.textContent !== text) node.textContent = text;
 }
 
 // a group of buttons of which one is pressed; a click on another reports its value

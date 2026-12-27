@@ -5527,7 +5527,8 @@ body:has(.comment-editor .comment-input:not(:placeholder-shown)) .unit-change {
 
 .site-pin,
 .site-comment,
-.site-show-now {
+.site-show-now,
+.site-servers-button {
   flex: none;
   padding: 1px 8px;
   border: 1px solid var(--border);
@@ -5574,15 +5575,14 @@ body:has(.comment-editor .comment-input:not(:placeholder-shown)) .unit-change {
   white-space: pre-line;
 }
 
-/* the state without a running server: launch.json's servers and the sentence to copy for the agent */
-.site-missing-title {
-  color: var(--fg);
+/* the state without a running server: the servers' rows and the sentence to copy for the agent */
+.site-missing {
+  justify-content: safe center;
+  overflow: auto;
 }
 
-.site-servers {
-  margin: 0;
-  padding: 0;
-  list-style: none;
+.site-missing-title {
+  color: var(--fg);
 }
 
 .site-ask {
@@ -5600,6 +5600,152 @@ body:has(.comment-editor .comment-input:not(:placeholder-shown)) .unit-change {
 
 .site-copy-status.error {
   color: var(--error);
+}
+
+.site-announcer {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* the servers' rows, in the state without one and in the popover under the bar's Server button */
+.site-servers {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 34rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.site-server:focus {
+  outline: none;
+}
+
+.site-server:not([data-state='blocked']) {
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  text-align: left;
+  white-space: normal;
+}
+
+.site-server-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  align-items: center;
+}
+
+.site-server-facts {
+  flex: 1 1 8rem;
+  min-width: 0;
+}
+
+.site-server-name {
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.site-server-status {
+  margin-left: 6px;
+  color: var(--fg-dim);
+}
+
+.site-server-start {
+  color: var(--fg-dim);
+  overflow-wrap: anywhere;
+}
+
+.site-server-command {
+  font: var(--mono);
+}
+
+.site-server-action {
+  flex: none;
+}
+
+.site-server-action[aria-disabled='true'] {
+  opacity: 0.5;
+}
+
+.site-server-problem {
+  margin-top: 4px;
+  color: var(--error);
+}
+
+.site-server-place,
+.site-server-output,
+.site-server-copy {
+  margin-top: 6px;
+}
+
+.site-server-output summary {
+  width: fit-content;
+  color: var(--fg-dim);
+}
+
+.site-server-output pre {
+  box-sizing: border-box;
+  max-height: 12rem;
+  margin: 4px 0 0;
+  padding: 6px 8px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--toolbar-bg);
+  color: var(--fg);
+  font: var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.site-server-copy {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.site-servers-popover {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  inset: auto;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--fg);
+  font-size: 13px;
+  box-shadow: 0 6px 24px rgb(0 0 0 / 0.18);
+}
+
+.site-servers-popover:focus {
+  outline: none;
+}
+
+.site-servers-popover .site-servers {
+  gap: 0;
+  max-width: none;
+}
+
+.site-servers-popover .site-server {
+  padding: 8px 10px;
+  border: none;
+  border-radius: 0;
+}
+
+.site-servers-popover .site-server + .site-server {
+  border-top: 1px solid var(--border);
 }
 
 .site-sides {
