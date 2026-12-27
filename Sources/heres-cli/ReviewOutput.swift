@@ -90,9 +90,9 @@ extension Review {
         return comments.filter { sent.comments.contains($0.number) }
     }
 
-    /// The sent comments without a reply, from any Send.
+    /// The comments sent to agents on this Mac still without a reply, from any Send.
     var unrepliedComments: [ReviewComment] {
-        comments.filter { $0.reply == nil }
+        comments.filter { $0.reply == nil && $0.session == nil }
     }
 }
 

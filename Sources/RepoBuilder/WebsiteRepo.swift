@@ -8,6 +8,7 @@ public enum WebsiteRepo {
     private static let ana = "Ana Lima <ana@example.com>"
     private static let codex = "Codex <noreply@openai.com>"
     private static let claude = "Claude <noreply@anthropic.com>"
+    private static let sessionLine = "Claude-Session: https://claude.ai/code/session_01PawsClawsGallery7Kx2"
     private static let claudeTrailer = "\n\nCo-Authored-By: Claude Sonnet 5 <noreply@anthropic.com>"
     // after the last commit's date, so a folder's changes are its last activity on each run
     private static let changedAt = Date(timeIntervalSince1970: 1_700_000_000 + 60 * 60)
@@ -287,7 +288,7 @@ public enum WebsiteRepo {
             </ul>
 
             """)
-        try repo.commit("Add a gallery page\n\nVisitors can see some of the pets we cover.", author: claude)
+        try repo.commit("Add a gallery page\n\nVisitors can see some of the pets we cover.\n\n" + sessionLine, author: claude)
         try replace("<h1>Gallery</h1>", with: "<h1>Meet the pets we look after</h1>", in: "gallery.html", of: repo)
         try replace("<li>Biscuit</li>", with: "<li>Biscuit, a beagle who loves the beach</li>", in: "gallery.html", of: repo)
         try replace("<li>Miso</li>", with: "<li>Miso, a cat with opinions</li>", in: "gallery.html", of: repo)
@@ -298,6 +299,7 @@ public enum WebsiteRepo {
 
             Heres-Reply: 1f3a-1 Made the heading friendlier
             Heres-Reply: 1f3a-2 Added a few words about each pet
+            \(sessionLine)
             """, author: claude)
     }
 

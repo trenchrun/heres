@@ -169,12 +169,14 @@ public struct ReviewComment: Sendable, Encodable, Equatable {
     public let picture: ReviewPicture?
     /// Where the comment is in a file view, on `side`.
     public let part: ReviewPart?
+    /// The cloud session it was sent to instead of agents on this Mac.
+    public let session: CloudSession?
 
     /// Validates a number from 1, a file or a page, 1 to `SelectionReport.maxLines` quoted lines with lines, the text, and what the user saw.
     public init(
         number: Int, anchor: NoteAnchor, diffLines: [SelectionReport.Line], text: String, reply: ReviewReply?, quote: String? = nil,
         side: LineRange.Side? = nil, page: String? = nil, element: ReviewElement? = nil, screenshot: String? = nil, picture: ReviewPicture? = nil,
-        part: ReviewPart? = nil
+        part: ReviewPart? = nil, session: CloudSession? = nil
     ) throws(GitError) {
         if number < 1 { throw .invalidRequest(field: "number", reason: "expected 1 or more") }
         if anchor.file == nil, page == nil { throw .invalidRequest(field: "file", reason: "is required for a comment without a page") }
@@ -203,6 +205,7 @@ public struct ReviewComment: Sendable, Encodable, Equatable {
         self.screenshot = screenshot
         self.picture = picture
         self.part = part
+        self.session = session
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -411,14 +414,14 @@ public struct ReviewReplies: Sendable, Codable, Equatable {
 extension ReviewComment {
     private static let keys: Set = [
         "number", "commit", "uncommitted", "base", "file", "lines", "diffLines", "quote", "side", "page", "element", "screenshot", "picture", "text",
-        "reply", "sheet", "range", "values", "setting", "cell", "cellId", "paragraph", "pdfPage", "slide",
+        "reply", "sheet", "range", "values", "setting", "cell", "cellId", "paragraph", "pdfPage", "slide", "session",
     ]
     private static let elementKeys: Set = ["path", "html"]
     private static let pictureKeys: Set = ["path", "rect"]
     private static let rectKeys: Set = ["x", "y", "width", "height"]
     private static let replyKeys: Set = ["text", "addressed"]
 
-    /// The coded form: the number, the place as a navigation gives it, the quoted lines when there are any, what the user saw, the text and the reply.
+    /// The coded form: the number, the place as a navigation gives it, any quoted lines, what the user saw, its cloud session, the text and the reply.
     var coded: JSONValue {
         var object = BridgeReply.place(commit: anchor.commit, uncommitted: anchor.uncommitted, base: anchor.base, file: anchor.file, lines: anchor.lines)
         object["number"] = .number(Double(number))
@@ -430,6 +433,7 @@ extension ReviewComment {
         if let screenshot { object["screenshot"] = .string(screenshot) }
         if let picture { object["picture"] = picture.coded }
         if let part { object.merge(part.coded) { _, new in new } }
+        if let session { object["session"] = .string(session.value) }
         object["text"] = .string(text)
         if let reply { object["reply"] = .object(["text": .string(reply.text), "addressed": .bool(reply.addressed)]) }
         return .object(object)
@@ -460,6 +464,7 @@ extension ReviewComment {
             try Self.picture(Params(values: object, prefix: params.field("picture.")))
         }
         let part = try ReviewPart(coded: params)
+        let session = params.isPresent("session") ? try params.cloudSession("session") : nil
         let text = try params.string("text")
         let reply = try params.optionalObject("reply").map { (object) throws(GitError) in
             let reply = Params(values: object, prefix: params.field("reply."))
@@ -471,7 +476,7 @@ extension ReviewComment {
             try ReviewComment(
                 number: number, anchor: NoteAnchor(commit: commit, uncommitted: uncommitted, base: base, file: file, lines: lines), diffLines: diffLines,
                 text: text, reply: reply, quote: quote, side: side, page: page, element: element, screenshot: screenshot, picture: picture,
-                part: part
+                part: part, session: session
             )
         }
     }

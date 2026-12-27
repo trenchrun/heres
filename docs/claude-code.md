@@ -114,9 +114,15 @@ Claude Code's cloud sessions, from claude.ai, the desktop app or a phone, run wi
 
 1. In Heres ▸ Settings…, under [Setup](settings.md#setup), click Copy Setup Message and paste the message into a cloud session. Claude adds a Cloud sessions section to the repository's `CLAUDE.md` and pushes it. Merge that branch: sessions load the `CLAUDE.md` of the branch they start from.
 2. A new session then commits and pushes after each task, with messages in plain words. After a fetch, its branch is a draft on Product mode's timeline, with [Online drafts](settings.md#modes) on, and a remote branch in the commit graph.
-3. Comment on its changes, click Copy as Message in the review bar, and paste the message into the session. It asks Claude to answer each comment with a line in the commit that makes the change, which Heres shows on the comment [after the next fetch](cli.md).
+3. Comment on its changes and press Send Review (⇧⌘↩). With [Cloud sessions](settings.md#modes) on, the button reads "Send 2 comments to Claude (cloud)", and the comments go to the session that made the version. Heres sends them with the `claude` command on your Mac, which needs to be signed in, with `claude auth login`, to the account that has the session. Claude makes the changes, pushes them, and answers each comment with a line in the commit that makes its change, which Heres shows on the comment [after the next fetch](cli.md).
 
-Cloud sessions have no agent status in Heres, a Send doesn't reach them, and they can't keep screenshots or examples with a version.
+When Heres can't send them:
+
+- Without the `claude` command, or when a comment has a picture you added, the button reads Copy and Open Session. It copies the comments as a message and opens the session in your browser, for you to paste there. The footer then copies the pictures, to paste after the message.
+- When a send fails, such as while you're signed out or offline, the comments stay drafts, and the footer gives Claude Code's reason and offers Copy and Open Session. When the comments may have arrived, it offers Open Session, to check before you send again.
+- When the session is gone, archived or someone else's, the next Send Review gives its comments to agents on this Mac.
+
+Cloud sessions have no agent status in Heres, and they can't keep screenshots or examples with a version.
 
 ## Agent status
 

@@ -173,6 +173,7 @@ test('modeRows gives Engineering a heading per region, a choice row per choice r
     ['agent', 'switch', 'notes', true],
     ['agent', 'switch', 'selection', true],
     ['agent', 'switch', 'reviews', true],
+    ['agent', 'switch', 'cloudSend', true],
     ['agent', 'switch', 'screenshots', false],
     ['agent', 'switch', 'taskCommits', false],
     ['agent', 'switch', 'plainReplies', false],
@@ -283,6 +284,17 @@ test('modeRows describes the new switches', () => {
     ],
     ['Plain replies', 'Asks agents to reply to review comments in plain words, without code, file names or git terms.'],
   ]);
+});
+
+test('modeRows names and describes Cloud sessions, on in both modes without a cost line', () => {
+  const rows = ['engineering', 'product'].map((mode) => modeRows(parseModesReply(reply()), mode).find((row) => row.id === 'cloudSend'));
+
+  assert.deepEqual(rows.map(({ label, value, cost }) => [label, value, cost]), [['Cloud sessions', true, null], ['Cloud sessions', true, null]]);
+  assert.equal(
+    rows[0].description,
+    'Send Review gives comments on a version that a Claude cloud session made to that session, through your claude command. '
+      + 'It uses your Claude plan, as a message you type there does.',
+  );
 });
 
 test('modeRows names and describes Heres\' versions after Unsaved changes, on in Product and off in Engineering', () => {

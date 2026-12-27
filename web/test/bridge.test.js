@@ -411,9 +411,9 @@ test('mock off removes the switches it names from the mode\'s reply', async () =
   assert.deepEqual(reply, {
     ...recorded(modes, 'mode', { mode: 'product' }),
     on: [
-      'draftStatus', 'drafts', 'getBack', 'getLatest', 'imageCompare', 'keptVersions', 'notebookView', 'onlineDrafts', 'pdfView', 'plainReplies', 'readingView',
-      'renderedMarkdown', 'reviews', 'saveCopy', 'screenshots', 'settingsView', 'shownText', 'sitePictures', 'sitePreview', 'slidesView', 'spreadsheetView',
-      'svgCompare', 'tableView', 'taskCommits', 'translationsView', 'unsaved', 'versionNotes', 'wordView',
+      'cloudSend', 'draftStatus', 'drafts', 'getBack', 'getLatest', 'imageCompare', 'keptVersions', 'notebookView', 'onlineDrafts', 'pdfView', 'plainReplies',
+      'readingView', 'renderedMarkdown', 'reviews', 'saveCopy', 'screenshots', 'settingsView', 'shownText', 'sitePictures', 'sitePreview', 'slidesView',
+      'spreadsheetView', 'svgCompare', 'tableView', 'taskCommits', 'translationsView', 'unsaved', 'versionNotes', 'wordView',
     ],
   });
 });
@@ -436,9 +436,10 @@ test('mock on turns on the switches it names in the mode\'s reply', async () => 
   const reply = await mockBridge('?mock&mode=product&on=worktrees,status').request('mode');
 
   assert.deepEqual(reply.on.toSorted(), [
-    'draftStatus', 'drafts', 'getBack', 'getLatest', 'imageCompare', 'keptVersions', 'notebookView', 'notes', 'onlineDrafts', 'pdfView', 'plainReplies',
-    'plainStatus', 'readingView', 'renderedMarkdown', 'reviews', 'saveCopy', 'screenshots', 'settingsView', 'shownText', 'sitePictures', 'sitePreview',
-    'slidesView', 'spreadsheetView', 'status', 'svgCompare', 'tableView', 'taskCommits', 'translationsView', 'unsaved', 'versionNotes', 'wordView', 'worktrees',
+    'cloudSend', 'draftStatus', 'drafts', 'getBack', 'getLatest', 'imageCompare', 'keptVersions', 'notebookView', 'notes', 'onlineDrafts', 'pdfView',
+    'plainReplies', 'plainStatus', 'readingView', 'renderedMarkdown', 'reviews', 'saveCopy', 'screenshots', 'settingsView', 'shownText', 'sitePictures',
+    'sitePreview', 'slidesView', 'spreadsheetView', 'status', 'svgCompare', 'tableView', 'taskCommits', 'translationsView', 'unsaved', 'versionNotes',
+    'wordView', 'worktrees',
   ]);
 });
 
@@ -455,9 +456,9 @@ test('mock on applies after off', async () => {
   const reply = await mockBridge('?mock&mode=product&off=notes,plainStatus&on=notes').request('mode');
 
   assert.deepEqual(reply.on.toSorted(), [
-    'draftStatus', 'drafts', 'getBack', 'getLatest', 'imageCompare', 'keptVersions', 'notebookView', 'notes', 'onlineDrafts', 'pdfView', 'plainReplies',
-    'readingView', 'renderedMarkdown', 'reviews', 'saveCopy', 'screenshots', 'settingsView', 'shownText', 'sitePictures', 'sitePreview', 'slidesView',
-    'spreadsheetView', 'svgCompare', 'tableView', 'taskCommits', 'translationsView', 'unsaved', 'versionNotes', 'wordView',
+    'cloudSend', 'draftStatus', 'drafts', 'getBack', 'getLatest', 'imageCompare', 'keptVersions', 'notebookView', 'notes', 'onlineDrafts', 'pdfView',
+    'plainReplies', 'readingView', 'renderedMarkdown', 'reviews', 'saveCopy', 'screenshots', 'settingsView', 'shownText', 'sitePictures', 'sitePreview',
+    'slidesView', 'spreadsheetView', 'svgCompare', 'tableView', 'taskCommits', 'translationsView', 'unsaved', 'versionNotes', 'wordView',
   ]);
 });
 
@@ -480,9 +481,9 @@ test('mock setTool on answers {}, then sends modeChanged with the tool on in the
   assert.deepEqual([reply, (await bridge.request('mode')).on.toSorted()], [
     {},
     [
-      'draftStatus', 'drafts', 'getBack', 'getLatest', 'imageCompare', 'keptVersions', 'notebookView', 'onlineDrafts', 'pdfView', 'plainReplies', 'plainStatus',
-      'ranges', 'readingView', 'renderedMarkdown', 'reviews', 'saveCopy', 'screenshots', 'settingsView', 'shownText', 'sitePictures', 'sitePreview',
-      'slidesView', 'spreadsheetView', 'svgCompare', 'tableView', 'taskCommits', 'translationsView', 'unsaved', 'versionNotes', 'wordView',
+      'cloudSend', 'draftStatus', 'drafts', 'getBack', 'getLatest', 'imageCompare', 'keptVersions', 'notebookView', 'onlineDrafts', 'pdfView', 'plainReplies',
+      'plainStatus', 'ranges', 'readingView', 'renderedMarkdown', 'reviews', 'saveCopy', 'screenshots', 'settingsView', 'shownText', 'sitePictures',
+      'sitePreview', 'slidesView', 'spreadsheetView', 'svgCompare', 'tableView', 'taskCommits', 'translationsView', 'unsaved', 'versionNotes', 'wordView',
     ],
   ]);
 });
@@ -497,9 +498,9 @@ test('mock setTool off answers {}, then sends modeChanged with the tool off in t
   assert.deepEqual([reply, (await bridge.request('mode')).on.toSorted()], [
     {},
     [
-      'draftStatus', 'drafts', 'getBack', 'getLatest', 'imageCompare', 'keptVersions', 'notebookView', 'notes', 'onlineDrafts', 'pdfView', 'plainReplies',
-      'plainStatus', 'ranges', 'readingView', 'reviews', 'saveCopy', 'screenshots', 'settingsView', 'shownText', 'sitePictures', 'sitePreview', 'slidesView',
-      'spreadsheetView', 'svgCompare', 'tableView', 'taskCommits', 'translationsView', 'unsaved', 'versionNotes', 'wordView',
+      'cloudSend', 'draftStatus', 'drafts', 'getBack', 'getLatest', 'imageCompare', 'keptVersions', 'notebookView', 'notes', 'onlineDrafts', 'pdfView',
+      'plainReplies', 'plainStatus', 'ranges', 'readingView', 'reviews', 'saveCopy', 'screenshots', 'settingsView', 'shownText', 'sitePictures',
+      'sitePreview', 'slidesView', 'spreadsheetView', 'svgCompare', 'tableView', 'taskCommits', 'translationsView', 'unsaved', 'versionNotes', 'wordView',
     ],
   ]);
 });
@@ -744,6 +745,32 @@ test('mock setReview and sendReview reply with nothing and keep their params as 
     { replies: [{}, {}], lastReview: { review: null, drafts: 1 }, lastReviewSent: sentReview },
   );
 });
+
+test('mock cloud requests find a claude, send, and keep the send\'s params and the opened session in heres', async () => {
+  const bridge = mockBridge();
+  const session = 'session_01PawsClawsGallery7Kx2';
+  const params = { session, message: 'The user wrote these review comments in Heres.' };
+
+  const replies = [await bridge.request('claudeCommand'), await bridge.request('sendToCloud', params), await bridge.request('openCloudSession', { session })];
+
+  assert.deepEqual(
+    { replies, lastCloudSend: globalThis.heres.lastCloudSend, lastAction: globalThis.heres.lastAction },
+    { replies: [{ found: true }, {}, {}], lastCloudSend: params, lastAction: session },
+  );
+});
+
+test('mock claudeCommand=missing finds no claude', async () => {
+  assert.deepEqual(await mockBridge('?mock&claudeCommand=missing').request('claudeCommand'), { found: false });
+});
+
+for (const [value, code] of [['gone', 'cloudSessionGone'], ['unknown', 'cloudSendUnknown'], ['failed', 'cloudSendFailed']]) {
+  test(`mock cloudSend=${value} fails sendToCloud with ${code} and keeps no send`, async () => {
+    const bridge = mockBridge(`?mock&cloudSend=${value}`);
+
+    await assert.rejects(bridge.request('sendToCloud', { session: 'session_01PawsClawsGallery7Kx2', message: 'Fix it.' }), { code });
+    assert.equal(globalThis.heres.lastCloudSend, undefined);
+  });
+}
 
 test('mock reviewError fails setReview and sendReview with reviewFailed', async () => {
   const bridge = mockBridge('?mock&reviewError');

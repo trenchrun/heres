@@ -6,6 +6,7 @@ import { holdsWork, numberDrafts, sendRefusal } from './review.js';
 /** The sentence that makes an MCP agent read the review, as `read_reviews`' description names it. */
 export const CHECK_COMMENTS = 'Check my Heres comments';
 const OPENING = 'The user wrote these review comments in Heres, their Git client. Make the change each one asks for, then say by number what you did.';
+const PUSH = 'Commit the changes and push your branch: the user sees them in Heres from there.';
 const MAX_DIFF_LINES = 20;
 const MAX_VALUE_ROWS = 20;
 const SHORT_HASH = 7;
@@ -26,8 +27,8 @@ export function messageComments(review, editor) {
   return { review, comments: unreplied, numbered: false };
 }
 
-/** The message for `comments` of the review with id `review`: { text, attachments, noun }, the files in the order the text names them, and their kind. */
-export function reviewMessage(comments, { review, instructions, subjects }) {
+/** The message for `comments`: { text, attachments, noun }, its files in order and their kind; `cloud` asks for a push, naming files only if `attached`. */
+export function reviewMessage(comments, { review, instructions, subjects, cloud = false, attached = !cloud }) {
   const attachments = [];
   const kinds = new Set();
   const attach = (kind, path) => {
@@ -42,8 +43,8 @@ export function reviewMessage(comments, { review, instructions, subjects }) {
     if (part !== null) lines.push(comment.side === 'old' ? `${part} of the old version` : part);
     if (comment.values != null) lines.push(...valuesBlock(comment.values));
     if (comment.quote != null) lines.push(`${comment.side === 'old' ? 'Removed text' : 'Text'}: “${comment.quote}”`);
-    if (comment.screenshot != null) lines.push(attach('screenshots', comment.screenshot));
-    if (comment.picture != null) {
+    if (attached && comment.screenshot != null) lines.push(attach('screenshots', comment.screenshot));
+    if (attached && comment.picture != null) {
       const marked = comment.picture.rect === null ? '' : ', the area they mean outlined in red';
       lines.push(`${attach('pictures', comment.picture.path)}, added by the user${marked}`);
     }
@@ -51,7 +52,8 @@ export function reviewMessage(comments, { review, instructions, subjects }) {
     lines.push(...comment.text.split('\n').map((line) => `> ${line}`));
     return lines.join('\n');
   });
-  const parts = [instructions == null ? OPENING : `${OPENING} ${instructions}`, replyRequest(review, comments[0].number), ...blocks];
+  const opening = [OPENING, instructions, cloud ? PUSH : null].filter((sentence) => sentence != null).join(' ');
+  const parts = [opening, replyRequest(review, comments[0].number), ...blocks];
   const noun = kinds.size > 1 ? 'images' : ([...kinds][0] ?? null);
   if (attachments.length === 1) parts.push(`${ONE[noun]} 1 follows as an attachment.`);
   if (attachments.length > 1) parts.push(`${SEVERAL[noun]} 1 to ${attachments.length} follow as attachments, in that order.`);

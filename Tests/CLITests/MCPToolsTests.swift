@@ -430,6 +430,37 @@ import Testing
         }
     }
 
+    @Test func readReviewsLeavesOutACommentSentToACloudSessionUnlessAllAreAsked() async throws {
+        let repo = try ToolsRepo.require()
+        let review = try sentReview([reviewComment(1), reviewComment(2, session: cloudSession)], carrying: [1])
+        try await withStateFolder { state in
+            try state.write([repo.window(review: review)])
+
+            let unreplied = await call(MCPTool.readReviews, [:], repo.environment(Handoffs(), state: state))
+            let all = await call(MCPTool.readReviews, ["all": true], repo.environment(Handoffs(), state: state))
+
+            let expected = try [[review.comments[0]], review.comments].map { comments in
+                try CLI.reviewsJSON([ReviewEntry(repo: repo.root.path, review: review.id, sentID: review.sent?.id, comments: comments)])
+            }
+            #expect([unreplied, all] == expected.map { .result(text: $0, isError: false) })
+        }
+    }
+
+    @Test func outsideARepositoryAWindowWithOnlyCommentsSentToACloudSessionIsPassedOver() async throws {
+        let repo = try ToolsRepo.require(), open = try sentReview([reviewComment(1)], carrying: [1])
+        let cloud = try Review(id: UUID(), comments: [reviewComment(1, session: cloudSession)], sent: nil)
+        try await withStateFolder { state in
+            try state.write([
+                WindowSelection(repo: "/tmp/two", commonDir: "/tmp/two/.git", report: .empty, review: cloud), repo.window(review: open),
+            ])
+
+            let outcome = await call(MCPTool.readReviews, [:], repo.environment(Handoffs(), defaultFolder: repo.directory, state: state))
+
+            let entry = ReviewEntry(repo: repo.root.path, review: open.id, sentID: open.sent?.id, comments: open.comments)
+            #expect(outcome == .result(text: try CLI.reviewsJSON([entry]), isError: false))
+        }
+    }
+
     @Test func anotherRepositorysReviewsAreLeftUnprintedAndUntaken() async throws {
         let repo = try ToolsRepo.require(), other = try sentReview([reviewComment(1)], carrying: [1])
         try await withStateFolder { state in
@@ -647,6 +678,20 @@ import Testing
             #expect(try ReviewReplies.take(id, from: ReviewReplies.folder(besides: state.file)) == ReviewReplies(review: review.id, replies: [
                 ReviewReplies.Reply(comment: 2, reply: ReviewReply(text: "Renamed it.", addressed: true)),
             ]))
+        }
+    }
+
+    @Test func aCommentSentToACloudSessionStillTakesAReply() async throws {
+        let repo = try ToolsRepo.require(), handoffs = Handoffs()
+        let review = try Review(id: UUID(), comments: [reviewComment(1, session: cloudSession)], sent: nil)
+        try await withStateFolder { state in
+            try state.write([repo.window(review: review)])
+            let replies: JSONValue = .array([["comment": 1, "text": "Renamed it.", "addressed": true]])
+
+            let outcome = await call(
+                MCPTool.replyToReview, ["review": .string(review.id.uuidString), "replies": replies], repo.environment(handoffs, state: state))
+
+            #expect(outcome == .result(text: "Sent 1 reply to Heres.", isError: false))
         }
     }
 

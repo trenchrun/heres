@@ -78,8 +78,9 @@ export function placeText({ place, website, main, online }, words) {
   return fill(words.place[(website && SITE_TEXTS[place]) || place], { main: short(main), base: short(online ?? main) });
 }
 
-// the log lists children before their parents, so one pass over it finds what the heads reach
-function reachedFrom(commits, heads) {
+/** The hashes of the heads and of every commit they reach in the log. */
+export function reachedFrom(commits, heads) {
+  // the log lists children before their parents, so one pass finds them
   const reached = new Set(heads);
   for (const { hash, parents } of commits) {
     if (reached.has(hash)) for (const parent of parents) reached.add(parent);

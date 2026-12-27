@@ -35,6 +35,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     private let modes: ModeStore
     private let keeper: VersionKeeper
     private let pictureTaker: SitePictureTaker
+    private let claude: ClaudeCommand
     private let defaults: UserDefaults
     private let showWorktree: @MainActor (String, WorktreeOpen?) async -> BridgeReply
     private let readWorktrees: @MainActor () -> Void
@@ -58,7 +59,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     /// Builds the bridge of a client's page; `fetchOnOpen` is its one `takeAutoFetch` answer, and the closures switch and re-read the window's worktrees.
     init(
         client: GitClient, selections: SelectionStore, agentStatus: AgentStatusStore, modes: ModeStore, keeper: VersionKeeper,
-        pictureTaker: SitePictureTaker, fetchOnOpen: Bool, defaults: UserDefaults = .standard,
+        pictureTaker: SitePictureTaker, claude: ClaudeCommand, fetchOnOpen: Bool, defaults: UserDefaults = .standard,
         screenshotsFolder: URL = Screenshots.folder(besides: SelectionSnapshot.fileURL),
         versionNotesFolder: URL = VersionNotes.folder(besides: SelectionSnapshot.fileURL),
         sitePicturesFolder: URL = SitePictures.folder(besides: SelectionSnapshot.fileURL),
@@ -74,6 +75,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         self.modes = modes
         self.keeper = keeper
         self.pictureTaker = pictureTaker
+        self.claude = claude
         self.fetchOnOpen = fetchOnOpen
         self.defaults = defaults
         self.showWorktree = showWorktree
@@ -279,6 +281,23 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         case .takeReplies:
             defer { pendingReplies = [] }
             return .replies(pendingReplies)
+        case .claudeCommand:
+            return .success(["found": .bool(claude.find() != nil)])
+        case .sendToCloud(let session, let message):
+            guard let code = claude.find() else {
+                return .failure(code: "claudeNotFound", message: ClaudeCode.notFoundMessage(candidates: claude.candidates))
+            }
+            do throws(CloudSendError) {
+                try await code.send(message, to: session)
+                return .success([:])
+            } catch {
+                return .failure(code: error.code, message: error.message)
+            }
+        case .openCloudSession(let session):
+            guard NSWorkspace.shared.open(session.url) else {
+                return .failure(code: "openFailed", message: "The browser couldn't open \(session.url.absoluteString).")
+            }
+            return .success([:])
         case .agentStatus:
             return .success(agentStatus.replyData(commonDir: client.repo.commonDir))
         case .takeAutoFetch:

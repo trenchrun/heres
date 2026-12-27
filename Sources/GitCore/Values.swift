@@ -1,3 +1,5 @@
+import Foundation
+
 /// A commit or object id, validated as 4 to 64 lowercase hexadecimal characters.
 public struct CommitHash: Sendable, Hashable {
     fileprivate static let hexDigits = Set("0123456789abcdef".utf8)
@@ -21,6 +23,27 @@ public struct ReviewCode: Sendable, Hashable {
             throw .invalidRequest(field: "code", reason: "expected 4 lowercase hexadecimal characters")
         }
         value = raw
+    }
+}
+
+/// A claude.ai cloud session's id: `session_` and 10 to 64 ASCII letters and digits.
+public struct CloudSession: Sendable, Hashable {
+    private static let prefix = "session_"
+    private static let characters = Set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789".utf8)
+
+    public let value: String
+
+    public init(_ raw: String) throws(GitError) {
+        let id = raw.utf8.dropFirst(Self.prefix.utf8.count)
+        guard raw.hasPrefix(Self.prefix), (10...64).contains(id.count), id.allSatisfy(Self.characters.contains) else {
+            throw .invalidRequest(field: "session", reason: "expected session_ and 10 to 64 ASCII letters and digits")
+        }
+        value = raw
+    }
+
+    /// The session's page on claude.ai.
+    public var url: URL {
+        URL(string: "https://claude.ai/code/" + value)!
     }
 }
 

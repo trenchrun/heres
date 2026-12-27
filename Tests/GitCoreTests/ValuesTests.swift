@@ -41,6 +41,29 @@ import GitCore
         }
     }
 
+    @Test(arguments: ["session_0123456789", "session_01AbCdEfGhIjKlMnOpQrStUv", "session_" + String(repeating: "z", count: 64)])
+    func cloudSessionAcceptsTenToSixtyFourLettersAndDigits(raw: String) throws {
+        #expect(try CloudSession(raw).value == raw)
+    }
+
+    @Test(arguments: [
+        "", "session_", "0123456789", "sessions_0123456789", "Session_0123456789", "session_012345678", "session_" + String(repeating: "z", count: 65),
+        "session_01234/6789", "session_01234 6789", "session_0123456789\n", "session_01234_6789", "-session_0123456789", "session_-0123456789",
+        "session_012345678é", "session_０１２３４５６７８９",
+    ])
+    func cloudSessionRejectsAnythingElseNamingTheField(raw: String) {
+        #expect {
+            try CloudSession(raw)
+        } throws: { error in
+            guard case GitError.invalidRequest(field: "session", reason: _) = error else { return false }
+            return true
+        }
+    }
+
+    @Test func aCloudSessionsAddressIsItsPageOnClaudeAI() throws {
+        #expect(try CloudSession("session_01AbCdEfGh").url.absoluteString == "https://claude.ai/code/session_01AbCdEfGh")
+    }
+
     @Test(arguments: ["refs/heads/main", "refs/heads/feature/a", "refs/remotes/origin/main", "refs/tags/v1.0", "refs/heads/-x"])
     func refNameAcceptsRefsUnderHeadsRemotesAndTags(raw: String) throws {
         #expect(try RefName(raw).value == raw)

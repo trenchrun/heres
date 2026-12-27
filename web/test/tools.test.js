@@ -56,7 +56,9 @@ test('parseModeReply reads the fixture\'s Engineering reply: every switch on and
     mode: 'engineering',
     own: false,
     choices: { changes: 'lineDiff', details: 'commitPane', history: 'laneGraph', words: 'gitTerms' },
-    on: new Set(['cleanUp', 'fetch', 'newBranch', 'notes', 'pull', 'ranges', 'reviews', 'selection', 'status', 'switch', 'uncommitted', 'worktrees']),
+    on: new Set([
+      'cleanUp', 'cloudSend', 'fetch', 'newBranch', 'notes', 'pull', 'ranges', 'reviews', 'selection', 'status', 'switch', 'uncommitted', 'worktrees',
+    ]),
     error: null,
     messageInstructions: null,
   });
@@ -68,9 +70,9 @@ test('parseModeReply reads the fixture\'s Product reply', () => {
     own: true,
     choices: { changes: 'whatChanged', details: 'timelineCard', history: 'timeline', words: 'plainWords' },
     on: new Set([
-      'draftStatus', 'drafts', 'getBack', 'getLatest', 'imageCompare', 'keptVersions', 'notebookView', 'notes', 'onlineDrafts', 'pdfView', 'plainReplies',
-      'plainStatus', 'readingView', 'renderedMarkdown', 'reviews', 'saveCopy', 'screenshots', 'settingsView', 'shownText', 'sitePictures', 'sitePreview',
-      'slidesView', 'spreadsheetView', 'svgCompare', 'tableView', 'taskCommits', 'translationsView', 'unsaved', 'versionNotes', 'wordView',
+      'cloudSend', 'draftStatus', 'drafts', 'getBack', 'getLatest', 'imageCompare', 'keptVersions', 'notebookView', 'notes', 'onlineDrafts', 'pdfView',
+      'plainReplies', 'plainStatus', 'readingView', 'renderedMarkdown', 'reviews', 'saveCopy', 'screenshots', 'settingsView', 'shownText', 'sitePictures',
+      'sitePreview', 'slidesView', 'spreadsheetView', 'svgCompare', 'tableView', 'taskCommits', 'translationsView', 'unsaved', 'versionNotes', 'wordView',
     ]),
     error: null,
     messageInstructions: 'The user asks for replies in plain words, without code, file names or git terms. '
@@ -451,6 +453,7 @@ test('the unsaved card\'s Keep Versions of This Folder… shows only while Heres
 
 const FOLDER_HIDDEN = [
   'laneGraph', 'fetch', 'pull', 'getLatest', 'switch', 'newBranch', 'cleanUp', 'worktrees', 'drafts', 'onlineDrafts', 'draftStatus', 'ranges',
+  'cloudSend',
 ];
 
 for (const tool of FOLDER_HIDDEN) {
