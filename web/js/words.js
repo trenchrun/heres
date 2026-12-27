@@ -89,6 +89,16 @@ export const WORDS = {
       translationsTitle: 'Translation files show this way in {mode} mode.',
       foldTexts: { one: '{count} unchanged text', other: '{count} unchanged texts' },
       tooMuchText: 'A version of this file holds over 1 MiB of text, too much for {view}.',
+      preview: 'Preview',
+      previewTitle: 'Files macOS can preview show this way in {mode} mode.',
+    },
+    quickLook: {
+      firstPage: 'The picture shows the first page only.',
+      sameFirstPage: "Both first pages look the same. The change is further in, or doesn't show in a picture.",
+      samePicture: "Both pictures look the same. The change doesn't show in them.",
+      noPicture: 'macOS has no picture of this file.',
+      tookTooLong: 'macOS took too long to draw this file.',
+      tooLarge: 'A version of this file is over 100 MiB, too large for {view}.',
     },
     tables: {
       cells: { one: '{count} cell changed', other: '{count} cells changed' },
@@ -1015,6 +1025,16 @@ export const WORDS = {
       translationsTitle: 'Translation files show this way in {mode} mode.',
       foldTexts: { one: '{count} unchanged text', other: '{count} unchanged texts' },
       tooMuchText: 'A version of this file holds over 1 MiB of text, too much for {view}.',
+      preview: 'Preview',
+      previewTitle: 'Files macOS can preview show this way in {mode} mode.',
+    },
+    quickLook: {
+      firstPage: 'The picture shows the first page only.',
+      sameFirstPage: "Both first pages look the same. The change is further in, or doesn't show in a picture.",
+      samePicture: "Both pictures look the same. The change doesn't show in them.",
+      noPicture: 'macOS has no picture of this file.',
+      tookTooLong: 'macOS took too long to draw this file.',
+      tooLarge: 'A version of this file is over 100 MiB, too large for {view}.',
     },
     tables: {
       cells: { one: '{count} cell changed', other: '{count} cells changed' },

@@ -49,6 +49,14 @@ const TOOLS = {
   slides: 'slidesView',
   code: 'shownText',
   translations: 'translationsView',
+  richText: 'quickLook',
+  document: 'quickLook',
+  deck: 'quickLook',
+  sheet: 'quickLook',
+  artwork: 'quickLook',
+  video: 'quickLook',
+  model: 'quickLook',
+  font: 'quickLook',
 };
 const TYPES = {
   png: 'image/png',
@@ -68,8 +76,10 @@ const TYPES = {
 const NO_VIEW = new Set(['submodule', 'lfs', 'repository']);
 // the kinds whose views read text, which a file git reads as binary doesn't offer, and those whose views read binary files only
 const TEXT_KINDS = new Set(['markdown', 'text', 'table', 'settings', 'notebook', 'code', 'translations']);
-const BINARY_KINDS = new Set(['spreadsheet', 'word', 'pdf', 'slides']);
-// each kind's chooser labels, without and with its view, and title, by key in the words' views group
+const BINARY_KINDS = new Set(['spreadsheet', 'word', 'pdf', 'slides', 'document', 'deck', 'sheet', 'artwork', 'video', 'font']);
+const PREVIEW_CHOOSER = { off: 'info', offText: 'lines', on: 'preview', title: 'previewTitle' };
+// each kind's chooser labels, without and with its view, and title, by key in the words' views group; `offText` replaces `off` for a file git
+// reads as text
 const CHOOSERS = {
   markdown: { off: 'lines', on: 'rendered', title: 'markdownTitle' },
   text: { off: 'lines', on: 'reading', title: 'textTitle' },
@@ -84,6 +94,14 @@ const CHOOSERS = {
   slides: { off: 'info', on: 'slides', title: 'slidesTitle' },
   code: { off: 'code', on: 'text', title: 'codeTitle' },
   translations: { off: 'lines', on: 'text', title: 'translationsTitle' },
+  richText: PREVIEW_CHOOSER,
+  document: PREVIEW_CHOOSER,
+  deck: PREVIEW_CHOOSER,
+  sheet: PREVIEW_CHOOSER,
+  artwork: PREVIEW_CHOOSER,
+  video: PREVIEW_CHOOSER,
+  model: PREVIEW_CHOOSER,
+  font: PREVIEW_CHOOSER,
 };
 
 /** The kind of a change's file from its path, the new one or the old one for a deletion: code, translations, else by extension ignoring case. */
@@ -103,7 +121,7 @@ export function imageType(path) {
   return Object.hasOwn(TYPES, extension(path)) ? TYPES[extension(path)] : null;
 }
 
-/** Whether a header offers a kind's view by `classify`'s result: not for submodules, LFS pointers, repositories or binary text; Office and PDF only binary. */
+/** Whether a header offers a kind's view by `classify`'s result: not for submodules, LFS pointers, repositories or binary text; some kinds only as binary. */
 export function offersView(kind, result) {
   if (viewTool(kind) === null || NO_VIEW.has(result.state)) return false;
   if (BINARY_KINDS.has(kind)) return result.state === 'binary';
@@ -115,12 +133,12 @@ export function chooserState(change, result, tools, words) {
   const kind = fileKind(change);
   if (!offersView(kind, result)) return null;
   const tool = viewTool(kind);
-  const { off, on, title } = CHOOSERS[kind];
+  const { off, offText = off, on, title } = CHOOSERS[kind];
   return {
     tool,
     on: isActive(tools, tool),
     options: [
-      { on: false, label: words.views[off] },
+      { on: false, label: words.views[result.state === 'binary' ? off : offText] },
       { on: true, label: words.views[on] },
     ],
     title: fill(words.views[title], { mode: MODE_NAMES[tools.mode] }),

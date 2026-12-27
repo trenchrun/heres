@@ -67,6 +67,7 @@
             "pdfView",
             "plainReplies",
             "plainStatus",
+            "quickLook",
             "readingView",
             "renderedMarkdown",
             "reviews",
@@ -510,7 +511,7 @@
                     {
                       "customized" : false,
                       "id" : "quickLook",
-                      "on" : false
+                      "on" : true
                     },
                     {
                       "customized" : false,

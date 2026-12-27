@@ -71,7 +71,6 @@ public enum ToolCatalog {
         .subtracting(["uncommitted", "worktrees", "ranges", "status", "selection", "fetch", "pull", "switch", "newBranch", "cleanUp"])
         .union(productOnlySwitches)
         .union(ids(in: .fileViews))
-        .subtracting(["quickLook"])
 
     public static func defaults(_ mode: Mode) -> ResolvedTools {
         switch mode {

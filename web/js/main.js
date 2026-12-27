@@ -15,7 +15,7 @@ import { addsWholeFile, blobIds, classify, uncommittedBlobIds } from './diff-mod
 import { findPatch, parsePatch } from './diff-parse.js';
 import { selectedLines, targetPositions } from './diff-selection.js';
 import { createDiffView } from './diff-view.js';
-import { chooserState, fileKind, viewTool } from './file-kinds.js';
+import { chooserState, fileKind, offersView, viewTool } from './file-kinds.js';
 import { checkedDrafts, draftTips, onlineMain, placeText, reachedFrom, versionPlace } from './draft-status.js';
 import { draftRows, folderPlace } from './drafts.js';
 import { createDraftsView } from './drafts-view.js';
@@ -145,6 +145,7 @@ import { readDocx, wordDiff } from './docx.js';
 import { readPptx } from './pptx.js';
 import { slidesDiff } from './slides-diff.js';
 import { pdfDiff, readPdf } from './pdf-diff.js';
+import { previewView, readPreview } from './quick-look.js';
 import { OfficeError, pictureUrl } from './ooxml.js';
 import { compareWith, parseKeptState, parseVersions, unsavedBase, versionEntries } from './kept-versions.js';
 import { layoutTimeline, mainBranch } from './timeline.js';
@@ -172,6 +173,8 @@ const LINES = { kind: 'lines' };
 const DOCUMENTS = new Set(['markdown', 'text']);
 const WHOLE_FILE = new Set([...DOCUMENTS, 'code', 'translations', 'table', 'settings', 'notebook']);
 const IMAGES = new Set(['image', 'svg']);
+// the diff states whose files the Preview view shows
+const PREVIEWED_STATES = new Set(['binary', 'text', 'large']);
 // the file views whose selected text comments on one of their units, as `unit-comments.js` decides
 const UNIT_VIEWS = new Set(['settings', 'notebook', 'slides', 'pdf']);
 // the view a section's height is estimated by, for a kind shown by its view; prose for the others
@@ -760,7 +763,8 @@ async function loadSection(change) {
 // the view a section's height is estimated by
 function sectionView(change) {
   const kind = viewKind(change, state.tools);
-  return kind === null ? 'lines' : (SECTION_VIEWS[kind] ?? 'prose');
+  if (kind === null) return 'lines';
+  return isPreviewed(kind) ? 'image' : (SECTION_VIEWS[kind] ?? 'prose');
 }
 
 // the overview giving the other worktrees' changes marks, or why it failed; the history loads either way
@@ -798,6 +802,7 @@ async function uncommittedDiff(change, at, kind) {
 // hunks and the fallback line; an image shown by its view compares its sides, and a workbook merges them; other states show as the line diff
 async function viewedDiff(shown, kind, at, rawSize, loadHunks) {
   if (IMAGES.has(kind)) return comparedDiff(shown, kind, at);
+  if (isPreviewed(kind)) return previewedDiff(shown, kind, at);
   if (kind === 'spreadsheet') return workbookView(shown, at);
   if (Object.hasOwn(OFFICE_VIEWS, kind)) return officeView(shown, kind, at);
   if (kind === 'pdf') return pdfView(shown, at);
@@ -832,6 +837,16 @@ async function comparedDiff(shown, kind, at) {
   const compare = compareState(shown.change, old, updated);
   const view = compare.state === 'info' ? { kind: 'lines', reason: compare.reason } : { kind: 'image', compare };
   return { ...shown, view, working: replies[1]?.working ?? '' };
+}
+
+// a file macOS previews compares its sides' pictures, read as text only for the kinds that offer it, or shows its sizes or line diff with the
+// reason there are none; `working` is the working side's size
+async function previewedDiff(shown, kind, at) {
+  if (!PREVIEWED_STATES.has(shown.result.state) || !offersView(kind, shown.result)) return { ...shown, view: LINES };
+  const sides = imageSides(shown.change, at);
+  const replies = await Promise.all([sides.old, sides.new].map((side) => side && bridge.request('filePreview', side)));
+  const [old, updated] = replies.map((reply) => reply && readPreview(reply));
+  return { ...shown, view: previewView(shown.change, old, updated), working: replies[1]?.working ?? '' };
 }
 
 // a CSV or TSV file renders its whole-file patch as one sheet when that is at most 4 MiB, holds the whole file and reads, else shows its
@@ -980,6 +995,10 @@ async function loadImage(hash, path) {
   } catch (error) {
     return { reason: 'failed', error: error.message };
   }
+}
+
+function isPreviewed(kind) {
+  return viewTool(kind) === 'quickLook';
 }
 
 // the kind of a change's file while its view's switch is on, else null

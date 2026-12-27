@@ -158,12 +158,72 @@ test('other files never offer a view', () => {
   for (const state of ['text', 'binary', 'large', 'empty']) assert.equal(offersView('other', { state }), false, state);
 });
 
-test('no file macOS previews offers a chooser, whether git reads it as text or binary', () => {
-  const on = tools('product', ['quickLook']);
-  const paths = ['launch/brief.rtf', 'old.doc', 'talk.key', 'budget.xls', 'art/badge.psd', 'ad.mp4', 'sound/jingle.wav', 'print/tag.stl', 'fonts/serif.ttf'];
-  for (const path of paths) {
-    for (const state of ['text', 'binary']) assert.equal(chooserState(change(path), { state }, on, WORDS.gitTerms), null, `${path} ${state}`);
+const STATES = ['text', 'large', 'empty', 'modeOnly', 'unchangedRename'];
+const PREVIEWED = ['old.doc', 'talk.key', 'budget.xls', 'art/badge.psd', 'ad.mp4', 'fonts/serif.ttf'];
+
+test('each kind macOS previews has the quickLook switch, but sound', () => {
+  for (const kind of ['richText', 'document', 'deck', 'sheet', 'artwork', 'video', 'model', 'font']) assert.equal(viewTool(kind), 'quickLook', kind);
+  assert.equal(viewTool('sound'), null);
+});
+
+test('rich text and 3D models offer their view as binary or text, but not as a Git LFS pointer, a submodule or a repository', () => {
+  for (const kind of ['richText', 'model']) {
+    for (const state of [...STATES, 'binary']) assert.equal(offersView(kind, { state }), true, `${kind} ${state}`);
+    for (const state of ['submodule', 'lfs', 'repository']) assert.equal(offersView(kind, { state }), false, `${kind} ${state}`);
   }
+});
+
+test('the other kinds macOS previews offer their view only while git reads them as binary', () => {
+  for (const kind of ['document', 'deck', 'sheet', 'artwork', 'video', 'font']) {
+    assert.equal(offersView(kind, { state: 'binary' }), true, kind);
+    for (const state of [...STATES, 'submodule', 'lfs', 'repository']) assert.equal(offersView(kind, { state }), false, `${kind} ${state}`);
+  }
+});
+
+test('a binary file macOS previews has a chooser of Info or Details, and Preview', () => {
+  for (const path of [...PREVIEWED, 'launch/brief.rtf', 'print/tag.stl']) {
+    assert.deepEqual(chooserState(change(path), { state: 'binary' }, tools('engineering'), WORDS.gitTerms), {
+      tool: 'quickLook',
+      on: false,
+      options: [
+        { on: false, label: 'Info' },
+        { on: true, label: 'Preview' },
+      ],
+      title: 'Files macOS can preview show this way in Engineering mode.',
+    }, path);
+  }
+  assert.deepEqual(chooserState(change('art/badge.psd'), { state: 'binary' }, tools('product', ['quickLook']), WORDS.plainWords), {
+    tool: 'quickLook',
+    on: true,
+    options: [
+      { on: false, label: 'Details' },
+      { on: true, label: 'Preview' },
+    ],
+    title: 'Files macOS can preview show this way in Product mode.',
+  });
+});
+
+test('rich text or a 3D model git reads as text has a chooser of Diff or Lines, and Preview', () => {
+  const labels = (path, state, words) => chooserState(change(path), { state }, tools('product'), words).options.map((option) => option.label);
+  for (const path of ['launch/brief.rtf', 'print/tag.obj']) {
+    for (const state of STATES) {
+      assert.deepEqual(labels(path, state, WORDS.gitTerms), ['Diff', 'Preview'], `${path} ${state}`);
+      assert.deepEqual(labels(path, state, WORDS.plainWords), ['Lines', 'Preview'], `${path} ${state}`);
+    }
+  }
+});
+
+test('a private key in a text .key file has no chooser', () => {
+  const on = tools('product', ['quickLook']);
+  for (const state of ['text', 'large']) assert.equal(chooserState(change('certs/server.key'), { state }, on, WORDS.gitTerms), null, state);
+});
+
+test('the chooser doesn\'t show for a submodule, a Git LFS pointer or a repository named as a file macOS previews, or for sound', () => {
+  const on = tools('product', ['quickLook']);
+  for (const path of [...PREVIEWED, 'launch/brief.rtf', 'print/tag.stl']) {
+    for (const state of ['submodule', 'lfs', 'repository']) assert.equal(chooserState(change(path), { state }, on, WORDS.gitTerms), null, `${path} ${state}`);
+  }
+  for (const state of ['text', 'binary']) assert.equal(chooserState(change('sound/jingle.wav'), { state }, on, WORDS.gitTerms), null, state);
 });
 
 test('a Markdown file\'s chooser offers Diff and Rendered in git terms, its switch on or off', () => {

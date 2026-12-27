@@ -195,7 +195,6 @@ test('modeRows gives Product its switches, with the tools Engineering needs off'
   const off = modeRows(parseModesReply(reply()), 'product').filter((row) => row.kind === 'switch' && !row.value);
 
   assert.deepEqual(off.map((row) => row.label), [
-    'Quick Look',
     'Uncommitted',
     'Worktrees',
     'Ranges',

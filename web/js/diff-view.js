@@ -531,6 +531,9 @@ export function createDiffView(
     }
     if (view.tooMuchText) top.unshift(element('div', 'diff-fallback', fill(words.views.tooMuchText, { view: viewName })));
     if (view.pdfReason) top.unshift(element('div', 'diff-fallback', fill(words.pages[view.pdfReason], { view: viewName })));
+    if (view.quickLook) {
+      top.unshift(element('div', 'diff-fallback', fill(words.quickLook[view.quickLook] ?? words.images[view.quickLook], { view: viewName })));
+    }
     if (view.unreadableOffice) {
       const { kind, reason, part, line } = view.unreadableOffice;
       const values = { reason: words.officeReasons[reason] ?? words.tableReasons[reason], part, line };
