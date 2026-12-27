@@ -11,6 +11,11 @@ public enum ProcessLookup {
         nearestNonShell(from: getppid(), entry: entry)
     }
 
+    /// The process with its start time; nil when none has the PID.
+    public static func process(_ pid: Int32) -> SessionProcess? {
+        entry(pid).map { SessionProcess(pid: pid, started: $0.started) }
+    }
+
     /// Whether the PID exists with the recorded start time.
     public static func isRunning(_ process: SessionProcess) -> Bool {
         entry(process.pid)?.started == process.started

@@ -11,6 +11,7 @@ enum AppText: String, CaseIterable, Sendable {
     case keepVersionsItem, keepVersions, keepVersionsDetail, keepVersionsButton, stopVersions, stopVersionsDetail, stopVersionsButton
     case folderQuestionDetail, startTrackingWithGit, keepFolderFailed, stopHistoryDetail
     case startTracking, startTrackingDetail, startTrackingVersion, startTrackingVersions, startTrackingButton
+    case startServer, startServerUnnamed, startServerDetail, startServerButton
 }
 
 /// The app's two vocabularies; each text is a template with {placeholders}.
@@ -74,6 +75,12 @@ enum AppWords {
         .startTrackingVersion: "The 1 version Heres kept comes along, under refs/heres/, and Heres goes on keeping versions of it.",
         .startTrackingVersions: "The {count} versions Heres kept come along, under refs/heres/, and Heres goes on keeping versions of it.",
         .startTrackingButton: "Start Tracking",
+        .startServer: "Start “{name}”?",
+        .startServerUnnamed: "Start this site's server?",
+        .startServerDetail: "Heres runs this in “{folder}”:\n\n{command}\n\n"
+            + "It runs this project's own code on your Mac, which may write files in the folder. "
+            + "Heres stops it when this window closes, and asks again only if .claude/launch.json changes the command.",
+        .startServerButton: "Start",
     ]
 
     static let plainWords: [AppText: String] = [
@@ -136,6 +143,12 @@ enum AppWords {
         .startTrackingVersion: "The 1 version Heres kept comes along, and Heres goes on keeping versions of it.",
         .startTrackingVersions: "The {count} versions Heres kept come along, and Heres goes on keeping versions of it.",
         .startTrackingButton: "Start Tracking",
+        .startServer: "Start “{name}”?",
+        .startServerUnnamed: "Start this site's server?",
+        .startServerDetail: "Heres runs this in “{folder}”:\n\n{command}\n\n"
+            + "It runs this project's own code on your Mac, which may write files in the folder. "
+            + "Heres stops it when this window closes, and asks again only if .claude/launch.json changes the command.",
+        .startServerButton: "Start",
     ]
 
     /// The table for a repository's tools: plain words while plainWords is chosen, else git terms, as for no window.
@@ -184,6 +197,17 @@ enum AppWords {
     static func stopVersionsQuestion(folder: String, count: Int, _ tools: ResolvedTools?) -> (message: String, detail: String, button: String) {
         let versions = count == 1 ? "1 version" : "\(count) versions"
         return (text(.stopVersions, tools, ["name": folder]), text(.stopVersionsDetail, tools, ["versions": versions]), text(.stopVersionsButton, tools))
+    }
+
+    /// The sheet before a server's command first runs, naming the command and its folder in the worktree: its title, detail and button.
+    static func startServerQuestion(
+        name: String?, command: LaunchCommand, worktree: String, _ tools: ResolvedTools?
+    ) -> (message: String, detail: String, button: String) {
+        let folder = command.folder.isEmpty ? worktree : "\(worktree)/\(command.folder)"
+        return (
+            name.map { text(.startServer, tools, ["name": $0]) } ?? text(.startServerUnnamed, tools),
+            text(.startServerDetail, tools, ["folder": folder, "command": command.text]), text(.startServerButton, tools)
+        )
     }
 
     /// The question when opening a folder outside any repository: its title, detail, and the Keep Versions and Start Tracking buttons.

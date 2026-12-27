@@ -20,7 +20,7 @@ const everySwitch = {
   ...engineering,
   on: new Set([
     ...engineering.on, 'plainStatus', 'drafts', 'onlineDrafts', 'draftStatus', 'getLatest', 'taskCommits', 'plainReplies', 'versionNotes', 'sitePreview',
-    'sitePictures', 'getBack', 'saveCopy', 'keptVersions',
+    'sitePictures', 'getBack', 'saveCopy', 'startPreview', 'keptVersions',
   ]),
 };
 const without = (...off) => ({ ...everySwitch, on: new Set([...everySwitch.on].filter((tool) => !off.includes(tool))) });
@@ -72,7 +72,8 @@ test('parseModeReply reads the fixture\'s Product reply', () => {
     on: new Set([
       'cloudSend', 'draftStatus', 'drafts', 'getBack', 'getLatest', 'imageCompare', 'keptVersions', 'notebookView', 'notes', 'onlineDrafts', 'pdfView',
       'plainReplies', 'plainStatus', 'readingView', 'renderedMarkdown', 'reviews', 'saveCopy', 'screenshots', 'settingsView', 'shownText', 'sitePictures',
-      'sitePreview', 'slidesView', 'spreadsheetView', 'svgCompare', 'tableView', 'taskCommits', 'translationsView', 'unsaved', 'versionNotes', 'wordView',
+      'sitePreview', 'slidesView', 'spreadsheetView', 'startPreview', 'svgCompare', 'tableView', 'taskCommits', 'translationsView', 'unsaved',
+      'versionNotes', 'wordView',
     ]),
     error: null,
     messageInstructions: 'The user asks for replies in plain words, without code, file names or git terms. '

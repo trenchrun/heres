@@ -2,14 +2,16 @@ import Darwin
 import GitCore
 
 extension ProcessLookup {
-    /// The user's processes listening on TCP ports, with their folders; a process that ends meanwhile is left out.
+    /// The user's processes listening on TCP ports, with their groups and folders; a process that ends meanwhile is left out.
     public static func listeners() -> [Listener] {
         let pids = list(of: pid_t(), room: 1_024) { proc_listpids(UInt32(PROC_UID_ONLY), getuid(), $0, $1) }
         return pids.filter { $0 > 0 }.flatMap { pid -> [Listener] in
             let ports = listeningPorts(of: pid)
             guard !ports.isEmpty, let started = entry(pid)?.started else { return [] }
+            let group = getpgid(pid)
+            guard group >= 0 else { return [] }
             let folder = folder(of: pid)
-            return ports.sorted().map { Listener(pid: pid, started: started, folder: folder, port: $0) }
+            return ports.sorted().map { Listener(pid: pid, started: started, group: group, folder: folder, port: $0) }
         }
     }
 

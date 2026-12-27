@@ -78,6 +78,7 @@
             "sitePreview",
             "slidesView",
             "spreadsheetView",
+            "startPreview",
             "svgCompare",
             "tableView",
             "taskCommits",
@@ -378,6 +379,11 @@
                       "customized" : false,
                       "id" : "saveCopy",
                       "on" : false
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "startPreview",
+                      "on" : false
                     }
                   ]
                 }
@@ -652,6 +658,11 @@
                     {
                       "customized" : false,
                       "id" : "saveCopy",
+                      "on" : true
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "startPreview",
                       "on" : true
                     }
                   ]

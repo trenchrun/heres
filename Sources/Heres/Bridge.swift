@@ -14,7 +14,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     enum Event {
         case refresh, shown, workingTree, focusSearch, toggleDiffLayout, toggleUncommitted, toggleWebsite, fetch, pull, getLatest, navigate, sendSelection
         case previousNote, nextNote, replies, addComment, sendReview, previousComment, nextComment, agentStatus, cleanUp, switchBranch, newBranch, modeChanged
-        case keptVersionsChanged, copyMessage, versionNotes
+        case keptVersionsChanged, copyMessage, versionNotes, serversChanged
         case preview(PreviewEvent), previewMark(PreviewSide, PreviewMessage)
     }
 
@@ -35,6 +35,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     private let modes: ModeStore
     private let keeper: VersionKeeper
     private let pictureTaker: SitePictureTaker
+    private let runs: ServerRuns
     private let claude: ClaudeCommand
     private let defaults: UserDefaults
     private let showWorktree: @MainActor (String, WorktreeOpen?) async -> BridgeReply
@@ -53,13 +54,15 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     private var filesChangedAt: ContinuousClock.Instant?
     private var undoEntry: (id: String, undo: UndoGetBack)?
     private var savedFiles: [String: URL] = [:]
+    // how often the page's servers were stopped together, which ends a start that still asks
+    private var serverStops = 0
     /// The page's count of unsent comments, as its latest `setReview` or `sendReview` gave it.
     private(set) var unsentComments = 0
 
     /// Builds the bridge of a client's page; `fetchOnOpen` is its one `takeAutoFetch` answer, and the closures switch and re-read the window's worktrees.
     init(
         client: GitClient, selections: SelectionStore, agentStatus: AgentStatusStore, modes: ModeStore, keeper: VersionKeeper,
-        pictureTaker: SitePictureTaker, claude: ClaudeCommand, fetchOnOpen: Bool, defaults: UserDefaults = .standard,
+        pictureTaker: SitePictureTaker, runs: ServerRuns, claude: ClaudeCommand, fetchOnOpen: Bool, defaults: UserDefaults = .standard,
         screenshotsFolder: URL = Screenshots.folder(besides: SelectionSnapshot.fileURL),
         versionNotesFolder: URL = VersionNotes.folder(besides: SelectionSnapshot.fileURL),
         sitePicturesFolder: URL = SitePictures.folder(besides: SelectionSnapshot.fileURL),
@@ -75,6 +78,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         self.modes = modes
         self.keeper = keeper
         self.pictureTaker = pictureTaker
+        self.runs = runs
         self.claude = claude
         self.fetchOnOpen = fetchOnOpen
         self.defaults = defaults
@@ -141,6 +145,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         case .modeChanged: ["type": "modeChanged"]
         case .keptVersionsChanged: ["type": "keptVersionsChanged"]
         case .versionNotes: ["type": "versionNotes"]
+        case .serversChanged: ["type": "serversChanged"]
         case .preview(let event):
             [
                 "type": "preview", "side": event.side.rawValue, "state": event.state.rawValue, "address": event.address ?? NSNull(),
@@ -171,9 +176,17 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         send(.replies)
     }
 
-    /// Stops storing the page's reports and reviews, deletes its screenshots, ends its picture's take, and drops what it holds, once the page has closed.
+    /// Stops the servers Heres started in the worktree, those still being asked about or started included.
+    func stopServers() {
+        serverStops += 1
+        let runs = runs, worktree = RepoKey(root: client.repo.root)
+        Task { await runs.stopAll(in: worktree) }
+    }
+
+    /// Stops storing the page's reports and reviews, deletes its screenshots, ends its picture's take and servers, and drops what it holds, once it has closed.
     func close() {
         isClosed = true
+        stopServers()
         Screenshots.delete(screenshots.takeAll())
         undoEntry = nil
         savedFiles = [:]
@@ -307,6 +320,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             return await duringAction { await self.removeWorktree(target, agentSession: agentSession) }
         case .cleanUp(let request):
             return await duringAction {
+                for target in request.worktrees { await self.runs.stopAll(in: RepoKey(root: target.path)) }
                 let result = await self.client.cleanUp(request)
                 if result.worktrees.contains(where: { $0 == nil }) { self.readWorktrees() }
                 return .cleanUp(request, result)
@@ -366,6 +380,11 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         case .servers:
             guard let servers else { return Self.windowClosed }
             return await servers.reply()
+        case .startServer(let entry, let command, let folder):
+            return await startServer(entry: entry, command: command, folder: folder)
+        case .stopServer(let id):
+            await runs.stop(id)
+            return .success([:])
         case .previewPinMode(let on):
             guard let preview else { return Self.windowClosed }
             preview.setPinMode(on)
@@ -698,6 +717,40 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         }
     }
 
+    // starts the entry the page showed, after asking in a sheet unless its command was approved; `started` is false when cancelled
+    private func startServer(entry: Int, command shown: String, folder: String) async -> BridgeReply {
+        let stops = serverStops, named = await Self.launchServers(client)
+        guard let server = named.first(where: { $0.entry == entry }), let command = server.command, command.text == shown, command.folder == folder else {
+            return .failure(
+                code: "launchChanged", message: ".claude/launch.json changed since Heres showed this command. Check it and start again."
+            )
+        }
+        guard !isClosed, let window = webView?.window else { return Self.windowClosed }
+        let approvals = ServerApprovals(defaults: defaults, commonDir: client.repo.commonDir)
+        if !approvals.contains(command) {
+            let text = AppWords.startServerQuestion(name: server.name, command: command, worktree: client.repo.name, repositoryTools)
+            let alert = NSAlert()
+            alert.messageText = text.message
+            alert.informativeText = text.detail
+            alert.addButton(withTitle: text.button)
+            alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
+            guard await alert.beginSheetModal(for: window) == .alertFirstButtonReturn else { return .success(["started": .bool(false)]) }
+            approvals.add(command)
+        }
+        guard !isClosed else { return Self.windowClosed }
+        guard serverStops == stops else { return .success(["started": .bool(false)]) }
+        do throws(ServerRunError) {
+            _ = try await runs.start(server, in: RepoKey(root: client.repo.root))
+            return .success(["started": .bool(true)])
+        } catch {
+            return .failure(code: error.code, message: error.message)
+        }
+    }
+
+    @concurrent private static func launchServers(_ client: GitClient) async -> [LaunchServer] {
+        client.launchServers().servers
+    }
+
     private var repositoryTools: ResolvedTools {
         modes.tools(forRepository: RepoKey(root: client.repo.commonDir))
     }
@@ -735,6 +788,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         alert.addButton(withTitle: "Remove").hasDestructiveAction = true
         alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
         guard await alert.beginSheetModal(for: window) == .alertFirstButtonReturn else { return .success(["removed": .bool(false)]) }
+        await runs.stopAll(in: RepoKey(root: target.path))
         do throws(GitError) {
             try await client.removeWorktree(target)
             readWorktrees()
@@ -850,6 +904,36 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         case .array(let array): array.map(foundationObject)
         case .object(let object): object.mapValues(foundationObject)
         }
+    }
+}
+
+/// The server commands the user approved in a repository, with their folders; the last 50 are kept.
+struct ServerApprovals {
+    private static let limit = 50
+
+    private let defaults: UserDefaults
+    private let key: String
+
+    init(defaults: UserDefaults, commonDir: String) {
+        self.defaults = defaults
+        key = "approvedServers.\(RepoKey(root: commonDir).path)"
+    }
+
+    private var approved: [String] {
+        defaults.stringArray(forKey: key) ?? []
+    }
+
+    func contains(_ command: LaunchCommand) -> Bool {
+        approved.contains(Self.entry(command))
+    }
+
+    func add(_ command: LaunchCommand) {
+        let entry = Self.entry(command)
+        defaults.set(Array((approved.filter { $0 != entry } + [entry]).suffix(Self.limit)), forKey: key)
+    }
+
+    private static func entry(_ command: LaunchCommand) -> String {
+        "\(command.folder)\n\(command.text)"
     }
 }
 

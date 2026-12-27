@@ -920,6 +920,47 @@ private func noteImageParams(name: String) -> [String: JSONValue] {
         #expect { try BridgeRequest.decode(kind: "servers", params: ["port": .number(3000)]) } throws: { invalidField($0) == "port" }
     }
 
+    @Test(arguments: [("", 0), ("apps/web", 3)])
+    func startServerDecodesTheEntryWithTheCommandAndFolderShown(folder: String, entry: Int) throws {
+        let request = try BridgeRequest.decode(
+            kind: "startServer", params: ["entry": .number(Double(entry)), "command": .string("npm run dev"), "folder": .string(folder)]
+        )
+
+        #expect(request == .startServer(entry: entry, command: "npm run dev", folder: folder))
+    }
+
+    @Test(arguments: [
+        ("entry", nil), ("entry", .number(-1)), ("entry", .number(0.5)), ("entry", .string("0")), ("command", nil), ("command", .string("")),
+        ("command", .string(String(repeating: "x", count: 1_001))), ("command", .array([.string("npm")])), ("folder", nil), ("folder", .string("/tmp")),
+        ("folder", .string("../shop")), ("folder", .string("apps/")), ("port", .number(3000)),
+    ] as [(String, JSONValue?)])
+    func startServerRefusalsNameTheField(field: String, value: JSONValue?) {
+        var params: [String: JSONValue] = ["entry": .number(0), "command": .string("npm run dev"), "folder": .string("")]
+        params[field] = value
+
+        #expect { try BridgeRequest.decode(kind: "startServer", params: params) } throws: { invalidField($0) == field }
+    }
+
+    @Test func startServerTakesACommandOf1000Characters() throws {
+        let command = String(repeating: "x", count: 1_000)
+        let params: [String: JSONValue] = ["entry": .number(0), "command": .string(command), "folder": .string("")]
+
+        #expect(try BridgeRequest.decode(kind: "startServer", params: params) == .startServer(entry: 0, command: command, folder: ""))
+    }
+
+    @Test func stopServerDecodesItsRunsID() throws {
+        let id = try #require(UUID(uuidString: noteSetID))
+
+        #expect(try BridgeRequest.decode(kind: "stopServer", params: ["id": .string(noteSetID)]) == .stopServer(id))
+    }
+
+    @Test(arguments: [
+        ([:], "id"), (["id": .string("web")], "id"), (["id": .number(7)], "id"), (["id": .string(noteSetID), "entry": .number(0)], "entry"),
+    ] as [([String: JSONValue], String)])
+    func stopServerRefusalsNameTheField(params: [String: JSONValue], field: String) {
+        #expect { try BridgeRequest.decode(kind: "stopServer", params: params) } throws: { invalidField($0) == field }
+    }
+
     @Test func modeDecodesWithoutParams() throws {
         #expect(try BridgeRequest.decode(kind: "mode", params: [:]) == .mode)
     }

@@ -183,17 +183,54 @@ const MINUTE_MS = 60_000;
 // ?previewState=<side>:failed's message
 const PREVIEW_FAILED = "The page couldn't load";
 const PREVIEW_STATES = new Set(['failed', 'stopped']);
-// the servers ?server=<state> finds: "web", as the nextsite set's launch.json names it, and one found by its folder
-const WEB_SERVER = { name: 'web', origin: 'http://localhost:3000', state: 'running', place: '', html: true, instance: '4100:1700000000000000' };
+// the servers ?server=<state> finds: "web", as the nextsite set's launch.json names it, one found by its folder, and "web" and "api" with commands
+const WEB_SERVER = {
+  name: 'web', origin: 'http://localhost:3000', state: 'running', place: '', html: true, instance: '4100:1700000000000000', launch: null, run: null,
+};
 const TAKEN_SERVER = { ...WEB_SERVER, state: 'elsewhere', place: 'vet-directory', html: null };
 const FOUND_SERVER = { ...WEB_SERVER, name: null, origin: 'http://localhost:3001', instance: '4200:1700000000000000' };
+const NOT_RUNNING = { state: 'notRunning', place: null, html: null, instance: null };
+const WEB_RUN = { id: '00000000-0000-4000-8000-000000000001', phase: 'starting', output: '\n> dev\n> next dev\n\n', reason: null };
+const API_RUN = { ...WEB_RUN, id: '00000000-0000-4000-8000-000000000002', output: 'Reading the prices…\n' };
+// what "web" and "api" are while they run, and their runs once started
+const STARTABLE_WEB = { ...WEB_SERVER, launch: { entry: 0, command: 'npm run dev', folder: '' } };
+const STARTABLE_API = {
+  ...WEB_SERVER, name: 'api', origin: 'http://localhost:8080', place: 'api', html: false, instance: '4300:1700000000000000',
+  launch: { entry: 1, command: 'PRICES=2026 node server.js', folder: 'api' },
+};
+const STARTED_RUNS = [WEB_RUN, API_RUN];
+const LISTENING = ' \x1b[32m\x1b[1m✓\x1b[22m\x1b[39m Ready in 1.2s\n';
+// colors, a progress line redrawn with carriage returns, and a code that shows the cursor again
+const FAILED_RUN = {
+  ...WEB_RUN,
+  phase: 'failed',
+  output: [
+    WEB_RUN.output, 'Checking packages 10%\rChecking packages 60%\rChecking packages 100%\n', '\x1b[31m\x1b[1mError\x1b[22m\x1b[39m: Cannot find module ',
+    "\x1b[33m'next'\x1b[39m\nRequire stack:\n\x1b[2m- /fixtures/nextsite/node_modules/.bin/next\x1b[22m\n\x1b[?25h",
+  ].join(''),
+  reason: 'It ended with exit code 1',
+};
 const SERVERS = {
   running: [WEB_SERVER],
-  none: [{ ...WEB_SERVER, state: 'notRunning', place: null, html: null, instance: null }],
+  none: [{ ...WEB_SERVER, ...NOT_RUNNING }],
   otherWorktree: [{ ...TAKEN_SERVER, state: 'otherWorktree', place: 'new-quote-form' }],
   elsewhere: [TAKEN_SERVER],
   moved: [TAKEN_SERVER, FOUND_SERVER],
   problem: [],
+  startable: [{ ...STARTABLE_WEB, ...NOT_RUNNING }],
+  starting: [{ ...STARTABLE_WEB, ...NOT_RUNNING, run: WEB_RUN }],
+  runFailed: [{ ...STARTABLE_WEB, ...NOT_RUNNING, run: FAILED_RUN }],
+  missing: [{ ...STARTABLE_WEB, ...NOT_RUNNING }],
+  two: [{ ...STARTABLE_WEB, ...NOT_RUNNING }, { ...STARTABLE_API, ...NOT_RUNNING }],
+};
+// startServer's failures as the bridge and ServerRuns word them, which ?startServer=<code> replies with, and ?server=missing with programMissing
+const LAUNCH_CHANGED = '.claude/launch.json changed since Heres showed this command. Check it and start again.';
+const PORT_TAKEN = 'Port 3000 is taken, and .claude/launch.json gives this server no other.';
+const PROGRAM_MISSING = "Heres didn't find npm in the folders your terminal looks for programs in.";
+const START_REPLIES = {
+  cancelled: () => ({ ok: true, data: { started: false } }),
+  launchChanged: () => failure('launchChanged', LAUNCH_CHANGED),
+  portTaken: () => failure('portTaken', PORT_TAKEN),
 };
 // LaunchFile's problem with an address on another machine, and ?server=failed's failure
 const LAUNCH_PROBLEM = "“web” in .claude/launch.json isn't on this Mac: https://staging.example.com";
@@ -316,6 +353,7 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay, connectD
   const setup = mockSetup(query, connectDelay);
   const agentStatus = mockAgentStatus(query, SESSION_WORKTREES[set] ?? SESSION_WORKTREES.scripted, { agentDelay, now });
   const activity = mockActivity(query, now);
+  const servers = mockServers(query.get('server') ?? (set === 'nextsite' ? 'running' : null), query.get('startServer'));
   const preview = mockPreview(query, (kind, params) => answer(kind, params));
   // ?notDownloaded fails every changes request until a download of its hash and parent succeeds
   const downloaded = query.has('notDownloaded') ? new Set() : null;
@@ -389,7 +427,11 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay, connectD
     }
     if (kind === 'versions' && !keepsVersions && !(await isHistory())) return { ok: true, data: { versions: '' } };
     if (kind === 'preview' || kind === 'previewPinMode' || kind === 'previewPins') return preview(kind, params);
-    if (kind === 'servers') return mockServers(query.get('server') ?? (set === 'nextsite' ? 'running' : null));
+    if (kind === 'servers') return servers.look();
+    if (kind === 'startServer' || kind === 'stopServer') {
+      await new Promise((done) => setTimeout(done, actionDelay));
+      return kind === 'startServer' ? servers.start(params) : servers.stop(params);
+    }
     if (kind === 'previewCommand') return { ok: true, data: {} };
     if (kind === 'chooseSiteFolder') return { ok: true, data: { path: query.get('siteFolder') } };
     if (kind === 'screenshot') {
@@ -930,12 +972,50 @@ function mockFile(url, address) {
   return url.startsWith('heres-site:') ? addressPath(address, mockRoot(new URL(url))) : null;
 }
 
-function mockServers(state) {
-  if (state === 'failed') return failure('serversFailed', SERVERS_ERROR);
-  if (state !== null && !Object.hasOwn(SERVERS, state)) {
-    return failure('invalidRequest', `Invalid server: expected ${Object.keys(SERVERS).join(', ')} or failed.`);
-  }
-  return { ok: true, data: { servers: structuredClone(SERVERS[state] ?? []), problem: state === 'problem' ? LAUNCH_PROBLEM : null } };
+// the servers ?server's state finds; one that startServer starts is starting at the next lookup and runs from the second, and stopServer stops one
+function mockServers(state, startReply) {
+  let servers = structuredClone(SERVERS[state] ?? []);
+  // the lookups since each started server's start, by its run's id
+  const looked = new Map();
+  const replace = (server, fields) => {
+    servers = servers.map((candidate) => (candidate === server ? { ...server, ...fields } : candidate));
+  };
+  return {
+    look() {
+      if (state === 'failed') return failure('serversFailed', SERVERS_ERROR);
+      if (state !== null && !Object.hasOwn(SERVERS, state)) {
+        return failure('invalidRequest', `Invalid server: expected ${Object.keys(SERVERS).join(', ')} or failed.`);
+      }
+      for (const server of servers) {
+        const id = server.run?.id;
+        if (!looked.has(id)) continue;
+        looked.set(id, looked.get(id) + 1);
+        if (looked.get(id) !== 2) continue;
+        const { place, html, instance } = [STARTABLE_WEB, STARTABLE_API][server.launch.entry];
+        replace(server, { state: 'running', place, html, instance, run: { ...server.run, phase: 'running', output: server.run.output + LISTENING } });
+      }
+      return { ok: true, data: { servers: structuredClone(servers), problem: state === 'problem' ? LAUNCH_PROBLEM : null } };
+    },
+    start({ entry, command, folder }) {
+      if (startReply !== null && !Object.hasOwn(START_REPLIES, startReply)) {
+        return failure('invalidRequest', 'Invalid startServer: expected cancelled, launchChanged or portTaken.');
+      }
+      if (startReply !== null) return START_REPLIES[startReply]();
+      const server = servers.find(({ launch }) => launch?.entry === entry && launch.command === command && launch.folder === folder);
+      if (server === undefined) return failure('launchChanged', LAUNCH_CHANGED);
+      if (state === 'missing') return failure('programMissing', PROGRAM_MISSING);
+      const run = STARTED_RUNS[entry];
+      looked.set(run.id, 0);
+      replace(server, { ...NOT_RUNNING, run });
+      return { ok: true, data: { started: true } };
+    },
+    stop({ id }) {
+      const server = servers.find(({ run }) => run?.id === id);
+      looked.delete(id);
+      if (server !== undefined) replace(server, { ...NOT_RUNNING, run: null });
+      return { ok: true, data: {} };
+    },
+  };
 }
 
 // the site's folder a preview URL's host names, hex-encoded after its version

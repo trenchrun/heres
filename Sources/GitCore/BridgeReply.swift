@@ -163,17 +163,31 @@ public enum BridgeReply: Sendable, Equatable {
         }
     }
 
-    /// The `servers` reply: `{ servers: [{ name, origin, state, place, html, instance }], problem }`, with null for what isn't known.
-    public static func servers(_ servers: [(server: SiteServer, html: Bool?)], problem: String?) -> BridgeReply {
+    /// The `servers` reply: `{ servers: [{ name, origin, state, place, html, instance, launch, run }], problem }`, null for what isn't known.
+    public static func servers(_ servers: [(server: SiteServer, html: Bool?, run: SiteServerRun?)], problem: String?) -> BridgeReply {
         func text(_ value: String?) -> JSONValue { value.map(JSONValue.string) ?? .null }
         return .success([
-            "servers": .array(servers.map { server, html in
+            "servers": .array(servers.map { server, html, run in
                 .object([
                     "name": text(server.name), "origin": .string(server.origin.description), "state": .string(server.state.rawValue),
                     "place": text(server.place), "html": html.map(JSONValue.bool) ?? .null, "instance": text(server.instance),
+                    "launch": server.launch.flatMap(coded) ?? .null, "run": run.map(coded) ?? .null,
                 ])
             }),
             "problem": text(problem),
+        ])
+    }
+
+    private static func coded(_ launch: LaunchServer) -> JSONValue? {
+        launch.command.map { command in
+            .object(["entry": .number(Double(launch.entry)), "command": .string(command.text), "folder": .string(command.folder)])
+        }
+    }
+
+    private static func coded(_ run: SiteServerRun) -> JSONValue {
+        .object([
+            "id": .string(run.id.uuidString), "phase": .string(run.phase.rawValue), "output": .string(run.output),
+            "reason": run.reason.map(JSONValue.string) ?? .null,
         ])
     }
 

@@ -110,8 +110,8 @@ function valuesBlock(values) {
   return fenced(kept, '');
 }
 
-// the fence is one backtick longer than the longest run in the lines, and at least three
-function fenced(lines, info) {
+/** The lines in a Markdown code block, fenced by one backtick more than their longest run, and at least three. */
+export function fenced(lines, info) {
   const longest = Math.max(0, ...lines.flatMap((line) => line.match(/`+/g) ?? []).map((run) => run.length));
   const fence = '`'.repeat(Math.max(3, longest + 1));
   return [`${fence}${info}`, ...lines, fence];

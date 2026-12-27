@@ -1,17 +1,22 @@
 /** Decisions for a site that runs from a server: files or server, which server, whether it runs what's shown, and when to reload its page. */
 
 /** @typedef {{ name: string|null, origin: string, state: 'running'|'notRunning'|'otherWorktree'|'elsewhere', place: string|null,
-             html: boolean|null, instance: string|null }} Server */
+             html: boolean|null, instance: string|null, launch: Launch|null, run: Run|null }} Server */
+/** @typedef {{ entry: number, command: string, folder: string }} Launch   an entry's place in launch.json, and its folder from the worktree's */
+/** @typedef {{ id: string, phase: 'starting'|'running'|'failed', output: string, reason: string|null }} Run   a server Heres started */
 /** @typedef {{ kind: 'automatic' } | { kind: 'folder', folder: string } | { kind: 'server', key: string }} Choice   key: `serverKey`'s */
 /** @typedef {'next'|'nuxt'|'astro'|'sveltekit'} Framework */
 
 const STATES = new Set(['running', 'notRunning', 'otherWorktree', 'elsewhere']);
+const PHASES = new Set(['starting', 'running', 'failed']);
 const ORIGIN = /^https?:\/\/[^/?#]+$/;
 const DEFAULT_PORTS = { 'http:': '80', 'https:': '443' };
 const MAX_PORT = 65_535;
 // each framework's npm package, in the order they are looked for
 const FRAMEWORKS = [['next', 'next'], ['nuxt', 'nuxt'], ['astro', 'astro'], ['@sveltejs/kit', 'sveltekit']];
 const SETTLE_MS = 1000;
+const STARTING_MS = 500;
+const WAITING_MS = 2000;
 
 /** @typedef {{ updatesItself: boolean, load: { started: number|null, finished: number|null } }} Page   its last load's times in ms */
 
@@ -119,6 +124,12 @@ export function offersServer({ state }) {
   return state === 'running' || state === 'elsewhere';
 }
 
+/** How long until the servers are looked up again: 500 ms while one starts, 2 s while the view waits for one, else null. */
+export function lookupDelay({ servers, waits }) {
+  if (servers.some(({ run }) => run?.phase === 'starting')) return STARTING_MS;
+  return waits ? WAITING_MS : null;
+}
+
 /** Whether the working files, which a server runs, are what's shown; `newest` is the newest version, `unchanged` whether nothing changed since. */
 export function isLive(shown, { newest, unchanged }) {
   switch (shown.view) {
@@ -149,14 +160,35 @@ export function pageAfter({ updatesItself, load }, event, now) {
 
 function parseServer(server) {
   if (typeof server !== 'object' || server === null) throw malformed('a server object', server);
-  const { name, origin, state, place, html, instance } = server;
+  const { name, origin, state, place, html, instance, launch, run } = server;
   if (!isTextOrNull(name)) throw malformed('a name that is text or null', name);
   if (typeof origin !== 'string' || !ORIGIN.test(origin)) throw malformed('an http or https origin', origin);
   if (!STATES.has(state)) throw malformed('a state of running, notRunning, otherWorktree or elsewhere', state);
   if (!isTextOrNull(place)) throw malformed('a place that is text or null', place);
   if (html !== null && typeof html !== 'boolean') throw malformed('an html that is true, false or null', html);
   if (!isTextOrNull(instance)) throw malformed('an instance that is text or null', instance);
-  return { name, origin, state, place, html, instance };
+  return { name, origin, state, place, html, instance, launch: parseLaunch(launch), run: parseRun(run) };
+}
+
+function parseLaunch(launch) {
+  if (launch === null) return null;
+  if (typeof launch !== 'object') throw malformed('a launch that is an object or null', launch);
+  const { entry, command, folder } = launch;
+  if (!Number.isInteger(entry) || entry < 0) throw malformed('a launch entry from 0', entry);
+  if (typeof command !== 'string' || command === '') throw malformed('a launch command that is text', command);
+  if (typeof folder !== 'string') throw malformed('a launch folder that is text', folder);
+  return { entry, command, folder };
+}
+
+function parseRun(run) {
+  if (run === null) return null;
+  if (typeof run !== 'object') throw malformed('a run that is an object or null', run);
+  const { id, phase, output, reason } = run;
+  if (typeof id !== 'string' || id === '') throw malformed('a run id that is text', id);
+  if (!PHASES.has(phase)) throw malformed('a run phase of starting, running or failed', phase);
+  if (typeof output !== 'string') throw malformed('a run output that is text', output);
+  if (!isTextOrNull(reason)) throw malformed('a run reason that is text or null', reason);
+  return { id, phase, output, reason };
 }
 
 function isServerKey(value) {

@@ -13,6 +13,7 @@ final class RepoWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
     private let modes: ModeStore
     private let keeper: VersionKeeper
     private let pictureTaker: SitePictureTaker
+    private let runs: ServerRuns
     private let claude: ClaudeCommand
     private let onClose: @MainActor (RepoKey) -> Void
     private let showRepository: @MainActor (GitClient) -> Void
@@ -25,7 +26,7 @@ final class RepoWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
     /// Builds the window showing the client's worktree; `onClose` runs once it closes, and `showRepository` opens a folder's new repository.
     init(
         client: GitClient, selections: SelectionStore, agentStatus: AgentStatusStore, modes: ModeStore, keeper: VersionKeeper,
-        pictureTaker: SitePictureTaker, claude: ClaudeCommand, showRepository: @escaping @MainActor (GitClient) -> Void,
+        pictureTaker: SitePictureTaker, runs: ServerRuns, claude: ClaudeCommand, showRepository: @escaping @MainActor (GitClient) -> Void,
         onClose: @escaping @MainActor (RepoKey) -> Void
     ) {
         key = RepoKey(root: client.repo.commonDir)
@@ -37,6 +38,7 @@ final class RepoWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
         self.modes = modes
         self.keeper = keeper
         self.pictureTaker = pictureTaker
+        self.runs = runs
         self.claude = claude
         self.onClose = onClose
         self.showRepository = showRepository
@@ -132,9 +134,13 @@ final class RepoWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
         for page in pages.values { page.send(.agentStatus) }
     }
 
-    /// Tells every page, shown or hidden, that the modes changed.
+    /// Tells every page, shown or hidden, that the modes changed, and stops the servers Heres started for them unless the tools that show them are on.
     func modeChanged() {
-        for page in pages.values { page.send(.modeChanged) }
+        let startsServers = ["startPreview", "sitePreview"].allSatisfy(tools.isActive)
+        for page in pages.values {
+            if !startsServers { page.stopServers() }
+            page.send(.modeChanged)
+        }
     }
 
     /// Tells every page, shown or hidden, that keeping versions was turned on or off, or that its versions or failure changed.
@@ -345,7 +351,7 @@ final class RepoWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
     private func addPage(_ client: GitClient, fetchOnOpen: Bool) -> WorktreePage {
         let page = WorktreePage(
             client: client, selections: selections, agentStatus: agentStatus, modes: modes, keeper: keeper, pictureTaker: pictureTaker,
-            claude: claude, fetchOnOpen: fetchOnOpen, onRefsChange: { [weak self] in self?.readWorktrees() },
+            runs: runs, claude: claude, fetchOnOpen: fetchOnOpen, onRefsChange: { [weak self] in self?.readWorktrees() },
             showWorktree: { [weak self] path, open in
                 await self?.showWorktree(at: path, open: open) ?? .failure(code: "windowClosed", message: "The window was closed.")
             })

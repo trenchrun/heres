@@ -67,6 +67,7 @@ export const TOOL_NAMES = {
   cleanUp: 'Remove and Clean Up',
   getBack: 'Get this version back',
   saveCopy: 'Save a copy',
+  startPreview: 'Start Preview',
 };
 
 // menus.js's action kinds and the switches any of which shows each; null for the ones every mode keeps

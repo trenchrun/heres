@@ -118,6 +118,7 @@ import {
   NO_PAGE,
   choicePrefs,
   isLive,
+  lookupDelay,
   packagePath,
   pageAfter,
   parsePackage,
@@ -131,6 +132,7 @@ import {
 } from './site-source.js';
 import { parseFiles, parsePictures, pictureAt, pictureSides, picturedPages, viewedPages, wantedPages } from './site-pictures.js';
 import { pageFolders, routeAddresses, routePages } from './site-routes.js';
+import { currentRefusals, offersServers, rowKey, serverRows } from './server-rows.js';
 import { createSiteView } from './site-view.js';
 import { actionStates, autoFetchNotice, fetchNotice, getLatestNotice, pullBlocker, pullNotice, pullsAfterFetch, trackingState } from './sync.js';
 import { createSyncView } from './sync-view.js';
@@ -224,8 +226,6 @@ const NO_PACKAGE = { built: false, framework: null };
 const SITE_SIDES = ['before', 'after'];
 const NO_LOADS = { before: null, after: null };
 const NO_PINS = new Map();
-// how often the Website view looks for a server while none runs
-const SERVER_LOOKUP_MS = 2000;
 // how long after a reload for a change the server is looked up again, in case the change restarted it
 const RESTART_MS = 3000;
 // a page comment's screenshot target, which the app clamps to the side's visible area
@@ -390,6 +390,8 @@ const site = createSiteView(document.querySelector('#site'), {
   onPin: () => setPinMode(!state.site.pinMode),
   onComment: commentOnSite,
   onFolder: chooseSiteFolder,
+  onStartServer: (server) => changeServer(server, 'startServer', server.launch),
+  onStopServer: (id) => changeServer(state.site.lookup.servers.find(({ run }) => run?.id === id), 'stopServer', { id }),
   onCopy: (text) => bridge.request('copyText', { text }),
   onShowNow: showSiteNow,
   onClose: closeSite,
@@ -631,6 +633,10 @@ const state = {
     finding: null,
     page: NO_PAGE,
     reloaded: null,
+    // the servers' rows being started or stopped, and why the app refused others, by row; the runs last seen running
+    serverBusy: new Set(),
+    serverRefusals: new Map(),
+    runsSeen: new Set(),
     lastPage: null,
     // the last addresses viewed in the live preview, as stored
     viewed: [],
@@ -655,7 +661,9 @@ const siteCache = new Map();
 let siteReads = 0;
 // the site and changes of the last version whose pictures were planned
 let picturedSite = null;
+// the pending lookup of the servers and its delay
 let serverTimer = null;
+let serverDelay = null;
 let shareTimer;
 let statusTimer = null;
 let fileLoads = 0;
@@ -1038,6 +1046,10 @@ function applyTools(modeTools) {
   showWebsiteToggle();
   if (isActive(before, 'sitePreview') !== active('sitePreview')) followSiteTool();
   if (isActive(before, 'sitePictures') !== active('sitePictures')) showSite();
+  if (isActive(before, 'startPreview') !== active('startPreview')) {
+    showSite();
+    findServers();
+  }
   timeline.setHeaderTools(shown);
   followHeadToggle.hidden = !shown.laneGraphControls;
   search.hidden = !shown.laneGraphControls;
@@ -4623,17 +4635,25 @@ async function readPackage(at, path) {
   return text === null ? null : parsePackage(text);
 }
 
-// looks up the worktree's servers while the view is open, unless a folder is chosen; one asked for while the same lookup runs follows it
+// looks up the worktree's servers while the view is open, unless a folder is chosen and Heres starts and runs none; one asked for while the same
+// lookup runs follows it, and the promise settles once the last one asked for is done
 async function findServers() {
   const view = state.site;
-  if (!view.open || view.choice.kind === 'folder') return;
+  if (!view.open || (view.choice.kind === 'folder' && !active('startPreview') && !runsServers())) return;
   const key = JSON.stringify([view.place, view.choice]);
   if (view.finding?.key === key) {
     view.finding.again = true;
+    await view.finding.done;
     return;
   }
-  const finding = { key, again: false, reloaded: view.reloaded?.due === true ? view.reloaded : null };
+  const finding = { key, again: false, reloaded: view.reloaded?.due === true ? view.reloaded : null, done: null };
   view.finding = finding;
+  finding.done = runLookup(finding);
+  await finding.done;
+}
+
+async function runLookup(finding) {
+  const view = state.site;
   let lookup;
   try {
     lookup = await lookUpServers(view.choice);
@@ -4642,11 +4662,44 @@ async function findServers() {
   }
   if (view.finding !== finding) return;
   Object.assign(view, { finding: null, lookup });
+  if (lookup.error === undefined) view.serverRefusals = currentRefusals(view.serverRefusals, siteServerRows());
   showSite();
   // a site that shows without its servers only lacks them in the menu
   if (lookup.error !== undefined && view.shown.state !== 'error') showNotice(lookup.error, { failure: true });
   if (finding.reloaded !== null && finding.reloaded === view.reloaded) reloadRestarted();
-  if (finding.again) findServers();
+  checkStartedPictures(lookup.servers ?? []);
+  if (finding.again) await findServers();
+}
+
+// a server Heres started that runs since the last lookup can show the newest version's missing pictures
+function checkStartedPictures(servers) {
+  const view = state.site;
+  const running = servers.filter(({ run }) => run?.phase === 'running').map(({ run }) => run.id);
+  const started = running.some((id) => !view.runsSeen.has(id));
+  view.runsSeen = new Set(running);
+  if (started) checkPictures();
+}
+
+function siteServerRows() {
+  return serverRows(state.site.lookup?.servers ?? [], { canStart: active('startPreview') });
+}
+
+// starts or stops a row's server; its button rests until the servers are looked up after the reply, and a refusal shows on the row
+async function changeServer(server, kind, params) {
+  const view = state.site;
+  const key = rowKey(server);
+  view.serverBusy.add(key);
+  view.serverRefusals.delete(key);
+  showSite();
+  try {
+    await bridge.request(kind, params);
+  } catch ({ code, message }) {
+    view.serverRefusals.set(key, { action: kind === 'startServer' ? 'start' : 'stop', code, message });
+    showSite();
+  }
+  await findServers();
+  view.serverBusy.delete(key);
+  showSite();
 }
 
 // the servers, and the project in the folder where the picked one runs; null when that is the top level or has no package.json
@@ -4658,19 +4711,28 @@ async function lookUpServers(choice) {
   return { ...found, project: read === null ? null : { folder, ...read } };
 }
 
-// looks for a server again after a while when the view shows that none runs, or pictures in its place, resting while the page is hidden
+// looks for the servers again after a while when one starts, when the view shows that none runs, or pictures in its place, and while those Heres
+// started stop after Start Preview is turned off; rests while the page is hidden
 function pollServers() {
-  const { shown } = state.site;
-  if (shown?.state !== 'noServer' && shown?.awaitsServer !== true) {
-    clearTimeout(serverTimer);
-    serverTimer = null;
-    return;
-  }
-  serverTimer ??= setTimeout(() => {
-    serverTimer = null;
-    if (document.hidden) pollServers();
-    else findServers();
-  }, SERVER_LOOKUP_MS);
+  const { shown, lookup } = state.site;
+  const stopping = !active('startPreview') && runsServers();
+  const delay = lookupDelay({ servers: lookup?.servers ?? [], waits: shown?.state === 'noServer' || shown?.awaitsServer === true || stopping });
+  if (delay === serverDelay && (delay === null || serverTimer !== null)) return;
+  clearTimeout(serverTimer);
+  serverDelay = delay;
+  serverTimer =
+    delay === null
+      ? null
+      : setTimeout(() => {
+          serverTimer = null;
+          if (document.hidden) pollServers();
+          else findServers();
+        }, delay);
+}
+
+// whether the last lookup found a server Heres started, a failed one included
+function runsServers() {
+  return (state.site.lookup?.servers ?? []).some(({ run }) => run !== null);
 }
 
 // the version the uncommitted changes are compared with, null without one, and whether they are loaded and there are none
@@ -4840,6 +4902,13 @@ function siteShown() {
   };
 }
 
+// where the site shows from, 'files' until it's read
+function shownSource() {
+  const { read, choice, lookup } = state.site;
+  if (read?.state !== 'read') return 'files';
+  return siteSource({ choice, root: read.root, built: read.project.built, servers: lookup?.servers ?? null });
+}
+
 // a picture side's picture of the page it's at, or why it has none; null for any other side
 function sidePicture(side) {
   const { shown, current, addresses } = state.site;
@@ -4862,6 +4931,7 @@ function showSite() {
   if (!view.open) return;
   for (const hash of pictureVersions()) if (!state.pictures.kept.has(hash)) readPictures(hash);
   view.shown = siteShown();
+  const rows = siteServerRows();
   startSite(view.shown);
   if (view.pinMode && view.shown.state === 'shown' && !offersPin(view.shown.sides)) {
     setPinMode(false);
@@ -4872,6 +4942,11 @@ function showSite() {
     ...view.shown,
     pictures: Object.fromEntries(SITE_SIDES.map((side) => [side, sidePicture(side)])),
     takesPictures: takesPictures(),
+    rows,
+    offersServers: offersServers(rows, { source: shownSource() }),
+    startsServers: active('startPreview'),
+    serverBusy: view.serverBusy,
+    serverRefusals: view.serverRefusals,
     chosen: view.choice.kind === 'folder' ? view.choice.folder : null,
     addresses: view.addresses,
     generation: view.generation,
@@ -5375,6 +5450,7 @@ bridge.onEvent((event) => {
     reloadWorkingSite();
     findServers();
   }
+  if (event.type === 'serversChanged' && state.ready) findServers();
   if (event.type === 'preview') previewEvent(event);
   if (event.type === 'previewMark') previewMark(event);
   if (event.type === 'command' && event.name === 'toggleWebsite') toggleSite();

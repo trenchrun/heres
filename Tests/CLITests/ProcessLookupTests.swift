@@ -3,6 +3,33 @@ import GitCore
 import Testing
 @testable import ProcessLookup
 
+private func listeningSocket(on address: String) throws -> (descriptor: Int32, port: Int) {
+    let isIPv6 = address.contains(":"), descriptor = socket(isIPv6 ? AF_INET6 : AF_INET, SOCK_STREAM, 0)
+    try #require(descriptor >= 0)
+    var ipv4 = sockaddr_in(), ipv6 = sockaddr_in6(), port: in_port_t = 0
+    ipv4.sin_family = sa_family_t(AF_INET)
+    ipv6.sin6_family = sa_family_t(AF_INET6)
+    try #require(isIPv6 ? inet_pton(AF_INET6, address, &ipv6.sin6_addr) == 1 : inet_pton(AF_INET, address, &ipv4.sin_addr) == 1)
+    func bindAndListen<Address>(_ address: inout Address) throws {
+        var length = socklen_t(MemoryLayout<Address>.size)
+        try withUnsafeMutablePointer(to: &address) { pointer in
+            try pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { address in
+                try #require(bind(descriptor, address, length) == 0)
+                try #require(listen(descriptor, 1) == 0)
+                try #require(getsockname(descriptor, address, &length) == 0)
+            }
+        }
+    }
+    if isIPv6 {
+        try bindAndListen(&ipv6)
+        port = ipv6.sin6_port
+    } else {
+        try bindAndListen(&ipv4)
+        port = ipv4.sin_port
+    }
+    return (descriptor, Int(UInt16(bigEndian: port)))
+}
+
 private func table(_ entries: [Int32: ProcessEntry]) -> (Int32) -> ProcessEntry? {
     { entries[$0] }
 }
@@ -47,6 +74,24 @@ private func table(_ entries: [Int32: ProcessEntry]) -> (Int32) -> ProcessEntry?
         let found = ProcessLookup.nearestNonShell(from: 600, entry: table([600: ProcessEntry(parent: 500, name: "dash", started: 12)]))
 
         #expect(found == nil)
+    }
+
+    @Test func aPIDGivesItsProcessWhileItRuns() throws {
+        let sleep = Process()
+        sleep.executableURL = URL(fileURLWithPath: "/bin/sleep")
+        sleep.arguments = ["30"]
+        try sleep.run()
+        defer { if sleep.isRunning { sleep.terminate() } }
+        let pid = sleep.processIdentifier
+
+        let running = try #require(ProcessLookup.process(pid))
+        let isRunning = ProcessLookup.isRunning(running)
+        sleep.terminate()
+        sleep.waitUntilExit()
+
+        #expect(running.pid == pid)
+        #expect(isRunning)
+        #expect(ProcessLookup.process(pid) == nil)
     }
 
     @Test func aRunningProcessRunsUntilItIsTerminatedAndWaitedFor() throws {
@@ -97,5 +142,37 @@ private func table(_ entries: [Int32: ProcessEntry]) -> (Int32) -> ProcessEntry?
         #expect(listening.first?.started == ProcessLookup.entry(own)?.started)
         #expect(listening.first?.folder.map(RepoKey.init) == RepoKey(root: FileManager.default.currentDirectoryPath))
         #expect(closed.isEmpty)
+    }
+
+    @Test func aListenerHasItsProcessGroup() throws {
+        let (descriptor, port) = try listeningSocket(on: "127.0.0.1")
+        defer { close(descriptor) }
+
+        let listener = ProcessLookup.listeners().first { $0.pid == getpid() && $0.port == port }
+
+        #expect(listener?.group == getpgrp())
+    }
+
+    @Test(arguments: ["0.0.0.0", "127.0.0.1", "::", "::1"])
+    func aPortTakenOnAnyAddressIsntFreeUntilItCloses(address: String) throws {
+        let (descriptor, port) = try listeningSocket(on: address)
+
+        let taken = ProcessLookup.isFree(port: port)
+        close(descriptor)
+        let closed = ProcessLookup.isFree(port: port)
+
+        #expect(!taken)
+        #expect(closed)
+    }
+
+    @Test(arguments: [-1, 0, 65_536])
+    func aNumberThatIsntAPortIsntFree(port: Int) {
+        #expect(!ProcessLookup.isFree(port: port))
+    }
+
+    @Test func aFreePortIsFree() throws {
+        let port = try #require(ProcessLookup.freePort())
+
+        #expect(ProcessLookup.isFree(port: port))
     }
 }

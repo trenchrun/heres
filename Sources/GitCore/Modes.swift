@@ -53,7 +53,7 @@ public enum ToolCatalog {
         Tool(id: "versionNotes", region: .agent),
         Tool(id: "fetch", region: .actions), Tool(id: "pull", region: .actions), Tool(id: "getLatest", region: .actions),
         Tool(id: "switch", region: .actions), Tool(id: "newBranch", region: .actions), Tool(id: "cleanUp", region: .actions),
-        Tool(id: "getBack", region: .actions), Tool(id: "saveCopy", region: .actions),
+        Tool(id: "getBack", region: .actions), Tool(id: "saveCopy", region: .actions), Tool(id: "startPreview", region: .actions),
     ]
 
     private static let switches = Set(tools.filter { kind(of: $0.region) == .switches }.map(\.id))
@@ -63,7 +63,7 @@ public enum ToolCatalog {
 
     private static let productOnlySwitches: Set = [
         "unsaved", "keptVersions", "drafts", "onlineDrafts", "draftStatus", "plainStatus", "getLatest", "taskCommits", "plainReplies", "versionNotes",
-        "screenshots", "getBack", "saveCopy",
+        "screenshots", "getBack", "saveCopy", "startPreview",
     ]
     private static let engineeringSwitches = switches.subtracting(ids(in: .fileViews)).subtracting(productOnlySwitches)
     private static let productChoices = firstChoices.merging([.words: "plainWords", .history: "timeline", .details: "timelineCard", .changes: "whatChanged"]) { $1 }
