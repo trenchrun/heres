@@ -73,7 +73,7 @@ public enum Zip {
     }
 }
 
-private extension Data {
+extension Data {
     mutating func append<Value: FixedWidthInteger>(little value: Value) {
         Swift.withUnsafeBytes(of: value.littleEndian) { append(contentsOf: $0) }
     }

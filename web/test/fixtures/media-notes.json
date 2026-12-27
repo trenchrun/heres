@@ -1,0 +1,21 @@
+{
+  "notes" : [
+    {
+      "commit" : "60391f9738dff82800b1fe4c84ac621233fb24f9",
+      "file" : "launch/brief.rtf",
+      "lines" : {
+        "end" : 6,
+        "side" : "new",
+        "start" : 6
+      },
+      "text" : "Cats now stay covered **three years longer** than dogs."
+    },
+    {
+      "commit" : "5debe653bb521001c418a20502c20f374c4e25f6",
+      "file" : "art/badge.psd",
+      "text" : "The badge fills more of its card, so it reads from across the waiting room."
+    }
+  ],
+  "title" : "The launch material's changes",
+  "version" : 1
+}

@@ -14,7 +14,8 @@ let usage = """
                default settings into settings.json, the modes replies into modes.json, the website repo into
                website.json, the book repo into book.json, its note set into book-notes.json, the data repo into
                data.json, its note set into data-notes.json, the office repo into office.json, its note set into
-               office-notes.json, the app repo with its kept notes into app.json, its note set into app-notes.json, the
+               office-notes.json, the media repo with macOS's pictures of its files into media.json, its note set into
+               media-notes.json, the app repo with its kept notes into app.json, its note set into app-notes.json, the
                Next.js site's repo into nextsite.json, the folder without git, read through its history, into folder.json,
                and the mock picture into picture.json.
            make-fixtures --from <repo> [--commits <n>] [--name <name>]
@@ -96,7 +97,7 @@ final class Recorder {
         self.versionNotes = versionNotes
         self.sitePictures = sitePictures
         self.pdfs = PDFReader(client: client)
-        self.previews = FilePreviewReader(client: client, copies: PreviewCopies(folder: PreviewCopies.processFolder))
+        self.previews = FilePreviewReader(client: client, copies: PreviewCopies(folder: PreviewCopies.processFolder), side: recordedPictureSide)
         self.name = name
         self.root = root ?? "/fixtures/\(name)"
         self.paths = paths.sorted { $0.key.count > $1.key.count }.map { (real: $0.key, recorded: $0.value) }
@@ -239,13 +240,13 @@ struct Change {
 }
 
 /// The kinds of file the page shows by a view, from a path's extension ignoring case, as `web/js/file-kinds.js` reads them, website pages,
-/// and Android's string resources by their whole path.
+/// files macOS draws a picture of, and Android's string resources by their whole path.
 enum FileKind {
-    case document, image, page, table, spreadsheet, settings, notebook, word, slides, pdf, code, translations
+    case document, image, page, table, spreadsheet, settings, notebook, word, slides, pdf, code, translations, preview
 
-    /// What the page reads to show a file: its whole-file patch, each side's `content`, or each side's `pdf` and its pages' drawings.
+    /// What the page reads to show a file: its whole-file patch, each side's `content`, `pdf` with its pages' drawings, or `filePreview`.
     enum Read {
-        case patch, content, pages
+        case patch, content, pages, picture
     }
 
     init?(path: String) {
@@ -272,6 +273,10 @@ enum FileKind {
         case "pdf": self = .pdf
         case "js", "mjs", "cjs", "jsx", "ts", "mts", "cts", "tsx", "py", "swift", "kt", "kts": self = .code
         case "strings", "xcstrings": self = .translations
+        case "rtf", "doc", "odt", "pages", "ppt", "pps", "odp", "key", "xls", "ods", "numbers",
+             "psd", "psb", "ai", "sketch", "afdesign", "afphoto", "afpub", "exr", "hdr", "tga", "jp2", "icns",
+             "dng", "cr2", "cr3", "nef", "arw", "raf", "orf", "rw2",
+             "mov", "mp4", "m4v", "usdz", "usdc", "usd", "obj", "stl", "ply", "blend", "ttf", "otf", "ttc": self = .preview
         default: return nil
         }
     }
@@ -281,6 +286,7 @@ enum FileKind {
         case .document, .table, .settings, .notebook, .code, .translations: .patch
         case .image, .page, .spreadsheet, .word, .slides: .content
         case .pdf: .pages
+        case .preview: .picture
         }
     }
 }
@@ -355,6 +361,9 @@ func recordChanges(of commit: String, against parent: String, with recorder: Rec
         case .pages:
             if change.hasOldSide { try await recordPages(at: .string(parent), path: change.oldPath ?? change.path, with: recorder) }
             if change.hasNewSide { try await recordPages(at: hash, path: change.path, with: recorder) }
+        case .picture:
+            if change.hasOldSide { try await recorder.record("filePreview", ["hash": .string(parent), "path": .string(change.oldPath ?? change.path)]) }
+            if change.hasNewSide { try await recorder.record("filePreview", ["hash": hash, "path": .string(change.path)]) }
         case nil: break
         }
         let ids = [change.oldBlob, change.newBlob].filter { !$0.allSatisfy { $0 == "0" } }
@@ -384,6 +393,9 @@ func recordUncommitted(against base: String? = nil, with recorder: Recorder) asy
         case .pages:
             if change.hasOldSide { try await recordPages(at: parent, path: change.oldPath ?? change.path, with: recorder) }
             if change.hasNewSide { try await recordPages(at: nil, path: change.path, with: recorder) }
+        case .picture:
+            if change.hasOldSide { try await recorder.record("filePreview", ["hash": parent, "path": .string(change.oldPath ?? change.path)]) }
+            if change.hasNewSide { try await recorder.record("filePreview", ["path": .string(change.path)]) }
         case nil: break
         }
         if !change.oldBlob.allSatisfy({ $0 == "0" }), change.oldMode != "160000" {
@@ -395,6 +407,7 @@ func recordUncommitted(against base: String? = nil, with recorder: Recorder) asy
         switch FileKind(path: path)?.reads {
         case .content: try await recorder.record("content", ["path": .string(path)])
         case .pages: try await recordPages(at: nil, path: path, with: recorder)
+        case .picture: try await recorder.record("filePreview", ["path": .string(path)])
         case .patch, nil: break
         }
     }
@@ -419,6 +432,9 @@ func recordPages(at hash: JSONValue?, path: String, with recorder: Recorder) asy
 
 /// The width in pixels each recorded page is drawn at, which mock mode replays at any width.
 let recordedPageWidth = 600
+
+/// The side in pixels of the box each recorded `filePreview` picture fits in, which mock mode replays as recorded.
+let recordedPictureSide = 600
 
 /// Reads the untracked files' paths from `status --porcelain=v2 -z` output, leaving out untracked repositories.
 func untrackedFiles(_ status: String) -> [String] {
@@ -816,6 +832,42 @@ func recordOffice() async throws {
     print("Wrote \(notesFile.path)")
 }
 
+/// Records the media repo's history and uncommitted changes, with macOS's pictures of its files, into the committed fixtures.
+@MainActor
+func recordMedia() async throws {
+    let repo = try MediaRepo.make()
+    defer { try? repo.remove() }
+    let client = try await isolatedClient(repo)
+    let root = URL(fileURLWithPath: client.repo.root)
+    let recorder = Recorder(client: client, name: "media", paths: [root.path: "/fixtures/media", root.deletingLastPathComponent().path: "/fixtures"])
+
+    try await recorder.record("repoInfo")
+    try await recorder.record("refs")
+    try await recorder.record("tracks")
+    for full in [false, true] { try await recorder.record("worktrees", ["full": .bool(full)]) }
+    let all = try commits(try await recorder.record("log", ["scope": .string("all")]))
+    for commit in all { try await recordCommit(commit, with: recorder) }
+    try await recordUncommitted(with: recorder)
+    // an empty listing, which Product mode's timeline reads
+    try await recorder.record("versions")
+
+    guard recorder.failures.isEmpty else {
+        throw ToolError(description: "Requests failed on the media repo:\n" + recorder.failures.joined(separator: "\n"))
+    }
+    let file = webRoot.appendingPathComponent("test/fixtures/media.json")
+    try recorder.write(to: file)
+    print("Wrote \(file.path)")
+
+    let notesFile = webRoot.appendingPathComponent("test/fixtures/media-notes.json")
+    try writeFixture(try mediaNotes(hash: { subject in
+        guard let commit = all.first(where: { $0.subject == subject }) else {
+            throw ToolError(description: "The media repo's log has no commit \"\(subject)\".")
+        }
+        return commit.hash
+    }), to: notesFile)
+    print("Wrote \(notesFile.path)")
+}
+
 /// Records the app repo's history and uncommitted changes, with its code and translation files' whole-file patches, into the committed fixtures.
 @MainActor
 func recordApp() async throws {
@@ -1131,6 +1183,20 @@ func officeNotes(hash: (String) throws -> String) throws -> NoteSet {
     ])
 }
 
+/// The mock note set on the media repo's commits, found by subject: a note on a rich text file's changed line and one on a Photoshop file.
+func mediaNotes(hash: (String) throws -> String) throws -> NoteSet {
+    func note(_ commit: String, file: String, lines: String? = nil, _ text: String) throws -> Note {
+        let anchor = try NoteAnchor(
+            commit: try CommitHash(hash(commit)), uncommitted: false, base: nil, file: try RepoPath(file), lines: try lines.map { try LineRange($0, side: .new) }
+        )
+        return try Note(anchor: anchor, text: text)
+    }
+    return try NoteSet(title: "The launch material's changes", notes: [
+        note("Cover cats up to 15", file: "launch/brief.rtf", lines: "6", "Cats now stay covered **three years longer** than dogs."),
+        note("Bigger badge", file: "art/badge.psd", "The badge fills more of its card, so it reads from across the waiting room."),
+    ])
+}
+
 /// The mock note set on the app repo's commits, found by subject: notes on texts, on code without text, on a translation and on a whole file.
 func appNotes(hash: (String) throws -> String) throws -> NoteSet {
     func note(_ commit: String, file: String, lines: String? = nil, _ text: String) throws -> Note {
@@ -1230,6 +1296,7 @@ do {
         try await recordBook()
         try await recordData()
         try await recordOffice()
+        try await recordMedia()
         try await recordApp()
         try await recordNextSite()
         try await recordFolder()
@@ -1237,6 +1304,7 @@ do {
         try recordModes()
         try recordPicture()
     }
+    try PreviewCopies(folder: PreviewCopies.processFolder).deleteAll()
 } catch {
     FileHandle.standardError.write(Data("make-fixtures: \(error)\n".utf8))
     exit(1)
