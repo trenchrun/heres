@@ -257,6 +257,13 @@ test('mock revealInFinder replies with nothing and keeps the path as heres.lastR
   assert.deepEqual({ reply, last: globalThis.heres.lastRevealed }, { reply: {}, last: '/fixtures/y' });
 });
 
+test('mock openQuickLook replies with nothing and keeps the sides as heres.lastQuickLook', async () => {
+  const sides = { old: { hash: commits[1].hash, path: 'art/badge.psd' }, new: { hash: null, path: 'art/badge.psd' } };
+  const reply = await mockBridge().request('openQuickLook', sides);
+
+  assert.deepEqual({ reply, last: globalThis.heres.lastQuickLook }, { reply: {}, last: sides });
+});
+
 test('mock copyText replies with nothing and keeps the text as heres.lastCopied', async () => {
   const reply = await mockBridge().request('copyText', { text: '/fixtures/y' });
 

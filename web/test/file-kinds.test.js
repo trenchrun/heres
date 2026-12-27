@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chooserState, fileKind, imageType, offersView, viewTool } from '../js/file-kinds.js';
+import { chooserState, fileKind, imageType, offersQuickLook, offersView, viewTool } from '../js/file-kinds.js';
 import { WORDS } from '../js/words.js';
 
 const change = (path, fields = {}) => ({ status: 'M', path, oldPath: null, ...fields });
@@ -159,11 +159,12 @@ test('other files never offer a view', () => {
 });
 
 const STATES = ['text', 'large', 'empty', 'modeOnly', 'unchangedRename'];
-const PREVIEWED = ['old.doc', 'talk.key', 'budget.xls', 'art/badge.psd', 'ad.mp4', 'fonts/serif.ttf'];
+const PREVIEWED = ['old.doc', 'talk.key', 'budget.xls', 'art/badge.psd', 'ad.mp4', 'sound/jingle.wav', 'fonts/serif.ttf'];
 
-test('each kind macOS previews has the quickLook switch, but sound', () => {
-  for (const kind of ['richText', 'document', 'deck', 'sheet', 'artwork', 'video', 'model', 'font']) assert.equal(viewTool(kind), 'quickLook', kind);
-  assert.equal(viewTool('sound'), null);
+test('each kind macOS previews has the quickLook switch', () => {
+  for (const kind of ['richText', 'document', 'deck', 'sheet', 'artwork', 'video', 'sound', 'model', 'font']) {
+    assert.equal(viewTool(kind), 'quickLook', kind);
+  }
 });
 
 test('rich text and 3D models offer their view as binary or text, but not as a Git LFS pointer, a submodule or a repository', () => {
@@ -174,7 +175,7 @@ test('rich text and 3D models offer their view as binary or text, but not as a G
 });
 
 test('the other kinds macOS previews offer their view only while git reads them as binary', () => {
-  for (const kind of ['document', 'deck', 'sheet', 'artwork', 'video', 'font']) {
+  for (const kind of ['document', 'deck', 'sheet', 'artwork', 'video', 'sound', 'font']) {
     assert.equal(offersView(kind, { state: 'binary' }), true, kind);
     for (const state of [...STATES, 'submodule', 'lfs', 'repository']) assert.equal(offersView(kind, { state }), false, `${kind} ${state}`);
   }
@@ -218,12 +219,53 @@ test('a private key in a text .key file has no chooser', () => {
   for (const state of ['text', 'large']) assert.equal(chooserState(change('certs/server.key'), { state }, on, WORDS.gitTerms), null, state);
 });
 
-test('the chooser doesn\'t show for a submodule, a Git LFS pointer or a repository named as a file macOS previews, or for sound', () => {
+test('the chooser doesn\'t show for a submodule, a Git LFS pointer or a repository named as a file macOS previews', () => {
   const on = tools('product', ['quickLook']);
   for (const path of [...PREVIEWED, 'launch/brief.rtf', 'print/tag.stl']) {
     for (const state of ['submodule', 'lfs', 'repository']) assert.equal(chooserState(change(path), { state }, on, WORDS.gitTerms), null, `${path} ${state}`);
   }
-  for (const state of ['text', 'binary']) assert.equal(chooserState(change('sound/jingle.wav'), { state }, on, WORDS.gitTerms), null, state);
+});
+
+const OFFICE = [['policy/wording.docx', 'wordView'], ['sales/pitch.pptx', 'slidesView'], ['reports/budget.xlsx', 'spreadsheetView']];
+
+test('every file macOS previews offers Quick Look in either mode while the tool is on, and none while it\'s off', () => {
+  for (const path of [...PREVIEWED, 'launch/brief.rtf', 'print/tag.stl']) {
+    for (const mode of ['engineering', 'product']) {
+      assert.equal(offersQuickLook(change(path), { state: 'binary' }, tools(mode, ['quickLook'])), true, `${path} ${mode}`);
+      assert.equal(offersQuickLook(change(path), { state: 'binary' }, tools(mode)), false, `${path} ${mode}`);
+    }
+  }
+});
+
+test('Word documents, decks and workbooks offer Quick Look while the tool is on, with their own view on or off', () => {
+  for (const [path, view] of OFFICE) {
+    for (const on of [['quickLook'], ['quickLook', view]]) assert.equal(offersQuickLook(change(path), { state: 'binary' }, tools('product', on)), true, path);
+    assert.equal(offersQuickLook(change(path), { state: 'binary' }, tools('product', [view])), false, path);
+  }
+});
+
+test('rich text and 3D models git reads as text offer Quick Look, and a private key in a text .key file or a text .docx doesn\'t', () => {
+  const on = tools('product', ['quickLook', 'wordView']);
+  for (const state of STATES) {
+    for (const path of ['launch/brief.rtf', 'print/tag.obj']) assert.equal(offersQuickLook(change(path), { state }, on), true, `${path} ${state}`);
+    for (const path of ['certs/server.key', 'policy/wording.docx']) assert.equal(offersQuickLook(change(path), { state }, on), false, `${path} ${state}`);
+  }
+});
+
+test('added and removed files offer Quick Look', () => {
+  for (const status of ['A', 'D']) {
+    assert.equal(offersQuickLook(change('art/badge.psd', { status }), { state: 'binary' }, tools('product', ['quickLook'])), true, status);
+  }
+});
+
+test('submodules, Git LFS pointers, repositories and files with views that show them as they look don\'t offer Quick Look', () => {
+  const on = tools('product', ['quickLook', 'wordView', 'slidesView', 'spreadsheetView', 'pdfView', 'imageCompare', 'notebookView']);
+  for (const path of [...PREVIEWED, 'launch/brief.rtf', 'print/tag.stl', ...OFFICE.map(([office]) => office)]) {
+    for (const state of ['submodule', 'lfs', 'repository']) assert.equal(offersQuickLook(change(path), { state }, on), false, `${path} ${state}`);
+  }
+  for (const path of ['marketing/brochure.pdf', 'images/cover.png', 'model.ipynb', 'archive.zip']) {
+    for (const state of ['binary', 'text']) assert.equal(offersQuickLook(change(path), { state }, on), false, `${path} ${state}`);
+  }
 });
 
 test('a Markdown file\'s chooser offers Diff and Rendered in git terms, its switch on or off', () => {

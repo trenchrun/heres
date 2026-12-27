@@ -145,7 +145,7 @@ final class Recorder {
              .revealInFinder, .link, .agentStatus, .takeAutoFetch, .mode, .setTool, .preview, .previewCommand, .chooseSiteFolder, .screenshot,
              .discardScreenshots, .copyScreenshots, .importPicture, .choosePicture, .markPicture, .previewPinMode, .previewPins, .revealSaved,
              .keptVersions, .setKeptVersions, .servers, .startServer, .stopServer, .takeSitePicture, .keepSitePicture, .claudeCommand, .sendToCloud,
-             .openCloudSession:
+             .openCloudSession, .openQuickLook:
             throw ToolError(description: "\(kind) is answered by the bridge itself and isn't recorded.")
         case .activity:
             throw ToolError(description: "activity depends on when it's read and isn't recorded; the mock answers it from ?activity.")

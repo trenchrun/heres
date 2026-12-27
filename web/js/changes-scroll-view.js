@@ -16,6 +16,8 @@ export function createChangesScroll(
     sectionView = () => 'lines',
     chooser = () => null,
     onChooseView = () => {},
+    quickLookOffer = () => false,
+    onQuickLook = async () => {},
     previewOffer = () => false,
     onPreview = () => {},
     fileActionsOffer = () => false,
@@ -183,6 +185,7 @@ export function createChangesScroll(
       onChooseView,
       previewOffer,
       onPreview,
+      onQuickLook,
       fileActionsOffer,
       onFileActions: (point) => onFileActions(entry.key, point),
       onActivate: () => onActivate(entry.key),
@@ -208,6 +211,12 @@ export function createChangesScroll(
     entry.view = view;
   }
 
+  // a loaded section's chooser and Quick Look button, as the tools and words are
+  function showTools({ view, reply }) {
+    view.setChooser(chooser(reply.change, reply.result));
+    view.setQuickLook(quickLookOffer(reply.change, reply.result));
+  }
+
   function start(entry) {
     entry.pending = load(entry);
     return entry.pending;
@@ -228,7 +237,7 @@ export function createChangesScroll(
       Object.assign(entry, { state: 'loaded', reply, change: reply.change });
       if (previous === null) entry.view.show(reply.change, reply.file, reply.result, null, cardsOf(reply.change.path), reply.view);
       else if (previous.key !== reply.key) entry.view.update(reply.change, reply.file, reply.result, cardsOf(reply.change.path), reply.view);
-      entry.view.setChooser(chooser(reply.change, reply.result));
+      showTools(entry);
     } catch (error) {
       if (!stillWanted()) return;
       Object.assign(entry, { state: 'loaded', reply: null });
@@ -489,9 +498,9 @@ export function createChangesScroll(
       fileActions = on;
       for (const view of views()) view.setFileActions(on);
     },
-    /** Refreshes the loaded sections' choosers, enabled again after a choice. */
+    /** Refreshes the loaded sections' choosers, enabled again after a choice, and Quick Look buttons. */
     refreshChoosers() {
-      for (const entry of entries.values()) if (entry.reply !== null) entry.view.setChooser(chooser(entry.reply.change, entry.reply.result));
+      for (const entry of entries.values()) if (entry.reply !== null) showTools(entry);
     },
     /** Highlights the card of note `number`, or none for null, in every section. */
     setCurrentNote(number) {
@@ -527,7 +536,7 @@ export function createChangesScroll(
       for (const entry of entries.values()) {
         if (entry.view === null) entry.node.firstChild.replaceWith(sectionHeader(entry.change, words));
         else entry.view.setWords(words);
-        if (entry.reply !== null) entry.view.setChooser(chooser(entry.reply.change, entry.reply.result));
+        if (entry.reply !== null) showTools(entry);
       }
       if (messageState === null) showMore(sectionsOf(changes, { showAll }).more);
       else if (messageState.key !== undefined) message.textContent = words.scroll[messageState.key];

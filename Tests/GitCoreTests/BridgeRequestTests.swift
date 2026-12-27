@@ -307,6 +307,36 @@ private func noteImageParams(name: String) -> [String: JSONValue] {
         #expect { try BridgeRequest.decode(kind: "filePreview", params: params) } throws: { invalidField($0) == field }
     }
 
+    @Test func openQuickLookDecodesBothSidesOrOne() throws {
+        let old = JSONValue.object(["hash": .string(hashA), "path": .string("art/old.psd")])
+        let new = JSONValue.object(["hash": .string(hashB), "path": .string("art/new.psd")])
+        let oldSource = PreviewSource(commit: try CommitHash(hashA), path: try RepoPath("art/old.psd"))
+        let newSource = PreviewSource(commit: try CommitHash(hashB), path: try RepoPath("art/new.psd"))
+
+        #expect(try BridgeRequest.decode(kind: "openQuickLook", params: ["old": old, "new": new]) == .openQuickLook(old: oldSource, new: newSource))
+        #expect(try BridgeRequest.decode(kind: "openQuickLook", params: ["old": old, "new": .null]) == .openQuickLook(old: oldSource, new: nil))
+        #expect(try BridgeRequest.decode(kind: "openQuickLook", params: ["old": .null, "new": new]) == .openQuickLook(old: nil, new: newSource))
+    }
+
+    @Test func openQuickLookReadsANewSideWithoutAHashAsTheWorkingFile() throws {
+        let working = PreviewSource(commit: nil, path: try RepoPath("a.mov"))
+
+        for new in [["path": JSONValue.string("a.mov")], ["hash": .null, "path": .string("a.mov")]] {
+            #expect(try BridgeRequest.decode(kind: "openQuickLook", params: ["old": .null, "new": .object(new)]) == .openQuickLook(old: nil, new: working))
+        }
+    }
+
+    @Test(arguments: [
+        ([:], "new"), (["old": .null, "new": .null], "new"), (["old": .object(["path": .string("a.mov")])], "old.hash"),
+        (["old": .object(["hash": .null, "path": .string("a.mov")])], "old.hash"), (["old": .string("a.mov")], "old"),
+        (["new": .object(["hash": .string("HEAD"), "path": .string("a.mov")])], "new.hash"), (["new": .object([:])], "new.path"),
+        (["new": .object(["path": .string("../a.mov")])], "new.path"), (["new": .object(["path": .string("a.mov"), "size": .number(1)])], "new.size"),
+        (["new": .object(["path": .string("a.mov")]), "path": .string("a.mov")], "path"),
+    ] as [([String: JSONValue], String)])
+    func openQuickLookRefusalsNameTheField(params: [String: JSONValue], field: String) {
+        #expect { try BridgeRequest.decode(kind: "openQuickLook", params: params) } throws: { invalidField($0) == field }
+    }
+
     @Test func uncommittedDecodes() throws {
         #expect(try BridgeRequest.decode(kind: "uncommitted", params: [:]) == .git(.uncommitted(base: nil)))
     }

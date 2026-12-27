@@ -3066,6 +3066,7 @@ select {
 
 .diff-comment,
 .diff-preview,
+.diff-quick-look,
 .diff-actions {
   flex: none;
   padding: 1px 8px;
@@ -3082,6 +3083,7 @@ select {
 
 .diff-comment[hidden],
 .diff-preview[hidden],
+.diff-quick-look[hidden],
 .diff-actions[hidden] {
   display: none;
 }
@@ -3300,6 +3302,7 @@ select {
   background: var(--selection);
 }
 
+.diff-quick-look:disabled,
 .diff-chooser button:disabled {
   color: var(--fg-dim);
 }

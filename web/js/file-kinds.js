@@ -55,6 +55,7 @@ const TOOLS = {
   sheet: 'quickLook',
   artwork: 'quickLook',
   video: 'quickLook',
+  sound: 'quickLook',
   model: 'quickLook',
   font: 'quickLook',
 };
@@ -76,7 +77,9 @@ const TYPES = {
 const NO_VIEW = new Set(['submodule', 'lfs', 'repository']);
 // the kinds whose views read text, which a file git reads as binary doesn't offer, and those whose views read binary files only
 const TEXT_KINDS = new Set(['markdown', 'text', 'table', 'settings', 'notebook', 'code', 'translations']);
-const BINARY_KINDS = new Set(['spreadsheet', 'word', 'pdf', 'slides', 'document', 'deck', 'sheet', 'artwork', 'video', 'font']);
+const BINARY_KINDS = new Set(['spreadsheet', 'word', 'pdf', 'slides', 'document', 'deck', 'sheet', 'artwork', 'video', 'sound', 'font']);
+// the kinds with views of their own that offer Quick Look too, since those don't show how a page or slide looks
+const OFFICE_KINDS = new Set(['spreadsheet', 'word', 'slides']);
 const PREVIEW_CHOOSER = { off: 'info', offText: 'lines', on: 'preview', title: 'previewTitle' };
 // each kind's chooser labels, without and with its view, and title, by key in the words' views group; `offText` replaces `off` for a file git
 // reads as text
@@ -100,6 +103,7 @@ const CHOOSERS = {
   sheet: PREVIEW_CHOOSER,
   artwork: PREVIEW_CHOOSER,
   video: PREVIEW_CHOOSER,
+  sound: PREVIEW_CHOOSER,
   model: PREVIEW_CHOOSER,
   font: PREVIEW_CHOOSER,
 };
@@ -143,6 +147,13 @@ export function chooserState(change, result, tools, words) {
     ],
     title: fill(words.views[title], { mode: MODE_NAMES[tools.mode] }),
   };
+}
+
+/** Whether a file's header offers Quick Look, by `classify`'s result, in the window's tools. */
+export function offersQuickLook(change, result, tools) {
+  const kind = fileKind(change);
+  if (!isActive(tools, 'quickLook')) return false;
+  return (OFFICE_KINDS.has(kind) || viewTool(kind) === 'quickLook') && offersView(kind, result);
 }
 
 function extension(path) {

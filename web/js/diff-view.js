@@ -50,6 +50,7 @@ export function createDiffView(
     onChooseView = () => {},
     previewOffer = () => false,
     onPreview = () => {},
+    onQuickLook = async () => {},
     fileActionsOffer = () => false,
     onFileActions = () => {},
     onActivate = () => {},
@@ -92,6 +93,18 @@ export function createDiffView(
   const previewButton = element('button', 'diff-preview');
   previewButton.hidden = true;
   previewButton.addEventListener('click', () => onPreview(headed));
+  const quickLookButton = element('button', 'diff-quick-look');
+  quickLookButton.hidden = true;
+  quickLookButton.addEventListener('click', async () => {
+    const change = headed;
+    opening = change;
+    showQuickLookButton();
+    await onQuickLook(change);
+    // a press on another file since then waits for its own reply
+    if (opening !== change) return;
+    opening = null;
+    showQuickLookButton();
+  });
   const actionsButton = element('button', 'diff-actions', '⋯');
   actionsButton.hidden = true;
   actionsButton.addEventListener('mousedown', (event) => event.preventDefault());
@@ -99,7 +112,7 @@ export function createDiffView(
     const { left, bottom } = actionsButton.getBoundingClientRect();
     onFileActions({ x: left, y: bottom });
   });
-  header.append(title, chooser, previewButton, commentButton, toggle, actionsButton);
+  header.append(title, chooser, quickLookButton, previewButton, commentButton, toggle, actionsButton);
   const body = element('div', 'diff-body');
   root.append(header, body);
   const proseCallbacks = {
@@ -192,6 +205,9 @@ export function createDiffView(
   let choice = null;
   let choosing = false;
   let codeButton = null;
+  // whether the header offers Quick Look, and the change whose versions the app is opening
+  let quickLook = false;
+  let opening = null;
   const openRows = new Set();
   let itemTarget = null;
   let revealTarget = false;
@@ -241,7 +257,20 @@ export function createDiffView(
     previewButton.hidden = change === null || !previewOffer(change);
     previewButton.textContent = words.site.preview;
     previewButton.title = words.site.previewTitle;
+    showQuickLookButton();
     showActionsButton();
+  }
+
+  function showQuickLookButton() {
+    quickLookButton.hidden = headed === null || !quickLook;
+    quickLookButton.disabled = opening !== null && opening.path === headed?.path;
+    quickLookButton.textContent = words.quickLook.button;
+    quickLookButton.title = ['A', 'D'].includes(headed?.status) ? words.quickLook.openOne : words.quickLook.openBoth;
+  }
+
+  // a binary file has no lines to lay out, so its toggle leaves its room to Quick Look
+  function showToggle() {
+    toggle.hidden = current !== null && (current.view.kind !== 'lines' || (quickLook && current.result.state === 'binary'));
   }
 
   function showActionsButton() {
@@ -294,9 +323,10 @@ export function createDiffView(
     itemTarget = null;
     loading = false;
     choice = null;
+    quickLook = false;
     showChooser();
     showHeader(change);
-    toggle.hidden = false;
+    showToggle();
     commentButton.hidden = true;
     body.replaceChildren(element('div', error ? 'pane-message error' : 'pane-message', text));
     resetLines();
@@ -705,7 +735,7 @@ export function createDiffView(
       revealTarget = itemTarget !== null;
       setCards(cards);
       showHeader(change);
-      toggle.hidden = view.kind !== 'lines';
+      showToggle();
       commentButton.hidden = !commenting;
       proseRoot.scrollTop = 0;
       tableRoot.scrollTop = 0;
@@ -725,7 +755,7 @@ export function createDiffView(
       itemTarget = null;
       setCards(cards);
       showHeader(change);
-      toggle.hidden = view.kind !== 'lines';
+      showToggle();
       commentButton.hidden = !commenting;
       redraw();
     },
@@ -734,6 +764,12 @@ export function createDiffView(
       choice = state;
       choosing = false;
       showChooser();
+    },
+    /** Shows the Quick Look button in the header while `offered`. */
+    setQuickLook(offered) {
+      quickLook = offered;
+      showQuickLookButton();
+      showToggle();
     },
     /** Replaces the shown file's notes, of a set of `count`, and redraws in place as `update` does; does nothing when they are the same. */
     setNotes(fileNotes, count = 0) {

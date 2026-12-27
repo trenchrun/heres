@@ -75,7 +75,7 @@ Renderers, shared by both modes, run in the web view with no dependency:
 | Slides: `.pptx` | each slide's text and images |
 | A site's pages | [the page before and after](#website-previews) |
 | Code | the agent's explanation, the text the software shows, and its settings, with the line diff collapsed: see [Software that isn't a website](#software-that-isnt-a-website) |
-| Anything else, later | both versions side by side in macOS's Quick Look views, written to a temporary folder outside the repository |
+| Documents, decks, spreadsheets, artwork, videos, sounds, 3D models and fonts Heres has no view for | a picture macOS draws of each version, side by side or blended, sounds by their sizes; both versions in a window of macOS's Quick Look views, from copies in a temporary folder outside the repository |
 
 Each version's card summarizes its changes by type, from a pure module per renderer: "3 paragraphs changed in *Chapter 4*", "12 cells changed in *Budget*", "Logo replaced", "Code changed in 3 files".
 
@@ -137,7 +137,7 @@ Each comment carries what the user saw and the most precise source location Here
 | PDF | text, or a page | the quote and the page number |
 | Text the software shows | a string | the string, its file and lines |
 | Screenshot the user drops | a rectangle | the image and the rectangle |
-| Quick Look (later) | nothing | the file |
+| Quick Look | nothing | the file |
 | Whole page or version | nothing | the version and the file |
 
 - The first version takes text and element pins; image rectangles come later. Elements a page's scripts create have no source position, so they send the quote and snippet only.
@@ -217,7 +217,6 @@ Downloading and opening Heres needs neither a terminal nor Homebrew: the release
 
 - The modes' names. Names describing what the user sees (Preview, Source) contradict themselves once tools are mixed; names describing the work survive mixing.
 - Cowork's hooks and tools, in [Agents outside the Claude Code CLI](#agents-outside-the-claude-code-cli). With the plugin uploaded to the claude.ai account, a task in the cloud loads its skill and reaches Heres' tools on the Mac, but runs none of its hooks there. Untested: whether a task that runs on the Mac runs them, and whether `Heres.mcpb` alone serves Cowork's tools.
-- Quick Look: its views are native, beside the web view, so whether they fit the one scroll, and comments on them take the whole file only.
 
 ## Order
 

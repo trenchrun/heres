@@ -20,7 +20,7 @@ public enum BridgeRequest: Sendable, Equatable {
     case importPicture(Data), choosePicture, markPicture(path: String, rect: PictureRect)
     case getBack(GetBackRequest, label: String), undoGetBack(id: String), saveCopy(commit: CommitHash, file: RepoPath?, name: String), revealSaved(id: String)
     case pdf(at: CommitHash?, path: RepoPath), pdfPage(at: CommitHash?, path: RepoPath, page: Int, width: Int)
-    case filePreview(at: CommitHash?, path: RepoPath)
+    case filePreview(at: CommitHash?, path: RepoPath), openQuickLook(old: PreviewSource?, new: PreviewSource?)
 
     /// The largest `setPrefs` params, in bytes once encoded as JSON.
     public static let prefsLimit = 64 << 10
@@ -112,6 +112,13 @@ public enum BridgeRequest: Sendable, Equatable {
         case "filePreview":
             try params.rejectingUnknownKeys(["hash", "path"])
             return .filePreview(at: try params.isPresent("hash") ? params.hash("hash") : nil, path: try params.path("path"))
+        case "openQuickLook":
+            try params.rejectingUnknownKeys(["old", "new"])
+            let old = try params.previewSource("old"), new = try params.previewSource("new")
+            // only the new side can be the working file
+            if let old, old.commit == nil { throw .invalidRequest(field: "old.hash", reason: "is missing") }
+            if old == nil, new == nil { throw .invalidRequest(field: "new", reason: "is missing, and so is old") }
+            return .openQuickLook(old: old, new: new)
         case "entries":
             try params.rejectingUnknownKeys(["hash", "paths"])
             return .git(.entries(at: try params.isPresent("hash") ? params.hash("hash") : nil, paths: try params.paths("paths", limit: entriesPathsLimit)))
@@ -502,6 +509,16 @@ public enum PreviewSide: String, Sendable, CaseIterable {
     case before, after
 }
 
+/// A version of a file to preview: at a commit, or in the working tree when `commit` is nil.
+public struct PreviewSource: Sendable, Equatable {
+    public let commit: CommitHash?, path: RepoPath
+
+    public init(commit: CommitHash?, path: RepoPath) {
+        self.commit = commit
+        self.path = path
+    }
+}
+
 /// The web view a screenshot is taken of: the window's page or a preview side.
 public enum ScreenshotView: String, Sendable {
     case page, before, after
@@ -782,6 +799,13 @@ struct Params {
     func path(_ name: String) throws(GitError) -> RepoPath {
         let raw = try string(name)
         return try Self.naming(field(name)) { () throws(GitError) in try RepoPath(raw) }
+    }
+
+    func previewSource(_ name: String) throws(GitError) -> PreviewSource? {
+        guard isPresent(name) else { return nil }
+        let source = try object(name)
+        try source.rejectingUnknownKeys(["hash", "path"])
+        return PreviewSource(commit: try source.isPresent("hash") ? source.hash("hash") : nil, path: try source.path("path"))
     }
 
     func hashes(_ name: String) throws(GitError) -> [CommitHash] {

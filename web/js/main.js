@@ -15,7 +15,7 @@ import { addsWholeFile, blobIds, classify, uncommittedBlobIds } from './diff-mod
 import { findPatch, parsePatch } from './diff-parse.js';
 import { selectedLines, targetPositions } from './diff-selection.js';
 import { createDiffView } from './diff-view.js';
-import { chooserState, fileKind, offersView, viewTool } from './file-kinds.js';
+import { chooserState, fileKind, offersQuickLook, offersView, viewTool } from './file-kinds.js';
 import { checkedDrafts, draftTips, onlineMain, placeText, reachedFrom, versionPlace } from './draft-status.js';
 import { draftRows, folderPlace } from './drafts.js';
 import { createDraftsView } from './drafts-view.js';
@@ -168,6 +168,7 @@ const MAX_TABLE_SIZE = 4 * 1024 * 1024;
 const MAX_SETTINGS_SIZE = 1024 * 1024;
 const MAX_NOTEBOOK_SIZE = 10 * 1024 * 1024;
 const LINES = { kind: 'lines' };
+const SOUND = { kind: 'lines', quickLook: 'sound' };
 // the kinds shown as documents, by their whole-file patches like code, translations, tables, settings and notebooks, and as images, by their
 // sides' content like workbooks
 const DOCUMENTS = new Set(['markdown', 'text']);
@@ -304,6 +305,7 @@ const diff = createDiffView(document.querySelector('#diff'), {
   onChooseView: chooseView,
   previewOffer: offersPreview,
   onPreview: previewChange,
+  onQuickLook: openQuickLook,
   fileActionsOffer: (change) => offersFileActions(change, state.tools),
   onFileActions: (point) => showFileActions(state.fileLoad?.change ?? null, point),
   onSelectLines: selectLines,
@@ -320,9 +322,11 @@ const scroll = createChangesScroll(document.querySelector('#changes'), {
   loadSection,
   sectionView,
   chooser: (change, result) => chooserState(change, result, state.tools, state.words),
+  quickLookOffer: (change, result) => offersQuickLook(change, result, state.tools),
   onChooseView: chooseView,
   previewOffer: offersPreview,
   onPreview: previewChange,
+  onQuickLook: openQuickLook,
   fileActionsOffer: (change) => offersFileActions(change, state.tools),
   onFileActions: (key, point) => showFileActions((shownChanges() ?? []).find((change) => sectionKey(change) === key) ?? null, point),
   onLayoutChange: (value) => {
@@ -763,7 +767,7 @@ async function loadSection(change) {
 // the view a section's height is estimated by
 function sectionView(change) {
   const kind = viewKind(change, state.tools);
-  if (kind === null) return 'lines';
+  if (kind === null || kind === 'sound') return 'lines';
   return isPreviewed(kind) ? 'image' : (SECTION_VIEWS[kind] ?? 'prose');
 }
 
@@ -802,6 +806,7 @@ async function uncommittedDiff(change, at, kind) {
 // hunks and the fallback line; an image shown by its view compares its sides, and a workbook merges them; other states show as the line diff
 async function viewedDiff(shown, kind, at, rawSize, loadHunks) {
   if (IMAGES.has(kind)) return comparedDiff(shown, kind, at);
+  if (kind === 'sound') return { ...shown, view: offersView(kind, shown.result) ? SOUND : LINES };
   if (isPreviewed(kind)) return previewedDiff(shown, kind, at);
   if (kind === 'spreadsheet') return workbookView(shown, at);
   if (Object.hasOwn(OFFICE_VIEWS, kind)) return officeView(shown, kind, at);
@@ -1199,7 +1204,13 @@ function showToolViews(before) {
 function showFileView() {
   const { fileLoad, diffShown } = state;
   if (fileLoad !== null && viewKind(fileLoad.change, state.tools) !== fileLoad.kind) selectFile(fileLoad.change, fileLoad.parent, true);
-  else if (diffShown !== null) diff.setChooser(chooserState(diffShown.change, diffShown.result, state.tools, state.words));
+  else if (diffShown !== null) showFileTools(diffShown);
+}
+
+// the diff pane's chooser and Quick Look button, as the tools and words are
+function showFileTools({ change, result }) {
+  diff.setChooser(chooserState(change, result, state.tools, state.words));
+  diff.setQuickLook(offersQuickLook(change, result, state.tools));
 }
 
 // the one scroll's sections reload when the tools change their kind's view; else their choosers follow the tools and words
@@ -4010,7 +4021,7 @@ async function selectFile(change, parent, fresh = false) {
     const cards = { notes, count: noteCount(), comments: placed.byFile.get(path) ?? [], older: placed.older.get(path) ?? [], editor: state.editor };
     if (reload) diff.update(shown.change, shown.file, shown.result, cards, shown.view);
     else diff.show(shown.change, shown.file, shown.result, takeLineTarget(at, shown), cards, shown.view);
-    diff.setChooser(chooserState(shown.change, shown.result, state.tools, state.words));
+    showFileTools(shown);
     state.shown = live ? shown : null;
     revealPendingNote();
     revealPendingComment();
@@ -4486,6 +4497,16 @@ async function previewChange(change) {
   } catch (error) {
     state.site.pending = null;
     showNotice(`${TOOL_NAMES.sitePreview} couldn't be turned on: ${error.message}`, { failure: true });
+  }
+}
+
+// Quick Look in a file's header opens its versions in the app's window, as the window compares them
+async function openQuickLook(change) {
+  const { commit: hash, parent, uncommitted } = state.report;
+  try {
+    await bridge.request('openQuickLook', imageSides(change, { hash, parent, uncommitted }));
+  } catch (error) {
+    showNotice(error.message, { failure: true });
   }
 }
 
