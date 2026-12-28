@@ -96,12 +96,18 @@ public enum MediaRepo {
     // a six-sided tag, 30 wide, 20 high and 3 deep, standing up so macOS draws its face
     private static let tag: [Stl.Triangle] = {
         let outline: [(x: Float, z: Float)] = [(0, 10), (7, 0), (23, 0), (30, 10), (23, 20), (7, 20)]
-        let front = outline.map { SIMD3($0.x, 0, $0.z) }, back = outline.map { SIMD3($0.x, 3, $0.z) }
-        let faces = (1..<outline.count - 1).flatMap { [(front[0], front[$0], front[$0 + 1]), (back[0], back[$0 + 1], back[$0])] }
-        let edges = outline.indices.flatMap { at in
-            let next = (at + 1) % outline.count
-            return [(front[at], back[at], back[next]), (front[at], back[next], front[next])]
+        let front: [SIMD3<Float>] = outline.map { SIMD3<Float>($0.x, 0, $0.z) }
+        let back: [SIMD3<Float>] = outline.map { SIMD3<Float>($0.x, 3, $0.z) }
+        var triangles: [Stl.Triangle] = []
+        for at in 1..<outline.count - 1 {
+            triangles.append((front[0], front[at], front[at + 1]))
+            triangles.append((back[0], back[at + 1], back[at]))
         }
-        return faces + edges
+        for at in outline.indices {
+            let next = (at + 1) % outline.count
+            triangles.append((front[at], back[at], back[next]))
+            triangles.append((front[at], back[next], front[next]))
+        }
+        return triangles
     }()
 }
