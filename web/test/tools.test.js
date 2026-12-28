@@ -71,8 +71,8 @@ test('parseModeReply reads the fixture\'s Product reply', () => {
     choices: { changes: 'whatChanged', details: 'timelineCard', history: 'timeline', words: 'plainWords' },
     on: new Set([
       'cloudSend', 'draftStatus', 'drafts', 'getBack', 'getLatest', 'imageCompare', 'keptVersions', 'notebookView', 'notes', 'onlineDrafts', 'pdfView',
-      'plainReplies', 'plainStatus', 'readingView', 'renderedMarkdown', 'reviews', 'saveCopy', 'screenshots', 'settingsView', 'shownText', 'sitePictures',
-      'sitePreview', 'slidesView', 'spreadsheetView', 'startPreview', 'svgCompare', 'tableView', 'taskCommits', 'translationsView', 'unsaved',
+      'plainReplies', 'plainStatus', 'quickLook', 'readingView', 'renderedMarkdown', 'reviews', 'saveCopy', 'screenshots', 'settingsView', 'shownText',
+      'sitePictures', 'sitePreview', 'slidesView', 'spreadsheetView', 'startPreview', 'svgCompare', 'tableView', 'taskCommits', 'translationsView', 'unsaved',
       'versionNotes', 'wordView',
     ]),
     error: null,

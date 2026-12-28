@@ -500,6 +500,7 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay, connectD
     if (kind === 'revealInFinder') globalThis.heres.lastRevealed = params.path;
     if (kind === 'showWorktree') globalThis.heres.lastShownWorktree = structuredClone(params);
     if (kind === 'contextMenu') globalThis.heres.lastMenu = structuredClone(params);
+    if (kind === 'openQuickLook') globalThis.heres.lastQuickLook = structuredClone(params);
     // ?menu=<id> chooses that item of each menu, as a click on it would: only when the menu holds it enabled
     if (kind === 'contextMenu') {
       const item = params.items.find((candidate) => candidate.id === menuChoice && candidate.enabled !== false);
@@ -508,6 +509,7 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay, connectD
     if (kind === 'link') return { ok: true, data: { url: mockLink(set, params) } };
     const answered = [
       'setPrefs', 'copyText', 'setSelection', 'sendSelection', 'setReview', 'sendReview', 'sendToCloud', 'openCloudSession', 'showWorktree', 'revealInFinder',
+      'openQuickLook',
     ];
     if (answered.includes(kind) || kind === 'openFolder' || kind === 'closeSetup' || kind === 'checkForUpdates') return { ok: true, data: {} };
     replies ??= loadReplies(location, set, fetch);

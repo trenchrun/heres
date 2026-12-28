@@ -67,6 +67,7 @@
             "pdfView",
             "plainReplies",
             "plainStatus",
+            "quickLook",
             "readingView",
             "renderedMarkdown",
             "reviews",
@@ -220,6 +221,11 @@
                     {
                       "customized" : false,
                       "id" : "translationsView",
+                      "on" : false
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "quickLook",
                       "on" : false
                     },
                     {
@@ -500,6 +506,11 @@
                     {
                       "customized" : false,
                       "id" : "translationsView",
+                      "on" : true
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "quickLook",
                       "on" : true
                     },
                     {

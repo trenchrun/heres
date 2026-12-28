@@ -204,6 +204,57 @@ test('code files name one by its whole name and count two or more', () => {
   );
 });
 
+test('RTF, old Word, OpenDocument and Pages files are named among documents, their decks among presentations and their sheets among tables', () => {
+  assert.deepEqual(
+    [
+      summary([change('launch/brief.rtf'), change('notes.md')]),
+      summary([change('a.pages', 'A'), change('b.odt', 'A'), change('c.doc', 'A')]),
+      summary([change('sales/pitch.key'), change('sales/review.pptx')]),
+      summary([change('a.numbers'), change('b.csv'), change('c.xls')]),
+    ],
+    ['brief and notes changed', 'a and 2 other documents added', 'pitch and review changed', 'a and 2 other tables changed'],
+  );
+});
+
+test('artwork counts among images, replaced when one is modified alone', () => {
+  assert.deepEqual(
+    [summary([change('art/badge.psd')]), summary([change('art/badge.psd', 'A')]), summary([change('art/badge.psd'), change('images/cover.png')])],
+    ['badge replaced', 'badge added', '2 images changed'],
+  );
+});
+
+test('videos and sounds each name one without its extension and count two or more', () => {
+  assert.deepEqual(
+    [
+      summary([change('ads/spring.mp4')]),
+      summary([change('ads/spring.mp4', 'A'), change('ads/summer.mov', 'A')]),
+      summary([change('a.mp4', 'A'), change('b.mov'), change('c.m4v', 'D')]),
+      summary([change('sound/jingle.wav')]),
+      summary([change('a.mp3', 'D'), change('b.flac', 'D')]),
+      summary([change('a.mp3', 'A'), change('b.flac'), change('c.wav')]),
+    ],
+    ['spring changed', '2 videos added', '3 videos changed', 'jingle changed', '2 sounds removed', '3 sounds changed'],
+  );
+});
+
+test('3D models and fonts are other files, named with their extensions', () => {
+  assert.deepEqual(
+    [
+      summary([change('print/tag.stl', 'D')]),
+      summary([change('print/tag.stl'), change('fonts/serif.ttf')]),
+      summary([change('notes.txt'), change('print/tag.stl'), change('build.sh')]),
+    ],
+    ['tag.stl removed', '2 files changed', 'notes changed and 2 other files changed'],
+  );
+});
+
+test('videos follow images, then sounds, before code files and other files', () => {
+  assert.equal(
+    summary([change('e.stl'), change('d.js'), change('c.wav'), change('b.mp4'), change('a.psd')]),
+    'a replaced, b changed, c changed, d.js changed and e.stl changed',
+  );
+});
+
 test('groups go documents, presentations, tables, notebooks, settings files, translation files, images, code files, then other files', () => {
   assert.equal(
     summary([
@@ -253,6 +304,10 @@ test('the app set\'s Refactor the price calculation changes two code files', () 
   assert.equal(summary(commitChanges('app', 'Refactor the price calculation')), '2 code files changed');
 });
 
+test('the media set\'s Add the launch material summarizes its two documents, two pieces of artwork, one sound and one 3D model', () => {
+  assert.equal(summary(commitChanges('media', 'Add the launch material')), 'brief and terms added, 2 images added, jingle added and tag.stl added');
+});
+
 test('both vocabularies give the same summary', () => {
   const data = ['a.csv', 'b.xlsx', 'c.csv', 'd.ipynb', 'e.ipynb', 'f.ipynb', 'g.json', 'h.yml', 'i.yaml'].map((path) => change(path));
   const office = ['a.docx', 'b.pdf', 'c.pptx', 'd.pptx', 'e.pptm'].map((path) => change(path));
@@ -260,7 +315,8 @@ test('both vocabularies give the same summary', () => {
   const recordedSets = [book, commitChanges('data', 'Start the data folder'), commitChanges('office', 'Start the office files')];
   const app = [commitChanges('app', 'Rename the quote button'), commitChanges('app', 'Friendlier renewal reminder')];
   const code = ['a.strings', 'b.xcstrings', 'c.strings', 'd.swift', 'e.kt'].map((path) => change(path));
-  for (const changes of [...recordedSets, ...app, data, office, code, [change('a.md'), change('b.png'), change('c.sh'), change('d.sh')], []]) {
+  const media = ['a.mp4', 'b.mov', 'c.wav', 'd.mp3', 'e.caf', 'f.psd'].map((path) => change(path));
+  for (const changes of [...recordedSets, ...app, data, office, code, media, [change('a.md'), change('b.png'), change('c.sh'), change('d.sh')], []]) {
     assert.equal(changesSummary(changes, WORDS.plainWords), changesSummary(changes, WORDS.gitTerms));
   }
 });

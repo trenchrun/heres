@@ -158,6 +158,7 @@ test('modeRows gives Engineering a heading per region, a choice row per choice r
     ['fileViews', 'switch', 'slidesView', false],
     ['fileViews', 'switch', 'shownText', false],
     ['fileViews', 'switch', 'translationsView', false],
+    ['fileViews', 'switch', 'quickLook', false],
     ['fileViews', 'switch', 'sitePreview', false],
     ['fileViews', 'switch', 'sitePictures', false],
     ['workingState', 'switch', 'uncommitted', true],
@@ -249,6 +250,10 @@ test('modeRows heads File views after Changes and describes its switches', () =>
     ['Slides view', "PowerPoint decks as each slide's text, tables and pictures, with changes marked."],
     ['Shown text', 'Code files as the text people see in them, such as messages, labels and buttons, with changes marked.'],
     ['Translations view', 'Translation files as their texts beside their keys, with changes marked.'],
+    [
+      'Quick Look',
+      'Documents, artwork, video and other files Heres has no view for, as the pictures macOS draws of them, side by side or blended.',
+    ],
     ['Website preview', "A site's pages before and after what's selected, or live from its server while it runs, in place of the changes."],
     [
       'Version pictures',

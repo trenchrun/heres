@@ -856,6 +856,92 @@ import RepoBuilder
         #expect(working == committed)
     }
 
+    @Test func copyFileWritesTheExactBytesOfAFileAtACommitAndOfTheWorkingFileLeavingTheIndexUntouched() async throws {
+        let builder = try RepoBuilder(), copies = try CopyFolder()
+        defer { try? builder.remove(); copies.remove() }
+        let path = try RepoPath("médias/été 夏.psd"), bytes = Data([0x38, 0x00, 0x0D, 0x0A, 0xFF, 0x00])
+        try builder.write(path.value, bytes: bytes)
+        let commit = try CommitHash(builder.commit("Add the artwork"))
+        try builder.write(path.value, bytes: bytes + [0x00, 0x01])
+        let index = builder.root.appendingPathComponent(".git/index")
+        let before = try fileState(index)
+        let client = try await GitClient.open(builder.root, runner: makeRunner(home: builder.directory))
+
+        let committed = try await client.copyFile(at: commit, path: path, limit: 100, to: copies.file("committed"))
+        let working = try await client.copyFile(at: nil, path: path, limit: 100, to: copies.file("working"))
+
+        #expect(committed == .copied(size: 6) && working == .copied(size: 8))
+        #expect(try Data(contentsOf: copies.file("committed")) == bytes)
+        #expect(try Data(contentsOf: copies.file("working")) == bytes + [0x00, 0x01])
+        #expect(try fileState(index) == before)
+        #expect(!FileManager.default.fileExists(atPath: index.path + ".lock"))
+    }
+
+    @Test func copyFileOfAMissingPathASymlinkOrASubmoduleGivesItsStateAndWritesNothing() async throws {
+        let (builder, commit) = try contentRepo(), copies = try CopyFolder()
+        defer { try? builder.remove(); copies.remove() }
+        try builder.symlink("linked", to: "images")
+        let client = try await GitClient.open(builder.root, runner: makeRunner(home: builder.directory))
+
+        let committed = try await ["images/missing.png", "link.png", "vendor"].asyncMap {
+            try await client.copyFile(at: commit, path: RepoPath($0), limit: 100, to: copies.file("copy"))
+        }
+        let working = try await ["images/missing.png", "link.png", "linked/cover.png", "vendor"].asyncMap {
+            try await client.copyFile(at: nil, path: RepoPath($0), limit: 100, to: copies.file("copy"))
+        }
+
+        #expect(committed == [.absent, .notRegular, .notRegular])
+        #expect(working == [.absent, .absent, .absent, .absent])
+        #expect(try copies.names() == [])
+    }
+
+    @Test func copyFileOverTheLimitIsTooLargeWithItsSizeAndWritesNothingAndAtTheLimitIsCopied() async throws {
+        let (builder, commit) = try contentRepo(), copies = try CopyFolder()
+        defer { try? builder.remove(); copies.remove() }
+        let client = try await GitClient.open(builder.root, runner: makeRunner(home: builder.directory))
+        let path = try RepoPath("images/cover.png")
+
+        for version in [commit, nil] {
+            #expect(try await client.copyFile(at: version, path: path, limit: 5, to: copies.file("copy")) == .tooLarge(size: 6))
+        }
+        #expect(try copies.names() == [])
+        for (name, version) in [("committed", commit), ("working", nil)] {
+            #expect(try await client.copyFile(at: version, path: path, limit: 6, to: copies.file(name)) == .copied(size: 6))
+        }
+    }
+
+    @Test func aLockedWorkingFilesCopyCanBeDeletedAndTheFileStaysLocked() async throws {
+        let (builder, _) = try contentRepo(), copies = try CopyFolder()
+        let file = builder.root.appendingPathComponent("images/cover.png").path
+        defer {
+            try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: file)
+            try? builder.remove()
+            copies.remove()
+        }
+        let client = try await GitClient.open(builder.root, runner: makeRunner(home: builder.directory))
+        try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: file)
+
+        let copied = try await client.copyFile(at: nil, path: RepoPath("images/cover.png"), limit: 100, to: copies.file("copy"))
+
+        #expect(copied == .copied(size: 6))
+        #expect(throws: Never.self) { try FileManager.default.removeItem(at: copies.file("copy")) }
+        #expect(try FileManager.default.attributesOfItem(atPath: file)[.immutable] as? Bool == true)
+    }
+
+    @Test func copyFileThatCantBeWrittenFailsNamingTheFile() async throws {
+        let (builder, commit) = try contentRepo(), copies = try CopyFolder()
+        defer { try? builder.remove(); copies.remove() }
+        let client = try await GitClient.open(builder.root, runner: makeRunner(home: builder.directory))
+        let file = copies.file("missing/copy")
+
+        for version in [commit, nil] {
+            await #expect { try await client.copyFile(at: version, path: RepoPath("images/cover.png"), limit: 100, to: file) } throws: {
+                guard case .failed(_, let message)? = $0 as? GitError else { return false }
+                return message.contains(file.path)
+            }
+        }
+    }
+
     @Test func entriesAtACommitListThePathsThatExistInTreeOrderWithTheirModeTypeIdAndSize() async throws {
         let (builder, commit) = try siteRepo()
         defer { try? builder.remove() }
@@ -1271,6 +1357,16 @@ private func contentRepo() throws -> (RepoBuilder, commit: CommitHash) {
         try? builder.remove()
         throw error
     }
+}
+
+private struct CopyFolder {
+    let url = FileManager.default.temporaryDirectory.appendingPathComponent("heres-copies-\(UUID().uuidString)", isDirectory: true)
+
+    init() throws { try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false) }
+
+    func file(_ name: String) -> URL { url.appendingPathComponent(name, isDirectory: false) }
+    func names() throws -> [String] { try FileManager.default.contentsOfDirectory(atPath: url.path) }
+    func remove() { try? FileManager.default.removeItem(at: url) }
 }
 
 private func siteRepo() throws -> (RepoBuilder, commit: CommitHash) {

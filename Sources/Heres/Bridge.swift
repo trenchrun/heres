@@ -1,4 +1,5 @@
 import AppKit
+import FilePreviews
 import GitCore
 import PDFPages
 import UniformTypeIdentifiers
@@ -30,6 +31,8 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     weak var servers: ServerFinder?
     private let client: GitClient
     private let pdfs: PDFReader
+    private let previews: FilePreviewReader
+    private let previewCopies: PreviewCopies
     private let selections: SelectionStore
     private let agentStatus: AgentStatusStore
     private let modes: ModeStore
@@ -54,6 +57,9 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     private var filesChangedAt: ContinuousClock.Instant?
     private var undoEntry: (id: String, undo: UndoGetBack)?
     private var savedFiles: [String: URL] = [:]
+    // each file's Quick Look window, with the number of the press whose versions it shows
+    private var quickLooks: [RepoPath: (press: Int, window: QuickLookWindowController)] = [:]
+    private var quickLookPresses = 0
     // how often the page's servers were stopped together, which ends a start that still asks
     private var serverStops = 0
     /// The page's count of unsent comments, as its latest `setReview` or `sendReview` gave it.
@@ -73,6 +79,8 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         self.sitePicturesFolder = sitePicturesFolder
         self.client = client
         self.pdfs = PDFReader(client: client)
+        self.previewCopies = PreviewCopies(folder: PreviewCopies.processFolder)
+        self.previews = FilePreviewReader(client: client, copies: previewCopies)
         self.selections = selections
         self.agentStatus = agentStatus
         self.modes = modes
@@ -190,6 +198,8 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         Screenshots.delete(screenshots.takeAll())
         undoEntry = nil
         savedFiles = [:]
+        // each window takes itself out as it closes
+        for (_, window) in quickLooks.values { window.close() }
         pictureTake?.cancel()
         pictureHold.drop()
     }
@@ -210,6 +220,10 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             return await BridgeReply.run(gitRequest, on: client)
         case .pdf, .pdfPage:
             return await pdfs.reply(to: request)
+        case .filePreview:
+            return await previews.reply(to: request)
+        case .openQuickLook(let old, let new):
+            return await openQuickLook(old: old, new: new)
         case .action(let action):
             let perform = { () async -> BridgeReply in
                 do throws(GitError) {
@@ -476,6 +490,86 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         keeper.actionStarted(worktree: worktree)
         defer { keeper.actionEnded(worktree: worktree) }
         return await action()
+    }
+
+    // copies both versions, then shows them in the file's window, in place of an earlier press's; a side that can't be copied opens none
+    private func openQuickLook(old: PreviewSource?, new: PreviewSource?) async -> BridgeReply {
+        guard !isClosed else { return Self.windowClosed }
+        guard let path = (new ?? old)?.path else { return BridgeReply(.invalidRequest(field: "new", reason: "is missing, and so is old")) }
+        quickLookPresses += 1
+        let press = quickLookPresses
+        var panes: [QuickLookPane] = []
+        for (source, label) in [(old, new == nil ? "Removed" : "Before"), (new, old == nil ? "Added" : "After")] {
+            guard let source else { continue }
+            do throws(QuickLookFailure) {
+                panes.append(try await quickLookPane(source, label: label))
+            } catch {
+                deleteCopies(panes.map(\.copy))
+                return error.reply
+            }
+        }
+        guard !isClosed else {
+            deleteCopies(panes.map(\.copy))
+            return Self.windowClosed
+        }
+        if let shown = quickLooks[path] {
+            // a later press's versions stay
+            guard shown.press < press else {
+                deleteCopies(panes.map(\.copy))
+                return .success([:])
+            }
+            deleteCopies(shown.window.replace(panes))
+            quickLooks[path] = (press, shown.window)
+            shown.window.showWindow(nil)
+            return .success([:])
+        }
+        let window = QuickLookWindowController(name: Self.fileName(path), panes: panes) { [weak self] copies in
+            self?.quickLooks[path] = nil
+            self?.deleteCopies(copies)
+        }
+        quickLooks[path] = (press, window)
+        window.showWindow(nil)
+        return .success([:])
+    }
+
+    // copies a version for a Quick Look window, keeping no copy when it fails
+    private func quickLookPane(_ source: PreviewSource, label: String) async throws(QuickLookFailure) -> QuickLookPane {
+        // macOS goes by the extension, so the copy keeps the file's own name
+        let name = Self.fileName(source.path), copy: URL
+        do {
+            copy = try previewCopies.make(name: name)
+        } catch {
+            throw .unavailable("Could not make a folder for a copy of “\(name)”: \(error.localizedDescription)")
+        }
+        let failure: QuickLookFailure
+        do throws(GitError) {
+            switch try await client.copyFile(at: source.commit, path: source.path, limit: BridgeRequest.previewFileLimit, to: copy) {
+            case .copied(let size): return QuickLookPane(label: label, copy: copy, size: size)
+            case .absent: failure = .unavailable("“\(name)” isn't there any more.")
+            case .tooLarge: failure = .unavailable("“\(name)” is over 100 MiB, too large for Quick Look.")
+            case .notRegular: failure = .unavailable("“\(name)” isn't a regular file.")
+            }
+        } catch {
+            failure = QuickLookFailure(reply: BridgeReply(error))
+        }
+        previewCopies.delete(copy)
+        throw failure
+    }
+
+    private struct QuickLookFailure: Error {
+        let reply: BridgeReply
+
+        static func unavailable(_ message: String) -> QuickLookFailure {
+            QuickLookFailure(reply: .failure(code: "previewUnavailable", message: message))
+        }
+    }
+
+    private func deleteCopies(_ copies: [URL]) {
+        for copy in copies { previewCopies.delete(copy) }
+    }
+
+    private static func fileName(_ path: RepoPath) -> String {
+        path.value.split(separator: "/").last.map(String.init) ?? path.value
     }
 
     private static let windowClosed = BridgeReply.failure(code: "windowClosed", message: "The window was closed.")
