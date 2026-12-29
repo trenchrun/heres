@@ -1,5 +1,7 @@
 /** The worktree overview popover under the toolbar's worktree button: a row per worktree with its numbers, notes and actions. */
 
+import { WORDS, fill } from './words.js';
+
 const COPIED_MS = 1500;
 const GAP = 4;
 const MARGIN = 8;
@@ -9,6 +11,9 @@ export function createWorktreesView(root, button, handlers = {}) {
   const { onOpen = () => {}, onSwitch, onReview, onRemove, onCopy, onRetry = () => {}, onContextMenu = () => {} } = handlers;
   root.classList.add('worktrees');
   root.tabIndex = -1;
+  let words = WORDS.gitTerms;
+  // what the popover shows: 'loading', the rows' content or a failed load's { error }, for a change of words
+  let showing = null;
   let shown = null;
   let busy = false;
 
@@ -70,7 +75,7 @@ export function createWorktreesView(root, button, handlers = {}) {
     (same ?? root).focus();
   }
 
-  function rowNode(row) {
+  function rowNode(row, { reviewWork, removeWorktree }) {
     const item = element('li', row.current ? 'worktrees-row current' : 'worktrees-row');
     const main = control('button', 'worktrees-switch', ['switch', row.path]);
     main.title = row.path;
@@ -100,20 +105,21 @@ export function createWorktreesView(root, button, handlers = {}) {
       onContextMenu({ path: row.path, x: event.clientX, y: event.clientY });
     });
     item.append(main);
-    if (!row.reviewable && row.remove === null && row.hints.length === 0) return item;
+    const reviewable = row.reviewable && reviewWork;
+    const removal = removeWorktree ? row.remove : null;
+    if (!reviewable && removal === null && row.hints.length === 0) return item;
 
     const actions = element('div', 'worktrees-actions');
-    if (row.reviewable) {
+    if (reviewable) {
       const review = control('button', 'worktrees-action', ['review', row.path], 'Review');
-      review.title = "Show this worktree's work since the base: its changes from the merge base to its working tree";
+      review.title = words.worktrees.review;
       review.addEventListener('click', () => run(() => onReview(row.path)));
       actions.append(review);
     }
-    if (row.remove !== null) {
+    if (removal !== null) {
       const remove = control('button', 'worktrees-action', ['remove', row.path], 'Remove');
-      remove.disabled = !row.remove.enabled;
-      const purpose = row.remove.missing ? "Remove this worktree's record; its folder is gone" : "Delete this worktree's folder and its record";
-      remove.title = row.remove.reason ?? purpose;
+      remove.disabled = !removal.enabled;
+      remove.title = removal.reason ?? (removal.missing ? words.worktrees.removeMissing : words.worktrees.remove);
       remove.addEventListener('click', () => onRemove(row));
       actions.append(remove);
     }
@@ -136,15 +142,17 @@ export function createWorktreesView(root, button, handlers = {}) {
     /** Shows that the overview loads, unless rows already show: a refresh keeps them until its reply replaces them. */
     showLoading() {
       if (shown !== null) return;
-      replace(element('div', 'worktrees-message', 'Loading worktrees…'));
+      showing = 'loading';
+      replace(element('div', 'worktrees-message', words.worktrees.loading));
     },
-    /** Shows the header and a row per worktree. */
-    show({ header, rows }) {
-      const key = JSON.stringify({ header, rows });
+    /** Shows the header and a row per worktree, with Review while `reviewWork` and Remove while `removeWorktree`. */
+    show({ header, rows, reviewWork = true, removeWorktree = true }) {
+      const key = JSON.stringify({ header, rows, reviewWork, removeWorktree });
       if (key === shown) return;
       shown = key;
+      showing = { header, rows, reviewWork, removeWorktree };
       const list = element('ul', 'worktrees-rows');
-      list.append(...rows.map(rowNode));
+      list.append(...rows.map((row) => rowNode(row, { reviewWork, removeWorktree })));
       replace(element('div', 'worktrees-header', header), list);
     },
     /** Shows the header and rows in place of rows already shown, as after an agent status change; a loading or failed popover stays as it is. */
@@ -154,11 +162,20 @@ export function createWorktreesView(root, button, handlers = {}) {
     /** Shows a failed load's message with Retry, in place of any rows. */
     showError(message) {
       shown = null;
+      showing = { error: message };
       const failure = element('div', 'worktrees-message error');
       const retry = control('button', 'worktrees-action', ['retry'], 'Retry');
       retry.addEventListener('click', onRetry);
-      failure.append(element('pre', 'worktrees-failure', `The worktrees couldn't be read: ${message}`), retry);
+      failure.append(element('pre', 'worktrees-failure', fill(words.worktrees.failed, { error: message })), retry);
       replace(failure);
+    },
+    /** Redraws what the popover shows in the window's words; rows keep their texts until the next `show` or `redraw`. */
+    setWords(next) {
+      words = next;
+      shown = null;
+      if (showing === 'loading') this.showLoading();
+      else if (showing?.error !== undefined) this.showError(showing.error);
+      else if (showing !== null) this.show(showing);
     },
   };
 }

@@ -236,6 +236,10 @@ struct StateFolder {
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         try encoder.encode(SelectionSnapshot(windows: windows)).write(to: file, options: .atomic)
     }
+
+    func writeModes(_ json: String) throws {
+        try Data(json.utf8).write(to: ModeSettings.fileURL(besides: file), options: .atomic)
+    }
 }
 
 func withStateFolder(_ body: (StateFolder) async throws -> Void) async throws {

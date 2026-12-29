@@ -3,11 +3,12 @@ import GitCore
 
 /// Owns one repository's window: a page per worktree it has shown, one shown at a time.
 @MainActor
-final class RepoWindowController: NSWindowController, NSWindowDelegate {
+final class RepoWindowController: NSWindowController, NSWindowDelegate, NSMenuItemValidation {
     /// The repository: its common dir as a key.
     let key: RepoKey
     private let selections: SelectionStore
     private let agentStatus: AgentStatusStore
+    private let modes: ModeStore
     private let onClose: @MainActor (RepoKey) -> Void
     private let fallbackName: String
     private let content: NSView
@@ -16,12 +17,15 @@ final class RepoWindowController: NSWindowController, NSWindowDelegate {
     private var worktrees: [Worktree] = []
 
     /// Builds the window showing the client's worktree; `onClose` runs once it closes.
-    init(client: GitClient, selections: SelectionStore, agentStatus: AgentStatusStore, onClose: @escaping @MainActor (RepoKey) -> Void) {
+    init(
+        client: GitClient, selections: SelectionStore, agentStatus: AgentStatusStore, modes: ModeStore, onClose: @escaping @MainActor (RepoKey) -> Void
+    ) {
         key = RepoKey(root: client.repo.commonDir)
         fallbackName = client.repo.name
         shownKey = RepoKey(root: client.repo.root)
         self.selections = selections
         self.agentStatus = agentStatus
+        self.modes = modes
         self.onClose = onClose
 
         let frame = NSRect(x: 0, y: 0, width: 1200, height: 800)
@@ -66,6 +70,11 @@ final class RepoWindowController: NSWindowController, NSWindowDelegate {
         pages.values.filter { $0.unsentComments > 0 }.map { (name(of: $0), $0.unsentComments) }.sorted { $0.name < $1.name }
     }
 
+    /// The tools of the repository's mode.
+    var tools: ResolvedTools {
+        modes.tools(forRepository: key)
+    }
+
     /// The page of a worktree the window holds, shown or hidden.
     func page(for worktree: RepoKey) -> WorktreePage? {
         pages[worktree]
@@ -82,7 +91,7 @@ final class RepoWindowController: NSWindowController, NSWindowDelegate {
         shownKey = worktree
         page.webView.isHidden = false
         window?.makeFirstResponder(page.webView)
-        startWatching(page, subject: "worktree")
+        startWatching(page, title: .refreshOffWorktree)
         setSubtitle()
         if window?.isKeyWindow == true { selections.focus(worktree) }
         if existing != nil { page.send(.shown) }
@@ -102,12 +111,42 @@ final class RepoWindowController: NSWindowController, NSWindowDelegate {
             window?.orderFront(nil)
         }
         readWorktrees()
-        startWatching(shown, subject: "repository")
+        startWatching(shown, title: .refreshOffRepository)
     }
 
     /// Tells every page, shown or hidden, that the repository's agent statuses changed.
     func agentStatusChanged() {
         for page in pages.values { page.send(.agentStatus) }
+    }
+
+    /// Tells every page, shown or hidden, that the modes changed.
+    func modeChanged() {
+        for page in pages.values { page.send(.modeChanged) }
+    }
+
+    /// Gives the repository the mode a View ▸ Mode item stands for.
+    @objc func chooseMode(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String, let mode = Mode(rawValue: raw) else { return }
+        do throws(GitError) {
+            try modes.setRepositoryMode(mode, forRepository: key)
+        } catch {
+            guard let window, case .failure(_, let message) = BridgeReply(error) else { return }
+            let alert = NSAlert()
+            alert.alertStyle = .warning
+            alert.messageText = AppWords.text(.modeFailed, tools)
+            alert.informativeText = message
+            alert.beginSheetModal(for: window)
+        }
+    }
+
+    /// Checks the repository's mode in View ▸ Mode, and disables the items of tools that aren't active.
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        if menuItem.action == #selector(chooseMode(_:)) {
+            menuItem.state = menuItem.representedObject as? String == modes.mode(ofRepository: key).mode.rawValue ? .on : .off
+            return true
+        }
+        guard let action = menuItem.action, let tool = MainMenu.tool(for: action) else { return true }
+        return tools.isActive(tool)
     }
 
     @objc func refreshRepo(_ sender: Any?) {
@@ -140,6 +179,10 @@ final class RepoWindowController: NSWindowController, NSWindowDelegate {
 
     @objc func pullBranch(_ sender: Any?) {
         shown.send(.pull)
+    }
+
+    @objc func getLatest(_ sender: Any?) {
+        shown.send(.getLatest)
     }
 
     @objc func switchBranch(_ sender: Any?) {
@@ -208,7 +251,7 @@ final class RepoWindowController: NSWindowController, NSWindowDelegate {
     @discardableResult
     private func addPage(_ client: GitClient, fetchOnOpen: Bool) -> WorktreePage {
         let page = WorktreePage(
-            client: client, selections: selections, agentStatus: agentStatus, fetchOnOpen: fetchOnOpen,
+            client: client, selections: selections, agentStatus: agentStatus, modes: modes, fetchOnOpen: fetchOnOpen,
             onRefsChange: { [weak self] in self?.readWorktrees() },
             showWorktree: { [weak self] path, open in
                 await self?.showWorktree(at: path, open: open) ?? .failure(code: "windowClosed", message: "The window was closed.")
@@ -263,10 +306,10 @@ final class RepoWindowController: NSWindowController, NSWindowDelegate {
         }
     }
 
-    private func startWatching(_ page: WorktreePage, subject: String) {
+    private func startWatching(_ page: WorktreePage, title: AppText) {
         guard !page.startWatching(), let window else { return }
         let alert = NSAlert()
-        alert.messageText = "Automatic refresh is off for this \(subject)."
+        alert.messageText = AppWords.text(title, tools)
         alert.informativeText = "FSEvents couldn't watch \(ListFormatter.localizedString(byJoining: page.watchedFolders)). Refresh with ⌘R."
         alert.beginSheetModal(for: window)
     }

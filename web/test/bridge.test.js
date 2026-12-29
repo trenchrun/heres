@@ -4,10 +4,12 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { createBridge, latest } from '../js/bridge.js';
 import { parseLog } from '../js/parse.js';
+import { parseClaudeStatus, parseSetupReply } from '../js/setup-model.js';
 import { loadFixtures, recorded, recordedDiff } from './helpers.js';
 
 const page = new URL('../index.html', import.meta.url);
 const settingsPage = new URL('../settings.html', import.meta.url);
+const setupPage = new URL('../setup.html', import.meta.url);
 const scripted = loadFixtures();
 const edited = loadFixtures('scripted-edited');
 const defaultSettings = recorded(loadFixtures('settings'), 'settings');
@@ -60,7 +62,11 @@ function deferred() {
 const settled = () => new Promise((done) => setImmediate(done));
 
 function settingsBridge(search = '?mock') {
-  return createBridge(new URL(search, settingsPage), { fetch: readWebFile });
+  return createBridge(new URL(search, settingsPage), { fetch: readWebFile, connectDelay: 0 });
+}
+
+function setupBridge(search = '?mock') {
+  return createBridge(new URL(search, setupPage), { fetch: readWebFile, connectDelay: 0 });
 }
 
 function withSettings(settings) {
@@ -237,6 +243,98 @@ test('mock takeAutoFetch says to fetch once with ?autoFetch', async () => {
   const replies = [await bridge.request('takeAutoFetch'), await bridge.request('takeAutoFetch')];
 
   assert.deepEqual(replies, [{ fetch: true }, { fetch: false }]);
+});
+
+const modes = loadFixtures('modes');
+
+test('mock mode answers the modes fixture\'s Engineering reply without mode', async () => {
+  assert.deepEqual(await mockBridge().request('mode'), recorded(modes, 'mode', { mode: 'engineering' }));
+});
+
+test('mock mode answers the fixture\'s reply for mode=engineering and mode=product', async () => {
+  const replies = await Promise.all(['engineering', 'product'].map((mode) => mockBridge(`?mock&mode=${mode}`).request('mode')));
+
+  assert.deepEqual(replies, [recorded(modes, 'mode', { mode: 'engineering' }), recorded(modes, 'mode', { mode: 'product' })]);
+});
+
+test('mock off removes the switches it names from the mode\'s reply', async () => {
+  const reply = await mockBridge('?mock&mode=product&off=notes,plainStatus').request('mode');
+
+  assert.deepEqual(reply, { ...recorded(modes, 'mode', { mode: 'product' }), on: ['drafts', 'getBack', 'getLatest', 'plainReplies', 'reviews', 'saveCopy', 'taskCommits', 'unsaved'] });
+});
+
+test('mock mode fails with invalidRequest for a mode other than engineering or product', async () => {
+  await assert.rejects(mockBridge('?mock&mode=design').request('mode'), {
+    code: 'invalidRequest',
+    message: 'Invalid mode: expected engineering or product.',
+  });
+});
+
+test('mock off fails with invalidRequest naming a switch the mode doesn\'t have on', async () => {
+  await assert.rejects(mockBridge('?mock&mode=product&off=notes,ranges').request('mode'), {
+    code: 'invalidRequest',
+    message: 'Invalid off: "ranges" isn\'t a switch that\'s on in product mode.',
+  });
+});
+
+test('mock on turns on the switches it names in the mode\'s reply', async () => {
+  const reply = await mockBridge('?mock&mode=product&on=worktrees,status').request('mode');
+
+  assert.deepEqual(reply.on.toSorted(), [
+    'drafts', 'getBack', 'getLatest', 'notes', 'plainReplies', 'plainStatus', 'reviews', 'saveCopy', 'status', 'taskCommits', 'unsaved', 'worktrees',
+  ]);
+});
+
+test('mock on chooses the choice tools it names in their regions', async () => {
+  const reply = await mockBridge('?mock&on=timeline,timelineCard,unsaved').request('mode');
+
+  assert.deepEqual([reply.choices, reply.on.includes('unsaved')], [
+    { words: 'gitTerms', history: 'timeline', details: 'timelineCard', changes: 'lineDiff' },
+    true,
+  ]);
+});
+
+test('mock on applies after off', async () => {
+  const reply = await mockBridge('?mock&mode=product&off=notes,plainStatus&on=notes').request('mode');
+
+  assert.deepEqual(reply.on.toSorted(), ['drafts', 'getBack', 'getLatest', 'notes', 'plainReplies', 'reviews', 'saveCopy', 'taskCommits', 'unsaved']);
+});
+
+for (const id of ['filmstrip', 'history']) {
+  test(`mock on fails with invalidRequest naming ${id}, which isn't a tool`, async () => {
+    await assert.rejects(mockBridge(`?mock&on=timeline,${id}`).request('mode'), {
+      code: 'invalidRequest',
+      message: `Invalid on: "${id}" isn't a tool.`,
+    });
+  });
+}
+
+test('mock turnOnTool answers {}, then sends modeChanged with the tool on in the mode\'s reply', async () => {
+  const bridge = mockBridge('?mock&mode=product&off=notes');
+  const changed = nextEvent(bridge, 'modeChanged');
+
+  const reply = await bridge.request('turnOnTool', { tool: 'ranges' });
+  await changed;
+
+  assert.deepEqual([reply, (await bridge.request('mode')).on.toSorted()], [
+    {},
+    ['drafts', 'getBack', 'getLatest', 'plainReplies', 'plainStatus', 'ranges', 'reviews', 'saveCopy', 'taskCommits', 'unsaved'],
+  ]);
+});
+
+test('mock modesSaveError fails turnOnTool with modesFailed and sends no modeChanged', async () => {
+  const bridge = mockBridge('?mock&off=notes&modesSaveError');
+  const events = [];
+  bridge.onEvent((event) => events.push(event.type));
+
+  await assert.rejects(bridge.request('turnOnTool', { tool: 'notes' }), {
+    code: 'modesFailed',
+    message:
+      'Invalid /Users/you/Library/Application Support/io.github.trenchrun.heres/modes.json: couldn\'t be written: ' +
+      'You don’t have permission to save the file “modes.json” in the folder “io.github.trenchrun.heres”.',
+  });
+  await settled();
+  assert.deepEqual([events, (await bridge.request('mode')).on.includes('notes')], [[], false]);
 });
 
 test('mock takeNavigation returns the URL\'s commit and file once, then nothing', async () => {
@@ -599,6 +697,24 @@ test('mock sessions=squashed adds a working session in the squashed worktree to 
   });
 });
 
+test('mock sessions in the website set put the shown worktree, x, y and squashed sessions in its own folders', async () => {
+  const bridge = statusBridge('?mock=website&sessions=squashed');
+  const changed = nextEvent(bridge, 'agentStatus');
+
+  const reply = await bridge.request('agentStatus');
+  await changed;
+
+  assert.deepEqual(reply, {
+    sessions: [
+      mockSession('/fixtures/website', 'working', 25, 1, MOCK_TASK),
+      mockSession('/fixtures/new-pricing-page', 'needsYou', 4),
+      mockSession('/fixtures/bright-running-fox', 'done', 60),
+      mockSession('/fixtures/bright-running-fox', 'done', 180),
+      mockSession('/fixtures/quiet-river', 'working', 10),
+    ],
+  });
+});
+
 test('mock sessions with an unknown case fails agentStatus, naming sessions', async () => {
   await assert.rejects(statusBridge('?mock&sessions=asleep').request('agentStatus'), {
     code: 'invalidRequest',
@@ -765,6 +881,74 @@ test('mock switchReply with an unknown outcome fails switchBranch, naming switch
   });
 });
 
+const getBackParams = { head: { branch: 'refs/heads/main', commit: scriptedHead }, source: scriptedHead, label: 'a version', agentSession: false };
+
+test('mock getBack replies that it got the version back, nothing set aside, with an Undo id; undoGetBack then has no stash', async () => {
+  const bridge = mockBridge();
+
+  assert.deepEqual(await bridge.request('getBack', getBackParams), { gotBack: true, stash: null, undo: 'mock-undo' });
+  assert.deepEqual(await bridge.request('undoGetBack', { undo: 'mock-undo' }), { stash: null });
+});
+
+test('mock getBackReply=stashed sets the changes aside, and undoGetBack restores them', async () => {
+  const bridge = mockBridge('?mock&getBackReply=stashed');
+
+  assert.deepEqual(await bridge.request('getBack', getBackParams), { gotBack: true, stash: 'stash@{0}', undo: 'mock-undo' });
+  assert.deepEqual(await bridge.request('undoGetBack', { undo: 'mock-undo' }), { stash: { restored: true } });
+});
+
+test('mock getBackReply=cancelled replies that the sheet cancelled it', async () => {
+  assert.deepEqual(await mockBridge('?mock&getBackReply=cancelled').request('getBack', getBackParams), { gotBack: false });
+});
+
+test('mock getBackReply with an unknown reply fails getBack, naming getBackReply', async () => {
+  await assert.rejects(mockBridge('?mock&getBackReply=other').request('getBack', getBackParams), {
+    code: 'invalidRequest',
+    message: 'Invalid getBackReply: expected clean, stashed or cancelled.',
+  });
+});
+
+test('mock actionError=getBack and undoGetBack fail each with its refusal, leaving the other succeeding', async () => {
+  const failingGetBack = mockBridge('?mock&actionError=getBack');
+  const failingUndo = mockBridge('?mock&actionError=undoGetBack');
+
+  await assert.rejects(failingGetBack.request('getBack', getBackParams), {
+    code: 'gitFailed',
+    message: 'Ignored files are where this version writes: build/.',
+  });
+  assert.deepEqual(await failingGetBack.request('undoGetBack', { undo: 'mock-undo' }), { stash: null });
+  assert.deepEqual(await failingUndo.request('getBack', getBackParams), { gotBack: true, stash: null, undo: 'mock-undo' });
+  await assert.rejects(failingUndo.request('undoGetBack', { undo: 'mock-undo' }), {
+    code: 'gitFailed',
+    message: 'Files changed since Heres got the version back. Your earlier changes are in stash@{0}.',
+  });
+});
+
+test('mock saveCopy replies with a saved id and the default name, and revealSaved with nothing', async () => {
+  const bridge = mockBridge();
+
+  assert.deepEqual(await bridge.request('saveCopy', { commit: scriptedHead, name: 'scripted-1234567.zip' }), {
+    saved: 'mock-saved',
+    name: 'scripted-1234567.zip',
+  });
+  assert.deepEqual(await bridge.request('revealSaved', { saved: 'mock-saved' }), {});
+});
+
+test('mock actionError=saveCopy fails saveCopy with its refusal', async () => {
+  await assert.rejects(mockBridge('?mock&actionError=saveCopy').request('saveCopy', { commit: scriptedHead, name: 'a.zip' }), {
+    code: 'gitFailed',
+    message: 'The saved file is no longer there.',
+  });
+});
+
+test('mock getBack leaves the recorded replies as they were', async () => {
+  const bridge = mockBridge();
+  const before = await Promise.all([bridge.request('log', { scope: 'all' }), bridge.request('uncommitted', {})]);
+  await bridge.request('getBack', getBackParams);
+
+  assert.deepEqual(await Promise.all([bridge.request('log', { scope: 'all' }), bridge.request('uncommitted', {})]), before);
+});
+
 test('mock download succeeds with nothing', async () => {
   const [{ hash, parents }] = commits;
 
@@ -896,6 +1080,299 @@ test('mock skillsFailure gives every settings reply a skills failure message', a
       [true, true, true],
     );
   });
+});
+
+const defaultModes = recorded(modes, 'modes');
+
+// the reply's switches and choices of a mode as [id, value, customized], and whether the mode is customized
+function modeTools(reply, modeId) {
+  const mode = reply.modes.find((candidate) => candidate.id === modeId);
+  const tools = mode.regions.flatMap((region) =>
+    region.kind === 'choice' ? [[region.id, region.value, region.customized]] : region.tools.map((tool) => [tool.id, tool.on, tool.customized]),
+  );
+  return { customized: mode.customized, changed: tools.filter(([, , customized]) => customized) };
+}
+
+test('mock modes replies with the recorded modes reply', async () => {
+  assert.deepEqual(await settingsBridge().request('modes'), defaultModes);
+});
+
+test('mock setDefaultMode stores the default, which the next modes reply holds', async () => {
+  const bridge = settingsBridge();
+
+  const reply = await bridge.request('setDefaultMode', { mode: 'product' });
+
+  assert.deepEqual([reply.defaultMode, (await bridge.request('modes')).defaultMode], ['product', 'product']);
+});
+
+test('mock setTools marks a changed switch and its mode customized, and only that mode', async () => {
+  const reply = await settingsBridge().request('setTools', { mode: 'product', changes: { notes: false, ranges: true } });
+
+  assert.deepEqual([modeTools(reply, 'product'), modeTools(reply, 'engineering')], [
+    { customized: true, changed: [['ranges', true, true], ['notes', false, true]] },
+    { customized: false, changed: [] },
+  ]);
+});
+
+test('mock setTools back to a default value clears its customized mark', async () => {
+  const bridge = settingsBridge();
+  await bridge.request('setTools', { mode: 'engineering', changes: { fetch: false } });
+
+  const reply = await bridge.request('setTools', { mode: 'engineering', changes: { fetch: true } });
+
+  assert.deepEqual(modeTools(reply, 'engineering'), { customized: false, changed: [] });
+});
+
+test('mock resetTools clears one mode\'s changes and keeps the other\'s', async () => {
+  const bridge = settingsBridge();
+  await bridge.request('setTools', { mode: 'engineering', changes: { fetch: false } });
+  await bridge.request('setTools', { mode: 'product', changes: { notes: false } });
+
+  const reply = await bridge.request('resetTools', { mode: 'product' });
+
+  assert.deepEqual([modeTools(reply, 'engineering').customized, modeTools(reply, 'product').customized], [true, false]);
+});
+
+test('mock resetModes clears the default and every mode\'s changes', async () => {
+  const bridge = settingsBridge();
+  await bridge.request('setDefaultMode', { mode: 'product' });
+  await bridge.request('setTools', { mode: 'engineering', changes: { fetch: false } });
+
+  assert.deepEqual(await bridge.request('resetModes'), defaultModes);
+});
+
+test('mock setTools fails with invalidRequest for a key that isn\'t a tool, and setDefaultMode for an unknown mode', async () => {
+  const bridge = settingsBridge();
+
+  await assert.rejects(bridge.request('setTools', { mode: 'product', changes: { timeline: true } }), {
+    code: 'invalidRequest',
+    message: "Invalid changes.timeline: isn't a tool Heres knows.",
+  });
+  await assert.rejects(bridge.request('setDefaultMode', { mode: 'design' }), {
+    code: 'invalidRequest',
+    message: 'Invalid mode: expected engineering or product.',
+  });
+});
+
+test('mock modesError fails modes and the writes with modesFailed, naming modes.json, until a resetModes', async () => {
+  const bridge = settingsBridge('?mock&modesError');
+  const unreadable = (error) => error.code === 'modesFailed' && /in .*\/modes\.json/.test(error.message);
+
+  await assert.rejects(bridge.request('modes'), unreadable);
+  await assert.rejects(bridge.request('setTools', { mode: 'product', changes: { notes: false } }), unreadable);
+  await bridge.request('resetModes');
+  assert.deepEqual(await bridge.request('modes'), defaultModes);
+});
+
+test('mock modesSaveError fails every modes write with modesFailed and still answers modes', async () => {
+  const bridge = settingsBridge('?mock&modesSaveError');
+  const writes = [
+    ['setDefaultMode', { mode: 'product' }],
+    ['setTools', { mode: 'product', changes: { notes: false } }],
+    ['resetTools', { mode: 'product' }],
+    ['resetModes', {}],
+  ];
+
+  const codes = await Promise.all(writes.map(([kind, params]) => bridge.request(kind, params).then(() => 'ok', (error) => error.code)));
+
+  assert.deepEqual([codes, await bridge.request('modes')], [['modesFailed', 'modesFailed', 'modesFailed', 'modesFailed'], defaultModes]);
+});
+
+test('mock defaultMode sets the modes reply\'s default mode', async () => {
+  const replies = await Promise.all(['engineering', 'product'].map((mode) => settingsBridge(`?mock&defaultMode=${mode}`).request('modes')));
+
+  assert.deepEqual(replies.map((reply) => reply.defaultMode), ['engineering', 'product']);
+});
+
+test('mock setup answers found git where Heres stays, with the app\'s helpers', async () => {
+  const reply = await settingsBridge().request('setup');
+
+  assert.deepEqual(parseSetupReply(reply), {
+    git: { state: 'found', path: '/usr/bin/git' },
+    location: 'stable',
+    helpers: '/Applications/Heres.app/Contents/Helpers',
+    updates: { automatic: true, version: '1.0.0', eligibility: 'canInstall' },
+  });
+});
+
+test('mock updates sets the setup reply\'s eligibility', async () => {
+  const eligibilities = [];
+  for (const name of ['homebrew', 'unsigned', 'translocated', 'readOnly', 'notWritable']) {
+    eligibilities.push(parseSetupReply(await settingsBridge(`?mock&updates=${name}`).request('setup')).updates.eligibility);
+  }
+
+  assert.deepEqual(eligibilities, ['homebrew', 'unsigned', 'translocated', 'readOnly', 'notWritable']);
+});
+
+test('mock setUpdateCheck answers the setup with the switch, which later setups keep', async () => {
+  const bridge = settingsBridge('?mock&git=missing');
+
+  const reply = parseSetupReply(await bridge.request('setUpdateCheck', { on: false }));
+
+  assert.deepEqual([reply.updates.automatic, reply.git.state], [false, 'missing']);
+  assert.equal((await bridge.request('setup')).updates.automatic, false);
+  assert.equal((await bridge.request('setUpdateCheck', { on: true })).updates.automatic, true);
+  assert.equal((await settingsBridge().request('setup')).updates.automatic, true);
+});
+
+test('mock updateCheckError fails setUpdateCheck with settingsFailed and leaves the switch', async () => {
+  const bridge = settingsBridge('?mock&updateCheckError');
+
+  await assert.rejects(bridge.request('setUpdateCheck', { on: false }), { code: 'settingsFailed', message: /./ });
+  assert.equal((await bridge.request('setup')).updates.automatic, true);
+});
+
+test('mock checkForUpdates replies with nothing and keeps its kind as heres.lastAction, on either page', async () => {
+  for (const bridge of [settingsBridge(), setupBridge()]) {
+    globalThis.heres.lastAction = undefined;
+
+    assert.deepEqual(await bridge.request('checkForUpdates'), {});
+    assert.equal(globalThis.heres.lastAction, 'checkForUpdates');
+  }
+});
+
+test('mock git and location set the setup reply\'s states', async () => {
+  const states = [];
+  for (const search of ['?mock&git=missing', '?mock&git=installing&location=translocated', '?mock&location=readOnly']) {
+    const { git, location } = parseSetupReply(await settingsBridge(search).request('setup'));
+    states.push([git.state, location]);
+  }
+
+  assert.deepEqual(states, [['missing', 'stable'], ['installing', 'translocated'], ['found', 'readOnly']]);
+});
+
+test('mock claudeStatus answers notConnected, with the terminal command and the /plugin commands to paste', async () => {
+  const reply = parseClaudeStatus(await settingsBridge().request('claudeStatus'));
+
+  assert.deepEqual([reply.state, reply.terminal], ['notConnected', 'claude plugin install heres --marketplace trenchrun/heres']);
+  assert.equal(reply.pasteMessage, '/plugin marketplace add trenchrun/heres\n/plugin install heres@heres');
+});
+
+test('mock claude sets the status, with a version when installed and a message when failed', async () => {
+  const replies = [];
+  for (const state of ['notFound', 'notConnected', 'disabled', 'connected', 'failed']) {
+    replies.push(parseClaudeStatus(await settingsBridge(`?mock&claude=${state}`).request('claudeStatus')));
+  }
+
+  assert.deepEqual(
+    replies.map(({ state, version, message }) => [state, version, message === null ? null : typeof message]),
+    [
+      ['notFound', null, null],
+      ['notConnected', null, null],
+      ['disabled', '0.3.1-19a512511f84', null],
+      ['connected', '0.3.1-19a512511f84', null],
+      ['failed', null, 'string'],
+    ],
+  );
+});
+
+test('mock connectClaude connects by default, which the next status holds', async () => {
+  const bridge = settingsBridge('?mock&claude=disabled');
+
+  const reply = await bridge.request('connectClaude');
+
+  assert.deepEqual([reply.cancelled, parseClaudeStatus(reply.status).state], [false, 'connected']);
+  assert.equal((await bridge.request('claudeStatus')).state, 'connected');
+});
+
+test('mock connectReply=cancelled answers cancelled with the status unchanged', async () => {
+  const bridge = settingsBridge('?mock&connectReply=cancelled');
+
+  const reply = await bridge.request('connectClaude');
+
+  assert.deepEqual([reply.cancelled, reply.status.state, (await bridge.request('claudeStatus')).state], [true, 'notConnected', 'notConnected']);
+});
+
+test('mock connectReply=differentCommand and failed fail with claudeFailed and leave the status', async () => {
+  for (const [name, message] of [['differentCommand', /a command Heres didn't show you: .+\. Heres didn't accept it\./], ['failed', /github\.com/]]) {
+    const bridge = settingsBridge(`?mock&connectReply=${name}`);
+
+    await assert.rejects(bridge.request('connectClaude'), { code: 'claudeFailed', message }, name);
+    assert.equal((await bridge.request('claudeStatus')).state, 'notConnected', name);
+  }
+});
+
+test('mock connectClaude answers after the connect delay', async () => {
+  const bridge = createBridge(new URL('?mock', settingsPage), { fetch: readWebFile, connectDelay: 20 });
+  const started = Date.now();
+
+  await bridge.request('connectClaude');
+
+  assert.ok(Date.now() - started >= 15);
+});
+
+test('mock connectClaude refuses away from a place that stays, and without claude, as the app does', async () => {
+  await assert.rejects(settingsBridge('?mock&location=translocated').request('connectClaude'), {
+    code: 'cantConnectHere',
+    message: "Heres is running from a place that won't stay. Quit Heres, drag it to Applications and open it from there.",
+  });
+  await assert.rejects(settingsBridge('?mock&claude=notFound').request('connectClaude'), { code: 'claudeNotFound', message: /^Claude Code wasn't found at / });
+});
+
+test('mock installGitTools turns missing git to installing, and the third setup after it answers found', async () => {
+  const bridge = settingsBridge('?mock&git=missing');
+
+  assert.deepEqual(await bridge.request('installGitTools'), {});
+  const states = [];
+  for (let index = 0; index < 4; index += 1) states.push(parseSetupReply(await bridge.request('setup')).git.state);
+
+  assert.deepEqual(states, ['installing', 'installing', 'found', 'found']);
+});
+
+test('mock gitToolsError fails installGitTools with gitToolsFailed and leaves git missing', async () => {
+  const bridge = settingsBridge('?mock&git=missing&gitToolsError');
+
+  await assert.rejects(bridge.request('installGitTools'), { code: 'gitToolsFailed', message: /no install could be requested/ });
+  assert.equal((await bridge.request('setup')).git.state, 'missing');
+});
+
+test('mock copyText on the Settings page replies with nothing and keeps the text as heres.lastCopied', async () => {
+  const bridge = settingsBridge();
+
+  assert.deepEqual(await bridge.request('copyText', { text: 'brew install git' }), {});
+  assert.equal(globalThis.heres.lastCopied, 'brew install git');
+});
+
+test('mock setup.html has no default mode for a first launch or a mode choice, the reason first without it', async () => {
+  const replies = [];
+  for (const search of ['?mock', '?mock&reason=first', '?mock&reason=mode', '?mock&reason=mode&defaultMode=product']) {
+    replies.push((await setupBridge(search).request('modes')).defaultMode);
+  }
+
+  assert.deepEqual(replies, [null, null, null, null]);
+});
+
+test('mock setup.html has Engineering as the default mode for missing git and the menu, or ?defaultMode\'s', async () => {
+  const replies = [];
+  for (const search of ['?mock&reason=git', '?mock&reason=menu', '?mock&reason=menu&defaultMode=product']) {
+    replies.push((await setupBridge(search).request('modes')).defaultMode);
+  }
+
+  assert.deepEqual(replies, ['engineering', 'engineering', 'product']);
+});
+
+test('mock setup.html stores the chosen default mode', async () => {
+  const bridge = setupBridge();
+
+  assert.equal((await bridge.request('setDefaultMode', { mode: 'product' })).defaultMode, 'product');
+  assert.equal((await bridge.request('modes')).defaultMode, 'product');
+});
+
+test('mock setup.html answers the setup kinds with Settings\' parameters', async () => {
+  const bridge = setupBridge('?mock&git=missing&location=readOnly&claude=connected');
+
+  const { git, location } = parseSetupReply(await bridge.request('setup'));
+
+  assert.deepEqual([git.state, location, parseClaudeStatus(await bridge.request('claudeStatus')).state], ['missing', 'readOnly', 'connected']);
+});
+
+test('mock openFolder and closeSetup reply with nothing and keep their kind as heres.lastAction', async () => {
+  const bridge = setupBridge();
+
+  assert.deepEqual(await bridge.request('openFolder'), {});
+  assert.equal(globalThis.heres.lastAction, 'openFolder');
+  assert.deepEqual(await bridge.request('closeSetup'), {});
+  assert.equal(globalThis.heres.lastAction, 'closeSetup');
 });
 
 test('the WebKit bridge posts the kind and params and resolves with the reply data', async () => {

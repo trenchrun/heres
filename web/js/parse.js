@@ -53,6 +53,16 @@ export function parseRefs({ forEachRef, head }) {
   return { refs, head: { hash: head.trim() || null, ref: refs.find((ref) => ref.current)?.name ?? null } };
 }
 
+/** The ref origin/HEAD points at, such as refs/remotes/origin/main, from the refs reply's for-each-ref output; null without one. */
+export function parseOriginHead({ forEachRef }) {
+  for (const line of lineRecords(forEachRef, 'parseOriginHead')) {
+    const fields = line.split('\0');
+    if (fields.length !== 5) throw malformed('parseOriginHead', `5 NUL-separated fields per ref, got ${fields.length}`);
+    if (fields[2] === 'refs/remotes/origin/HEAD' && fields[3] !== '') return fields[3];
+  }
+  return null;
+}
+
 /** Reads each local branch's upstream ref, or null when it has none. */
 export function parseUpstreams({ upstreams }) {
   const map = new Map();
@@ -71,6 +81,13 @@ export function parseRemotes({ remotes }) {
   const names = lineRecords(remotes, 'parseRemotes');
   if (names.includes('')) throw malformed('parseRemotes', 'a remote name on each line, got ""');
   return names;
+}
+
+/** Reads the refs reply's user.email: the value, or null when it's unset; throws for output that doesn't end in NUL. */
+export function parseUserEmail({ userEmail }) {
+  if (userEmail === '') return null;
+  if (!/^[^\0]*\0$/.test(userEmail)) throw malformed('parseUserEmail', `the value followed by a NUL, got ${JSON.stringify(userEmail)}`);
+  return userEmail.slice(0, -1);
 }
 
 /** Reads `worktree list --porcelain -z` output. */
@@ -186,6 +203,13 @@ export function parseCommit({ show }) {
     committerTime: unixTime(committerTime, 'parseCommit'),
     message: message.replace(/\n+$/, ''),
   };
+}
+
+/** Splits a commit message into its subject, the first paragraph as git takes it, and the body after it. */
+export function splitMessage(message) {
+  const separator = /\n[ \t]*\n/.exec(message);
+  if (!separator) return { subject: message, body: '' };
+  return { subject: message.slice(0, separator.index), body: message.slice(separator.index + separator[0].length).replace(/^(?:[ \t]*\n)+/, '') };
 }
 
 /** Reads the files a commit changes from `--raw` entries, joined by path with their `--numstat` line counts. */

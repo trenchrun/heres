@@ -25,11 +25,13 @@ private func readCommands() throws -> [GitCommand] {
         .commit(hash), .changes(hash, parent: .emptyTree, emptyTree: sha1EmptyTree), .changedPaths(base: hash, head: .emptyTree, emptyTree: sha1EmptyTree),
         .fileDiff(commit: hash, parent: .emptyTree, path: try RepoPath("a.txt"), oldPath: nil, emptyTree: sha1EmptyTree),
         .blobCheck([hash]), .blobContents([hash]), .upstreams, .remotes, .aheadBehind(try RefName("refs/remotes/origin/main")), .uncommittedStatus,
-        .worktrees, .agentPatterns, .commitCounts(head: hash, base: other),
+        .worktrees, .agentPatterns, .userEmail, .commitCounts(head: hash, base: other),
         .mergedCandidates(base: other, mergeBase: hash, paths: [try RepoPath("a.txt")]), .candidateDiffs([other], head: hash, paths: [try RepoPath("a.txt")]),
         .baseRefs, .branchDescriptions, .upstreamTracks([try RefName("refs/heads/a")]), .headTimes([hash]),
         .branchTips, .mergedBranches(into: hash), .unmergedCount(tip: hash, base: other),
         .tracks(nil), .tracks(try RefName("refs/heads/a")), .headBranch, .leftBehindCount, .stashEntries,
+        .treeEntry(hash, path: try RepoPath("a.txt")), .ignoredPaths, .treePaths(hash), .treePaths(hash, path: try RepoPath("a.txt")),
+        .statusSnapshot(path: nil), .statusSnapshot(path: try RepoPath("a.txt")),
     ] + (try uncommittedDiffCommands())
 }
 
@@ -49,6 +51,9 @@ private func actionCommands() throws -> [GitCommand] {
         .createAndSwitch(try RefName("refs/heads/a"), start: try CommitHash(commitA)),
         .createBranch(try RefName("refs/heads/a"), start: try CommitHash(commitA)),
         .stashPush(message: "m"), .stashApply(try CommitHash(commitA)), .stashDrop(entry: try stashEntry()),
+        .restore(from: try CommitHash(commitA), path: nil), .restore(from: try CommitHash(commitA), path: try RepoPath("a.txt")),
+        .stashPush(message: "m", path: try RepoPath("a.txt")), .archive(try CommitHash(commitA), prefix: "a", to: "/out/a.zip"),
+        .filteredBlob(try CommitHash(commitA), path: try RepoPath("a.txt")),
     ]
 }
 
@@ -119,6 +124,11 @@ private func stashEntry() throws -> StashEntry {
     @Test func agentPatternsGetEveryHeresAgentValueAndAllowExitOneForAnUnsetKey() {
         #expect(GitCommand.agentPatterns.arguments == global + ["config", "-z", "--get-all", "heres.agent"])
         #expect(GitCommand.agentPatterns.allowedExitCodes == [0, 1])
+    }
+
+    @Test func userEmailGetsTheUserEmailAndAllowsExitOneForAnUnsetKey() {
+        #expect(GitCommand.userEmail.arguments == global + ["config", "-z", "--get", "user.email"])
+        #expect(GitCommand.userEmail.allowedExitCodes == [0, 1])
     }
 
     @Test func untrackedFileDiffAllowsExitOneForTheDifference() throws {
@@ -290,6 +300,59 @@ private func stashEntry() throws -> StashEntry {
         #expect(GitCommand.stashPush(message: "-q main → b").arguments == global.filter { $0 != "--literal-pathspecs" } + [
             "stash", "push", "--include-untracked", "--quiet", "--message=-q main → b",
         ])
+    }
+
+    @Test func stashPushOfAPathKeepsLiteralPathspecsAndPutsThePathAfterDoubleDash() throws {
+        #expect(GitCommand.stashPush(message: "-q m", path: try RepoPath("-a.txt")).arguments == global + [
+            "stash", "push", "--include-untracked", "--quiet", "--message=-q m", "--", "-a.txt",
+        ])
+    }
+
+    @Test func restoreMakesTheIndexAndWorkingFilesOfAPathMatchTheCommitWithoutSubmodules() throws {
+        #expect(GitCommand.restore(from: try CommitHash(commitA), path: try RepoPath("-a.txt")).arguments == global + [
+            "restore", "--source=\(commitA)", "--staged", "--worktree", "--no-recurse-submodules", "--", "-a.txt",
+        ])
+    }
+
+    @Test func restoreOfTheWholeTreeNamesTheTopLevelAsDot() throws {
+        #expect(GitCommand.restore(from: try CommitHash(commitA), path: nil).arguments == global + [
+            "restore", "--source=\(commitA)", "--staged", "--worktree", "--no-recurse-submodules", "--", ".",
+        ])
+    }
+
+    @Test func archiveWritesAZipUnderTheFolderToTheFileWithTheCommitAfterEndOfOptions() throws {
+        #expect(GitCommand.archive(try CommitHash(commitA), prefix: "-site", to: "/out/-site.zip").arguments == global + [
+            "archive", "--format=zip", "--prefix=-site/", "--output=/out/-site.zip", "--end-of-options", commitA,
+        ])
+    }
+
+    @Test func filteredBlobPrintsThePathAtTheCommitThroughItsFiltersAfterEndOfOptions() throws {
+        #expect(GitCommand.filteredBlob(try CommitHash(commitA), path: try RepoPath("-a.txt")).arguments == global + [
+            "cat-file", "--filters", "--end-of-options", "\(commitA):-a.txt",
+        ])
+    }
+
+    @Test func treeEntryListsThePathsModeTypeIdAndSizeAtTheCommitAfterEndOfOptions() throws {
+        #expect(GitCommand.treeEntry(try CommitHash(commitA), path: try RepoPath("-p")).arguments == global + [
+            "ls-tree", "-z", "--format=%(objectmode) %(objecttype) %(objectname) %(objectsize)", "--end-of-options", commitA, "--", "-p",
+        ])
+    }
+
+    @Test func ignoredPathsListIgnoredFoldersAsOneEntry() {
+        #expect(GitCommand.ignoredPaths.arguments == global + ["ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory"])
+    }
+
+    @Test func treePathsListTheCommitsFilesOrOnePathsAfterDoubleDash() throws {
+        #expect(GitCommand.treePaths(try CommitHash(commitA)).arguments == global + ["ls-tree", "-r", "-z", "--name-only", "--end-of-options", commitA])
+        #expect(GitCommand.treePaths(try CommitHash(commitA), path: try RepoPath("-a.txt")).arguments == global + [
+            "ls-tree", "-r", "-z", "--name-only", "--end-of-options", commitA, "--", "-a.txt",
+        ])
+    }
+
+    @Test func statusSnapshotListsTheWholeTreeOrOnePathWithUntrackedFilesAndWithoutSubmodules() throws {
+        let options = ["status", "--porcelain=v2", "-z", "--untracked-files=all", "--ignore-submodules=all"]
+        #expect(GitCommand.statusSnapshot(path: nil).arguments == global + options)
+        #expect(GitCommand.statusSnapshot(path: try RepoPath("-a.txt")).arguments == global + options + ["--", "-a.txt"])
     }
 
     @Test func stashApplyAppliesTheHashWithItsIndexAfterEndOfOptions() throws {

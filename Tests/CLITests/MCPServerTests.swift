@@ -561,6 +561,64 @@ private func frame(_ input: String) -> [FramedLine] {
         }
     }
 
+    @Test(arguments: [["name": "cursor", "version": "1"], nil] as [JSONValue?])
+    func anotherClientOrOneWithoutClientInfoGetsTaskCommitsInstructionInAProductRepository(clientInfo: JSONValue?) async throws {
+        try await withPushRepo { root, state in
+            try state.writeModes(#"{"version":1,"defaultMode":"product"}"#)
+
+            let instructions = try await initializeInstructions(pushEnvironment(root, state), clientInfo: clientInfo)
+
+            #expect(instructions == .string(CLI.mcpInstructions(groups: Set(MCPToolGroup.allCases), links: true, taskCommits: true)))
+        }
+    }
+
+    @Test func claudeCodeGetsTheInstructionsWithoutTaskCommitsInAProductRepository() async throws {
+        try await withPushRepo { root, state in
+            try state.writeModes(#"{"version":1,"defaultMode":"product"}"#)
+
+            let instructions = try await initializeInstructions(pushEnvironment(root, state), clientInfo: ["name": "claude-code", "version": "2.1.341"])
+
+            #expect(instructions == .string(CLI.mcpInstructions(groups: Set(MCPToolGroup.allCases), links: true)))
+        }
+    }
+
+    @Test func aRepositoryInEngineeringModeGetsTheInstructionsWithoutTaskCommits() async throws {
+        try await withPushRepo { root, state in
+            try state.writeModes(#"{"version":1,"defaultMode":"engineering"}"#)
+
+            let instructions = try await initializeInstructions(pushEnvironment(root, state), clientInfo: ["name": "cursor", "version": "1"])
+
+            #expect(instructions == .string(CLI.mcpInstructions(groups: Set(MCPToolGroup.allCases), links: true)))
+        }
+    }
+
+    @Test func aDefaultFolderOutsideARepositoryGetsTheInstructionsWithoutTaskCommits() async throws {
+        try await withStateFolder { state in
+            try state.writeModes(#"{"version":1,"defaultMode":"product"}"#)
+
+            let instructions = try await initializeInstructions(stateEnvironment(state), clientInfo: ["name": "cursor", "version": "1"])
+
+            #expect(instructions == .string(CLI.mcpInstructions(groups: Set(MCPToolGroup.allCases), links: true)))
+        }
+    }
+
+    @Test func anUnreadableModesFileGivesTheInstructionsWithoutTaskCommitsAndLogsTheFailure() async throws {
+        try await withPushRepo { root, state in
+            try state.writeModes(#"{"version":2,"defaultMode":"product"}"#)
+            let logs = Recorded<String>()
+            var environment = pushEnvironment(root, state)
+            environment.log = { logs.append($0) }
+
+            let instructions = try await initializeInstructions(environment, clientInfo: ["name": "cursor", "version": "1"])
+
+            let path = ModeSettings.fileURL(besides: state.file).path
+            #expect(instructions == .string(CLI.mcpInstructions(groups: Set(MCPToolGroup.allCases), links: true)))
+            #expect(logs.items == [
+                "Invalid version in \(path): 2 isn't one this version of Heres reads; Task commits and Plain replies are off until it's fixed.",
+            ])
+        }
+    }
+
     @Test func aChangeToTheFileAfterInitializeLeavesTheToolsListed() async throws {
         try await withStateFolder { state in
             let client = try await Client.initialized(tools: MCPTool.all, environment: stateEnvironment(state))
@@ -590,6 +648,14 @@ extension StateFolder {
     fileprivate func writeSettings(_ text: String) throws {
         try Data(text.utf8).write(to: AgentSettings.fileURL(besides: file))
     }
+}
+
+private func initializeInstructions(_ environment: MCPEnvironment, clientInfo: JSONValue?) async throws -> JSONValue? {
+    let client = Client(tools: MCPTool.all, environment: environment)
+    var params: [String: JSONValue] = ["protocolVersion": "2025-11-25", "capabilities": [:]]
+    params["clientInfo"] = clientInfo
+    await client.request(1, "initialize", .object(params))
+    return try await client.end().map(parse).first?.result?["instructions"]
 }
 
 private func withPushRepo(_ body: (URL, StateFolder) async throws -> Void) async throws {

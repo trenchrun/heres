@@ -1,3 +1,6 @@
+# Plans for the Timeline release run on release-timeline: remove base and finish when it merges into main.
+base = "origin/release-timeline"
+finish = "Review the commits on {branch}, then open a pull request from it into release-timeline."
 tools = ["swift", "node"]
 notification_example = "step 5: review the log view"
 

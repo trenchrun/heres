@@ -1,4 +1,4 @@
-import { parseAgentStatus, toolbarStatus, worktreeStatuses } from './agent-status.js';
+import { parseAgentStatus, plainStatus, toolbarStatus, trackStatuses, worktreeStatuses } from './agent-status.js';
 import { ignoredPatternsNotice, logAgents, parseAgentPatterns } from './agents.js';
 import { branchRows, labelRow, newBranchStart, switchNotice } from './branches.js';
 import { createBranchesView } from './branches-view.js';
@@ -10,17 +10,20 @@ import { blobIds, classify, uncommittedBlobIds } from './diff-model.js';
 import { findPatch, parsePatch } from './diff-parse.js';
 import { selectedLines, targetPositions } from './diff-selection.js';
 import { createDiffView } from './diff-view.js';
+import { draftRows, folderPlace } from './drafts.js';
+import { createDraftsView } from './drafts-view.js';
 import { createFilesView } from './files-view.js';
 import { filterCommits, scopeOptions } from './filter.js';
 import { shortHash } from './format.js';
 import { layoutGraph } from './graph.js';
-import { changesOf, detachedHeads, folderName, worktreeMarks, worktreeOptions } from './labels.js';
+import { changesOf, detachedHeads, folderName, refLabels, worktreeMarks, worktreeOptions } from './labels.js';
 import { createLogView } from './log-view.js';
-import { commitMenu, detailsMenu, diffMenu, fileMenu, joinMenus, narrowReport, refMenu, worktreeMenu } from './menus.js';
+import { commitMenu, detailsMenu, diffMenu, fileActionsMenu, fileMenu, joinMenus, narrowReport, refMenu, worktreeMenu } from './menus.js';
 import { followTarget, navigationStep } from './navigate.js';
 import { isShowing, keepsRange, notesByPane, notesOn, reportedNote } from './notes.js';
 import { createNewBranchView } from './new-branch-view.js';
 import { createNotesBar } from './notes-view.js';
+import { createOfferBar } from './offer-view.js';
 import { overviewRows } from './overview.js';
 import { createPanes } from './panes.js';
 import {
@@ -29,11 +32,13 @@ import {
   parseChanges,
   parseCommit,
   parseLog,
+  parseOriginHead,
   parseRefs,
   parseRemotes,
   parseTracks,
   parseUncommitted,
   parseUpstreams,
+  parseUserEmail,
   parseWorking,
   parseWorktrees,
   statusCount,
@@ -59,9 +64,14 @@ import {
   updateDraft,
 } from './review.js';
 import { createReviewBar } from './review-view.js';
-import { actionStates, autoFetchNotice, fetchNotice, pullNotice, trackingState } from './sync.js';
+import { actionStates, autoFetchNotice, fetchNotice, getLatestNotice, pullBlocker, pullNotice, pullsAfterFetch, trackingState } from './sync.js';
 import { createSyncView } from './sync-view.js';
+import { layoutTimeline, mainBranch } from './timeline.js';
+import { createTimelineView } from './timeline-view.js';
+import { TOOL_NAMES, activeItems, isActive, keyTool, offerText, parseModeReply, shownControls, targetTool } from './tools.js';
 import { followUncommitted, toggleState, uncommittedSummary } from './uncommitted.js';
+import { archiveName, cardActions, fileActions, getBackNotice, offersFileActions, saveNotice, undoNotice, versionLabel } from './version-actions.js';
+import { fill, vocabulary } from './words.js';
 import { createWorktreesView } from './worktrees-view.js';
 
 const SHARE_DELAY = 300;
@@ -71,13 +81,48 @@ const SENT_NOTICE = 'Selection sent to your agent.';
 const NO_RANGE_CHANGES = 'No changes in this range';
 const NO_NOTES = 'There are no notes from your agent.';
 const NO_COMMENTS = 'There are no comments in your review.';
+// the tools before the mode is read: none is active
+const NO_TOOLS = { mode: 'engineering', own: false, choices: {}, on: new Set(), error: null };
+// the tool each menu command belongs to
+const COMMAND_TOOLS = {
+  toggleUncommitted: 'uncommitted',
+  focusSearch: 'laneGraph',
+  toggleDiffLayout: 'lineDiff',
+  fetch: 'fetch',
+  pull: 'pull',
+  getLatest: 'getLatest',
+  cleanUp: 'cleanUp',
+  switchBranch: 'switch',
+  newBranch: 'newBranch',
+  sendSelection: 'selection',
+  nextNote: 'notes',
+  previousNote: 'notes',
+  addComment: 'reviews',
+  sendReview: 'reviews',
+  nextComment: 'reviews',
+  previousComment: 'reviews',
+};
+// the panes whose labels take the window's words, by their words' keys
+const PANE_LABELS = { log: '#log', details: '#details', diff: '#diff' };
+// what arrived, as offers name it, for the switch a target needs
+const TARGET_ARRIVALS = { notes: 'notes', ranges: 'range', uncommitted: 'uncommitted', unsaved: 'uncommitted' };
+// the prefixes of an unsaved card's key and of an expanded combined draft's track id
+const UNSAVED = 'unsaved:';
+const COMBINED = 'combined:';
 const bridge = createBridge(window.location);
 const worktreeButton = document.querySelector('#worktree');
 const worktreeLabel = worktreeButton.querySelector('.worktree-label');
+const draftsButton = document.querySelector('#drafts-button');
 const agentStatus = document.querySelector('#agent-status');
+const agentSentence = document.querySelector('#plain-status');
 const scopeSelect = document.querySelector('#scope');
 const followHead = document.querySelector('#follow-head');
+const followHeadLabel = document.querySelector('.follow-head-label');
+const followHeadToggle = followHead.closest('.toggle');
+const logPane = document.querySelector('#log');
+const timelinePane = document.querySelector('#timeline');
 const uncommittedToggle = document.querySelector('#uncommitted');
+const uncommittedLabel = uncommittedToggle.querySelector('.uncommitted-label');
 const uncommittedBadge = uncommittedToggle.querySelector('.uncommitted-badge');
 const uncommittedWarning = uncommittedToggle.querySelector('.uncommitted-warning');
 const rangeControl = document.querySelector('#range');
@@ -88,18 +133,26 @@ const rangeClose = document.querySelector('#range-close');
 const agentsToggle = document.querySelector('#agents');
 const search = document.querySelector('#search');
 const notice = document.querySelector('#notice');
+const noticeAction = document.querySelector('#notice-action');
 const cleanupOpen = document.querySelector('#cleanup-open');
-const panes = createPanes(document.querySelector('.panes'), { onChange: saveSplits });
+const panesRoot = document.querySelector('.panes');
+const detailsPane = document.querySelector('#details');
+const filesPane = document.querySelector('#files');
+const panes = createPanes(panesRoot, { onChange: saveSplits });
 const commentActions = { onSelect: pickComment, onEdit: editComment, onDelete: deleteComment, onInput: editorInput, onSave: saveComment, onCancel: closeEditor };
-const details = createDetailsView(document.querySelector('#details'), {
+const details = createDetailsView(detailsPane, {
   onSelectParent: selectParent,
   onCopy: (text) => bridge.request('copyText', { text }),
   onSelectNote: pickNote,
   onContextMenu: showDetailsMenu,
   commentActions,
+  onGetBack: () => getBack(state.details.hash),
+  onSaveCopy: () => saveCopy(state.details.hash),
 });
 const diff = createDiffView(document.querySelector('#diff'), {
   onLayoutChange: saveLayout,
+  fileActionsOffer: (change) => offersFileActions(change, state.tools),
+  onFileActions: (point) => showFileActions(state.fileLoad?.change ?? null, point),
   onSelectLines: selectLines,
   onSelectNote: pickNote,
   onAddComment: addComment,
@@ -122,25 +175,38 @@ const reviewBar = createReviewBar(document.querySelector('#review'), {
     showReviewBar();
   },
 });
+const offerBar = createOfferBar(document.querySelector('#offer'), { onTurnOn: turnOnOffered, onDismiss: dismissOffer });
 const files = createFilesView(document.querySelector('#files'), {
   onSelectFile: selectFile,
   onSelectParent: (index) => loadChanges(state.selected, index),
   onContextMenu: showFileMenu,
 });
-const log = createLogView(document.querySelector('#log'), {
+const log = createLogView(logPane, {
   onSelect: selectCommit,
   onChoose: chooseCommit,
   onContextMenu: showLogMenu,
   onColumnsChange: saveColumns,
 });
+const timeline = createTimelineView(timelinePane, {
+  onSelect: selectCard,
+  onChoose: chooseCard,
+  onExpand: expandCombined,
+  onContextMenu: showTimelineMenu,
+  onOpenFolder: (path) => showWorktree({ path }, 'showWorktree'),
+});
 const overview = createWorktreesView(document.querySelector('#worktrees'), worktreeButton, {
   onOpen: loadOverview,
-  onSwitch: (path) => showWorktree({ path }, "The worktree couldn't be shown"),
-  onReview: (path) => showWorktree({ path, open: 'work' }, "The worktree's work couldn't be opened"),
+  onSwitch: (path) => showWorktree({ path }, 'showWorktree'),
+  onReview: (path) => showWorktree({ path, open: 'work' }, 'openWork'),
   onRemove: ({ path, head, agent }) => removeWorktree({ path, head, agentSession: agent !== null }),
   onCopy: (text) => bridge.request('copyText', { text }),
   onRetry: () => loadOverview(),
   onContextMenu: showOverviewMenu,
+});
+const drafts = createDraftsView(document.querySelector('#drafts'), draftsButton, {
+  onOpen: loadOverview,
+  onPick: (path) => showWorktree({ path }, 'showWorktree'),
+  onRetry: () => loadOverview(),
 });
 const branches = createBranchesView(document.querySelector('#branch'), document.querySelector('#branches'), {
   onOpen: openBranches,
@@ -151,6 +217,7 @@ const newBranch = createNewBranchView(document.querySelector('#new-branch'), { o
 const sync = createSyncView(document.querySelector('#sync'), document.querySelector('#sync-error'), {
   onFetch: () => runAction('fetch'),
   onPull: () => runAction('pull'),
+  onGetLatest: () => runAction('getLatest'),
   onDismissError: () => {
     state.actionError = null;
     showSync();
@@ -167,6 +234,14 @@ const cleanup = createCleanupView(document.querySelector('#cleanup'), {
 
 const state = {
   ready: false,
+  // the window's mode's tools, from the mode reply, and the view a tool turned off left, shown again once it's back on
+  tools: NO_TOOLS,
+  hiddenView: null,
+  // the texts in the window's words, from its tools
+  words: vocabulary(NO_TOOLS),
+  modeNotice: '',
+  // the offer of a tool that's off: what arrived, the tool, the bar's phase and failure, and what shows once the tool is on
+  offer: null,
   // the repo's top level, which tells the window's own worktree from the others
   root: null,
   scope: 'all',
@@ -178,7 +253,16 @@ const state = {
   // the notice naming the ignored heres.agent values, shown after the load that read them
   patternsNotice: '',
   truncated: false,
+  limit: null,
   byHash: new Map(),
+  // each loaded commit's index in the log's order, and the history load's worktree marks
+  positions: new Map(),
+  marks: null,
+  // the timeline's expanded combined drafts, by their merges' hashes, the commit it pins at the top or expands a combined draft for,
+  // and its last layout
+  expanded: new Set(),
+  timelineTarget: null,
+  timeline: null,
   head: null,
   refs: null,
   upstreams: null,
@@ -200,6 +284,7 @@ const state = {
   downloading: null,
   finished: null,
   actionError: null,
+  noticeRun: null,
   // whether the page has asked if it fetches on open, which it does once, after its first load that read the refs
   autoFetchTaken: false,
   // what the open Clean Up overlay shows: its phase and that phase's content; null while it is closed
@@ -252,10 +337,11 @@ let fileLoads = 0;
 
 // an open range's log lists its commits in place of the branch scope's; All branches adds the other worktrees' detached HEADs
 // `full` is the open popover's pending worktrees reply, which then serves the changes marks too
-const fetchHistory = latest(async (scope, range, full) => {
+// the timeline loads All branches, and keeps the branch selector's scope for the lane graph
+const fetchHistory = latest(async (scope, range, full, timelineShown) => {
   const refs = await bridge.request('refs');
-  const options = scopeOptions(parseRefs(refs).refs);
-  const available = options.some((option) => option.value === scope) ? scope : 'all';
+  const options = scopeOptions(parseRefs(refs).refs, state.words);
+  const available = !timelineShown && options.some((option) => option.value === scope) ? scope : 'all';
   const worktrees = parseWorktrees(refs);
   const marks = worktreeMarks(worktrees, state.root);
   const heads = detachedHeads(marks);
@@ -263,7 +349,7 @@ const fetchHistory = latest(async (scope, range, full) => {
   if (range !== null) params = { scope: 'range', base: range.base, head: range.head ?? undefined };
   else if (available === 'all' && heads.length > 0) params = { scope: 'all', heads };
   const [log, changes] = await Promise.all([bridge.request('log', params), otherChanges(worktrees, full)]);
-  return { refs, worktrees, marks, changes, log, options, scope: available, range };
+  return { refs, worktrees, marks, changes, log, options, scope: timelineShown ? scope : available, range };
 });
 const fetchDetails = latest(async (hash) => (hash === null ? null : parseCommit(await bridge.request('commit', { hash }))));
 const fetchChanges = latest(async (hash, parent) => (hash === null ? null : parseChanges(await bridge.request('changes', { hash, parent }))));
@@ -272,6 +358,7 @@ const fetchTracks = latest(async () => parseTracks(await bridge.request('tracks'
 const fetchOverview = latest(async (reply) => (await reply).overview);
 const fetchAgentStatus = latest(async () => parseAgentStatus(await bridge.request('agentStatus')));
 const fetchCandidates = latest(async () => (await bridge.request('cleanupCandidates')).candidates);
+const fetchMode = latest(async () => parseModeReply(await bridge.request('mode')));
 const sendSelection = latest((report) => bridge.request('setSelection', report));
 const shareReview = latest((params) => bridge.request('setReview', params));
 const fetchUncommitted = latest(async () => {
@@ -299,7 +386,7 @@ const fetchDiff = latest(async (change, { uncommitted, hash, parent }) => {
 
 // the overview giving the other worktrees' changes marks, or why it failed; the history loads either way
 async function otherChanges(worktrees, full) {
-  if (worktreeOptions(worktrees, state.root).hidden) return { overview: null, error: null };
+  if (worktreeOptions(worktrees, state.root, state.words).hidden) return { overview: null, error: null };
   try {
     return { overview: (await (full ?? bridge.request('worktrees', { full: false }))).overview, error: null };
   } catch (error) {
@@ -323,14 +410,15 @@ async function uncommittedDiff(change, parent) {
 
 function shownDiff(change, diff, blobs, working) {
   const file = findPatch(parsePatch(diff), change.path);
-  if (file === null) throw new Error(`git diff returned no patch for ${change.path}.`);
+  if (file === null) throw new Error(fill(state.words.notices.noPatch, { file: change.path }));
   return { change, file, result: classify(change, file, blobs === null ? new Map() : parseBlobs(blobs), diff.length, working) };
 }
 
 async function start() {
   log.showLoading();
   try {
-    const [info, prefs] = await Promise.all([bridge.request('repoInfo'), bridge.request('prefs')]);
+    const [info, prefs, mode] = await Promise.all([bridge.request('repoInfo'), bridge.request('prefs'), bridge.request('mode')]);
+    applyTools(parseModeReply(mode));
     document.title = info.name;
     state.root = info.root;
     if (typeof prefs.repo.scope === 'string') state.scope = prefs.repo.scope;
@@ -346,14 +434,205 @@ async function start() {
   loadAgentStatus();
   await takeNavigation();
   // focusing clears a selection outside the log, so it comes before the mode's diff can show a target's lines
-  log.focus();
+  historyView().focus();
   loadUncommitted();
   await load();
 }
 
+function active(id) {
+  return isActive(state.tools, id);
+}
+
+// applies the mode's tools: a tool turned off hides its controls, closes its dialog and leaves its view, keeping its state for when it's back on
+function applyTools(tools) {
+  const before = state.tools;
+  const words = vocabulary(tools);
+  const wordsChanged = words !== state.words;
+  Object.assign(state, { tools, words });
+  showModeNotice(tools.error);
+  const shown = shownControls(tools);
+  uncommittedToggle.hidden = !shown.uncommittedToggle;
+  timeline.setOpenFolders(shown.openFolders);
+  followHeadToggle.hidden = !shown.laneGraphControls;
+  search.hidden = !shown.laneGraphControls;
+  showAgentsToggle();
+  showRangeControl();
+  diff.setCommenting(shown.comments);
+  const historyChanged = showHistoryPane();
+  if (wordsChanged) showWords();
+  if (historyChanged) historyView().showLoading();
+  placeDetails();
+  if (!state.ready) return;
+  if (!shown.newBranch) newBranch.close();
+  if (!shown.cleanUp) cleanup.close();
+  showWorktrees(worktreeOptions(state.worktrees, state.root, state.words));
+  showAgentStatus();
+  showSync();
+  showNotes();
+  showReviewBar();
+  if (!historyChanged && active('timeline') && isActive(before, 'unsaved') !== active('unsaved')) showTimeline();
+  showToolViews(before);
+  // the other history view reloads afresh, whatever the last load read
+  if (historyChanged) {
+    state.raw = null;
+    load();
+  }
+  applyOffered();
+}
+
+// shows the log or, while it's chosen, the timeline in the log pane's place; true when that changed
+function showHistoryPane() {
+  const shown = active('timeline');
+  if (timelinePane.hidden === !shown) return false;
+  logPane.hidden = shown;
+  timelinePane.hidden = !shown;
+  return true;
+}
+
+function historyView() {
+  return active('timeline') ? timeline : log;
+}
+
+// the selected commit: the log's, or the timeline's selected version, HEAD's while the folder's unsaved card is selected
+function selectedHash() {
+  if (!active('timeline')) return log.selected();
+  const key = timeline.selected();
+  return key?.startsWith(UNSAVED) ? (state.refs?.head.hash ?? null) : key;
+}
+
+// redraws the texts the page shows in the window's words; a notice already showing keeps its words, and applyTools redraws the bars
+function showWords() {
+  const { words } = state;
+  uncommittedLabel.textContent = words.uncommitted.toggle;
+  for (const [key, selector] of Object.entries(PANE_LABELS)) document.querySelector(selector).setAttribute('aria-label', words.panes[key]);
+  timelinePane.setAttribute('aria-label', words.panes.log);
+  followHeadLabel.textContent = words.laneGraph.follow;
+  scopeSelect.setAttribute('aria-label', words.laneGraph.scope);
+  agentsToggle.title = words.laneGraph.agents;
+  search.placeholder = words.laneGraph.search;
+  search.setAttribute('aria-label', words.laneGraph.searchLabel);
+  log.setWords(words);
+  timeline.setWords(words);
+  // who made each version and the drafts' names come from the layout
+  if (active('timeline')) showTimeline();
+  overview.setWords(words);
+  drafts.setWords(words);
+  if (state.overview !== null) drafts.redraw(draftsContent());
+  details.setWords(words);
+  files.setWords(words);
+  diff.setWords(words);
+  sync.setWords(words);
+  branches.setWords(words);
+  newBranch.setWords(words);
+  relabelCleanup();
+  cleanup.setWords(words);
+  showToggles();
+  if (state.refs !== null) showScopes(scopeOptions(state.refs.refs, words));
+  if (!state.ready) return;
+  // the commit's labels come from the log, which has redrawn them
+  if (state.view === 'commit' && state.details !== null && state.details.hash === selectedHash()) showDetails();
+  if (state.view === 'range') showRangeSummary();
+  if (state.view !== 'uncommitted') return;
+  // the files pane's text without changes, and the summary, come from the words
+  state.listed = null;
+  showUncommitted();
+}
+
+// the uncommitted view, which Uncommitted or Unsaved changes shows, or the range view, that a tool turned off leaves shows again once it's back on
+// the log lists or drops an open range as Ranges turns
+function showToolViews(before) {
+  const uncommitted = active('uncommitted') || active('unsaved');
+  const leaving = (state.view === 'uncommitted' && !uncommitted) || (state.view === 'range' && !active('ranges'));
+  if (leaving) {
+    const { view } = state;
+    leaveView(selectedHash());
+    state.hiddenView = view;
+  } else if (state.view === 'commit' && state.hiddenView === 'uncommitted' && uncommitted) {
+    enterMode();
+  } else if (state.view === 'commit' && state.hiddenView === 'range' && state.range !== null && active('ranges')) {
+    showRange();
+  }
+  showRangeControl();
+  if (state.range !== null && isActive(before, 'ranges') !== active('ranges')) load();
+}
+
+// a failed read keeps the current tools, and lets an offer waiting for the read be tried again
+async function reloadMode() {
+  try {
+    applyTools(await fetchMode());
+  } catch (error) {
+    showNotice(`The window's mode couldn't be read: ${error.message}`, { failure: true });
+    if (state.offer?.phase !== 'busy') return;
+    state.offer = { ...state.offer, phase: 'failed', message: error.message };
+    showOffer();
+  }
+}
+
+// the modes' failure stays in the footer while the mode reply carries it: showNotice('') shows it again
+function showModeNotice(error) {
+  const previous = state.modeNotice;
+  state.modeNotice = error === null ? '' : `Heres couldn't read its modes: ${error}`;
+  if (state.modeNotice !== '') showNotice(state.modeNotice, { failure: true });
+  else if (previous !== '' && notice.textContent === previous) showNotice('');
+}
+
+// offers the tool something that arrived needs, replacing an earlier offer; `kind` is navigation, replies or key, and `apply` shows what arrived
+// false, as a target that needs no loads
+function offer(fields) {
+  state.offer = { kind: 'key', apply: null, ...fields, phase: 'offering', message: null };
+  showOffer();
+  return false;
+}
+
+function offerTarget(tool, apply) {
+  return offer({ kind: 'navigation', arrived: TARGET_ARRIVALS[tool], tool, apply });
+}
+
+function showOffer() {
+  if (state.offer === null) {
+    offerBar.show({ kind: 'hidden' });
+    return;
+  }
+  const { arrived, tool, phase, message } = state.offer;
+  offerBar.show({ kind: phase, ...offerText({ arrived, tool, mode: state.tools.mode }, state.words), message });
+}
+
+// the modeChanged that follows a success shows what arrived; a failure for an offer replaced meanwhile shows as a notice
+async function turnOnOffered() {
+  const busy = { ...state.offer, phase: 'busy' };
+  state.offer = busy;
+  showOffer();
+  try {
+    await bridge.request('turnOnTool', { tool: busy.tool });
+  } catch (error) {
+    if (state.offer !== busy) {
+      showNotice(`${TOOL_NAMES[busy.tool]} couldn't be turned on: ${error.message}`, { failure: true });
+      return;
+    }
+    state.offer = { ...busy, phase: 'failed', message: error.message };
+    showOffer();
+  }
+}
+
+function dismissOffer() {
+  state.offer = null;
+  showOffer();
+}
+
+// what an offer holds shows once its tool is on, however it was turned on; a key's offer only closes, for the next press to send
+function applyOffered() {
+  const { offer: offered } = state;
+  if (offered === null || !active(offered.tool)) {
+    showOffer();
+    return;
+  }
+  dismissOffer();
+  offered.apply?.();
+}
+
 async function load(full = null) {
   try {
-    const history = await fetchHistory(state.scope, state.range, full);
+    const history = await fetchHistory(state.scope, listedRange(), full, active('timeline'));
     const { raw } = state;
     const same = raw && raw.range === history.range && raw.log === history.log.log;
     const refsChanged = ['forEachRef', 'head', 'agentPatterns', 'worktrees'].some((key) => raw?.refs[key] !== history.refs[key]);
@@ -364,8 +643,8 @@ async function load(full = null) {
     updateTracking(history.refs);
   } catch (error) {
     Object.assign(state, { raw: null, upstreams: null });
-    log.showError(error.message, () => {
-      log.showLoading();
+    historyView().showError(error.message, () => {
+      historyView().showLoading();
       load();
     });
     finishAction(false);
@@ -378,17 +657,17 @@ async function load(full = null) {
   if (!state.autoFetchTaken) fetchOnOpen();
 }
 
-// runs Fetch when the app says the window just opened; without remotes or while another action runs, it skips silently
+// runs Fetch when the app says the window just opened and Fetch or Get latest is on; without remotes or while another action runs, it skips silently
 async function fetchOnOpen() {
   state.autoFetchTaken = true;
   let fetch;
   try {
     ({ fetch } = await bridge.request('takeAutoFetch'));
   } catch (error) {
-    showNotice(`Fetch on open couldn't start: ${error.message}`, { failure: true });
+    showNotice(fill(state.words.notices.fetchOnOpen, { error: error.message }), { failure: true });
     return;
   }
-  if (fetch && syncStates().actions?.fetch.enabled) runAction('fetch', { auto: true });
+  if (fetch && (active('fetch') || active('getLatest')) && syncStates().actions?.fetch.enabled) runAction('fetch', { auto: true });
 }
 
 function showHistory(history) {
@@ -398,27 +677,33 @@ function showHistory(history) {
   const agents = logAgents(commits, patterns);
   const graph = layoutGraph(commits);
   const byHash = new Map(commits.map((commit) => [commit.hash, commit]));
+  const positions = new Map(commits.map((commit, index) => [commit.hash, index]));
   const raw = { refs: history.refs, log: history.log.log, range: history.range };
-  Object.assign(state, { raw, refs: { refs, head }, commits, agents, byHash, truncated, scope: history.scope, loggedRange: history.range });
+  const loaded = { raw, refs: { refs, head }, commits, agents, byHash, positions, truncated, limit: history.log.limit, marks: history.marks };
+  Object.assign(state, { ...loaded, scope: history.scope, loggedRange: history.range });
   state.worktrees = history.worktrees;
-  showWorktrees(worktreeOptions(history.worktrees, state.root));
+  showWorktrees(worktreeOptions(history.worktrees, state.root, state.words));
   showAgentStatus();
   showScopes(history.options);
-  const emptyText = history.range === null ? undefined : 'No commits in this range';
   const changes = currentChanges();
   state.changesKey = JSON.stringify(changes);
-  log.setData({ commits, agents, graph, refs, head, marks: history.marks, changes, truncated, limit: history.log.limit, emptyText });
+  // the timeline follows the folder's version while its previous version is selected
+  const onHead = active('timeline') && state.view === 'commit' && state.head !== null && timeline.selected() === state.head;
+  if (active('timeline')) showTimeline();
+  else log.setData({ commits, agents, graph, refs, head, marks: history.marks, changes, truncated, limit: history.log.limit, inRange: history.range !== null });
   showAgentsToggle();
   applyFilter();
   showPatternsNotice(ignoredPatternsNotice(ignored));
+  // a history view shown afresh may select what the panes don't show yet
+  if (state.view === 'commit' && (state.selected?.hash ?? null) !== selectedHash()) selectCommit(selectedHash());
   // the selection survived the reload, but its refs and which parents are loaded may have changed
-  if (state.view === 'commit' && state.details !== null && state.details.hash === log.selected()) showDetails();
+  else if (state.view === 'commit' && state.details !== null && state.details.hash === selectedHash()) showDetails();
   // the branch in the mode's summary, the refs naming the range's ends and its commit count may have changed
   if (state.view === 'uncommitted') showSummary();
   if (state.view === 'range') showRangeSummary();
   showToggles();
   const followed = followTarget({
-    enabled: followHead.checked,
+    enabled: active('timeline') ? onHead : followHead.checked,
     previousHead: state.head,
     head: head.hash,
     isLoaded: (hash) => state.byHash.has(hash),
@@ -455,21 +740,24 @@ async function loadCounts(upstream) {
 function syncStates() {
   if (state.upstreams === null) return { tracking: null, actions: null };
   const tracking = trackingState({ ...state.refs, upstreams: state.upstreams, counts: state.counts });
-  return { tracking, actions: actionStates({ tracking, remotes: state.remotes, running: state.running }) };
+  return { tracking, actions: actionStates({ tracking, remotes: state.remotes, running: state.running }, state.words) };
 }
 
 function showSync() {
   const states = syncStates();
-  sync.show({ ...states, error: state.actionError });
-  cleanupOpen.hidden = states.actions === null;
+  const shown = shownControls(state.tools);
+  sync.show({ ...states, error: state.actionError, fetch: shown.fetch, pull: shown.pull, getLatest: shown.getLatest });
+  cleanupOpen.hidden = states.actions === null || !shown.cleanUp;
   cleanupOpen.disabled = states.actions?.cleanUp.enabled === false;
   cleanupOpen.title = states.actions?.cleanUp.reason ?? '';
   if (state.overview !== null) overview.redraw(overviewContent(worktreeStatuses(state.sessions ?? [], state.worktrees)));
   showCleanup();
   showBranches();
+  showVersionActions();
 }
 
 // load() finishes the action: the reload started here, or a refresh that supersedes it; an automatic one keeps the notice it found
+// Get latest starts with a fetch, and finishGetLatest runs the rest
 async function runAction(name, { auto = false } = {}) {
   const { tracking, actions } = syncStates();
   if (actions === null) {
@@ -486,7 +774,7 @@ async function runAction(name, { auto = false } = {}) {
   showSync();
   let error = null;
   try {
-    await bridge.request(name);
+    await bridge.request(name === 'getLatest' ? 'fetch' : name);
   } catch (failure) {
     error = failure.message;
   }
@@ -494,38 +782,94 @@ async function runAction(name, { auto = false } = {}) {
   load();
 }
 
+// after the fetch's reload, pulls when the branch is behind and not ahead, and load() finishes the pull as it did the fetch; then one notice
+// the counts are read here, since a refresh during the sequence would supersede the reload's own read
+async function finishGetLatest({ before, error, pulling = null, pullError = null }, loaded) {
+  const words = state.words;
+  const finish = (result) => {
+    state.running = null;
+    if (result !== null) showNotice(result.text, { failure: result.failure });
+    showSync();
+  };
+  const fields = { before: before.refs, after: loaded ? state.refs.refs : before.refs, fetchError: error, pull: null, pullError, blocker: null };
+  if (error !== null || pullError !== null) return finish(getLatestNotice(fields, words));
+  if (!loaded) return finish(null);
+  if (pulling !== null) return finish(getLatestNotice({ ...fields, pull: { ...pulling, after: state.refs.head.hash } }, words));
+  let tracking;
+  try {
+    tracking = await currentTracking();
+  } catch (failure) {
+    return finish({ text: `The ahead/behind counts couldn't be read: ${failure.message}`, failure: true });
+  }
+  if (!pullsAfterFetch(tracking)) return finish(getLatestNotice({ ...fields, blocker: pullBlocker(tracking, words) }, words));
+  const { branch, upstream, behind } = tracking;
+  const next = { before, error: null, pulling: { branch, upstream, before: state.refs.head.hash, count: behind }, pullError: null };
+  try {
+    await bridge.request('pull');
+  } catch (failure) {
+    next.pullError = failure.message;
+  }
+  state.finished = { name: 'getLatest', ...next, auto: false };
+  load();
+}
+
+async function currentTracking() {
+  const tracking = trackingState({ ...state.refs, upstreams: state.upstreams, counts: null });
+  if (tracking.kind !== 'tracking') return tracking;
+  const counts = parseAheadBehind(await bridge.request('aheadBehind', { upstream: state.upstreams.get(state.refs.head.ref) }));
+  return trackingState({ ...state.refs, upstreams: state.upstreams, counts });
+}
+
 // a switch's notice shows even when the reload failed, since it may name the stash that keeps the changes
 function finishAction(loaded) {
   const { finished } = state;
   if (finished === null) return;
+  if (finished.name === 'getLatest') {
+    state.finished = null;
+    finishGetLatest(finished, loaded);
+    return;
+  }
   Object.assign(state, { finished: null, running: null });
   const { name, before, reply, error, auto } = finished;
   if (auto) {
-    const result = error !== null || loaded ? autoFetchNotice({ before: before.refs, after: state.refs.refs, error }) : null;
+    const result = error !== null || loaded ? autoFetchNotice({ before: before.refs, after: state.refs.refs, error }, state.words) : null;
     if (result !== null) showNotice(result.text, { failure: result.failure });
   } else if (error !== null) {
     state.actionError = error;
   } else if (name === 'checkout') {
-    const result = switchNotice({ ...before, reply, after: loaded ? state.refs.head.hash : null });
+    const result = switchNotice({ ...before, reply, after: loaded ? state.refs.head.hash : null }, state.words);
     state.actionError = result.banner;
     showNotice(result.text, { failure: result.failure });
   } else if (loaded && name === 'fetch') {
-    showNotice(fetchNotice(before.refs, state.refs.refs));
+    showNotice(fetchNotice(before.refs, state.refs.refs, state.words));
   } else if (loaded) {
     const { branch, upstream } = before.tracking;
-    showNotice(pullNotice({ branch, upstream, before: before.head, after: state.refs.head.hash }));
+    showNotice(pullNotice({ branch, upstream, before: before.head, after: state.refs.head.hash }, state.words));
   }
 }
 
 // takes what to show: a target, or a note set whose first note shows; true when that needs a navigation's loads
 async function takeNavigation() {
   try {
-    const reply = await bridge.request('takeNavigation');
-    return reply.notes === undefined ? applyTarget(reply) : receiveNotes(reply.notes);
+    return applyNavigation(await bridge.request('takeNavigation'));
   } catch (error) {
     showNotice(`What to show couldn't be read: ${error.message}`, { failure: true });
     return false;
   }
+}
+
+// shows a target or a note set, or offers the tool it needs; either replaces an offered navigation, as it replaces the current one
+function applyNavigation(reply) {
+  const tool = targetTool(reply, state.tools);
+  if (tool !== null && !active(tool)) return offerTarget(tool, () => showNavigation(reply));
+  const shows = reply.notes !== undefined || reply.commit !== undefined || reply.uncommitted === true;
+  if (shows && state.offer?.kind === 'navigation') dismissOffer();
+  return reply.notes === undefined ? applyTarget(reply) : receiveNotes(reply.notes);
+}
+
+function showNavigation(reply) {
+  const hadRange = state.range !== null;
+  if (applyNavigation(reply)) loadTarget(hadRange);
 }
 
 // a commit target waits for the history to load, and an uncommitted one turns the mode on and waits for the next load of the changes
@@ -574,6 +918,12 @@ function showNote(number) {
     return false;
   }
   state.noteReveal = number;
+  const tool = targetTool(note, state.tools);
+  if (tool !== null && !active(tool)) {
+    return offerTarget(tool, () => {
+      if (state.notes?.notes[number - 1] === note) goToNote(number);
+    });
+  }
   // a note carries a target's fields, so it applies as one
   if (keepsRange(note, { range: state.range, isLoaded: (hash) => state.byHash.has(hash) })) {
     state.target = note;
@@ -612,7 +962,7 @@ function closeNotes() {
 // the bar and the cards' highlight follow the set and its current note, and the cards and the report's note follow what the window shows
 function showNotes() {
   const current = state.notes?.current ?? null;
-  if (state.notes === null) notesBar.hide();
+  if (state.notes === null || !active('notes')) notesBar.hide();
   else notesBar.show({ title: state.notes.title, current, count: state.notes.notes.length });
   details.setCurrentNote(current);
   diff.setCurrentNote(current);
@@ -634,7 +984,7 @@ function placeNotes() {
 
 function notePlacement() {
   const shown = shownPlace();
-  const notes = state.notes === null || shown === null ? [] : notesOn(state.notes.notes, shown);
+  const notes = state.notes === null || shown === null || !active('notes') ? [] : notesOn(state.notes.notes, shown);
   return { kind: shown?.kind ?? null, ...notesByPane(notes, shownChanges()) };
 }
 
@@ -654,8 +1004,8 @@ function revealPendingNote() {
 // the review's comments on what the window shows, and a new comment's editor in the place of its card
 function commentPlacement() {
   const shown = shownPlace();
-  const comments = state.review?.comments ?? [];
-  const items = state.editor?.key === null ? [...comments, state.editor.place] : comments;
+  const comments = active('reviews') ? (state.review?.comments ?? []) : [];
+  const items = state.editor?.key === null && active('reviews') ? [...comments, state.editor.place] : comments;
   return { kind: shown?.kind ?? null, ...commentsByPane(shown === null ? [] : notesOn(items, shown), shownChanges()) };
 }
 
@@ -667,7 +1017,7 @@ function addComment() {
     showNotice(refusal);
     return;
   }
-  const result = commentFromSelection(shownPlace(), state.diffShown?.change ?? null, state.diffShown?.file, diff.selectedRows());
+  const result = commentFromSelection(shownPlace(), state.diffShown?.change ?? null, state.diffShown?.file, diff.selectedRows(), state.words);
   if (result.refused !== undefined) {
     showNotice(result.refused);
     return;
@@ -683,7 +1033,7 @@ function commentOnFile(path) {
     return;
   }
   const change = shownChanges()?.find((candidate) => candidate.path === path) ?? null;
-  const result = commentFromSelection(shownPlace(), change, null, { positions: [], column: null });
+  const result = commentFromSelection(shownPlace(), change, null, { positions: [], column: null }, state.words);
   if (result.refused !== undefined) {
     showNotice(result.refused);
     return;
@@ -839,7 +1189,7 @@ function endReview() {
   showReview();
 }
 
-// takes the replies the app holds, applying each batch in the order it arrived
+// takes the replies the app holds; with Reviews off, they join the replies an offer holds
 async function takeReplies() {
   let batches;
   try {
@@ -848,6 +1198,16 @@ async function takeReplies() {
     showNotice(`Your agent's replies couldn't be read: ${error.message}`, { failure: true });
     return;
   }
+  if (batches.length > 0 && !active('reviews')) {
+    const held = [...(state.offer?.kind === 'replies' ? state.offer.batches : []), ...batches];
+    offer({ kind: 'replies', arrived: 'replies', tool: 'reviews', batches: held, apply: () => applyReplyBatches(held) });
+    return;
+  }
+  applyReplyBatches(batches);
+}
+
+// applies each batch in the order it arrived
+function applyReplyBatches(batches) {
   const outcomes = batches.map((batch) => {
     const outcome = applyReplies(state.review, batch);
     state.review = outcome.review;
@@ -870,7 +1230,7 @@ function showReview() {
 
 function showReviewBar() {
   const { review } = state;
-  if (review === null) {
+  if (review === null || !active('reviews')) {
     reviewBar.hide();
     return;
   }
@@ -926,7 +1286,8 @@ function shownChanges() {
 // runs on the loaded history; widening the scope reloads, and the reload runs it again
 function navigate() {
   const target = state.target;
-  const step = navigationStep(target.commit, { isLoaded: (hash) => state.byHash.has(hash), scope: state.scope, isFilteredOut });
+  const scope = active('timeline') ? 'all' : state.scope;
+  const step = navigationStep(target.commit, { isLoaded: (hash) => state.byHash.has(hash), scope, isFilteredOut });
   if (step.kind === 'widen') {
     state.scope = 'all';
     scopeSelect.value = 'all';
@@ -938,14 +1299,14 @@ function navigate() {
   // kept until the target file's diff shows
   state.lineTarget = step.kind === 'missing' || target.lines === undefined ? null : { commit: target.commit, base: null, file: target.file, lines: target.lines };
   if (step.kind === 'missing') {
-    showNotice(`Commit ${shortHash(target.commit)} isn't in the loaded history: no branch or tag reaches it, or it's past the commit limit.`);
+    showNotice(fill(state.words.notices.notInHistory, { version: shortHash(target.commit) }));
     return;
   }
   if (step.clearFilter) clearFiltersHiding(target.commit);
   if (state.view !== 'commit') leaveView(target.commit);
-  else log.select(target.commit);
-  log.focus();
-  // supersedes the changes request log.select just made, so the changes shown are the ones preferring the file
+  else showCommit(target.commit);
+  historyView().focus();
+  // supersedes the changes request the selection just made, so the changes shown are the ones preferring the file
   if (target.file !== undefined) loadChanges(state.selected, 0, target.file);
 }
 
@@ -962,16 +1323,17 @@ async function loadAgentStatus() {
   showAgentStatus();
 }
 
-// the overview's rows show the worktrees' states; the toolbar's status re-renders each minute while it shows, for its duration
+// the overview's rows show the worktrees' states; the toolbar's status and sentence re-render each minute while either shows, for their times
 function showAgentStatus() {
   const statuses = worktreeStatuses(state.sessions ?? [], state.worktrees);
-  if (state.overview !== null) overview.redraw(overviewContent(statuses));
-  const status = toolbarStatus(statuses, state.root, Date.now());
-  agentStatus.hidden = status.hidden;
-  agentStatus.textContent = status.text;
-  agentStatus.title = status.title;
-  agentStatus.dataset.state = status.state ?? '';
-  if (status.hidden) {
+  if (state.overview !== null) {
+    overview.redraw(overviewContent(statuses));
+    drafts.redraw(draftsContent(statuses));
+  }
+  const badge = showStatus(agentStatus, toolbarStatus(statuses, state.root, Date.now(), {}, state.words), active('status'));
+  const sentence = showStatus(agentSentence, plainStatus(statuses, state.root, folderPlaces(), Date.now(), state.words), active('plainStatus'));
+  showTrackStatuses(statuses);
+  if (!badge && !sentence) {
     clearInterval(statusTimer);
     statusTimer = null;
   } else {
@@ -979,25 +1341,60 @@ function showAgentStatus() {
   }
 }
 
-function showWorktrees({ hidden, options }) {
-  worktreeButton.hidden = hidden;
-  if (hidden) overview.close();
-  worktreeLabel.textContent = options.find((option) => option.current)?.label ?? state.root;
-  worktreeButton.title = state.root;
+function showStatus(node, status, on) {
+  node.hidden = !on || status.hidden;
+  node.textContent = status.text;
+  node.title = status.title;
+  node.dataset.state = status.state ?? '';
+  return !node.hidden;
 }
 
+function showTrackStatuses(statuses = worktreeStatuses(state.sessions ?? [], state.worktrees)) {
+  const shown = active('plainStatus') && active('timeline');
+  const folders = state.timeline?.folders ?? new Map();
+  timeline.setStatuses(shown ? trackStatuses(statuses, folders, folderPlaces(), state.words) : new Map());
+}
+
+function folderPlaces() {
+  return new Map(state.worktrees.map(({ path, branch }, at) => [path, folderPlace({ path, branch, main: at === 0 }, state.words)]));
+}
+
+// the worktree switcher and the drafts switcher, each while its tool is on and the repository has more than one folder
+function showWorktrees({ hidden, options }) {
+  worktreeButton.hidden = hidden || !active('worktrees');
+  if (worktreeButton.hidden) overview.close();
+  worktreeLabel.textContent = options.find((option) => option.current)?.label ?? state.root;
+  worktreeButton.title = state.root;
+  draftsButton.hidden = hidden || !active('drafts');
+  if (draftsButton.hidden) drafts.close();
+  drafts.setLabel(folderPlaces().get(state.root) ?? folderName(state.root), state.root);
+}
+
+// one load serves both switchers: each shows its rows from the overview whichever popover asked for it
 async function loadOverview(reply = bridge.request('worktrees', { full: true })) {
   overview.showLoading();
+  drafts.showLoading();
   try {
     state.overview = await fetchOverview(reply);
-    overview.show(overviewContent(worktreeStatuses(state.sessions ?? [], state.worktrees)));
+    const statuses = worktreeStatuses(state.sessions ?? [], state.worktrees);
+    overview.show(overviewContent(statuses));
+    drafts.show(draftsContent(statuses));
   } catch (error) {
     overview.showError(error.message);
+    drafts.showError(error.message);
   }
 }
 
+function draftsContent(statuses = worktreeStatuses(state.sessions ?? [], state.worktrees)) {
+  const shown = active('plainStatus') ? statuses : new Map();
+  return draftRows(state.overview, state.root, Date.now(), state.words, { statuses: shown, layout: active('timeline') ? state.timeline : null });
+}
+
 function overviewContent(statuses) {
-  return overviewRows(state.overview, state.root, Date.now(), { statuses, busy: actionBlocker('remove') });
+  const { reviewWork, removeWorktree } = shownControls(state.tools);
+  const shown = active('status') ? statuses : new Map();
+  const content = overviewRows(state.overview, state.root, Date.now(), { statuses: shown, busy: actionBlocker('remove') }, state.words);
+  return { ...content, reviewWork, removeWorktree };
 }
 
 // why the action can't run now, or null
@@ -1024,7 +1421,7 @@ async function removeWorktree({ path, head, agentSession }) {
   }
   state.running = null;
   showSync();
-  if (removed) showNotice(`Removed the worktree ${folderName(path)}.`);
+  if (removed) showNotice(fill(state.words.notices.removedWorktree, { folder: folderName(path) }));
   // an action clicked during the removal left the busy reason, and no result notice replaces it
   else if (notice.textContent === busy) showNotice('');
   reload();
@@ -1033,7 +1430,7 @@ async function removeWorktree({ path, head, agentSession }) {
 function openBranches() {
   Object.assign(state, { tracks: null, tracksError: null });
   showBranches();
-  loadTracks();
+  if (active('switch')) loadTracks();
 }
 
 async function loadTracks() {
@@ -1052,8 +1449,9 @@ function showBranches() {
     head: state.refs?.head ?? { hash: null, ref: null },
     action: actions?.checkout ?? null,
     switching: state.running === 'checkout',
-    rows: actions === null ? { local: [], remote: [] } : branchRows({ ...branchFacts(state.tracks), busy: actions.checkout.reason }),
+    rows: actions === null ? { local: [], remote: [] } : branchRows({ ...branchFacts(state.tracks), busy: actions.checkout.reason }, state.words),
     countsError: state.tracksError,
+    shown: { switching: active('switch'), newBranch: active('newBranch'), pull: active('pull') },
   });
   newBranch.update({ refs: state.refs?.refs ?? [], busy: actionBlocker('checkout') });
 }
@@ -1065,19 +1463,19 @@ function branchFacts(tracks) {
 // Repository › Switch Branch… opens the switcher as its button does, or says why the button is hidden
 function openSwitcher() {
   if (syncStates().actions === null) showNotice("The history hasn't loaded yet.");
-  else if (state.refs.head.hash === null) showNotice('HEAD is unborn: there are no branches to switch between until the first commit.');
+  else if (state.refs.head.hash === null) showNotice(state.words.notices.unbornSwitch);
   else branches.open();
 }
 
 function pickBranch(action) {
-  if (action.kind === 'showWorktree') showWorktree({ path: action.path }, "The worktree couldn't be shown");
+  if (action.kind === 'showWorktree') showWorktree({ path: action.path }, 'showWorktree');
   else switchBranch(action);
 }
 
 // Repository › New Branch… starts a branch at HEAD's commit, as the switcher's New Branch… does, or says why there's none
 function newBranchAtHead() {
   if (syncStates().actions === null) showNotice("The history hasn't loaded yet.");
-  else if (state.refs.head.hash === null) showNotice("HEAD is unborn: there's no commit to start a branch at until the first commit.");
+  else if (state.refs.head.hash === null) showNotice(state.words.notices.unbornNewBranch);
   else openNewBranch(state.refs.head.hash);
 }
 
@@ -1108,7 +1506,7 @@ async function createBranch({ name, start, switchTo }) {
     if (notice.textContent === busy) showNotice('');
     throw new Error(error);
   }
-  showNotice(`Created ${name} at ${shortHash(start)}.`);
+  showNotice(fill(state.words.notices.createdBranch, { name, version: shortHash(start) }));
   reload();
   return true;
 }
@@ -1151,6 +1549,126 @@ async function switchBranch({ target, pull, upstream = null }, { inDialog = fals
   return true;
 }
 
+// the card's buttons, and the ⋯ buttons of a commit's files
+function showVersionActions() {
+  details.setActions(cardActions(state.tools, { kind: state.view }, versionGate()));
+  const files = state.view === 'commit' && (active('getBack') || active('saveCopy'));
+  diff.setFileActions(files);
+}
+
+function versionGate() {
+  const reason = "The history hasn't loaded yet.";
+  return syncStates().actions ?? { getBack: { enabled: false, reason }, saveCopy: { enabled: false, reason } };
+}
+
+// a file's ⋯ menu on the shown commit, a deleted file taken from the parent its changes are compared with
+function showFileActions(change, { x, y }) {
+  const place = shownPlace();
+  const actions = change === null ? null : fileActions(change, { place, parent: place?.parent }, state.tools, versionGate());
+  if (actions !== null) showMenu(fileActionsMenu(actions, state.words), x, y);
+}
+
+// the app asks in a sheet first, for a file only when its changes or an agent's session call for it; a cancelled sheet changes nothing
+async function getBack(hash, file = null) {
+  const blocker = actionBlocker('getBack');
+  if (blocker !== null || state.refs.head.hash === null) {
+    showNotice(blocker ?? state.words.versionActions.unborn);
+    return;
+  }
+  const { head } = state.refs;
+  // a file's label is the shown commit's, even when the file comes from its parent
+  const label = versionLabel(file === null ? state.byHash.get(hash) : state.selected, Date.now(), state.words);
+  const agentSession = worktreeStatuses(state.sessions ?? [], state.worktrees).has(state.root);
+  const busy = startVersionAction('getBack');
+  let reply = null;
+  let error = null;
+  try {
+    const params = { head: { branch: head.ref, commit: head.hash }, source: hash, ...(file !== null && { file }), label, agentSession };
+    reply = await bridge.request('getBack', params);
+  } catch (failure) {
+    error = failure.message;
+  }
+  state.running = null;
+  showSync();
+  const result = error === null ? getBackNotice(reply, label, state.words, file) : { text: error, failure: true, action: null };
+  if (result === null) {
+    // an action clicked while the app asked left the busy reason
+    if (notice.textContent === busy) showNotice('');
+    return;
+  }
+  const undo = result.action === null ? null : { title: result.action.title, run: () => undoGetBack(result.action) };
+  showNotice(result.text, { failure: result.failure, action: undo });
+  reload();
+}
+
+// a blocked Undo keeps its button, so it can run once the other action is done
+async function undoGetBack(action) {
+  const blocker = actionBlocker('getBack');
+  if (blocker !== null) {
+    showNotice(blocker, { action: { title: action.title, run: () => undoGetBack(action) } });
+    return;
+  }
+  startVersionAction('getBack');
+  let outcome;
+  try {
+    outcome = { reply: await bridge.request('undoGetBack', { undo: action.undo }) };
+  } catch (failure) {
+    outcome = { error: failure.message };
+  }
+  state.running = null;
+  showSync();
+  const result = undoNotice(outcome, state.words);
+  showNotice(result.text, { failure: result.failure });
+  reload();
+}
+
+// nothing in the folder changes, so nothing reloads
+async function saveCopy(hash, file = null, name = null) {
+  const blocker = actionBlocker('saveCopy');
+  if (blocker !== null) {
+    showNotice(blocker);
+    return;
+  }
+  const busy = startVersionAction('saveCopy');
+  let reply = null;
+  let error = null;
+  try {
+    const params = file === null ? { commit: hash, name: archiveName(folderName(state.root), hash) } : { commit: hash, file, name };
+    reply = await bridge.request('saveCopy', params);
+  } catch (failure) {
+    error = failure.message;
+  }
+  state.running = null;
+  showSync();
+  if (error !== null) {
+    showNotice(error, { failure: true });
+    return;
+  }
+  const result = saveNotice(reply, state.words);
+  if (result === null) {
+    if (notice.textContent === busy) showNotice('');
+    return;
+  }
+  showNotice(result.text, { action: { title: result.action.title, run: () => revealSaved(result.action.saved) } });
+}
+
+async function revealSaved(saved) {
+  try {
+    await bridge.request('revealSaved', { saved });
+  } catch (error) {
+    showNotice(error.message, { failure: true });
+  }
+}
+
+// marks the action running, with its busy reason in the notice, and returns that reason
+function startVersionAction(name) {
+  Object.assign(state, { running: name, actionError: null });
+  const busy = syncStates().actions[name].reason;
+  showNotice(busy);
+  showSync();
+  return busy;
+}
+
 // the footer button and Repository › Clean Up… open the overlay, unless another action runs
 function openCleanup() {
   if (cleanup.isOpen()) return;
@@ -1177,8 +1695,8 @@ async function loadCleanup() {
   }
   if (state.cleanup !== loading) return;
   const statuses = worktreeStatuses(state.sessions ?? [], state.worktrees);
-  const { header, note, items } = cleanupItems(candidates, state.root, { statuses });
-  state.cleanup = items.length === 0 ? { phase: 'empty' } : { phase: 'list', header, note, items };
+  const { header, note, items } = cleanupItems(candidates, state.root, { statuses }, state.words);
+  state.cleanup = items.length === 0 ? { phase: 'empty' } : { phase: 'list', header, note, items, candidates, statuses, toggles: [] };
   showCleanup();
 }
 
@@ -1189,9 +1707,20 @@ function showCleanup() {
   cleanup.show(listed ? { ...shown, button: cleanupButton(shown.items, actionBlocker('cleanUp')) } : shown);
 }
 
+// the overlay's texts in the window's words: its items as listed and then ticked, and its results' lines
+function relabelCleanup() {
+  const shown = state.cleanup;
+  if (shown?.candidates === undefined) return;
+  const listed = cleanupItems(shown.candidates, state.root, { statuses: shown.statuses }, state.words);
+  const items = shown.toggles.reduce((current, [id, ticked]) => toggleItem(current, id, ticked), listed.items);
+  const lines = shown.reply === undefined ? {} : { lines: cleanupResults(items, shown.reply, state.words).lines };
+  state.cleanup = { ...shown, header: listed.header, note: listed.note, items, ...lines };
+}
+
 function toggleCleanup(id, ticked) {
   if (state.cleanup?.phase !== 'list') return;
-  state.cleanup = { ...state.cleanup, items: toggleItem(state.cleanup.items, id, ticked) };
+  const { items, toggles } = state.cleanup;
+  state.cleanup = { ...state.cleanup, items: toggleItem(items, id, ticked), toggles: [...toggles, [id, ticked]] };
   showCleanup();
 }
 
@@ -1205,8 +1734,9 @@ async function runCleanup() {
   showSync();
   let results = null;
   try {
-    results = cleanupResults(listed.items, await bridge.request('cleanUp', cleanupRequest(listed.items)));
-    state.cleanup = { ...listed, phase: 'results', lines: results.lines };
+    const reply = await bridge.request('cleanUp', cleanupRequest(listed.items));
+    results = cleanupResults(listed.items, reply, state.words);
+    state.cleanup = { ...listed, phase: 'results', lines: results.lines, reply };
   } catch (error) {
     state.cleanup = { phase: 'failure', error: error.message };
   }
@@ -1229,31 +1759,47 @@ function showChanges() {
   const key = JSON.stringify(changes);
   if (key === state.changesKey) return;
   state.changesKey = key;
-  log.setChanges(changes);
-  if (state.view === 'commit' && state.details !== null && state.details.hash === log.selected()) showDetails();
+  if (active('timeline')) showTimeline();
+  else log.setChanges(changes);
+  if (state.view === 'commit' && state.details !== null && state.details.hash === selectedHash()) showDetails();
 }
 
-// shows `text` in the footer, red when it reports a failure, in full in its tooltip; an empty text clears it
-function showNotice(text, { failure = false } = {}) {
+// shows `text` in the footer, red when it reports a failure, in full in its tooltip; an empty text clears it, back to the modes' failure if any
+// `action`, { title, run }, puts a button beside it until the next notice
+function showNotice(text, { failure = false, action = null } = {}) {
+  if (text === '' && state.modeNotice !== '') [text, failure] = [state.modeNotice, true];
   notice.textContent = text;
   notice.title = text;
   notice.classList.toggle('failure', failure);
+  state.noticeRun = action?.run ?? null;
+  noticeAction.hidden = action === null;
+  noticeAction.textContent = action?.title ?? '';
+  noticeAction.disabled = false;
+}
+
+// runs the notice's action once; the button stays disabled until the notice changes
+function runNoticeAction() {
+  const run = state.noticeRun;
+  if (run === null) return;
+  state.noticeRun = null;
+  noticeAction.disabled = true;
+  run();
 }
 
 function showChangesNotice(error) {
-  const text = error === null ? null : `Other worktrees' changes couldn't be read: ${error.message}`;
+  const text = error === null ? null : fill(state.words.notices.otherChanges, { error: error.message });
   if (text !== null) showNotice(text, { failure: true });
   else if (state.changesFailure !== null && notice.textContent === state.changesFailure) showNotice('');
   state.changesFailure = text;
 }
 
-// true once the window shows the worktree, which hides this page unless it's this page's own
+// true once the window shows the worktree, which hides this page unless it's this page's own; `failure` is the key of its notice's text
 async function showWorktree(params, failure) {
   try {
     await bridge.request('showWorktree', params);
     return true;
   } catch (error) {
-    showNotice(`${failure}: ${error.message}`, { failure: true });
+    showNotice(fill(state.words.notices[failure], { error: error.message }), { failure: true });
     return false;
   }
 }
@@ -1265,11 +1811,13 @@ async function showLogMenu({ hash, label, x, y }) {
   let labelMenu = null;
   if (label?.worktreePath != null) labelMenu = labelWorktreeMenu(label);
   else if (label?.ref != null) labelMenu = await labelRefMenu(label);
-  showMenu(labelMenu === null ? commitMenu(commit) : joinMenus(labelMenu, commitMenu(commit)), x, y);
+  const commitItems = commitMenu(commit, state.words, { busy: actionBlocker('getBack') });
+  showMenu(labelMenu === null ? commitItems : joinMenus(labelMenu, commitItems), x, y);
 }
 
 // a local branch's counts, read first, decide its Switch and Pull; a failed read leaves them unknown, and the menu offers Switch alone
 async function labelRefMenu(label) {
+  if (!active('switch')) return refMenu(label, {}, state.words);
   let tracks = null;
   if (label.kind === 'local') {
     try {
@@ -1279,8 +1827,9 @@ async function labelRefMenu(label) {
     }
   }
   const { actions } = syncStates();
-  if (actions === null) return refMenu(label);
-  return refMenu(label, { row: labelRow(label.ref, branchRows({ ...branchFacts(tracks), busy: null })), busy: actions.checkout.reason });
+  if (actions === null) return refMenu(label, {}, state.words);
+  const row = labelRow(label.ref, branchRows({ ...branchFacts(tracks), busy: null }, state.words));
+  return refMenu(label, { row, busy: actions.checkout.reason }, state.words);
 }
 
 // the worktree's branch from the worktree list, its count from the changes marks, and the base from the history's overview, unknown without one
@@ -1289,7 +1838,7 @@ function labelWorktreeMenu({ worktreePath: path, count }) {
   const own = state.uncommittedError === null ? (state.uncommitted?.count ?? null) : null;
   const other = state.changesOverview?.worktrees.find((entry) => entry.path === path)?.uncommitted ?? null;
   const baseName = state.changesOverview === null ? undefined : (state.changesOverview.base?.name ?? null);
-  return worktreeMenu({ path, branch, prunable }, { root: state.root, baseName, count: count ?? (path === state.root ? own : other) });
+  return worktreeMenu({ path, branch, prunable }, { root: state.root, baseName, count: count ?? (path === state.root ? own : other) }, state.words);
 }
 
 function showOverviewMenu({ path, x, y }) {
@@ -1298,7 +1847,7 @@ function showOverviewMenu({ path, x, y }) {
   const agentSession = worktreeStatuses(state.sessions ?? [], state.worktrees).has(path);
   const baseName = state.overview.base?.name ?? null;
   const context = { root: state.root, baseName, count: entry.uncommitted, hints: entry.hints, agentSession, busy: actionBlocker('remove') };
-  showMenu(worktreeMenu(entry, context), x, y);
+  showMenu(worktreeMenu(entry, context, state.words), x, y);
 }
 
 // acts on the window's selection as the shortcuts do; no menu while no file's diff is shown
@@ -1314,15 +1863,19 @@ function showDiffMenu({ x, y, hasText }) {
 
 function showFileMenu({ change, x, y }) {
   const drafts = state.review === null ? 0 : reviewCounts(state.review).drafts;
-  showMenu(fileMenu(change, { place: shownPlace(), drafts }), x, y);
+  const place = shownPlace();
+  const actions = fileActions(change, { place, parent: place?.parent }, state.tools, versionGate());
+  showMenu(fileMenu(change, { place, drafts, actions, words: state.words }), x, y);
 }
 
 function showDetailsMenu({ x, y, hasText }) {
   if (state.view === 'commit' && state.selected === null) return;
-  showMenu(detailsMenu({ place: shownPlace(), commit: state.selected, hasText }), x, y);
+  showMenu(detailsMenu({ place: shownPlace(), commit: state.selected, hasText, busy: actionBlocker('getBack') }, state.words), x, y);
 }
 
-async function showMenu({ items, actions }, x, y) {
+async function showMenu(menu, x, y) {
+  const { items, actions } = activeItems(menu, state.tools);
+  if (items.length === 0) return;
   let chosen;
   try {
     ({ chosen } = await bridge.request('contextMenu', { items, x, y }));
@@ -1336,11 +1889,7 @@ async function showMenu({ items, actions }, x, y) {
 
 // a switch, or the work or changes it opens, closes the overview once the window shows it, as the overview's own buttons do
 async function runMenuAction(action) {
-  const shows = {
-    switch: "The worktree couldn't be shown",
-    work: "The worktree's work couldn't be opened",
-    uncommitted: "The worktree's uncommitted changes couldn't be opened",
-  };
+  const shows = { switch: 'showWorktree', work: 'openWork', uncommitted: 'openUncommitted' };
   if (action.kind in shows) {
     const params = action.kind === 'switch' ? { path: action.path } : { path: action.path, open: action.kind };
     if (await showWorktree(params, shows[action.kind])) overview.close();
@@ -1371,7 +1920,15 @@ async function runMenuAction(action) {
     openNewBranch(action.start);
     return;
   }
-  const failures = { copy: "The text couldn't be copied", link: "The link couldn't be copied", reveal: "The worktree couldn't be shown in Finder" };
+  if (action.kind === 'getBack') {
+    getBack(action.commit, action.file);
+    return;
+  }
+  if (action.kind === 'saveCopy') {
+    saveCopy(action.commit, action.file, action.name);
+    return;
+  }
+  const failures = { copy: "The text couldn't be copied: {error}", link: "The link couldn't be copied: {error}", reveal: state.words.notices.reveal };
   try {
     if (action.kind === 'copy') await bridge.request('copyText', { text: action.text });
     if (action.kind === 'link') {
@@ -1380,7 +1937,7 @@ async function runMenuAction(action) {
     }
     if (action.kind === 'reveal') await bridge.request('revealInFinder', { path: action.path });
   } catch (error) {
-    showNotice(`${failures[action.kind]}: ${error.message}`, { failure: true });
+    showNotice(fill(failures[action.kind], { error: error.message }), { failure: true });
   }
 }
 
@@ -1411,7 +1968,7 @@ function clearSearch() {
 }
 
 function showAgentsToggle() {
-  agentsToggle.hidden = !state.agentsOnly && !state.agents.some((agents) => agents.length > 0);
+  agentsToggle.hidden = !active('laneGraph') || (!state.agentsOnly && !state.agents.some((agents) => agents.length > 0));
   agentsToggle.setAttribute('aria-pressed', String(state.agentsOnly));
 }
 
@@ -1434,7 +1991,9 @@ function filtersHiding(hash) {
   };
 }
 
+// the timeline has no filters
 function isFilteredOut(hash) {
+  if (active('timeline')) return false;
   const hiding = filtersHiding(hash);
   return hiding.search || hiding.agents;
 }
@@ -1449,9 +2008,91 @@ function clearFiltersHiding(hash) {
   applyFilter();
 }
 
+// the timeline lays a loaded commit it has no card for out again as its target, pinned at the top or expanding its combined draft
 function showCommit(hash) {
+  if (active('timeline')) {
+    if (hash === null || timeline.select(hash)) return;
+    state.timelineTarget = hash;
+    showTimeline();
+    timeline.select(hash);
+    return;
+  }
   if (isFilteredOut(hash)) clearFiltersHiding(hash);
   log.select(hash);
+}
+
+// lays the loaded history out as the timeline; a version target's combined draft stays expanded, and a pinned target stays until replaced
+function showTimeline() {
+  if (state.raw === null) return;
+  const { refs, head } = state.refs;
+  const layout = layoutTimeline(
+    {
+      commits: state.commits,
+      agents: state.agents,
+      refs,
+      head,
+      originHead: parseOriginHead(state.raw.refs),
+      worktrees: state.worktrees,
+      root: state.root,
+      userEmail: parseUserEmail(state.raw.refs),
+      unsaved: active('unsaved') ? currentChanges() : [],
+      expanded: state.expanded,
+      range: state.loggedRange !== null,
+      target: state.timelineTarget,
+    },
+    state.words,
+  );
+  const targeted = layout.cards[layout.rows.get(state.timelineTarget)];
+  if (targeted?.kind === 'version') {
+    if (targeted.track.startsWith(COMBINED)) state.expanded.add(targeted.track.slice(COMBINED.length));
+    state.timelineTarget = null;
+  }
+  const emptyText = state.loggedRange === null ? state.words.log.empty : state.words.log.emptyRange;
+  state.timeline = layout;
+  showTrackStatuses();
+  // a draft combined by a merge shows so in the switcher's rows
+  if (state.overview !== null) drafts.redraw(draftsContent());
+  timeline.setData(layout, { truncated: state.truncated, limit: state.limit, emptyText, root: state.root });
+  showHistorySelection();
+}
+
+// a version card shows its changes as the log's selection does, and the folder's unsaved card the uncommitted changes
+function selectCard(key) {
+  if (!key?.startsWith(UNSAVED)) selectCommit(key);
+  else if (state.view !== 'uncommitted') enterMode();
+}
+
+// another folder's unsaved card shows that folder with its changes, as its worktree menu's item does
+function chooseCard(key) {
+  if (!key?.startsWith(UNSAVED)) {
+    chooseCommit(key);
+    return;
+  }
+  const path = key.slice(UNSAVED.length);
+  if (path !== state.root) showWorktree({ path, open: 'uncommitted' }, 'openUncommitted');
+}
+
+// a collapsed draft's selected version hands the selection to the version that combined it
+function expandCombined(hash, expand) {
+  if (expand) state.expanded.add(hash);
+  else state.expanded.delete(hash);
+  const selected = timeline.selected();
+  showTimeline();
+  if (!expand && timeline.selected() !== selected) timeline.select(hash);
+}
+
+// a card's menu: a version's commit menu, another folder's worktree menu; a draft's header: its worktree's menu, else its branch's
+async function showTimelineMenu({ card, track, x, y }) {
+  if (card?.kind === 'unsaved') {
+    if (card.path !== state.root) showMenu(labelWorktreeMenu({ worktreePath: card.path, count: card.count }), x, y);
+  } else if (card !== null) {
+    const commit = state.byHash.get(card.hash);
+    if (commit !== undefined) showMenu(commitMenu(commit, state.words, { busy: actionBlocker('getBack') }), x, y);
+  } else if (track?.kind === 'draft' && track.worktree !== null) {
+    showMenu(labelWorktreeMenu({ worktreePath: track.worktree, count: null }), x, y);
+  } else if (track?.kind === 'draft') {
+    showMenu(await labelRefMenu({ ref: track.ref, kind: 'local', text: track.ref.replace(/^refs\/heads\//, '') }), x, y);
+  }
 }
 
 // the log's own reloads change nothing in the panes while they show the uncommitted changes or a range's
@@ -1479,7 +2120,24 @@ async function loadDetails(hash) {
 
 function showDetails() {
   const { hash } = state.details;
-  details.setCommit(state.details, { labels: log.labels(hash), agents: log.agents(hash), isLoaded: (parent) => state.byHash.has(parent) });
+  const card = state.raw === null ? { userEmail: null, main: null } : { userEmail: parseUserEmail(state.raw.refs), main: mainRef() };
+  details.setCommit(state.details, { labels: labelsOf(hash), agents: agentsOf(hash), isLoaded: (parent) => state.byHash.has(parent), ...card });
+  showVersionActions();
+}
+
+function mainRef() {
+  return mainBranch(state.refs.refs, parseOriginHead(state.raw.refs))?.ref ?? state.refs.head.ref;
+}
+
+// the ref labels the log shows on a commit, computed as the log does while the timeline shows
+function labelsOf(hash) {
+  if (!active('timeline')) return log.labels(hash);
+  return refLabels(state.refs.refs, state.refs.head, state.marks, currentChanges(), state.words).get(hash) ?? [];
+}
+
+function agentsOf(hash) {
+  const index = state.positions.get(hash);
+  return index === undefined ? [] : state.agents[index];
 }
 
 async function loadChanges(commit, index, preferred = null) {
@@ -1493,7 +2151,7 @@ async function loadChanges(commit, index, preferred = null) {
     state.changes = changes;
     if (changes !== null && !files.setChanges(changes, index, preferred)) {
       state.lineTarget = null;
-      showNotice(`${preferred} isn't changed in ${shortHash(commit.hash)}.`);
+      showNotice(fill(state.words.notices.fileUnchanged, { file: preferred, version: shortHash(commit.hash) }));
     }
     placeNotes();
   } catch (error) {
@@ -1556,7 +2214,7 @@ function samePair(a, b) {
 function selectParent(hash) {
   if (!state.byHash.has(hash)) return;
   showCommit(hash);
-  log.focus();
+  historyView().focus();
 }
 
 // with changes in the working tree, the file whose diff is shown loads again in place, redrawn only when what it shows changed
@@ -1613,8 +2271,10 @@ async function loadUncommitted() {
   showChanges();
   const count = state.uncommitted?.changes.length ?? 0;
   const mode = state.view !== 'commit';
+  const enabled = followHead.checked && !active('timeline');
+  const follows = followUncommitted({ enabled, mode, previousCount, count, selected: selectedHash(), head: state.head });
   if (state.uncommittedTarget !== null) showUncommittedTarget();
-  else if (followUncommitted({ enabled: followHead.checked, mode, previousCount, count, selected: log.selected(), head: state.head })) enterMode();
+  else if (follows && active('uncommitted')) enterMode();
   else if (state.view === 'uncommitted') showUncommitted();
 }
 
@@ -1624,20 +2284,20 @@ function showUncommittedTarget() {
   Object.assign(state, { uncommittedTarget: null, listed: null, shown: null, lineTarget: lines === undefined ? null : { commit: null, base: null, file, lines } });
   const listed = showUncommitted(file);
   const changes = state.uncommittedError === null ? state.uncommitted.changes : null;
-  if (changes !== null && changes.length === 0) showNotice('There are no uncommitted changes.');
-  else if (changes !== null && !listed) showNotice(`${file} has no uncommitted changes.`);
+  if (changes !== null && changes.length === 0) showNotice(state.words.notices.noUncommitted);
+  else if (changes !== null && !listed) showNotice(fill(state.words.notices.fileNoUncommitted, { file }));
   if (changes === null || changes.length === 0 || !listed) state.lineTarget = null;
 }
 
 function showToggles() {
-  const { badge, title, warning } = toggleState({ changes: state.uncommitted?.changes ?? null, error: state.uncommittedError });
+  const { badge, title, warning } = toggleState({ changes: state.uncommitted?.changes ?? null, error: state.uncommittedError }, state.words);
   uncommittedToggle.setAttribute('aria-pressed', String(state.view === 'uncommitted'));
   uncommittedToggle.title = title;
   uncommittedBadge.textContent = badge;
   uncommittedBadge.hidden = badge === '';
   uncommittedWarning.hidden = !warning;
   if (state.range === null) return;
-  const toggle = rangeToggle(rangeFacts());
+  const toggle = rangeToggle(rangeFacts(), state.words);
   rangeButton.setAttribute('aria-pressed', String(state.view === 'range'));
   rangeButton.title = toggle.title;
   rangeLabel.textContent = toggle.label;
@@ -1646,8 +2306,8 @@ function showToggles() {
 }
 
 function enterMode() {
-  Object.assign(state, { view: 'uncommitted', rangeTarget: null, listed: null, shown: null, file: null });
-  log.setInactive(true);
+  Object.assign(state, { view: 'uncommitted', rangeTarget: null, listed: null, shown: null, file: null, hiddenView: null });
+  showHistorySelection();
   showToggles();
   showUncommitted();
 }
@@ -1655,14 +2315,42 @@ function enterMode() {
 // shows a commit, leaving the uncommitted changes or the range's: the log's selected one, or another it selects
 function leaveView(hash) {
   Object.assign(state, { view: 'commit', uncommittedTarget: null, rangeTarget: null, listed: null, shown: null, file: null });
-  log.setInactive(false);
+  showHistorySelection();
   showToggles();
-  if (hash === log.selected()) selectCommit(hash);
+  if (hash === historyView().selected()) selectCommit(hash);
   else showCommit(hash);
 }
 
+// the history's selection shows inactive while the uncommitted or range view shows, unless the timeline selects the folder's unsaved card for it
+function showHistorySelection() {
+  if (!active('timeline')) {
+    log.setInactive(state.view !== 'commit');
+  } else {
+    const own = state.view === 'uncommitted' && active('unsaved') && timeline.select(`${UNSAVED}${state.root}`);
+    timeline.setInactive(state.view !== 'commit' && !own);
+  }
+  placeDetails();
+}
+
+// while Timeline card is active the details go into the timeline: the selected card's version, the folder's unsaved card's summary, or the
+// range's under its header; else they're the details pane in the grid
+function placeDetails() {
+  const card = active('timelineCard');
+  details.setLayout(card ? 'card' : 'pane');
+  showVersionActions();
+  panes.setDetails(!card);
+  if (!card) {
+    timeline.host(null);
+    if (detailsPane.parentNode !== panesRoot) filesPane.before(detailsPane);
+    return;
+  }
+  const shown = state.view !== 'uncommitted' || timeline.selected() === `${UNSAVED}${state.root}`;
+  timeline.host(shown ? detailsPane : null, { range: state.view === 'range' });
+  if (!shown) detailsPane.remove();
+}
+
 function toggleMode() {
-  if (state.view === 'uncommitted') leaveView(log.selected());
+  if (state.view === 'uncommitted') leaveView(selectedHash());
   else enterMode();
 }
 
@@ -1677,7 +2365,7 @@ function showUncommitted(preferred = null) {
   updateReport({ commit: null, parent: base, uncommitted: true, range: false });
   showSummary();
   placeNotes();
-  return listChanges(loaded, state.uncommittedError, base, 'No uncommitted changes', preferred);
+  return listChanges(loaded, state.uncommittedError, base, state.words.uncommitted.none, preferred);
 }
 
 // lists loaded changes against `base`: the files pane redraws when the load's key changed, else the shown diff of live changes loads again
@@ -1700,8 +2388,7 @@ function listChanges(loaded, error, base, emptyText, preferred) {
 function openRange(target) {
   const range = { base: target.base, head: target.uncommitted === true ? null : target.commit };
   Object.assign(state, { range, rangeTarget: target, rangeLoad: null, rangeError: null, target: null, uncommittedTarget: null });
-  scopeSelect.hidden = true;
-  rangeControl.hidden = false;
+  showRangeControl();
   showRange();
 }
 
@@ -1709,22 +2396,33 @@ function openRange(target) {
 function closeRange() {
   const shown = state.view === 'range';
   Object.assign(state, { range: null, rangeTarget: null, rangeLoad: null, rangeError: null });
-  rangeControl.hidden = true;
-  scopeSelect.hidden = false;
-  if (shown) leaveView(log.selected());
+  if (state.hiddenView === 'range') state.hiddenView = null;
+  showRangeControl();
+  if (shown) leaveView(selectedHash());
+}
+
+function showRangeControl() {
+  const shown = state.range !== null && active('ranges');
+  rangeControl.hidden = !shown;
+  scopeSelect.hidden = shown || !active('laneGraph');
+}
+
+// the open range, which the log lists while Ranges is on
+function listedRange() {
+  return active('ranges') ? state.range : null;
 }
 
 function toggleRange() {
-  if (state.view === 'range') leaveView(log.selected());
+  if (state.view === 'range') leaveView(selectedHash());
   else showRange();
 }
 
 // a commit range's ends are fixed, so its loaded changes show again without loading; a working-tree range's show, then load again
 function showRange() {
-  Object.assign(state, { view: 'range', uncommittedTarget: null, listed: null, shown: null, file: null });
+  Object.assign(state, { view: 'range', uncommittedTarget: null, listed: null, shown: null, file: null, hiddenView: null });
   const fixed = state.range.head !== null;
   if (fixed && state.rangeLoad === null) state.rangeError = null;
-  log.setInactive(true);
+  showHistorySelection();
   showToggles();
   showRangeChanges();
   if (!fixed || state.rangeLoad === null) loadRange();
@@ -1777,7 +2475,7 @@ function showRangeChanges() {
 }
 
 function showRangeSummary() {
-  details.setRange(rangeSummary({ ...rangeFacts(), changes: state.rangeLoad?.changes ?? null }));
+  details.setRange(rangeSummary({ ...rangeFacts(), changes: state.rangeLoad?.changes ?? null }, state.words));
 }
 
 // the open range's ends, the refs, and its commit count once the log lists it, as range.js takes them
@@ -1791,7 +2489,7 @@ function showSummary() {
   const loaded = state.uncommitted;
   const ref = state.refs?.head.ref ?? null;
   const branch = ref === null ? null : ref.replace(/^refs\/heads\//, '');
-  if (loaded !== null) details.setUncommitted(uncommittedSummary({ head: loaded.head, branch, changes: loaded.changes }));
+  if (loaded !== null) details.setUncommitted(uncommittedSummary({ head: loaded.head, branch, changes: loaded.changes }, state.words));
   else if (state.uncommittedError !== null) details.showError(state.uncommittedError.message);
   else details.showLoading();
 }
@@ -1812,18 +2510,19 @@ function lineSelection({ change, file, result }, lines) {
   const single = start === end;
   const name = `${side === 'old' ? 'old ' : ''}${single ? `line ${start}` : `lines ${start}–${end}`}`;
   const subject = name[0].toUpperCase() + name.slice(1);
+  const { notices: texts } = state.words;
   if ((result.state !== 'text' && result.state !== 'large') || file.hunks.length === 0) {
-    showNotice(`${change.path} has no text diff to select ${name} in.`);
+    showNotice(fill(texts.noTextDiff, { file: change.path, lines: name }));
     return null;
   }
   const { positions, shown } = targetPositions(file, lines);
-  const context = 'the diff, which shows changed lines and the lines around them';
+  const count = single ? 1 : 2;
   if (shown === 'none') {
-    showNotice(`${subject} ${single ? "isn't" : "aren't"} in ${context}.`);
+    showNotice(fill(texts.linesNotInDiff, { lines: subject, count }));
     return null;
   }
-  const notices = shown === 'some' ? [`Only some of ${name} are in ${context}.`] : [];
-  if (result.state === 'large') notices.push(`${shown === 'some' ? 'They' : subject} ${single ? 'is' : 'are'} selected once you show the diff.`);
+  const notices = shown === 'some' ? [fill(texts.someLinesInDiff, { lines: name })] : [];
+  if (result.state === 'large') notices.push(fill(texts.selectedOnShow, { lines: shown === 'some' ? 'They' : subject, count }));
   if (notices.length > 0) showNotice(notices.join(' '));
   return { side, positions };
 }
@@ -1835,7 +2534,8 @@ function selectLines(positions) {
 // the report's note follows what the window shows
 function updateReport(changes) {
   Object.assign(state.report, changes);
-  state.report.note = state.notes === null ? null : reportedNote(state.notes.notes, state.notes.current, shownPlace(), state.report.file);
+  const notes = active('notes') ? state.notes : null;
+  state.report.note = notes === null ? null : reportedNote(notes.notes, notes.current, shownPlace(), state.report.file);
   clearTimeout(shareTimer);
   shareTimer = setTimeout(shareSelection, SHARE_DELAY);
 }
@@ -1860,7 +2560,7 @@ async function shareSelection() {
 async function sendToAgent() {
   diff.flushSelection();
   if (state.report.commit === null && !state.report.uncommitted) {
-    showNotice('Select a commit or turn on Uncommitted to send it to your agent.');
+    showNotice(fill(state.words.notices.selectToSend, { tool: TOOL_NAMES.uncommitted }));
     return;
   }
   clearTimeout(shareTimer);
@@ -1878,7 +2578,7 @@ async function sendToAgent() {
 async function sendNarrowed(scope) {
   const sent = narrowReport(state.report, scope);
   const shown = ['commit', 'parent', 'uncommitted', 'range'].every((key) => sent[key] === state.report[key]);
-  if (shown && state.notes !== null) sent.note = reportedNote(state.notes.notes, state.notes.current, shownPlace(), sent.file);
+  if (shown && state.notes !== null && active('notes')) sent.note = reportedNote(state.notes.notes, state.notes.current, shownPlace(), sent.file);
   clearTimeout(shareTimer);
   try {
     await bridge.request('sendSelection', sent);
@@ -1897,7 +2597,7 @@ async function saveLayout(diffLayout) {
     await bridge.request('setPrefs', { global: { diffLayout } });
     showNotice('');
   } catch (error) {
-    showNotice(`The diff layout couldn't be saved: ${error.message}`, { failure: true });
+    showNotice(fill(state.words.notices.layoutNotSaved, { error: error.message }), { failure: true });
   }
 }
 
@@ -1906,7 +2606,7 @@ async function saveScope() {
     await bridge.request('setPrefs', { repo: { scope: state.scope } });
     return true;
   } catch (error) {
-    showNotice(`The branch choice couldn't be saved: ${error.message}`, { failure: true });
+    showNotice(fill(state.words.notices.scopeNotSaved, { error: error.message }), { failure: true });
     return false;
   }
 }
@@ -1952,12 +2652,12 @@ async function showAgain() {
 }
 
 function reload() {
-  const full = overview.isOpen() ? bridge.request('worktrees', { full: true }) : null;
+  const full = overview.isOpen() || drafts.isOpen() ? bridge.request('worktrees', { full: true }) : null;
   load(full);
   loadUncommitted();
   refreshRange();
   if (full !== null) loadOverview(full);
-  if (branches.isOpen()) loadTracks();
+  if (branches.isOpen() && active('switch')) loadTracks();
 }
 
 scopeSelect.addEventListener('change', async () => {
@@ -1972,7 +2672,7 @@ followHead.addEventListener('change', async () => {
     await bridge.request('setPrefs', { repo: { followHead: followHead.checked } });
     showNotice('');
   } catch (error) {
-    showNotice(`The Follow HEAD choice couldn't be saved: ${error.message}`, { failure: true });
+    showNotice(fill(state.words.notices.followNotSaved, { error: error.message }), { failure: true });
   }
 });
 
@@ -1987,6 +2687,7 @@ rangeClose.addEventListener('click', () => {
 });
 
 cleanupOpen.addEventListener('click', openCleanup);
+noticeAction.addEventListener('click', runNoticeAction);
 
 search.addEventListener('input', applyFilter);
 search.addEventListener('keydown', (event) => {
@@ -1999,22 +2700,25 @@ search.addEventListener('keydown', (event) => {
 document.addEventListener('keydown', (event) => {
   if (!event.metaKey || event.altKey || event.ctrlKey || event.key.toLowerCase() !== 'f') return;
   event.preventDefault();
-  focusSearch();
+  if (active('laneGraph')) focusSearch();
 });
 
 // a focused text field keeps ⌘↩ and ⇧⌘↩ from reaching the menu; a key the page handles doesn't reach it either, so each press sends once
-// the editor saves on ⌘↩
+// the editor saves on ⌘↩; a key whose tool is off offers it, and before the mode is read does nothing
 document.addEventListener('keydown', (event) => {
   if (!event.metaKey || event.altKey || event.ctrlKey || event.key !== 'Enter') return;
-  if (event.shiftKey) {
-    if (!event.target.matches?.('textarea, input[type="search"]')) return;
+  const shift = event.shiftKey;
+  if (!shift && event.target.closest?.('.comment-editor')) return;
+  const tool = keyTool({ shift });
+  if (!active(tool)) {
     event.preventDefault();
-    sendReview();
+    if (state.ready) offer({ arrived: shift ? 'review' : 'selection', tool });
     return;
   }
-  if (event.target.closest?.('.comment-editor')) return;
+  if (shift && !event.target.matches?.('textarea, input[type="search"]')) return;
   event.preventDefault();
-  sendToAgent();
+  if (shift) sendReview();
+  else sendToAgent();
 });
 
 // WebKit's menu stays only in the text fields; the views that show Heres' menus have already prevented it
@@ -2022,7 +2726,10 @@ document.addEventListener('contextmenu', (event) => {
   if (!event.target.matches?.('textarea, input[type="search"]')) event.preventDefault();
 });
 
+// a command for a tool that isn't active does nothing
 bridge.onEvent((event) => {
+  if (event.type === 'command' && Object.hasOwn(COMMAND_TOOLS, event.name) && !active(COMMAND_TOOLS[event.name])) return;
+  if (event.type === 'modeChanged') reloadMode();
   if (event.type === 'refresh' && state.ready) reload();
   if (event.type === 'shown' && state.ready) showAgain();
   if (event.type === 'workingTree' && state.ready) {
@@ -2033,7 +2740,7 @@ bridge.onEvent((event) => {
   if (event.type === 'navigate' && state.ready) navigateToPending();
   if (event.type === 'command' && event.name === 'focusSearch') focusSearch();
   if (event.type === 'command' && event.name === 'toggleDiffLayout') diff.toggleLayout();
-  if (event.type === 'command' && (event.name === 'fetch' || event.name === 'pull')) runAction(event.name);
+  if (event.type === 'command' && ['fetch', 'pull', 'getLatest'].includes(event.name)) runAction(event.name);
   if (event.type === 'command' && event.name === 'cleanUp') openCleanup();
   if (event.type === 'command' && event.name === 'switchBranch') openSwitcher();
   if (event.type === 'command' && event.name === 'newBranch') newBranchAtHead();

@@ -187,19 +187,19 @@ public final class RepoBuilder {
         try run(["worktree", "lock"] + (reason.map { ["--reason", $0] } ?? []) + [folder.path])
     }
 
-    /// Merges branches into the current branch with a merge commit, an octopus merge for several, and returns its hash.
+    /// Merges branches into the current branch with a merge commit, an octopus merge for several, by `author` (`Name <email>`) when given; returns its hash.
     @discardableResult
-    public func merge(_ branches: [String], message: String) throws -> String {
+    public func merge(_ branches: [String], message: String, author: String? = nil) throws -> String {
         clock.commits += 1
-        try run(["merge", "-q", "--no-ff", "-m", message] + branches)
+        try run(["merge", "-q", "--no-ff", "-m", message] + branches, identity: try author.map(Self.authorEnvironment) ?? [:])
         return try revParse("HEAD")
     }
 
-    /// Commits a branch's changes since its merge base as one commit on the current branch, without a second parent, and returns its hash.
+    /// Commits a branch's changes since its merge base as one commit on the current branch, without a second parent, by `author` when given; returns its hash.
     @discardableResult
-    public func squashMerge(_ branch: String, message: String) throws -> String {
+    public func squashMerge(_ branch: String, message: String, author: String? = nil) throws -> String {
         try run(["merge", "-q", "--squash", branch])
-        return try commit(message)
+        return try commit(message, author: author)
     }
 
     /// Creates a lightweight tag, or an annotated one when given a message.
@@ -269,14 +269,21 @@ public final class RepoBuilder {
         try run(["hash-object", "-w", "--stdin"], input: text).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    private static func authorEnvironment(_ author: String) throws -> [String: String] {
+        guard let match = author.wholeMatch(of: /(.+) <([^<>]+)>/) else {
+            throw RepoBuilderError(arguments: ["--author=" + author], exitCode: 1, output: "expected an author as Name <email>")
+        }
+        return ["GIT_AUTHOR_NAME": String(match.1), "GIT_AUTHOR_EMAIL": String(match.2)]
+    }
+
     @discardableResult
-    private func run(_ arguments: [String], input: String? = nil) throws -> String {
+    private func run(_ arguments: [String], input: String? = nil, identity: [String: String] = [:]) throws -> String {
         let date = "@\(1_700_000_000 + clock.commits * 60) +0000"
         let process = Process()
         process.executableURL = git
         process.arguments = arguments
         process.currentDirectoryURL = root
-        process.environment = environment.merging(["GIT_AUTHOR_DATE": date, "GIT_COMMITTER_DATE": date]) { $1 }
+        process.environment = environment.merging(identity.merging(["GIT_AUTHOR_DATE": date, "GIT_COMMITTER_DATE": date]) { $1 }) { $1 }
         let pipe = Pipe()
         process.standardOutput = pipe
         process.standardError = pipe

@@ -5,8 +5,9 @@ import RepoBuilder
 let usage = """
     Usage: make-fixtures
                Records the scripted repo into web/test/fixtures/scripted.json, its note set into scripted-notes.json,
-               its work tree after an agent's edits into scripted-edited.json, and the Settings page's reply on the
-               default settings into settings.json.
+               its work tree after an agent's edits into scripted-edited.json, the Settings page's reply on the
+               default settings into settings.json, the modes replies into modes.json, and the website repo into
+               website.json.
            make-fixtures --from <repo> [--commits <n>] [--name <name>]
                Records a repo's refs, log and newest n commits (default 200) into web/dev-fixtures/<name>.json,
                named after the repo's folder by default.
@@ -101,9 +102,9 @@ final class Recorder {
         case .git(let request):
             reply = await BridgeReply.run(request, on: client)
         case .prefs, .setPrefs, .copyText, .takeNavigation, .showWorktree, .setSelection, .sendSelection, .setReview, .sendReview, .takeReplies, .contextMenu,
-             .revealInFinder, .link, .agentStatus, .takeAutoFetch:
+             .revealInFinder, .link, .agentStatus, .takeAutoFetch, .mode, .turnOnTool, .revealSaved:
             throw ToolError(description: "\(kind) is answered by the bridge itself and isn't recorded.")
-        case .action, .removeWorktree, .cleanUp, .switchBranch, .createBranch:
+        case .action, .removeWorktree, .cleanUp, .switchBranch, .createBranch, .getBack, .undoGetBack, .saveCopy:
             throw ToolError(description: "\(kind) is an action that writes to the repo and isn't recorded.")
         }
         if case .failure(_, let message) = reply { failures.append("\(key): \(message)") }
@@ -266,8 +267,7 @@ func recordUncommitted(against base: String? = nil, with recorder: Recorder) asy
 func recordScripted() async throws {
     let repo = try ScriptedRepo.make()
     defer { try? repo.remove() }
-    let environment = ProcessInfo.processInfo.environment.merging(["HOME": repo.directory.path, "XDG_CONFIG_HOME": repo.directory.path]) { $1 }
-    let client = try await GitClient.open(repo.root, runner: GitRunner(git: try GitLocator.find(), environment: environment))
+    let client = try await isolatedClient(repo)
     // git prints worktree paths as real paths, like the top level it reports; linked worktrees sit beside the repo
     let root = URL(fileURLWithPath: client.repo.root)
     let recorder = Recorder(
@@ -327,6 +327,42 @@ func recordScripted() async throws {
     print("Wrote \(editedFile.path)")
 }
 
+/// Records the website repo's history, worktrees and uncommitted changes into the committed fixtures.
+@MainActor
+func recordWebsite() async throws {
+    let repo = try WebsiteRepo.make()
+    defer { try? repo.remove() }
+    let client = try await isolatedClient(repo)
+    let root = URL(fileURLWithPath: client.repo.root)
+    let recorder = Recorder(
+        client: client, name: "website", paths: [root.path: "/fixtures/website", root.deletingLastPathComponent().path: "/fixtures"]
+    )
+
+    try await recorder.record("repoInfo")
+    try await recorder.record("refs")
+    try await recorder.record("aheadBehind", ["upstream": .string("refs/remotes/origin/main")])
+    try await recorder.record("tracks")
+    for full in [false, true] { try await recorder.record("worktrees", ["full": .bool(full)]) }
+    try await recorder.record("cleanupCandidates")
+    let detachedHead = JSONValue.string(try repo.revParse("worktrees/quiet-river/HEAD"))
+    let log = try await recorder.record("log", ["scope": .string("all"), "heads": .array([detachedHead])])
+    for commit in try commits(log) { try await recordCommit(commit, with: recorder) }
+    try await recordUncommitted(with: recorder)
+
+    guard recorder.failures.isEmpty else {
+        throw ToolError(description: "Requests failed on the website repo:\n" + recorder.failures.joined(separator: "\n"))
+    }
+    let file = webRoot.appendingPathComponent("test/fixtures/website.json")
+    try recorder.write(to: file)
+    print("Wrote \(file.path)")
+}
+
+/// Opens a client on a built repo, with git's home in its temporary folder so the user's own config stays out.
+func isolatedClient(_ repo: RepoBuilder) async throws -> GitClient {
+    let environment = ProcessInfo.processInfo.environment.merging(["HOME": repo.directory.path, "XDG_CONFIG_HOME": repo.directory.path]) { $1 }
+    return try await GitClient.open(repo.root, runner: GitRunner(git: try GitLocator.find(), environment: environment))
+}
+
 /// The mock note set on the scripted repo's commits, found by subject: a note for each placement and Markdown form the page draws.
 func scriptedNotes(hash: (String) throws -> String) throws -> NoteSet {
     // a nil commit is a note on the uncommitted changes
@@ -375,6 +411,26 @@ func recordSettings() throws {
     print("Wrote \(file.path)")
 }
 
+/// Records the Settings page's `modes` reply on an empty modes file, and the window page's `mode` reply of a repository in each mode.
+func recordModes() throws {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("heres-modes-\(UUID().uuidString)", isDirectory: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let url = folder.appendingPathComponent("modes.json"), commonDir = "/fixtures/scripted/.git"
+    func entry(_ kind: String, _ params: [String: JSONValue], _ data: [String: JSONValue]) -> JSONValue {
+        .object(["kind": .string(kind), "params": .object(params), "reply": BridgeReply.success(data).json])
+    }
+
+    let settings = try ModeSettings.read(from: url)
+    let modes = entry("modes", [:], settings.settingsReply())
+    let engineering = entry("mode", ["mode": .string("engineering")], settings.windowReply(commonDir: commonDir))
+    let product = entry(
+        "mode", ["mode": .string("product")], try ModeSettings.setRepositoryMode(.product, commonDir: commonDir, in: url).windowReply(commonDir: commonDir)
+    )
+    let file = webRoot.appendingPathComponent("test/fixtures/modes.json")
+    try writeFixture(JSONValue.object(["version": .number(1), "name": .string("modes"), "requests": .array([engineering, product, modes])]), to: file)
+    print("Wrote \(file.path)")
+}
+
 /// Writes a value as pretty-printed JSON with sorted keys and plain slashes, ending in a newline, as the fixture files are.
 func writeFixture(_ value: some Encodable, to file: URL) throws {
     let encoder = JSONEncoder()
@@ -411,7 +467,9 @@ do {
         try await recordRepo(source, commits: options.commits, name: options.name)
     } else {
         try await recordScripted()
+        try await recordWebsite()
         try recordSettings()
+        try recordModes()
     }
 } catch {
     FileHandle.standardError.write(Data("make-fixtures: \(error)\n".utf8))

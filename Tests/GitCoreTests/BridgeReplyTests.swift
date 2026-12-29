@@ -22,6 +22,7 @@ private let repo = URL(fileURLWithPath: "/tmp/repo")
     @Test(arguments: [
         (GitError.invalidRequest(field: "hash", reason: "is missing"), "invalidRequest"),
         (GitError.gitNotFound(searched: ["/usr/bin/git"]), "gitNotFound"),
+        (GitError.developerToolsMissing, "developerToolsMissing"),
         (GitError.notARepository(path: "/tmp"), "notARepository"),
         (GitError.bareRepository(path: "/tmp/a.git"), "bareRepository"),
         (GitError.timeout, "timeout"),
@@ -162,6 +163,41 @@ private let repo = URL(fileURLWithPath: "/tmp/repo")
             "switched": .bool(true), "branch": .string("refs/heads/main"),
             "pullError": .string("Not possible to fast-forward."), "hookError": .string("hook failed"),
         ]))
+    }
+
+    @Test func aCancelledGetBackRepliesNotGotBack() {
+        #expect(BridgeReply.getBack(nil) == .success(["gotBack": .bool(false)]))
+    }
+
+    @Test func aGetBackWithoutChangesRepliesWithANullStashAndItsUndo() {
+        #expect(BridgeReply.getBack((stash: nil, undo: "U1")) == .success(["gotBack": .bool(true), "stash": .null, "undo": .string("U1")]))
+    }
+
+    @Test func aGetBackThatSetChangesAsideRepliesWithTheStashsName() {
+        #expect(BridgeReply.getBack((stash: "stash@{0}", undo: "U1"))
+            == .success(["gotBack": .bool(true), "stash": .string("stash@{0}"), "undo": .string("U1")]))
+    }
+
+    @Test func anUndoWithoutAStashRepliesWithANullStash() {
+        #expect(BridgeReply.undoGetBack(nil) == .success(["stash": .null]))
+    }
+
+    @Test func anUndoThatRestoredItsStashRepliesWithRestored() {
+        #expect(BridgeReply.undoGetBack(.restored) == .success(["stash": .object(["restored": .bool(true)])]))
+    }
+
+    @Test func anUndoThatKeptItsStashRepliesWithItsNameAndGitsMessage() {
+        #expect(BridgeReply.undoGetBack(.kept(name: "stash@{0}", gitMessage: "CONFLICT (content): a.txt")) == .success([
+            "stash": .object(["restored": .bool(false), "name": .string("stash@{0}"), "message": .string("CONFLICT (content): a.txt")]),
+        ]))
+    }
+
+    @Test func aCancelledSaveCopyRepliesWithANullSaved() {
+        #expect(BridgeReply.saveCopy(nil) == .success(["saved": .null]))
+    }
+
+    @Test func aSaveCopyRepliesWithItsIDAndTheNameWritten() {
+        #expect(BridgeReply.saveCopy((id: "S1", name: "site 2.zip")) == .success(["saved": .string("S1"), "name": .string("site 2.zip")]))
     }
 
     @Test func aCleanUpRepliesWithEachItemAndItsErrorInTheRequestsOrder() throws {

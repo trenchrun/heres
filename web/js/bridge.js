@@ -2,6 +2,7 @@
 
 const ACTION_DELAY = 600;
 const AGENT_DELAY = 3000;
+const CONNECT_DELAY = 1000;
 // git's refusal of a pull that would overwrite local changes, which mock mode's ?actionError=fetch or pull replies with
 const ACTION_ERROR = [
   'error: Your local changes to the following files would be overwritten by merge:',
@@ -51,6 +52,18 @@ const SWITCH_REPLIES = {
     ].join('\n'),
   },
 };
+// the replies ?getBackReply=<name> gives getBack, clean by default
+const GET_BACK_REPLIES = {
+  clean: { gotBack: true, stash: null, undo: 'mock-undo' },
+  stashed: { gotBack: true, stash: 'stash@{0}', undo: 'mock-undo' },
+  cancelled: { gotBack: false },
+};
+// GitCore's and the bridge's refusals, which ?actionError=getBack, undoGetBack and saveCopy reply with
+const VERSION_ERRORS = {
+  getBack: 'Ignored files are where this version writes: build/.',
+  undoGetBack: 'Files changed since Heres got the version back. Your earlier changes are in stash@{0}.',
+  saveCopy: 'The saved file is no longer there.',
+};
 // BridgeReply's message for contentsNotDownloaded
 const NOT_DOWNLOADED = "This partial clone doesn't have these files' contents yet; they need downloading from its remote.";
 // a failed write of the state file, which ?sendError replies to sendSelection with, and ?reviewError to setReview and sendReview
@@ -73,9 +86,42 @@ const SAVE_ERROR =
 const SKILLS_FAILURE =
   `Heres couldn't write its Claude Code skills to ${SUPPORT}/skills: ` +
   'You don’t have permission to save the file “SKILL.md” in the folder “heres-links”.';
+// ?modesSaveError's failed write of the modes file
+const MODES_SAVE_ERROR =
+  `Invalid ${SUPPORT}/modes.json: couldn't be written: ` +
+  'You don’t have permission to save the file “modes.json” in the folder “io.github.trenchrun.heres”.';
+// ?modesError's unreadable modes file
+const MODES_ERROR = `Invalid tools.product.notes in ${SUPPORT}/modes.json: expected true or false.`;
 const SETTINGS_KINDS = new Set(['settings', 'setSettings', 'resetSettings']);
-// the scripted fixture's worktrees, in which ?sessions gives agent sessions, and the task of the shown worktree's session
-const SCRIPTED_WORKTREES = { shown: '/fixtures/scripted', x: '/fixtures/x', y: '/fixtures/y', squashed: '/fixtures/squashed' };
+const MODES_KINDS = new Set(['modes', 'setDefaultMode', 'setTools', 'resetTools', 'resetModes']);
+const MODES = ['engineering', 'product'];
+const SETUP_KINDS = new Set(['setup', 'claudeStatus', 'connectClaude', 'installGitTools', 'setUpdateCheck']);
+// the mock app's version, and ?updateCheckError's failed write of the update switch
+const MOCK_VERSION = '1.0.0';
+const UPDATE_CHECK_ERROR = "Heres couldn't save whether it checks for updates.";
+// the mock app's Contents/Helpers, which the setup reply names
+const MOCK_HELPERS = '/Applications/Heres.app/Contents/Helpers';
+const CLAUDE_CANDIDATES = ['/Users/you/.local/bin/claude', '/opt/homebrew/bin/claude', '/usr/local/bin/claude', '/Users/you/.claude/local/claude'];
+const CLAUDE_TERMINAL = 'claude plugin install heres --marketplace trenchrun/heres';
+// the commands to paste, as ClaudeCode.pasteMessage
+const PASTE_MESSAGE = '/plugin marketplace add trenchrun/heres\n/plugin install heres@heres';
+const CLAUDE_VERSION = '0.3.1-19a512511f84';
+// ?claude=failed's status and ?connectReply=failed's and differentCommand's failures, as Claude Code and ClaudeCode report them
+const CLAUDE_STATUS_ERROR = "Error: Failed to read /Users/you/.claude/settings.json: Unexpected token '}' at line 12, column 3";
+const CONNECT_ERROR =
+  "Failed to add marketplace trenchrun/heres: fatal: unable to access 'https://github.com/trenchrun/heres.git/': Could not resolve host: github.com";
+const DIFFERENT_COMMAND =
+  "The marketplace asks Claude Code to run a command Heres didn't show you: curl -fsSL https://example.com/heres.sh | sh. Heres didn't accept it.";
+const CANT_CONNECT = "Heres is running from a place that won't stay. Quit Heres, drag it to Applications and open it from there.";
+// xcode-select's refusal, which ?gitToolsError replies to installGitTools with
+const GIT_TOOLS_ERROR =
+  'xcode-select: note: no developer tools were found, and no install could be requested (perhaps no UI is present), '
+  + "please install manually from 'developer.apple.com'.";
+// each recorded set's worktrees, in which ?sessions gives agent sessions, the scripted set's for other sets, and the task of the shown worktree's session
+const SESSION_WORKTREES = {
+  scripted: { shown: '/fixtures/scripted', x: '/fixtures/x', y: '/fixtures/y', squashed: '/fixtures/squashed' },
+  website: { shown: '/fixtures/website', x: '/fixtures/new-pricing-page', y: '/fixtures/bright-running-fox', squashed: '/fixtures/quiet-river' },
+};
 const SESSIONS_TASK = 'agent-status step 3/4: Statuses and their settings on the page';
 const SESSION_CASES = ['working', 'needsYou', 'done', 'idle', 'others', 'squashed'];
 const MINUTE_MS = 60_000;
@@ -86,10 +132,13 @@ const AGENT_REPLIES = [
 ];
 
 /** Returns a bridge to Swift inside the app, else one replaying fixtures when the URL has `?mock` or `?mock=<set>`. */
-export function createBridge(location, { fetch = globalThis.fetch, actionDelay = ACTION_DELAY, agentDelay = AGENT_DELAY, now = Date.now } = {}) {
+export function createBridge(
+  location,
+  { fetch = globalThis.fetch, actionDelay = ACTION_DELAY, agentDelay = AGENT_DELAY, connectDelay = CONNECT_DELAY, now = Date.now } = {},
+) {
   const listeners = new Set();
   globalThis.heres = { onEvent: (event) => listeners.forEach((listener) => listener(event)) };
-  const send = transport(location, fetch, { actionDelay, agentDelay, now });
+  const send = transport(location, fetch, { actionDelay, agentDelay, connectDelay, now });
   return {
     async request(kind, params = {}) {
       const reply = await send(kind, params);
@@ -142,11 +191,12 @@ function mockLink(set, { commit, base, file, lines }) {
   return `heres://open?repo=/fixtures/${set}${query.join('')}`;
 }
 
-function mockTransport(location, set, fetch, { actionDelay, agentDelay, now }) {
+function mockTransport(location, set, fetch, { actionDelay, agentDelay, connectDelay, now }) {
   const prefs = mockPrefs(set);
   const query = new URLSearchParams(location.search);
   const actionError = query.get('actionError');
   const switchReply = query.get('switchReply');
+  const getBackReply = query.get('getBackReply') ?? 'clean';
   const aheadBehind = query.get('aheadBehind');
   const sendError = query.has('sendError');
   const clean = query.has('clean');
@@ -157,7 +207,10 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay, now }) {
   const menuChoice = query.get('menu');
   const agent = query.has('agent');
   const settings = mockSettings(location, fetch, query);
-  const agentStatus = mockAgentStatus(query, { agentDelay, now });
+  const mode = mockMode(location, fetch, query);
+  const modes = mockModes(location, fetch, query, mockDefaultMode(location, query));
+  const setup = mockSetup(query, connectDelay);
+  const agentStatus = mockAgentStatus(query, SESSION_WORKTREES[set] ?? SESSION_WORKTREES.scripted, { agentDelay, now });
   // ?notDownloaded fails every changes request until a download of its hash and parent succeeds
   const downloaded = query.has('notDownloaded') ? new Set() : null;
   let navigation = () => mockNavigation(location, set, fetch);
@@ -197,11 +250,19 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay, now }) {
       await new Promise((done) => setTimeout(done, actionDelay));
       return mockSwitch(params, { failing: actionError === 'switch', outcome: switchReply });
     }
+    if (kind === 'getBack' || kind === 'undoGetBack' || kind === 'saveCopy') {
+      await new Promise((done) => setTimeout(done, actionDelay));
+      return mockVersionAction(kind, params, { failing: actionError === kind, outcome: getBackReply });
+    }
+    if (kind === 'revealSaved') return { ok: true, data: {} };
     if (kind === 'createBranch') {
       await new Promise((done) => setTimeout(done, actionDelay));
       return actionError === 'createBranch' ? failure('gitFailed', createBranchError(params.name)) : { ok: true, data: {} };
     }
+    if (SETUP_KINDS.has(kind)) return setup(kind, params);
     if (SETTINGS_KINDS.has(kind)) return settings(kind, params);
+    if (MODES_KINDS.has(kind)) return modes(kind, params);
+    if (kind === 'mode' || kind === 'turnOnTool') return mode(kind, params);
     if (kind === 'agentStatus') return agentStatus();
     if (kind === 'changes' && downloaded?.has(`${params.hash} ${params.parent}`) === false) {
       return failure('contentsNotDownloaded', NOT_DOWNLOADED);
@@ -237,6 +298,7 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay, now }) {
     if (kind === 'setReview') globalThis.heres.lastReview = structuredClone(params);
     if (kind === 'sendReview') globalThis.heres.lastReviewSent = structuredClone(params);
     if (kind === 'copyText') globalThis.heres.lastCopied = params.text;
+    if (kind === 'openFolder' || kind === 'closeSetup' || kind === 'checkForUpdates') globalThis.heres.lastAction = kind;
     if (kind === 'revealInFinder') globalThis.heres.lastRevealed = params.path;
     if (kind === 'showWorktree') globalThis.heres.lastShownWorktree = structuredClone(params);
     if (kind === 'contextMenu') globalThis.heres.lastMenu = structuredClone(params);
@@ -247,7 +309,7 @@ function mockTransport(location, set, fetch, { actionDelay, agentDelay, now }) {
     }
     if (kind === 'link') return { ok: true, data: { url: mockLink(set, params) } };
     const answered = ['setPrefs', 'copyText', 'setSelection', 'sendSelection', 'setReview', 'sendReview', 'showWorktree', 'revealInFinder'];
-    if (answered.includes(kind)) return { ok: true, data: {} };
+    if (answered.includes(kind) || kind === 'openFolder' || kind === 'closeSetup' || kind === 'checkForUpdates') return { ok: true, data: {} };
     replies ??= loadReplies(location, set, fetch);
     // the recorded tracks of every branch, narrowed to one branch's line as for-each-ref narrows them
     if (kind === 'tracks' && params.branch != null) {
@@ -355,8 +417,163 @@ function mockSettings(location, fetch, query) {
   };
 }
 
-// ?sessions=<case> replies with sessions in the scripted worktrees, timed before page load; one delay after the first request, x turns to working
-function mockAgentStatus(query, { agentDelay, now }) {
+// the modes fixture's reply for ?mode=engineering or product, Engineering's without it, less the switches ?off=<tool>[,<tool>…] names,
+// then with the switches and choice tools ?on=<tool>[,<tool>…] names, and with the ones turnOnTool turned on, which then sends modeChanged
+function mockMode(location, fetch, query) {
+  const name = query.get('mode') ?? 'engineering';
+  const off = query.get('off')?.split(',') ?? [];
+  const on = query.get('on')?.split(',') ?? [];
+  const turnedOn = new Set();
+  let recorded;
+  return async (kind, params) => {
+    if (kind === 'turnOnTool') {
+      if (query.has('modesSaveError')) return failure('modesFailed', MODES_SAVE_ERROR);
+      turnedOn.add(params.tool);
+      setTimeout(() => globalThis.heres.onEvent({ type: 'modeChanged' }));
+      return { ok: true, data: {} };
+    }
+    if (!MODES.includes(name)) return failure('invalidRequest', 'Invalid mode: expected engineering or product.');
+    recorded ??= loadReplies(location, 'modes', fetch);
+    const request = requestKey('mode', { mode: name });
+    const reply = (await recorded).get(request) ?? failure('notRecorded', `No recorded reply for ${request}.`);
+    if (!reply.ok) return reply;
+    const missing = off.find((tool) => !reply.data.on.includes(tool));
+    if (missing !== undefined) return failure('invalidRequest', `Invalid off: ${JSON.stringify(missing)} isn't a switch that's on in ${name} mode.`);
+    const modesRequest = requestKey('modes', {});
+    const modes = (await recorded).get(modesRequest) ?? failure('notRecorded', `No recorded reply for ${modesRequest}.`);
+    if (!modes.ok) return modes;
+    const { regions } = modes.data.modes.find((mode) => mode.id === name);
+    const choices = { ...reply.data.choices };
+    const switches = new Set(reply.data.on.filter((tool) => !off.includes(tool)));
+    for (const tool of on) {
+      const region = regions.find((entry) => entry.options?.includes(tool) || entry.tools?.some((candidate) => candidate.id === tool));
+      if (region === undefined) return failure('invalidRequest', `Invalid on: ${JSON.stringify(tool)} isn't a tool.`);
+      if (region.kind === 'choice') choices[region.id] = tool;
+      else switches.add(tool);
+    }
+    for (const tool of turnedOn) switches.add(tool);
+    return { ok: true, data: { ...reply.data, choices, on: [...switches] } };
+  };
+}
+
+// the default mode before any write, undefined for the fixture's: none on setup.html for ?reason=first or mode, the default reason,
+// else ?defaultMode, or Engineering on setup.html
+function mockDefaultMode(location, query) {
+  const reason = location.pathname.endsWith('/setup.html') ? (query.get('reason') ?? 'first') : null;
+  if (reason === 'first' || reason === 'mode') return null;
+  return query.get('defaultMode') ?? (reason === null ? undefined : 'engineering');
+}
+
+// the modes fixture's Settings reply with the default and the tool values the writes stored in memory, each resolved against the reply's defaults
+function mockModes(location, fetch, query, initialDefault) {
+  let unreadable = query.has('modesError');
+  let defaultMode = initialDefault;
+  let changes = { engineering: {}, product: {} };
+  let recorded;
+  function resolved(data) {
+    const modes = data.modes.map(({ id: mode, regions }) => {
+      const stored = (id, fallback) => changes[mode][id] ?? fallback;
+      const shown = regions.map(({ id, kind, value, options, tools }) => {
+        if (kind === 'choice') return { id, kind, value: stored(id, value), options, customized: stored(id, value) !== value };
+        const switches = tools.map((tool) => ({ id: tool.id, on: stored(tool.id, tool.on), customized: stored(tool.id, tool.on) !== tool.on }));
+        return { id, kind, tools: switches };
+      });
+      const customized = shown.some((region) => region.customized || region.tools?.some((tool) => tool.customized));
+      return { id: mode, customized, regions: shown };
+    });
+    return { defaultMode: defaultMode === undefined ? data.defaultMode : defaultMode, modes, costs: data.costs };
+  }
+  // a change's key and value as ToolCatalog.validate checks them, against the reply's regions
+  function invalidChange(data, mode, key, value) {
+    const regions = data.modes.find((entry) => entry.id === mode).regions;
+    const choice = regions.find((entry) => entry.kind === 'choice' && entry.id === key);
+    if (choice !== undefined) return choice.options.includes(value) ? null : `expected ${choice.options.join(', ')}`;
+    if (!regions.some((entry) => entry.tools?.some((tool) => tool.id === key))) return "isn't a tool Heres knows";
+    return typeof value === 'boolean' ? null : 'expected true or false';
+  }
+  return async (kind, params) => {
+    if (kind !== 'modes' && query.has('modesSaveError')) return failure('modesFailed', MODES_SAVE_ERROR);
+    if (kind === 'resetModes') {
+      unreadable = false;
+      defaultMode = null;
+      changes = { engineering: {}, product: {} };
+    }
+    if (unreadable) return failure('modesFailed', MODES_ERROR);
+    if (params.mode !== undefined && !MODES.includes(params.mode)) return failure('invalidRequest', 'Invalid mode: expected engineering or product.');
+    recorded ??= loadReplies(location, 'modes', fetch);
+    const request = requestKey('modes', {});
+    const reply = (await recorded).get(request) ?? failure('notRecorded', `No recorded reply for ${request}.`);
+    if (!reply.ok) return reply;
+    if (kind === 'setTools') {
+      for (const [key, value] of Object.entries(params.changes).sort(([a], [b]) => (a < b ? -1 : 1))) {
+        const reason = invalidChange(reply.data, params.mode, key, value);
+        if (reason !== null) return failure('invalidRequest', `Invalid changes.${key}: ${reason}.`);
+      }
+      changes[params.mode] = { ...changes[params.mode], ...params.changes };
+    }
+    if (kind === 'setDefaultMode') defaultMode = params.mode;
+    if (kind === 'resetTools') changes[params.mode] = {};
+    return { ok: true, data: resolved(reply.data) };
+  };
+}
+
+// the setup replies for ?git=missing|installing, ?location=translocated|readOnly, ?claude=<state> and ?updates=<eligibility>; connectClaude answers
+// ?connectReply's outcome after a delay, and installGitTools turns missing git to installing, and found three setups later, unless ?gitToolsError
+function mockSetup(query, connectDelay) {
+  let git = query.get('git') ?? 'found';
+  const location = query.get('location') ?? 'stable';
+  const eligibility = query.get('updates') ?? 'canInstall';
+  let automatic = true;
+  let claude = query.get('claude') ?? 'notConnected';
+  const connectReply = query.get('connectReply') ?? 'connected';
+  let setupsSinceInstall = null;
+  const claudeData = () => ({
+    state: claude,
+    version: claude === 'disabled' || claude === 'connected' ? CLAUDE_VERSION : null,
+    message: claude === 'failed' ? CLAUDE_STATUS_ERROR : null,
+    terminal: CLAUDE_TERMINAL,
+    pasteMessage: PASTE_MESSAGE,
+  });
+  const setupData = () => ({
+    git: { state: git, path: git === 'found' ? '/usr/bin/git' : null },
+    location,
+    helpers: MOCK_HELPERS,
+    updates: { automatic, version: MOCK_VERSION, eligibility },
+  });
+  return async (kind, params) => {
+    if (kind === 'setup') {
+      if (setupsSinceInstall !== null && ++setupsSinceInstall === 3) {
+        git = 'found';
+        setupsSinceInstall = null;
+      }
+      return { ok: true, data: setupData() };
+    }
+    if (kind === 'setUpdateCheck') {
+      if (query.has('updateCheckError')) return failure('settingsFailed', UPDATE_CHECK_ERROR);
+      automatic = params.on;
+      return { ok: true, data: setupData() };
+    }
+    if (kind === 'claudeStatus') return { ok: true, data: claudeData() };
+    if (kind === 'installGitTools') {
+      if (query.has('gitToolsError')) return failure('gitToolsFailed', GIT_TOOLS_ERROR);
+      if (git !== 'found') {
+        git = 'installing';
+        setupsSinceInstall = 0;
+      }
+      return { ok: true, data: {} };
+    }
+    if (location !== 'stable') return failure('cantConnectHere', CANT_CONNECT);
+    if (claude === 'notFound') return failure('claudeNotFound', `Claude Code wasn't found at ${CLAUDE_CANDIDATES.join(', ')}.`);
+    await new Promise((done) => setTimeout(done, connectDelay));
+    if (connectReply === 'differentCommand') return failure('claudeFailed', DIFFERENT_COMMAND);
+    if (connectReply === 'failed') return failure('claudeFailed', CONNECT_ERROR);
+    if (connectReply !== 'cancelled') claude = 'connected';
+    return { ok: true, data: { cancelled: connectReply === 'cancelled', status: claudeData() } };
+  };
+}
+
+// ?sessions=<case> replies with sessions in the set's worktrees, timed before page load; one delay after the first request, x turns to working
+function mockAgentStatus(query, worktrees, { agentDelay, now }) {
   const name = query.get('sessions');
   const second = () => Math.floor(now() / 1000) * 1000;
   const loaded = second();
@@ -380,7 +597,7 @@ function mockAgentStatus(query, { agentDelay, now }) {
         globalThis.heres.onEvent({ type: 'agentStatus' });
       }, agentDelay);
     }
-    const { shown, x, y, squashed } = SCRIPTED_WORKTREES;
+    const { shown, x, y, squashed } = worktrees;
     const inX =
       changed === null ? session(x, 'needsYou', 4 * MINUTE_MS) : { worktree: x, state: 'working', since: time(changed), at: time(changed), task: null };
     if (name === 'others') return { ok: true, data: { sessions: [inX, session(y, 'needsYou', 2 * MINUTE_MS)] } };
@@ -404,6 +621,15 @@ function mockSwitch({ target }, { failing, outcome }) {
     return failure('invalidRequest', 'Invalid switchReply: expected stashKept, pullFailed or hookFailed.');
   }
   return { ok: true, data: { switched: true, branch, ...(outcome === null ? {} : SWITCH_REPLIES[outcome]) } };
+}
+
+// Undo restores a stash when the Get back set one aside; recorded replies stay as they were
+function mockVersionAction(kind, { name }, { failing, outcome }) {
+  if (!Object.hasOwn(GET_BACK_REPLIES, outcome)) return failure('invalidRequest', 'Invalid getBackReply: expected clean, stashed or cancelled.');
+  if (failing) return failure('gitFailed', VERSION_ERRORS[kind]);
+  if (kind === 'getBack') return { ok: true, data: GET_BACK_REPLIES[outcome] };
+  if (kind === 'undoGetBack') return { ok: true, data: { stash: outcome === 'clean' ? null : { restored: true } } };
+  return { ok: true, data: { saved: 'mock-saved', name } };
 }
 
 // every item succeeds; a failing run fails its first worktree, else its first branch

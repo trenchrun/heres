@@ -2380,6 +2380,7 @@
           "head" : "90f7e0162aba2c113d4411f319351168df4939b2\n",
           "remotes" : "origin\n",
           "upstreams" : "refs/heads/abandoned\u0000refs/remotes/origin/abandoned\nrefs/heads/b\u0000refs/remotes/origin/b\nrefs/heads/c\u0000\nrefs/heads/d\u0000\nrefs/heads/feature/a\u0000\nrefs/heads/main\u0000refs/remotes/origin/main\nrefs/heads/squashed\u0000refs/remotes/origin/squashed\nrefs/heads/x\u0000\nrefs/heads/y\u0000\nrefs/heads/z\u0000refs/remotes/origin/z\n",
+          "userEmail" : "",
           "worktrees" : "worktree /fixtures/scripted\u0000HEAD 90f7e0162aba2c113d4411f319351168df4939b2\u0000branch refs/heads/main\u0000\u0000worktree /fixtures/agent-detached\u0000HEAD 66ac227ec8f8d9990d146cb337db0c4cd3cbfba8\u0000detached\u0000\u0000worktree /fixtures/squashed\u0000HEAD c85b346f0516a1ec1b5e3d0b7d6e3792524deb77\u0000branch refs/heads/squashed\u0000\u0000worktree /fixtures/stale\u0000HEAD 90f7e0162aba2c113d4411f319351168df4939b2\u0000detached\u0000prunable gitdir file points to non-existent location\u0000\u0000worktree /fixtures/x\u0000HEAD d4e8b692e24c8aff1ace41b7a8fc322dc46593a7\u0000branch refs/heads/x\u0000locked agent running\u0000\u0000worktree /fixtures/y\u0000HEAD b33bb77796300582583580192f7c973a36747f01\u0000branch refs/heads/y\u0000\u0000worktree /fixtures/z\u0000HEAD c7effeb59648ac211da42051d012c0a2197e9252\u0000branch refs/heads/z\u0000\u0000"
         },
         "ok" : true

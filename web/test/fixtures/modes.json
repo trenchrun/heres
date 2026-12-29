@@ -1,0 +1,417 @@
+{
+  "name" : "modes",
+  "requests" : [
+    {
+      "kind" : "mode",
+      "params" : {
+        "mode" : "engineering"
+      },
+      "reply" : {
+        "data" : {
+          "choices" : {
+            "changes" : "lineDiff",
+            "details" : "commitPane",
+            "history" : "laneGraph",
+            "words" : "gitTerms"
+          },
+          "error" : null,
+          "mode" : "engineering",
+          "on" : [
+            "cleanUp",
+            "fetch",
+            "newBranch",
+            "notes",
+            "pull",
+            "ranges",
+            "reviews",
+            "selection",
+            "status",
+            "switch",
+            "uncommitted",
+            "worktrees"
+          ],
+          "own" : false
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "mode",
+      "params" : {
+        "mode" : "product"
+      },
+      "reply" : {
+        "data" : {
+          "choices" : {
+            "changes" : "lineDiff",
+            "details" : "timelineCard",
+            "history" : "timeline",
+            "words" : "plainWords"
+          },
+          "error" : null,
+          "mode" : "product",
+          "on" : [
+            "drafts",
+            "getBack",
+            "getLatest",
+            "notes",
+            "plainReplies",
+            "plainStatus",
+            "reviews",
+            "saveCopy",
+            "taskCommits",
+            "unsaved"
+          ],
+          "own" : true
+        },
+        "ok" : true
+      }
+    },
+    {
+      "kind" : "modes",
+      "params" : {
+
+      },
+      "reply" : {
+        "data" : {
+          "costs" : {
+            "charactersPerToken" : 4,
+            "reviewSentence" : 100,
+            "sessionInstruction" : 600
+          },
+          "defaultMode" : null,
+          "modes" : [
+            {
+              "customized" : false,
+              "id" : "engineering",
+              "regions" : [
+                {
+                  "customized" : false,
+                  "id" : "words",
+                  "kind" : "choice",
+                  "options" : [
+                    "gitTerms",
+                    "plainWords"
+                  ],
+                  "value" : "gitTerms"
+                },
+                {
+                  "customized" : false,
+                  "id" : "history",
+                  "kind" : "choice",
+                  "options" : [
+                    "laneGraph",
+                    "timeline"
+                  ],
+                  "value" : "laneGraph"
+                },
+                {
+                  "customized" : false,
+                  "id" : "details",
+                  "kind" : "choice",
+                  "options" : [
+                    "commitPane",
+                    "timelineCard"
+                  ],
+                  "value" : "commitPane"
+                },
+                {
+                  "customized" : false,
+                  "id" : "changes",
+                  "kind" : "choice",
+                  "options" : [
+                    "lineDiff"
+                  ],
+                  "value" : "lineDiff"
+                },
+                {
+                  "id" : "workingState",
+                  "kind" : "switches",
+                  "tools" : [
+                    {
+                      "customized" : false,
+                      "id" : "uncommitted",
+                      "on" : true
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "unsaved",
+                      "on" : false
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "worktrees",
+                      "on" : true
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "drafts",
+                      "on" : false
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "ranges",
+                      "on" : true
+                    }
+                  ]
+                },
+                {
+                  "id" : "agent",
+                  "kind" : "switches",
+                  "tools" : [
+                    {
+                      "customized" : false,
+                      "id" : "status",
+                      "on" : true
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "plainStatus",
+                      "on" : false
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "notes",
+                      "on" : true
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "selection",
+                      "on" : true
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "reviews",
+                      "on" : true
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "taskCommits",
+                      "on" : false
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "plainReplies",
+                      "on" : false
+                    }
+                  ]
+                },
+                {
+                  "id" : "actions",
+                  "kind" : "switches",
+                  "tools" : [
+                    {
+                      "customized" : false,
+                      "id" : "fetch",
+                      "on" : true
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "pull",
+                      "on" : true
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "getLatest",
+                      "on" : false
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "switch",
+                      "on" : true
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "newBranch",
+                      "on" : true
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "cleanUp",
+                      "on" : true
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "getBack",
+                      "on" : false
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "saveCopy",
+                      "on" : false
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "customized" : false,
+              "id" : "product",
+              "regions" : [
+                {
+                  "customized" : false,
+                  "id" : "words",
+                  "kind" : "choice",
+                  "options" : [
+                    "gitTerms",
+                    "plainWords"
+                  ],
+                  "value" : "plainWords"
+                },
+                {
+                  "customized" : false,
+                  "id" : "history",
+                  "kind" : "choice",
+                  "options" : [
+                    "laneGraph",
+                    "timeline"
+                  ],
+                  "value" : "timeline"
+                },
+                {
+                  "customized" : false,
+                  "id" : "details",
+                  "kind" : "choice",
+                  "options" : [
+                    "commitPane",
+                    "timelineCard"
+                  ],
+                  "value" : "timelineCard"
+                },
+                {
+                  "customized" : false,
+                  "id" : "changes",
+                  "kind" : "choice",
+                  "options" : [
+                    "lineDiff"
+                  ],
+                  "value" : "lineDiff"
+                },
+                {
+                  "id" : "workingState",
+                  "kind" : "switches",
+                  "tools" : [
+                    {
+                      "customized" : false,
+                      "id" : "uncommitted",
+                      "on" : false
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "unsaved",
+                      "on" : true
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "worktrees",
+                      "on" : false
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "drafts",
+                      "on" : true
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "ranges",
+                      "on" : false
+                    }
+                  ]
+                },
+                {
+                  "id" : "agent",
+                  "kind" : "switches",
+                  "tools" : [
+                    {
+                      "customized" : false,
+                      "id" : "status",
+                      "on" : false
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "plainStatus",
+                      "on" : true
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "notes",
+                      "on" : true
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "selection",
+                      "on" : false
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "reviews",
+                      "on" : true
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "taskCommits",
+                      "on" : true
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "plainReplies",
+                      "on" : true
+                    }
+                  ]
+                },
+                {
+                  "id" : "actions",
+                  "kind" : "switches",
+                  "tools" : [
+                    {
+                      "customized" : false,
+                      "id" : "fetch",
+                      "on" : false
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "pull",
+                      "on" : false
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "getLatest",
+                      "on" : true
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "switch",
+                      "on" : false
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "newBranch",
+                      "on" : false
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "cleanUp",
+                      "on" : false
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "getBack",
+                      "on" : true
+                    },
+                    {
+                      "customized" : false,
+                      "id" : "saveCopy",
+                      "on" : true
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "ok" : true
+      }
+    }
+  ],
+  "version" : 1
+}

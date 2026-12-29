@@ -1,10 +1,38 @@
 import AppKit
+import GitCore
 
 /// Builds the app's main menu; repo commands reach the key window's controller through the responder chain.
 @MainActor
 enum MainMenu {
     private static let recentFolders = RecentFolders()
     private static let aboutAction = AboutAction()
+    private static let toolItems = ToolItems()
+    private static let toolSeparatorID = NSUserInterfaceItemIdentifier("toolSeparator")
+    private static let repositoryMenuID = NSUserInterfaceItemIdentifier("repositoryMenu")
+    private static let titles: [Selector: AppText] = [
+        #selector(RepoWindowController.fetchRemotes(_:)): .fetch, #selector(RepoWindowController.pullBranch(_:)): .pull,
+        #selector(RepoWindowController.getLatest(_:)): .getLatest,
+        #selector(RepoWindowController.switchBranch(_:)): .switchBranch, #selector(RepoWindowController.newBranch(_:)): .newBranch,
+        #selector(RepoWindowController.toggleDiffLayout(_:)): .toggleDiffLayout, #selector(RepoWindowController.toggleUncommitted(_:)): .toggleUncommitted,
+    ]
+    private static let tools: [Selector: String] = [
+        #selector(RepoWindowController.sendSelection(_:)): "selection", #selector(RepoWindowController.addComment(_:)): "reviews",
+        #selector(RepoWindowController.sendReview(_:)): "reviews", #selector(RepoWindowController.focusSearch(_:)): "laneGraph",
+        #selector(RepoWindowController.toggleDiffLayout(_:)): "lineDiff", #selector(RepoWindowController.toggleUncommitted(_:)): "uncommitted",
+        #selector(RepoWindowController.previousNote(_:)): "notes", #selector(RepoWindowController.nextNote(_:)): "notes",
+        #selector(RepoWindowController.previousComment(_:)): "reviews", #selector(RepoWindowController.nextComment(_:)): "reviews",
+        #selector(RepoWindowController.fetchRemotes(_:)): "fetch", #selector(RepoWindowController.pullBranch(_:)): "pull",
+        #selector(RepoWindowController.getLatest(_:)): "getLatest", #selector(RepoWindowController.switchBranch(_:)): "switch",
+        #selector(RepoWindowController.newBranch(_:)): "newBranch", #selector(RepoWindowController.cleanUp(_:)): "cleanUp",
+    ]
+
+    /// The modes' names in the app.
+    static func name(of mode: Mode) -> String {
+        switch mode {
+        case .engineering: "Engineering"
+        case .product: "Product"
+        }
+    }
 
     static func make() -> NSMenu {
         let mainMenu = NSMenu()
@@ -12,7 +40,9 @@ enum MainMenu {
         mainMenu.addItem(submenu(fileMenu()))
         mainMenu.addItem(submenu(editMenu()))
         mainMenu.addItem(submenu(viewMenu()))
-        mainMenu.addItem(submenu(repositoryMenu()))
+        let repository = submenu(repositoryMenu())
+        repository.identifier = repositoryMenuID
+        mainMenu.addItem(repository)
         let windowMenu = windowMenu()
         mainMenu.addItem(submenu(windowMenu))
         NSApp.windowsMenu = windowMenu
@@ -23,6 +53,58 @@ enum MainMenu {
     static func keyEquivalent(of action: Selector) -> (key: String, modifiers: NSEvent.ModifierFlags)? {
         guard let item = NSApp.mainMenu.flatMap({ item(with: action, in: $0) }), !item.keyEquivalent.isEmpty else { return nil }
         return (item.keyEquivalent, item.keyEquivalentModifierMask)
+    }
+
+    /// The tool a menu item's action belongs to, nil for the items every mode keeps.
+    static func tool(for action: Selector) -> String? {
+        tools[action]
+    }
+
+    /// A separator that `showItems` hides when it would be doubled or at the menu's edge.
+    static func toolSeparator() -> NSMenuItem {
+        let item = NSMenuItem.separator()
+        item.identifier = toolSeparatorID
+        return item
+    }
+
+    /// Hides the menu's items whose tool isn't active, and its tool separators left doubled or at an edge; nil tools show every item.
+    static func showItems(of tools: ResolvedTools?, in menu: NSMenu) {
+        var separator: NSMenuItem?
+        var afterItem = false
+        for item in menu.items {
+            if item.isSeparatorItem {
+                if item.identifier == toolSeparatorID {
+                    item.isHidden = true
+                    if afterItem { separator = item }
+                } else if !item.isHidden {
+                    // a separator AppKit added, such as the Edit menu's before Writing Tools, stays as AppKit set it
+                    separator = nil
+                }
+                afterItem = false
+                continue
+            }
+            if let action = item.action, let tool = tool(for: action) { item.isHidden = tools.map { !$0.isActive(tool) } ?? false }
+            guard !item.isHidden else { continue }
+            separator?.isHidden = false
+            separator = nil
+            afterItem = true
+        }
+    }
+
+    /// Shows the main menu's items of the tools active in the main window's repository, titled in its words.
+    static func updateToolItems() {
+        let tools = (NSApp.mainWindow?.windowController as? RepoWindowController)?.tools
+        for item in NSApp.mainMenu?.items ?? [] {
+            guard let menu = item.submenu else { continue }
+            if item.identifier == repositoryMenuID {
+                item.title = AppWords.text(.repositoryMenu, tools)
+                menu.title = item.title
+            }
+            for entry in menu.items {
+                if let action = entry.action, let text = titles[action] { entry.title = AppWords.text(text, tools) }
+            }
+            if menu.delegate === toolItems { toolItems.menuNeedsUpdate(menu) }
+        }
     }
 
     private static func item(with action: Selector, in menu: NSMenu) -> NSMenuItem? {
@@ -36,8 +118,10 @@ enum MainMenu {
     private static func appMenu() -> NSMenu {
         let menu = NSMenu(title: "Heres")
         menu.addItem(withTitle: "About Heres", action: #selector(AboutAction.showAboutPanel(_:)), keyEquivalent: "").target = aboutAction
+        menu.addItem(withTitle: "Check for Updates…", action: #selector(AppDelegate.checkForUpdates(_:)), keyEquivalent: "")
         menu.addItem(.separator())
         menu.addItem(withTitle: "Settings…", action: #selector(AppDelegate.showSettings(_:)), keyEquivalent: ",")
+        menu.addItem(withTitle: "Setup Assistant…", action: #selector(AppDelegate.showSetupAssistant(_:)), keyEquivalent: "")
         menu.addItem(.separator())
         menu.addItem(withTitle: "Hide Heres", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
         menu.addItem(withTitle: "Hide Others", action: #selector(NSApplication.hideOtherApplications(_:)), keyEquivalent: "h")
@@ -61,47 +145,58 @@ enum MainMenu {
 
     private static func editMenu() -> NSMenu {
         let menu = NSMenu(title: "Edit")
+        menu.delegate = toolItems
         menu.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
         menu.addItem(withTitle: "Redo", action: Selector(("redo:")), keyEquivalent: "Z")
-        menu.addItem(.separator())
+        menu.addItem(toolSeparator())
         menu.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
         menu.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
         menu.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
         menu.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
-        menu.addItem(.separator())
+        menu.addItem(toolSeparator())
         menu.addItem(withTitle: "Send Selection to Agent", action: #selector(RepoWindowController.sendSelection(_:)), keyEquivalent: "\r")
         menu.addItem(withTitle: "Add Comment", action: #selector(RepoWindowController.addComment(_:)), keyEquivalent: "K")
         menu.addItem(withTitle: "Send Review to Agent", action: #selector(RepoWindowController.sendReview(_:)), keyEquivalent: "\r")
             .keyEquivalentModifierMask = [.command, .shift]
-        menu.addItem(.separator())
+        menu.addItem(toolSeparator())
         menu.addItem(withTitle: "Find…", action: #selector(RepoWindowController.focusSearch(_:)), keyEquivalent: "f")
         return menu
     }
 
     private static func viewMenu() -> NSMenu {
         let menu = NSMenu(title: "View")
+        menu.delegate = toolItems
+        let modes = NSMenu(title: "Mode")
+        for mode in Mode.allCases {
+            let item = modes.addItem(withTitle: name(of: mode), action: #selector(RepoWindowController.chooseMode(_:)), keyEquivalent: "")
+            item.representedObject = mode.rawValue
+        }
+        menu.addItem(submenu(modes))
+        menu.addItem(toolSeparator())
         menu.addItem(withTitle: "Refresh", action: #selector(RepoWindowController.refreshRepo(_:)), keyEquivalent: "r")
-        menu.addItem(withTitle: "Toggle Side-by-Side Diff", action: #selector(RepoWindowController.toggleDiffLayout(_:)), keyEquivalent: "d")
-        menu.addItem(withTitle: "Toggle Uncommitted Changes", action: #selector(RepoWindowController.toggleUncommitted(_:)), keyEquivalent: "u")
-        menu.addItem(.separator())
+        menu.addItem(withTitle: AppWords.text(.toggleDiffLayout, nil), action: #selector(RepoWindowController.toggleDiffLayout(_:)), keyEquivalent: "d")
+        menu.addItem(withTitle: AppWords.text(.toggleUncommitted, nil), action: #selector(RepoWindowController.toggleUncommitted(_:)), keyEquivalent: "u")
+        menu.addItem(toolSeparator())
         menu.addItem(withTitle: "Previous Note", action: #selector(RepoWindowController.previousNote(_:)), keyEquivalent: "[")
         menu.addItem(withTitle: "Next Note", action: #selector(RepoWindowController.nextNote(_:)), keyEquivalent: "]")
         menu.addItem(withTitle: "Previous Comment", action: #selector(RepoWindowController.previousComment(_:)), keyEquivalent: "[")
             .keyEquivalentModifierMask = [.command, .option]
         menu.addItem(withTitle: "Next Comment", action: #selector(RepoWindowController.nextComment(_:)), keyEquivalent: "]")
             .keyEquivalentModifierMask = [.command, .option]
-        menu.addItem(.separator())
+        menu.addItem(toolSeparator())
         menu.addItem(withTitle: "Enter Full Screen", action: #selector(NSWindow.toggleFullScreen(_:)), keyEquivalent: "f")
             .keyEquivalentModifierMask = [.command, .control]
         return menu
     }
 
     private static func repositoryMenu() -> NSMenu {
-        let menu = NSMenu(title: "Repository")
-        menu.addItem(withTitle: "Fetch", action: #selector(RepoWindowController.fetchRemotes(_:)), keyEquivalent: "F")
-        menu.addItem(withTitle: "Pull", action: #selector(RepoWindowController.pullBranch(_:)), keyEquivalent: "P")
-        menu.addItem(withTitle: "Switch Branch…", action: #selector(RepoWindowController.switchBranch(_:)), keyEquivalent: "b")
-        menu.addItem(withTitle: "New Branch…", action: #selector(RepoWindowController.newBranch(_:)), keyEquivalent: "N")
+        let menu = NSMenu(title: AppWords.text(.repositoryMenu, nil))
+        menu.delegate = toolItems
+        menu.addItem(withTitle: AppWords.text(.fetch, nil), action: #selector(RepoWindowController.fetchRemotes(_:)), keyEquivalent: "F")
+        menu.addItem(withTitle: AppWords.text(.pull, nil), action: #selector(RepoWindowController.pullBranch(_:)), keyEquivalent: "P")
+        menu.addItem(withTitle: AppWords.text(.getLatest, nil), action: #selector(RepoWindowController.getLatest(_:)), keyEquivalent: "L")
+        menu.addItem(withTitle: AppWords.text(.switchBranch, nil), action: #selector(RepoWindowController.switchBranch(_:)), keyEquivalent: "b")
+        menu.addItem(withTitle: AppWords.text(.newBranch, nil), action: #selector(RepoWindowController.newBranch(_:)), keyEquivalent: "N")
         menu.addItem(withTitle: "Clean Up…", action: #selector(RepoWindowController.cleanUp(_:)), keyEquivalent: "")
         return menu
     }
@@ -126,6 +221,14 @@ enum MainMenu {
 private final class AboutAction: NSObject {
     @objc func showAboutPanel(_ sender: Any?) {
         NSApp.orderFrontStandardAboutPanel(options: [.credits: AboutPanel.credits()])
+    }
+}
+
+/// Shows a menu's items of the tools active in the main window's repository each time the menu opens, and every item without one.
+@MainActor
+private final class ToolItems: NSObject, NSMenuDelegate {
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        MainMenu.showItems(of: (NSApp.mainWindow?.windowController as? RepoWindowController)?.tools, in: menu)
     }
 }
 

@@ -106,7 +106,7 @@ import RepoBuilder
         var outputs = try await client.run(.refs).outputs
         let worktrees = outputs.removeValue(forKey: "worktrees") ?? ""
 
-        #expect(outputs == ["forEachRef": "", "head": "", "upstreams": "", "remotes": "", "agentPatterns": ""])
+        #expect(outputs == ["forEachRef": "", "head": "", "upstreams": "", "remotes": "", "agentPatterns": "", "userEmail": ""])
         #expect(worktreeRecords(worktrees) == [
             ["worktree " + canonicalFolder(builder.root.path), "HEAD " + String(repeating: "0", count: 40), "branch refs/heads/main"],
         ])
@@ -172,6 +172,17 @@ import RepoBuilder
         let outputs = try await client.run(.refs).outputs
 
         #expect(outputs["agentPatterns"] == "*@agents.example.com\u{0}Corp Bot*\u{0}")
+    }
+
+    @Test func refsHoldTheRepositorysUserEmailFollowedByNUL() async throws {
+        let builder = try RepoBuilder()
+        defer { try? builder.remove() }
+        try builder.config("user.email", "you@example.com")
+        let client = try await GitClient.open(builder.root, runner: makeRunner(home: builder.directory))
+
+        let outputs = try await client.run(.refs).outputs
+
+        #expect(outputs["userEmail"] == "you@example.com\u{0}")
     }
 
     @Test func refsLeaveTheGitDirAndAPrunableWorktreeUnchanged() async throws {

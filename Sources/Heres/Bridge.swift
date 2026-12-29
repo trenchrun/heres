@@ -1,5 +1,6 @@
 import AppKit
 import GitCore
+import UniformTypeIdentifiers
 import WebKit
 
 /// Answers a worktree page's bridge requests, keeps its preferences, and sends it events.
@@ -10,8 +11,8 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
 
     /// An event for the page's `window.heres.onEvent`.
     enum Event {
-        case refresh, shown, workingTree, focusSearch, toggleDiffLayout, toggleUncommitted, fetch, pull, navigate, sendSelection, previousNote, nextNote, replies
-        case addComment, sendReview, previousComment, nextComment, agentStatus, cleanUp, switchBranch, newBranch
+        case refresh, shown, workingTree, focusSearch, toggleDiffLayout, toggleUncommitted, fetch, pull, getLatest, navigate, sendSelection, previousNote, nextNote
+        case replies, addComment, sendReview, previousComment, nextComment, agentStatus, cleanUp, switchBranch, newBranch, modeChanged
     }
 
     private enum Navigation {
@@ -25,6 +26,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     private let client: GitClient
     private let selections: SelectionStore
     private let agentStatus: AgentStatusStore
+    private let modes: ModeStore
     private let defaults: UserDefaults
     private let showWorktree: @MainActor (String, WorktreeOpen?) async -> BridgeReply
     private let readWorktrees: @MainActor () -> Void
@@ -33,17 +35,20 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     private var fetchOnOpen: Bool
     private var chosenMenuItem: String?
     private var isClosed = false
+    private var undoEntry: (id: String, undo: UndoGetBack)?
+    private var savedFiles: [String: URL] = [:]
     /// The page's count of unsent comments, as its latest `setReview` or `sendReview` gave it.
     private(set) var unsentComments = 0
 
     /// Builds the bridge of a client's page; `fetchOnOpen` is its one `takeAutoFetch` answer, and the closures switch and re-read the window's worktrees.
     init(
-        client: GitClient, selections: SelectionStore, agentStatus: AgentStatusStore, fetchOnOpen: Bool, defaults: UserDefaults = .standard,
+        client: GitClient, selections: SelectionStore, agentStatus: AgentStatusStore, modes: ModeStore, fetchOnOpen: Bool, defaults: UserDefaults = .standard,
         showWorktree: @escaping @MainActor (String, WorktreeOpen?) async -> BridgeReply, readWorktrees: @escaping @MainActor () -> Void
     ) {
         self.client = client
         self.selections = selections
         self.agentStatus = agentStatus
+        self.modes = modes
         self.fetchOnOpen = fetchOnOpen
         self.defaults = defaults
         self.showWorktree = showWorktree
@@ -77,6 +82,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         case .toggleUncommitted: ["type": "command", "name": "toggleUncommitted"]
         case .fetch: ["type": "command", "name": "fetch"]
         case .pull: ["type": "command", "name": "pull"]
+        case .getLatest: ["type": "command", "name": "getLatest"]
         case .navigate: ["type": "navigate"]
         case .sendSelection: ["type": "command", "name": "sendSelection"]
         case .previousNote: ["type": "command", "name": "previousNote"]
@@ -90,6 +96,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         case .cleanUp: ["type": "command", "name": "cleanUp"]
         case .switchBranch: ["type": "command", "name": "switchBranch"]
         case .newBranch: ["type": "command", "name": "newBranch"]
+        case .modeChanged: ["type": "modeChanged"]
         }
         webView?.callAsyncJavaScript("window.heres?.onEvent(event)", arguments: ["event": payload], in: nil, in: .page, completionHandler: nil)
     }
@@ -112,9 +119,11 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         send(.replies)
     }
 
-    /// Stops storing the page's selection reports and reviews, once the page has closed.
+    /// Stops storing the page's selection reports and reviews, and drops its Undo and saved files, once the page has closed.
     func close() {
         isClosed = true
+        undoEntry = nil
+        savedFiles = [:]
     }
 
     private static func decode(_ body: Any) throws(GitError) -> BridgeRequest {
@@ -234,28 +243,121 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             } catch {
                 return BridgeReply(error)
             }
+        case .mode:
+            return .success(modes.windowReply(forRepository: RepoKey(root: client.repo.commonDir)))
+        case .turnOnTool(let tool):
+            do throws(GitError) {
+                try modes.turnOn(tool, forRepository: RepoKey(root: client.repo.commonDir))
+                return .success([:])
+            } catch {
+                var message = "\(error)"
+                if case .failure(_, let text) = BridgeReply(error) { message = text }
+                return .failure(code: "modesFailed", message: message)
+            }
+        case .getBack(let request, let label):
+            return await getBack(request, label: label)
+        case .undoGetBack(let id):
+            return await undoGetBack(id)
+        case .saveCopy(let commit, let file, let name):
+            return await saveCopy(commit, file: file, name: name)
+        case .revealSaved(let id):
+            guard !isClosed else { return Self.windowClosed }
+            guard let url = savedFiles[id] else { return Self.unknownID }
+            guard FileManager.default.fileExists(atPath: url.path) else {
+                return .failure(code: "revealFailed", message: "The saved file is no longer there.")
+            }
+            NSWorkspace.shared.activateFileViewerSelecting([url])
+            return .success([:])
         }
+    }
+
+    private static let windowClosed = BridgeReply.failure(code: "windowClosed", message: "The window was closed.")
+    private static let unknownID = BridgeReply.failure(code: "unknownId", message: "This is no longer available.")
+
+    // a successful Get back replaces the window's Undo entry; one finishing after the window closed keeps none
+    private func getBack(_ request: GetBackRequest, label: String) async -> BridgeReply {
+        guard !isClosed else { return Self.windowClosed }
+        let result: GetBackResult?
+        do throws(GitError) {
+            result = try await client.getBack(request) { question in await self.askGetBack(question, label: label) }
+        } catch {
+            return BridgeReply(error)
+        }
+        guard !isClosed else { return Self.windowClosed }
+        guard let result else { return .getBack(nil) }
+        let id = UUID().uuidString
+        undoEntry = (id, result.undo)
+        return .getBack((stash: result.stashName, undo: id))
+    }
+
+    // the entry is taken while Undo runs, so a second request can't run it too, and put back when Undo fails, since nothing changed
+    private func undoGetBack(_ id: String) async -> BridgeReply {
+        guard !isClosed else { return Self.windowClosed }
+        guard let entry = undoEntry, entry.id == id else { return Self.unknownID }
+        undoEntry = nil
+        do throws(GitError) {
+            return .undoGetBack(try await client.undoGetBack(entry.undo))
+        } catch {
+            if !isClosed, undoEntry == nil { undoEntry = entry }
+            return BridgeReply(error)
+        }
+    }
+
+    // asks Get back's question in a sheet on the window; no window answers no
+    private func askGetBack(_ question: GetBackQuestion, label: String) async -> Bool {
+        guard let window = webView?.window else { return false }
+        let tools = repositoryTools, text = AppWords.getBackQuestion(question, label: label, folder: client.repo.name, tools)
+        let alert = NSAlert()
+        alert.messageText = text.message
+        alert.informativeText = text.detail
+        alert.addButton(withTitle: AppWords.text(.getBackButton, tools))
+        alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
+        return await alert.beginSheetModal(for: window) == .alertFirstButtonReturn
+    }
+
+    // asks where to save in a sheet, then writes the version as a zip or the file there; the panel asks before replacing
+    private func saveCopy(_ commit: CommitHash, file: RepoPath?, name: String) async -> BridgeReply {
+        guard !isClosed, let window = webView?.window else { return Self.windowClosed }
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = name
+        let fileExtension = (name as NSString).pathExtension
+        if !fileExtension.isEmpty, let type = UTType(filenameExtension: fileExtension) { panel.allowedContentTypes = [type] }
+        guard await panel.beginSheetModal(for: window) == .OK, let url = panel.url else { return .saveCopy(nil) }
+        do throws(GitError) {
+            if let file {
+                try await client.saveFile(commit, path: file, to: url)
+            } else {
+                try await client.saveArchive(commit, prefix: GitClient.archivePrefix(fileName: url.lastPathComponent), to: url)
+            }
+        } catch {
+            return BridgeReply(error)
+        }
+        guard !isClosed else { return Self.windowClosed }
+        let id = UUID().uuidString
+        savedFiles[id] = url
+        return .saveCopy((id: id, name: url.lastPathComponent))
+    }
+
+    private var repositoryTools: ResolvedTools {
+        modes.tools(forRepository: RepoKey(root: client.repo.commonDir))
     }
 
     // asks a switch's question in a sheet on the window; no window answers no
     private func confirm(_ question: SwitchQuestion, target: SwitchTarget) async -> Bool {
         guard let window = webView?.window else { return false }
-        let alert = NSAlert(), name = target.shortName
+        let alert = NSAlert(), name = target.shortName, tools = repositoryTools
         switch question {
         case .agentSession:
             alert.messageText = "A Claude Code session is working in “\(client.repo.name)”."
             alert.informativeText = "Switching to \(name) changes the files it's working on."
             alert.addButton(withTitle: "Switch")
         case .leaveCommits(let count):
-            alert.messageText = count == 1 ? "Leave 1 commit behind?" : "Leave \(count) commits behind?"
-            alert.informativeText = count == 1
-                ? "HEAD is detached, and no branch, tag or remote branch contains it. The reflog still reaches it."
-                : "HEAD is detached, and no branch, tag or remote branch contains them. The reflog still reaches them."
+            alert.messageText = AppWords.text(count == 1 ? .leaveCommit : .leaveCommits, tools, ["count": "\(count)"])
+            alert.informativeText = AppWords.text(count == 1 ? .leaveCommitDetail : .leaveCommitsDetail, tools)
             alert.addButton(withTitle: "Switch").hasDestructiveAction = true
         case .bringChanges(let gitMessage):
             alert.messageText = "Switching to \(name) would overwrite your changes."
-            alert.informativeText = gitMessage + "\n\nBring Changes stashes them, switches, and restores them on \(name). "
-                + "If they conflict, the files are marked and the stash keeps a copy."
+            alert.informativeText = AppWords.text(.bringChangesDetail, tools, ["message": gitMessage, "name": name])
             alert.addButton(withTitle: "Bring Changes")
         }
         alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
@@ -264,11 +366,11 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
 
     private func removeWorktree(_ target: WorktreeTarget, agentSession: Bool) async -> BridgeReply {
         guard let window = webView?.window else { return .failure(code: "windowClosed", message: "The window was closed.") }
-        let alert = NSAlert()
-        alert.messageText = "Remove the worktree “\(URL(fileURLWithPath: target.path).lastPathComponent)”?"
+        let alert = NSAlert(), tools = repositoryTools
+        alert.messageText = AppWords.text(.removeWorktree, tools, ["name": URL(fileURLWithPath: target.path).lastPathComponent])
         let folder = (target.path as NSString).abbreviatingWithTildeInPath
         alert.informativeText = (FileManager.default.fileExists(atPath: target.path)
-            ? "Its folder \(folder) is deleted, git-ignored files such as .env and build output included. Its branch is kept."
+            ? AppWords.text(.removeWorktreeDetail, tools, ["folder": folder])
             : "Its folder is already gone. Heres removes its record.") + (agentSession ? " A Claude Code session is open in it." : "")
         alert.addButton(withTitle: "Remove").hasDestructiveAction = true
         alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
