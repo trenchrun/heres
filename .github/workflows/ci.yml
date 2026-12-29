@@ -1,10 +1,11 @@
 name: CI
 
+# release-timeline holds the Timeline release until it merges into main, which removes it here
 on:
   push:
-    branches: [main]
+    branches: [main, release-timeline]
   pull_request:
-    branches: [main]
+    branches: [main, release-timeline]
 
 permissions:
   contents: read
